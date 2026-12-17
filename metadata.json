@@ -1,0 +1,6 @@
+{
+  "name": "Lumina Worship",
+  "description": "Software de projeção para igrejas em tempo real com tipografia cinética editorial, busca automática de letras, módulo bíblico (NVI, ARA e NTLH), avisos lower-third e telas sincronizadas para operador, projetor e palco.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

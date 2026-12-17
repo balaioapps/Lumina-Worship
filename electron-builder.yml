@@ -1,0 +1,35 @@
+appId: com.luminaworship.app
+productName: Lumina Worship
+copyright: Copyright © 2026 Lumina Worship
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - electron/**/*
+  - build/icon.png
+  - package.json
+asar: true
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Lumina Worship
+  installerLanguages:
+    - pt_BR
+    - en_US
+  language: "1046"
+  artifactName: Lumina-Worship-Setup-${version}.exe
+portable:
+  artifactName: Lumina-Worship-Portable-${version}.exe

@@ -1,0 +1,230 @@
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { Check, Copy, ExternalLink, RefreshCw, Smartphone, Wifi, X } from 'lucide-react';
+
+interface RemoteInfoPayload {
+  pin: string;
+  port: number;
+  lanUrls: string[];
+  connectedRemotes: number;
+}
+
+interface RemoteControlModalProps {
+  connectedRemotes: number;
+  onClose: () => void;
+}
+
+export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlModalProps) {
+  const [info, setInfo] = useState<RemoteInfoPayload | null>(null);
+  const [selectedBaseUrl, setSelectedBaseUrl] = useState<string>('');
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [copied, setCopied] = useState(false);
+  const [rotating, setRotating] = useState(false);
+
+  const loadInfo = async () => {
+    try {
+      const resp = await fetch('/api/remote/info');
+      if (!resp.ok) return;
+      const data = (await resp.json()) as RemoteInfoPayload;
+      setInfo(data);
+
+      const isLocalHost =
+        window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const defaultBase =
+        isLocalHost && data.lanUrls.length > 0 ? data.lanUrls[0] : window.location.origin;
+
+      setSelectedBaseUrl((prev) => prev || defaultBase);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    void loadInfo();
+  }, []);
+
+  const fullRemoteUrl = info
+    ? `${selectedBaseUrl || window.location.origin}/?mode=remote&pin=${encodeURIComponent(info.pin)}`
+    : '';
+
+  useEffect(() => {
+    if (!fullRemoteUrl) return;
+    let cancelled = false;
+    void QRCode.toDataURL(fullRemoteUrl, {
+      width: 240,
+      margin: 2,
+      color: { dark: '#090C10', light: '#FFFFFF' },
+    }).then((url) => {
+      if (!cancelled) setQrDataUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fullRemoteUrl]);
+
+  const handleRotatePin = async () => {
+    setRotating(true);
+    try {
+      const resp = await fetch('/api/remote/pin/rotate', { method: 'POST' });
+      if (resp.ok) {
+        await loadInfo();
+      }
+    } finally {
+      setRotating(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!fullRemoteUrl) return;
+    try {
+      await navigator.clipboard.writeText(fullRemoteUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const urlOptions = info
+    ? Array.from(new Set([...info.lanUrls, window.location.origin]))
+    : [window.location.origin];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="remote-modal-title"
+    >
+      <div className="w-full max-w-lg overflow-hidden rounded-xl border border-[#222B36] bg-[#11161D] shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#222B36] px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <Smartphone className="h-5 w-5 text-emerald-400" />
+            <div>
+              <h2 id="remote-modal-title" className="text-base font-semibold text-white">
+                Controle Remoto pelo Celular
+              </h2>
+              <p className="text-xs text-[#8A96A6]">
+                Escaneie o QR Code com o celular conectado na mesma rede Wi-Fi.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar controle remoto"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#8A96A6] hover:bg-[#171E27] hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="p-6">
+          <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
+            {/* Offline-generated QR Code */}
+            <div className="flex h-[204px] w-[204px] shrink-0 items-center justify-center rounded-xl bg-white p-2.5 shadow-inner">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt="QR Code do Controle Remoto"
+                  className="h-full w-full rounded"
+                />
+              ) : (
+                <span className="text-xs text-slate-500">Gerando QR...</span>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-4">
+              {/* Connection counter + PIN */}
+              <div className="flex items-center justify-between rounded-lg border border-[#222B36] bg-[#090C10] px-3.5 py-2.5">
+                <div>
+                  <div className="text-[11px] text-[#8A96A6]">PIN de Acesso</div>
+                  <div className="font-mono text-xl font-bold tracking-[0.22em] text-emerald-400 tabular-nums">
+                    {info?.pin || '----'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleRotatePin()}
+                  disabled={rotating}
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-[#CBD5E1] hover:bg-[#171E27] hover:text-white"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${rotating ? 'animate-spin' : ''}`} />
+                  Novo PIN
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-[#CBD5E1]">
+                <span className="flex items-center gap-2 text-[#8A96A6]">
+                  <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+                  Celulares conectados
+                </span>
+                <span className="font-mono font-semibold text-white tabular-nums">
+                  {connectedRemotes}
+                </span>
+              </div>
+
+              {/* Network Interface Picker */}
+              {urlOptions.length > 1 && (
+                <div>
+                  <label className="mb-1 block text-[11px] text-[#8A96A6]">
+                    Endereço de rede para o QR Code
+                  </label>
+                  <select
+                    value={selectedBaseUrl}
+                    onChange={(e) => setSelectedBaseUrl(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-xs text-[#E2E8F0] focus:border-emerald-500 focus:outline-none"
+                  >
+                    {urlOptions.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Actions */}
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void handleCopy()}
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#171E27] px-3 text-xs font-medium text-white hover:bg-[#1F2937]"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      Link Copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copiar Link
+                    </>
+                  )}
+                </button>
+                {fullRemoteUrl && (
+                  <a
+                    href={`/?mode=remote&pin=${encodeURIComponent(info?.pin || '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                  >
+                    Testar
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-5 border-t border-[#1E2733] pt-3.5 text-[11px] leading-relaxed text-[#8A96A6]">
+            No computador da igreja (Windows .exe ou servidor local), certifique-se de que o computador e o celular estejam na mesma rede Wi-Fi. Os comandos de avançar, voltar, limpar e tela preta sincronizam instantaneamente.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
