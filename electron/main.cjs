@@ -1,10 +1,18 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, screen } = require('electron');
 const express = require('express');
+const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require('electron-updater'));
+} catch {
+  autoUpdater = null;
+}
 
 const IS_DEV = process.env.ELECTRON_DEV === '1';
 const DEV_URL = process.env.ELECTRON_DEV_URL || 'http://localhost:3000';
@@ -644,6 +652,225 @@ function createMainWindow() {
   });
 }
 
+// --- Private GitHub Auto-Updater (Windows DPAPI encrypted token, operator-controlled) ---
+const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const IS_PORTABLE = Boolean(process.env.PORTABLE_EXECUTABLE_FILE);
+
+let updaterInitialized = false;
+let updaterState = {
+  status: 'unconfigured',
+  currentVersion: app.getVersion(),
+  availableVersion: undefined,
+  releaseNotes: undefined,
+  downloadPercent: undefined,
+  errorMessage: undefined,
+  repo: '',
+  hasToken: false,
+  isPortable: IS_PORTABLE,
+  lastCheckedAt: undefined,
+};
+
+function getUpdaterConfigPath() {
+  return path.join(app.getPath('userData'), 'github-updater-config.json');
+}
+
+function readUpdaterConfig() {
+  try {
+    const filePath = getUpdaterConfigPath();
+    if (!fs.existsSync(filePath)) return { repo: '', token: '' };
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const repo = typeof parsed.repo === 'string' && REPO_PATTERN.test(parsed.repo) ? parsed.repo : '';
+    let token = '';
+    if (typeof parsed.encryptedToken === 'string' && parsed.encryptedToken && safeStorage.isEncryptionAvailable()) {
+      try {
+        token = safeStorage.decryptString(Buffer.from(parsed.encryptedToken, 'base64'));
+      } catch {
+        token = '';
+      }
+    }
+    return { repo, token };
+  } catch {
+    return { repo: '', token: '' };
+  }
+}
+
+function writeUpdaterConfig({ repo, token, clearToken }) {
+  const existing = readUpdaterConfig();
+  const cleanRepo = String(repo || '').trim();
+  if (cleanRepo && !REPO_PATTERN.test(cleanRepo)) {
+    throw new Error('Formato inválido de repositório. Use usuario/repositorio (ex: minhaigreja/lumina-worship).');
+  }
+
+  let nextToken = existing.token;
+  if (clearToken) {
+    nextToken = '';
+  } else if (typeof token === 'string' && token.trim().length > 0) {
+    nextToken = token.trim();
+  }
+
+  let encryptedToken = '';
+  if (nextToken) {
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new Error('Criptografia segura do sistema indisponível para salvar o token.');
+    }
+    encryptedToken = safeStorage.encryptString(nextToken).toString('base64');
+  }
+
+  const filePath = getUpdaterConfigPath();
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(
+    filePath,
+    JSON.stringify({ repo: cleanRepo, encryptedToken }, null, 2),
+    { encoding: 'utf8', mode: 0o600 }
+  );
+
+  return { repo: cleanRepo, hasToken: Boolean(nextToken) };
+}
+
+function emitUpdaterState(patch) {
+  updaterState = { ...updaterState, ...patch, currentVersion: app.getVersion(), isPortable: IS_PORTABLE };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('lumina:updater-state-changed', updaterState);
+  }
+  return updaterState;
+}
+
+function normalizeReleaseNotes(notes) {
+  if (!notes) return undefined;
+  if (typeof notes === 'string') return stripHtml(notes).slice(0, 600);
+  if (Array.isArray(notes)) {
+    return notes
+      .map((item) => (item && item.note ? stripHtml(item.note) : ''))
+      .filter(Boolean)
+      .join(' ')
+      .slice(0, 600);
+  }
+  return undefined;
+}
+
+function configureAutoUpdaterFeed() {
+  const { repo, token } = readUpdaterConfig();
+  if (!repo) {
+    emitUpdaterState({
+      status: 'unconfigured',
+      repo: '',
+      hasToken: Boolean(token),
+      errorMessage: undefined,
+    });
+    return false;
+  }
+
+  if (!autoUpdater) {
+    emitUpdaterState({
+      status: 'error',
+      repo,
+      hasToken: Boolean(token),
+      errorMessage: 'Módulo de atualização disponível apenas no aplicativo instalado.',
+    });
+    return false;
+  }
+
+  const [owner, repoName] = repo.split('/');
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.setFeedURL({
+    provider: 'github',
+    owner,
+    repo: repoName,
+    private: Boolean(token),
+    ...(token ? { token } : {}),
+  });
+
+  emitUpdaterState({
+    repo,
+    hasToken: Boolean(token),
+    status: updaterState.status === 'unconfigured' ? 'idle' : updaterState.status,
+  });
+  return true;
+}
+
+function initAutoUpdaterEvents() {
+  if (updaterInitialized || !autoUpdater) return;
+  updaterInitialized = true;
+
+  autoUpdater.on('checking-for-update', () => {
+    emitUpdaterState({ status: 'checking', errorMessage: undefined });
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    emitUpdaterState({
+      status: 'available',
+      availableVersion: info && info.version ? String(info.version) : undefined,
+      releaseNotes: normalizeReleaseNotes(info && info.releaseNotes),
+      downloadPercent: 0,
+      errorMessage: undefined,
+      lastCheckedAt: Date.now(),
+    });
+  });
+
+  autoUpdater.on('update-not-available', () => {
+    emitUpdaterState({
+      status: 'up-to-date',
+      availableVersion: undefined,
+      downloadPercent: undefined,
+      errorMessage: undefined,
+      lastCheckedAt: Date.now(),
+    });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    emitUpdaterState({
+      status: 'downloading',
+      downloadPercent: Math.round(Number(progress && progress.percent) || 0),
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    emitUpdaterState({
+      status: 'downloaded',
+      availableVersion: info && info.version ? String(info.version) : updaterState.availableVersion,
+      downloadPercent: 100,
+      errorMessage: undefined,
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    const msg = err && err.message ? String(err.message) : 'Erro ao verificar atualização.';
+    const friendly =
+      msg.includes('404') || msg.includes('401') || msg.includes('403')
+        ? 'Não foi possível acessar a Release no GitHub. Verifique o nome do repositório e se o token tem permissão Contents (Read-only).'
+        : msg.includes('ENOTFOUND') || msg.includes('ERR_INTERNET_DISCONNECTED')
+          ? 'Sem conexão com a internet para verificar atualizações.'
+          : msg.slice(0, 220);
+    emitUpdaterState({
+      status: 'error',
+      errorMessage: friendly,
+      lastCheckedAt: Date.now(),
+    });
+  });
+}
+
+async function runUpdateCheck() {
+  initAutoUpdaterEvents();
+  if (IS_DEV) {
+    return emitUpdaterState({
+      status: 'error',
+      errorMessage: 'A auto-atualização funciona apenas no aplicativo Windows instalado (.exe).',
+    });
+  }
+  const ok = configureAutoUpdaterFeed();
+  if (!ok || !autoUpdater) return updaterState;
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (err) {
+    emitUpdaterState({
+      status: 'error',
+      errorMessage: err instanceof Error ? err.message.slice(0, 220) : 'Falha ao consultar o GitHub.',
+    });
+  }
+  return updaterState;
+}
+
 app.whenReady().then(async () => {
   if (!IS_DEV) {
     appBaseUrl = await startEmbeddedServer();
@@ -658,11 +885,74 @@ app.whenReady().then(async () => {
     closeOutputWindow(kind === 'stage' ? 'stage' : 'projector')
   );
 
+  // Auto-updater IPC bridge
+  ipcMain.handle('lumina:updater-get-state', () => {
+    configureAutoUpdaterFeed();
+    return updaterState;
+  });
+
+  ipcMain.handle('lumina:updater-save-config', (_event, payload) => {
+    try {
+      const saved = writeUpdaterConfig(payload || {});
+      emitUpdaterState({
+        repo: saved.repo,
+        hasToken: saved.hasToken,
+        status: saved.repo ? 'idle' : 'unconfigured',
+        errorMessage: undefined,
+      });
+      configureAutoUpdaterFeed();
+      return updaterState;
+    } catch (err) {
+      return emitUpdaterState({
+        status: 'error',
+        errorMessage: err instanceof Error ? err.message : 'Erro ao salvar configuração.',
+      });
+    }
+  });
+
+  ipcMain.handle('lumina:updater-check', async () => runUpdateCheck());
+
+  ipcMain.handle('lumina:updater-download', async () => {
+    if (IS_PORTABLE) {
+      return emitUpdaterState({
+        status: 'error',
+        errorMessage: 'A versão portátil não substitui arquivos automaticamente. Use o instalador Setup.exe para auto-atualização.',
+      });
+    }
+    if (!autoUpdater) return updaterState;
+    try {
+      emitUpdaterState({ status: 'downloading', downloadPercent: 0, errorMessage: undefined });
+      await autoUpdater.downloadUpdate();
+    } catch (err) {
+      emitUpdaterState({
+        status: 'error',
+        errorMessage: err instanceof Error ? err.message.slice(0, 220) : 'Falha ao baixar atualização.',
+      });
+    }
+    return updaterState;
+  });
+
+  ipcMain.handle('lumina:updater-install', () => {
+    if (autoUpdater && updaterState.status === 'downloaded') {
+      autoUpdater.quitAndInstall(false, true);
+    }
+  });
+
   screen.on('display-added', notifyDisplaysChanged);
   screen.on('display-removed', notifyDisplaysChanged);
   screen.on('display-metrics-changed', notifyDisplaysChanged);
 
   createMainWindow();
+
+  // Quiet background check 5 seconds after launch if repo is configured (never downloads automatically)
+  if (!IS_DEV) {
+    setTimeout(() => {
+      const cfg = readUpdaterConfig();
+      if (cfg.repo) {
+        void runUpdateCheck();
+      }
+    }, 5000);
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

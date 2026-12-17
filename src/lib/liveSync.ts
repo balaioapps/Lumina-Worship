@@ -1,12 +1,39 @@
 import { DEFAULT_NOTICES } from '../data/defaultNotices';
 import { DEFAULT_SONGS } from '../data/defaultSongs';
-import type { LiveOutputState, NoticeItem, ServiceItem, Song } from '../types/worship';
+import type {
+  LiveOutputState,
+  NoticeItem,
+  PixOfferConfig,
+  ServiceItem,
+  Song,
+  WorshipService,
+} from '../types/worship';
 
 export const SYNC_CHANNEL_NAME = 'lumina-live-sync';
 export const LIVE_STATE_STORAGE_KEY = 'lumina_live_state_v1';
 export const SONGS_STORAGE_KEY = 'lumina_songs_v1';
 export const NOTICES_STORAGE_KEY = 'lumina_notices_v1';
 export const SERVICE_STORAGE_KEY = 'lumina_service_order_v1';
+export const SERVICES_STORAGE_KEY = 'lumina_services_v2';
+export const PIX_CONFIG_STORAGE_KEY = 'lumina_pix_config_v1';
+
+export const DEFAULT_PIX_CONFIG: PixOfferConfig = {
+  headline: 'Dízimos e Ofertas',
+  subtitle: 'Aponte a câmera do celular para contribuir via PIX',
+  pixKey: '00.000.000/0001-00',
+  merchantName: 'IGREJA LUMINA WORSHIP',
+  merchantCity: 'SAO PAULO',
+  bankInfo: 'Banco do Brasil · Ag 0001 · CC 12345-6',
+  verseText: '“Cada um contribua segundo propôs no seu coração.” — 2 Coríntios 9:7',
+};
+
+function todayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutputState {
   const firstSong = songs[0];
@@ -45,6 +72,15 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
       durationSeconds: 300,
       remainingSeconds: 300,
       targetTimestamp: null,
+    },
+    preacherTimer: {
+      active: false,
+      running: false,
+      durationSeconds: 2400, // 40 min
+      remainingSeconds: 2400,
+      targetTimestamp: null,
+      warningThresholdSeconds: 300, // 5 min amber warning
+      allowOvertime: true,
     },
     stageAlert: null,
     settings: {
@@ -127,6 +163,111 @@ export function saveServiceOrder(items: ServiceItem[]) {
   }
 }
 
+export function loadServices(songs: Song[]): WorshipService[] {
+  try {
+    const raw = localStorage.getItem(SERVICES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed as WorshipService[];
+      }
+    }
+  } catch {
+    // migrate below
+  }
+
+  // Seamless migration from legacy single service order
+  const legacyItems = loadServiceOrder(songs);
+  const initial: WorshipService = {
+    id: `service-${Date.now().toString(36)}`,
+    name: 'Culto de Celebração',
+    date: todayIsoDate(),
+    notes: '',
+    items: legacyItems,
+    updatedAt: Date.now(),
+  };
+  saveServices([initial]);
+  return [initial];
+}
+
+export function saveServices(services: WorshipService[]) {
+  try {
+    localStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(services));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadPixConfig(): PixOfferConfig {
+  try {
+    const raw = localStorage.getItem(PIX_CONFIG_STORAGE_KEY);
+    if (!raw) return DEFAULT_PIX_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<PixOfferConfig>;
+    return { ...DEFAULT_PIX_CONFIG, ...parsed };
+  } catch {
+    return DEFAULT_PIX_CONFIG;
+  }
+}
+
+export function savePixConfig(config: PixOfferConfig) {
+  try {
+    localStorage.setItem(PIX_CONFIG_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // ignore
+  }
+}
+
+export interface ChurchBackupPayload {
+  format: 'lumina-worship-backup';
+  version: 3;
+  exportedAt: string;
+  songs: Song[];
+  services: WorshipService[];
+  notices: NoticeItem[];
+  pixConfig: PixOfferConfig;
+}
+
+export function exportChurchBackupJson(data: {
+  songs: Song[];
+  services: WorshipService[];
+  notices: NoticeItem[];
+  pixConfig: PixOfferConfig;
+}) {
+  const payload: ChurchBackupPayload = {
+    format: 'lumina-worship-backup',
+    version: 3,
+    exportedAt: new Date().toISOString(),
+    ...data,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `lumina-backup-igreja-${todayIsoDate()}.json`;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function parseChurchBackupJson(rawText: string): ChurchBackupPayload | null {
+  try {
+    const parsed = JSON.parse(rawText) as Partial<ChurchBackupPayload>;
+    if (parsed && parsed.format === 'lumina-worship-backup' && Array.isArray(parsed.songs)) {
+      return {
+        format: 'lumina-worship-backup',
+        version: 3,
+        exportedAt: parsed.exportedAt || new Date().toISOString(),
+        songs: parsed.songs,
+        services: Array.isArray(parsed.services) ? parsed.services : [],
+        notices: Array.isArray(parsed.notices) ? parsed.notices : [],
+        pixConfig: parsed.pixConfig ? { ...DEFAULT_PIX_CONFIG, ...parsed.pixConfig } : DEFAULT_PIX_CONFIG,
+      };
+    }
+  } catch {
+    // invalid json
+  }
+  return null;
+}
+
 export function loadLiveState(fallbackSongs: Song[] = DEFAULT_SONGS): LiveOutputState {
   try {
     const raw = localStorage.getItem(LIVE_STATE_STORAGE_KEY);
@@ -137,6 +278,18 @@ export function loadLiveState(fallbackSongs: Song[] = DEFAULT_SONGS): LiveOutput
       return {
         ...defaults,
         ...parsed,
+        countdown: {
+          ...defaults.countdown,
+          ...(parsed.countdown ?? {}),
+        },
+        preacherTimer: {
+          ...defaults.preacherTimer,
+          ...(parsed.preacherTimer ?? {}),
+        },
+        lowerThird: {
+          ...defaults.lowerThird,
+          ...(parsed.lowerThird ?? {}),
+        },
         settings: {
           ...defaults.settings,
           ...parsed.settings,

@@ -24,6 +24,19 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function formatPreacherTimer(seconds: number): string {
+  const isOvertime = seconds < 0;
+  const abs = Math.abs(Math.trunc(seconds));
+  const hrs = Math.floor(abs / 3600);
+  const mins = Math.floor((abs % 3600) / 60);
+  const secs = abs % 60;
+  const prefix = isOvertime ? '+' : '';
+  if (hrs > 0) {
+    return `${prefix}${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${prefix}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function StageReturnScreen() {
   const [liveState, setLiveState] = useState<LiveOutputState>(() => loadLiveState());
   const [now, setNow] = useState(() => new Date());
@@ -97,6 +110,20 @@ export function StageReturnScreen() {
       ? Math.max(0, Math.ceil((liveState.countdown.targetTimestamp - now.getTime()) / 1000))
       : liveState.countdown.remainingSeconds;
 
+  const preacher = liveState.preacherTimer;
+  const preacherSeconds = (() => {
+    if (!preacher) return 0;
+    if (preacher.running && preacher.targetTimestamp) {
+      const diff = Math.ceil((preacher.targetTimestamp - now.getTime()) / 1000);
+      return preacher.allowOvertime ? diff : Math.max(0, diff);
+    }
+    return preacher.remainingSeconds;
+  })();
+
+  const preacherOvertime = preacherSeconds < 0;
+  const preacherWarning =
+    !preacherOvertime && preacherSeconds <= (preacher?.warningThresholdSeconds ?? 300);
+
   let currentLabel = 'Aguardando projeção';
   let currentText = '';
   let nextText = '';
@@ -114,17 +141,31 @@ export function StageReturnScreen() {
       liveState.content.endVerse > liveState.content.startVerse
         ? `${liveState.content.bookName} ${liveState.content.chapter}:${liveState.content.startVerse}–${liveState.content.endVerse}`
         : `${liveState.content.bookName} ${liveState.content.chapter}:${liveState.content.startVerse}`;
-    currentLabel = `${ref} · ${liveState.content.translation}`;
+    currentLabel = liveState.content.secondaryTranslation
+      ? `${ref} · ${liveState.content.translation} / ${liveState.content.secondaryTranslation}`
+      : `${ref} · ${liveState.content.translation}`;
     currentText = liveState.content.text;
     nextText = liveState.content.nextPreview || '';
   } else if (liveState.content.kind === 'notice') {
     currentLabel = `Aviso · ${liveState.content.title}`;
     currentText = liveState.content.body || liveState.content.title;
+  } else if (liveState.content.kind === 'media') {
+    currentLabel = `${liveState.content.mediaKind === 'video' ? 'Vídeo em Tela Cheia' : 'Imagem em Tela Cheia'}`;
+    currentText = liveState.content.name;
+    nextText = liveState.content.mediaKind === 'video'
+      ? liveState.content.playing
+        ? 'Vídeo em reprodução no telão'
+        : 'Vídeo pausado'
+      : 'Arte de aviso no telão';
+  } else if (liveState.content.kind === 'pix') {
+    currentLabel = 'Dízimos e Ofertas · PIX';
+    currentText = `${liveState.content.config.headline} — ${liveState.content.config.pixKey}`;
+    nextText = liveState.content.config.merchantName;
   }
 
   return (
     <div className="flex h-screen w-screen flex-col justify-between overflow-hidden bg-[#050709] p-8 text-white select-none">
-      {/* Top Stage Header: Song/Ref + Live Clock + Countdown */}
+      {/* Top Stage Header: Song/Ref + Preacher Timer + Live Clock + Countdown */}
       <header className="flex items-center justify-between gap-6 border-b border-[#1E2630] pb-5">
         <div className="min-w-0">
           <div className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
@@ -134,6 +175,47 @@ export function StageReturnScreen() {
         </div>
 
         <div className="flex shrink-0 items-center gap-8">
+          {/* Exclusive Preacher Timer (NEVER shown on congregation projector) */}
+          {preacher?.active && (
+            <div
+              className={`rounded-xl border px-5 py-2.5 text-right transition-colors ${
+                preacherOvertime
+                  ? 'border-rose-500/80 bg-rose-500/20'
+                  : preacherWarning
+                    ? 'border-amber-500/75 bg-amber-500/18'
+                    : 'border-emerald-500/40 bg-emerald-500/10'
+              }`}
+            >
+              <div
+                className={`text-[11px] font-bold uppercase tracking-[0.2em] ${
+                  preacherOvertime
+                    ? 'text-rose-300'
+                    : preacherWarning
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
+                }`}
+              >
+                {preacherOvertime
+                  ? 'Tempo Encerrado'
+                  : preacherWarning
+                    ? 'Últimos Minutos'
+                    : 'Tempo de Pregação'}
+                {!preacher.running ? ' · Pausado' : ''}
+              </div>
+              <div
+                className={`font-mono text-5xl font-bold leading-none tabular-nums ${
+                  preacherOvertime
+                    ? 'text-rose-200'
+                    : preacherWarning
+                      ? 'text-amber-200'
+                      : 'text-white'
+                }`}
+              >
+                {formatPreacherTimer(preacherSeconds)}
+              </div>
+            </div>
+          )}
+
           {liveState.countdown.active && (
             <div className="text-right">
               <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-400">

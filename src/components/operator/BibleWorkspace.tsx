@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, ListPlus, Loader2, Search } from 'lucide-react';
+import { BookOpen, Columns2, ListPlus, Loader2, Search } from 'lucide-react';
 import { BIBLE_BOOKS, getBibleBookById, parseBibleReference } from '../../data/bibleBooks';
 import { fetchBibleChapter } from '../../data/offlineBible';
 import type { BibleTranslation, BibleVerse, LiveOutputState } from '../../types/worship';
@@ -15,6 +15,8 @@ interface BibleWorkspaceProps {
     endVerse: number;
     text: string;
     nextPreview?: string | null;
+    secondaryTranslation?: BibleTranslation;
+    secondaryText?: string;
   }) => void;
   onAddBibleToService: (payload: {
     bookId: number;
@@ -35,6 +37,8 @@ interface BibleWorkspaceProps {
     bookName: string;
     chapter: number;
     verses: BibleVerse[];
+    secondaryTranslation?: BibleTranslation;
+    secondaryVerses?: BibleVerse[];
   }) => void;
 }
 
@@ -51,6 +55,12 @@ const TRANSLATIONS: { id: BibleTranslation; label: string; full: string }[] = [
   { id: 'NTLH', label: 'NTLH', full: 'Nova Tradução na Linguagem de Hoje' },
 ];
 
+function getDefaultSecondary(primary: BibleTranslation): BibleTranslation {
+  if (primary === 'NVI') return 'NTLH';
+  if (primary === 'ARA') return 'NVI';
+  return 'NVI';
+}
+
 export function BibleWorkspace({
   liveState,
   onProjectBible,
@@ -61,12 +71,21 @@ export function BibleWorkspace({
   const [translation, setTranslation] = useState<BibleTranslation>(
     initialSelection?.translation ?? 'NVI'
   );
+  const [compareMode, setCompareMode] = useState<boolean>(
+    () => liveState.content.kind === 'bible' && Boolean(liveState.content.secondaryTranslation)
+  );
+  const [secondaryTranslation, setSecondaryTranslation] = useState<BibleTranslation>(() =>
+    liveState.content.kind === 'bible' && liveState.content.secondaryTranslation
+      ? liveState.content.secondaryTranslation
+      : getDefaultSecondary(initialSelection?.translation ?? 'NVI')
+  );
   const [bookId, setBookId] = useState<number>(initialSelection?.bookId ?? 19); // Salmos
   const [chapter, setChapter] = useState<number>(initialSelection?.chapter ?? 23);
   const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'AT' | 'NT'>('ALL');
   const [bookFilter, setBookFilter] = useState('');
   const [quickQuery, setQuickQuery] = useState('');
   const [verses, setVerses] = useState<BibleVerse[]>([]);
+  const [secondaryVerses, setSecondaryVerses] = useState<BibleVerse[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedRangeStart, setSelectedRangeStart] = useState<number | null>(null);
@@ -88,22 +107,41 @@ export function BibleWorkspace({
   }, [initialSelection]);
 
   const loadChapter = useCallback(
-    async (tr: BibleTranslation, bId: number, ch: number, autoUpdateLive: boolean) => {
+    async (
+      tr: BibleTranslation,
+      bId: number,
+      ch: number,
+      dualEnabled: boolean,
+      secTr: BibleTranslation,
+      autoUpdateLive: boolean
+    ) => {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetchBibleChapter(tr, bId, ch);
-        setVerses(res.verses);
+        const effectiveSecTr = secTr === tr ? getDefaultSecondary(tr) : secTr;
+        const [primaryRes, secondaryRes] = await Promise.all([
+          fetchBibleChapter(tr, bId, ch),
+          dualEnabled
+            ? fetchBibleChapter(effectiveSecTr, bId, ch).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+
+        const secList = secondaryRes?.verses ?? [];
+        setVerses(primaryRes.verses);
+        setSecondaryVerses(secList);
+
         const loadedBook = getBibleBookById(bId);
         onChapterLoaded?.({
           translation: tr,
           bookId: bId,
           bookName: loadedBook.name,
           chapter: ch,
-          verses: res.verses,
+          verses: primaryRes.verses,
+          secondaryTranslation: dualEnabled && secList.length > 0 ? effectiveSecTr : undefined,
+          secondaryVerses: dualEnabled && secList.length > 0 ? secList : undefined,
         });
 
-        // If the live projector is currently displaying this same chapter, seamlessly update its translation!
+        // If the live projector is currently displaying this same chapter, seamlessly update its translation(s)!
         if (
           autoUpdateLive &&
           liveState.content.kind === 'bible' &&
@@ -112,9 +150,13 @@ export function BibleWorkspace({
         ) {
           const startV = liveState.content.startVerse;
           const endV = liveState.content.endVerse;
-          const matching = res.verses.filter((v) => v.verse >= startV && v.verse <= endV);
+          const matching = primaryRes.verses.filter((v) => v.verse >= startV && v.verse <= endV);
           if (matching.length > 0) {
-            const nextV = res.verses.find((v) => v.verse === endV + 1);
+            const nextV = primaryRes.verses.find((v) => v.verse === endV + 1);
+            const secMatching =
+              dualEnabled && secList.length > 0
+                ? secList.filter((v) => v.verse >= startV && v.verse <= endV)
+                : [];
             onProjectBible({
               translation: tr,
               bookId: bId,
@@ -124,12 +166,19 @@ export function BibleWorkspace({
               endVerse: endV,
               text: matching.map((v) => v.text).join(' '),
               nextPreview: nextV ? `${loadedBook.abbrev} ${ch}:${nextV.verse} — ${nextV.text}` : null,
+              secondaryTranslation:
+                dualEnabled && secMatching.length > 0 ? effectiveSecTr : undefined,
+              secondaryText:
+                dualEnabled && secMatching.length > 0
+                  ? secMatching.map((v) => v.text).join(' ')
+                  : undefined,
             });
           }
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Erro ao carregar capítulo.');
         setVerses([]);
+        setSecondaryVerses([]);
       } finally {
         setLoading(false);
       }
@@ -138,9 +187,9 @@ export function BibleWorkspace({
   );
 
   useEffect(() => {
-    void loadChapter(translation, bookId, chapter, false);
+    void loadChapter(translation, bookId, chapter, compareMode, secondaryTranslation, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookId, chapter, translation]);
+  }, [bookId, chapter, translation, compareMode, secondaryTranslation]);
 
   // If user searched a direct reference with a verse number, project it once chapter loads
   useEffect(() => {
@@ -148,6 +197,9 @@ export function BibleWorkspace({
       const target = verses.find((v) => v.verse === pendingHighlightVerse);
       if (target) {
         const nextV = verses.find((v) => v.verse === target.verse + 1);
+        const secTarget = compareMode
+          ? secondaryVerses.find((v) => v.verse === target.verse)
+          : undefined;
         onProjectBible({
           translation,
           bookId,
@@ -157,15 +209,46 @@ export function BibleWorkspace({
           endVerse: target.verse,
           text: target.text,
           nextPreview: nextV ? `${activeBook.abbrev} ${chapter}:${nextV.verse} — ${nextV.text}` : null,
+          secondaryTranslation: secTarget ? secondaryTranslation : undefined,
+          secondaryText: secTarget ? secTarget.text : undefined,
         });
       }
       setPendingHighlightVerse(null);
     }
-  }, [pendingHighlightVerse, verses, translation, bookId, activeBook, chapter, onProjectBible]);
+  }, [
+    pendingHighlightVerse,
+    verses,
+    secondaryVerses,
+    compareMode,
+    secondaryTranslation,
+    translation,
+    bookId,
+    activeBook,
+    chapter,
+    onProjectBible,
+  ]);
 
   const handleTranslationSwitch = (nextTr: BibleTranslation) => {
     setTranslation(nextTr);
-    void loadChapter(nextTr, bookId, chapter, true);
+    const nextSec = secondaryTranslation === nextTr ? getDefaultSecondary(nextTr) : secondaryTranslation;
+    if (nextSec !== secondaryTranslation) setSecondaryTranslation(nextSec);
+    void loadChapter(nextTr, bookId, chapter, compareMode, nextSec, true);
+  };
+
+  const handleToggleCompareMode = () => {
+    const nextDual = !compareMode;
+    const nextSec =
+      secondaryTranslation === translation
+        ? getDefaultSecondary(translation)
+        : secondaryTranslation;
+    setSecondaryTranslation(nextSec);
+    setCompareMode(nextDual);
+    void loadChapter(translation, bookId, chapter, nextDual, nextSec, true);
+  };
+
+  const handleSecondarySwitch = (nextSec: BibleTranslation) => {
+    setSecondaryTranslation(nextSec);
+    void loadChapter(translation, bookId, chapter, true, nextSec, true);
   };
 
   const handleQuickSearchSubmit = async (e: React.FormEvent) => {
@@ -226,6 +309,11 @@ export function BibleWorkspace({
     const combinedText = slice.map((v) => v.text).join(' ');
     const nextV = verses.find((v) => v.verse === end + 1);
 
+    const secSlice =
+      compareMode && secondaryVerses.length > 0
+        ? secondaryVerses.filter((v) => v.verse >= start && v.verse <= end)
+        : [];
+
     onProjectBible({
       translation,
       bookId,
@@ -235,6 +323,8 @@ export function BibleWorkspace({
       endVerse: end,
       text: combinedText,
       nextPreview: nextV ? `${activeBook.abbrev} ${chapter}:${nextV.verse} — ${nextV.text}` : null,
+      secondaryTranslation: secSlice.length > 0 ? secondaryTranslation : undefined,
+      secondaryText: secSlice.length > 0 ? secSlice.map((v) => v.text).join(' ') : undefined,
     });
   };
 
@@ -251,13 +341,21 @@ export function BibleWorkspace({
     });
   }, [testamentFilter, bookFilter]);
 
+  const secondaryMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const v of secondaryVerses) {
+      map.set(v.verse, v.text);
+    }
+    return map;
+  }, [secondaryVerses]);
+
   const liveBible = liveState.content.kind === 'bible' ? liveState.content : null;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-[#090C10]">
       {/* Top Bible Command Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117] px-5 py-3">
-        <form onSubmit={handleQuickSearchSubmit} className="flex min-w-[260px] flex-1 items-center gap-2">
+        <form onSubmit={handleQuickSearchSubmit} className="flex min-w-[240px] flex-1 items-center gap-2">
           <div className="relative flex-1 max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
             <input
@@ -289,26 +387,55 @@ export function BibleWorkspace({
           )}
         </form>
 
-        {/* Live Translation Switcher (NVI · ARA · NTLH) */}
-        <div className="flex shrink-0 items-center gap-1 rounded-lg bg-[#090C10] p-1">
-          {TRANSLATIONS.map((tr) => {
-            const active = translation === tr.id;
-            return (
-              <button
-                key={tr.id}
-                type="button"
-                title={tr.full}
-                onClick={() => handleTranslationSwitch(tr.id)}
-                className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-emerald-600 text-white'
-                    : 'text-[#8A96A6] hover:text-white'
-                }`}
-              >
-                {tr.label}
-              </button>
-            );
-          })}
+        {/* Live Translation Switcher + Dual Side-by-Side Comparison */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1 rounded-lg bg-[#090C10] p-1">
+            {TRANSLATIONS.map((tr) => {
+              const active = translation === tr.id;
+              return (
+                <button
+                  key={tr.id}
+                  type="button"
+                  title={tr.full}
+                  onClick={() => handleTranslationSwitch(tr.id)}
+                  className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active ? 'bg-emerald-600 text-white' : 'text-[#8A96A6] hover:text-white'
+                  }`}
+                >
+                  {tr.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleToggleCompareMode}
+            title="Projetar duas traduções da Bíblia lado a lado no telão"
+            className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+              compareMode
+                ? 'border-emerald-500/60 bg-emerald-600/20 text-emerald-200'
+                : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+            }`}
+          >
+            <Columns2 className="h-3.5 w-3.5" />
+            2 Versões
+          </button>
+
+          {compareMode && (
+            <select
+              value={secondaryTranslation}
+              onChange={(e) => handleSecondarySwitch(e.target.value as BibleTranslation)}
+              aria-label="Segunda tradução lado a lado"
+              className="h-9 rounded-lg border border-emerald-500/40 bg-[#090C10] px-2.5 text-xs font-semibold text-emerald-300 focus:border-emerald-500 focus:outline-none"
+            >
+              {TRANSLATIONS.filter((t) => t.id !== translation).map((tr) => (
+                <option key={tr.id} value={tr.id}>
+                  + {tr.label}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
 
@@ -411,7 +538,9 @@ export function BibleWorkspace({
                   ? `Resultados para "${quickQuery}" (${keywordResults.length})`
                   : `${activeBook.name} ${chapter}`}
               </span>
-              <span className="text-xs text-[#8A96A6]">· {translation}</span>
+              <span className="text-xs text-[#8A96A6]">
+                · {compareMode ? `${translation} + ${secondaryTranslation}` : translation}
+              </span>
             </div>
             {keywordResults === null && (
               <span className="text-[11px] text-[#8A96A6]">
@@ -489,6 +618,7 @@ export function BibleWorkspace({
                     v.verse <= liveBible.endVerse &&
                     !liveState.logoMode &&
                     !liveState.countdown.active;
+                  const secText = compareMode ? secondaryMap.get(v.verse) : undefined;
 
                   return (
                     <div
@@ -515,7 +645,17 @@ export function BibleWorkspace({
                       >
                         {v.verse}
                       </span>
-                      <p className="min-w-0 flex-1 text-sm leading-relaxed">{v.text}</p>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <p className="text-sm leading-relaxed">{v.text}</p>
+                        {secText && (
+                          <p className="border-t border-white/8 pt-1.5 text-xs leading-relaxed text-[#94A3B8]">
+                            <span className="mr-1.5 font-mono text-[10px] font-bold uppercase text-emerald-400/90">
+                              {secondaryTranslation}
+                            </span>
+                            {secText}
+                          </p>
+                        )}
+                      </div>
                       <div className="flex shrink-0 items-center gap-2">
                         {isLive && (
                           <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">

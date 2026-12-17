@@ -2,9 +2,11 @@ import { useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
+  Calendar,
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   Download,
   Edit3,
   Globe,
@@ -22,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { THEME_PRESETS, getThemeById } from '../../data/themes';
-import { exportLibraryToJson, importSongFiles } from '../../lib/songImporter';
+import { importSongFiles } from '../../lib/songImporter';
 import { parseKineticSlide } from '../../lib/typographyEngine';
 import type {
   CustomMediaBg,
@@ -32,15 +34,24 @@ import type {
   Song,
   SongSlide,
   TypographyStyle,
+  WorshipService,
 } from '../../types/worship';
 
 interface SongsWorkspaceProps {
   songs: Song[];
-  serviceOrder: ServiceItem[];
+  services: WorshipService[];
+  activeServiceId: string;
   selectedSongId: string;
   liveState: LiveOutputState;
   customMedia: CustomMediaBg[];
   onSelectSong: (songId: string) => void;
+  onSelectService: (serviceId: string) => void;
+  onCreateService: (name: string, date: string) => void;
+  onDuplicateService: (serviceId: string) => void;
+  onUpdateServiceMeta: (serviceId: string, patch: { name?: string; date?: string }) => void;
+  onDeleteService: (serviceId: string) => void;
+  onExportFullBackup: () => void;
+  onImportFullBackup: (rawJson: string) => string;
   onProjectSlide: (song: Song, slideIndex: number) => void;
   onUpdateSlideStyle: (
     songId: string,
@@ -74,13 +85,27 @@ const TYPOGRAPHY_LABELS: { id: TypographyStyle; label: string }[] = [
   { id: 'bold', label: 'Impacto LED' },
 ];
 
+function formatBrDate(isoDate: string): string {
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
 export function SongsWorkspace({
   songs,
-  serviceOrder,
+  services,
+  activeServiceId,
   selectedSongId,
   liveState,
   customMedia,
   onSelectSong,
+  onSelectService,
+  onCreateService,
+  onDuplicateService,
+  onUpdateServiceMeta,
+  onDeleteService,
+  onExportFullBackup,
+  onImportFullBackup,
   onProjectSlide,
   onUpdateSlideStyle,
   onUpdateSlideText,
@@ -102,7 +127,19 @@ export function SongsWorkspace({
   const [isDragging, setIsDragging] = useState(false);
   const [editingSlideId, setEditingSlideId] = useState<string | null>(null);
   const [draftSlideText, setDraftSlideText] = useState('');
+  const [creatingService, setCreatingService] = useState(false);
+  const [newServiceName, setNewServiceName] = useState('');
+  const [newServiceDate, setNewServiceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [editingServiceMeta, setEditingServiceMeta] = useState(false);
+  const [editServiceName, setEditServiceName] = useState('');
+  const [editServiceDate, setEditServiceDate] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeService = useMemo(
+    () => services.find((s) => s.id === activeServiceId) ?? services[0],
+    [services, activeServiceId]
+  );
+  const serviceOrder = activeService?.items ?? [];
 
   const selectedSong = useMemo(
     () => songs.find((s) => s.id === selectedSongId) ?? songs[0] ?? null,
@@ -203,6 +240,22 @@ export function SongsWorkspace({
   };
 
   const handleFiles = async (files: FileList | File[]) => {
+    const fileArray = Array.from(files);
+    // Support restoring a full Lumina Worship v3 church backup JSON directly
+    if (fileArray.length === 1 && fileArray[0].name.toLowerCase().endsWith('.json')) {
+      try {
+        const raw = await fileArray[0].text();
+        if (raw.includes('"lumina-worship-backup"')) {
+          const msg = onImportFullBackup(raw);
+          setImportFeedback(msg);
+          window.setTimeout(() => setImportFeedback(null), 5000);
+          return;
+        }
+      } catch {
+        // fall back to standard song importer
+      }
+    }
+
     const result = await importSongFiles(files);
     if (result.songs.length > 0) {
       onImportBatchSongs(result.songs);
@@ -225,7 +278,7 @@ export function SongsWorkspace({
     <div className="flex h-full min-h-0 flex-1 overflow-hidden">
       {/* Left Library / Service Order Pane */}
       <div
-        className={`flex w-[300px] shrink-0 flex-col border-r border-[#222B36] bg-[#0D1117] transition-colors ${
+        className={`flex w-[308px] shrink-0 flex-col border-r border-[#222B36] bg-[#0D1117] transition-colors ${
           isDragging ? 'bg-emerald-950/30' : ''
         }`}
         onDragOver={(e) => {
@@ -264,11 +317,11 @@ export function SongsWorkspace({
                   : 'text-[#8A96A6] hover:text-white'
               }`}
             >
-              Roteiro ({serviceOrder.length})
+              Cultos ({services.length})
             </button>
           </div>
 
-          {listMode === 'songs' && (
+          {listMode === 'songs' ? (
             <>
               {/* Search */}
               <div className="relative mt-2.5">
@@ -309,23 +362,25 @@ export function SongsWorkspace({
                 </button>
               </div>
 
-              {/* Batch Import / Backup Row */}
+              {/* Batch Import / Full Church Backup Row */}
               <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#8A96A6]">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
+                  title="Importar letras (.txt, .xml, .sng) ou restaurar backup completo (.json)"
                   className="flex items-center gap-1 transition-colors hover:text-emerald-400"
                 >
                   <Upload className="h-3 w-3" />
-                  Importar .txt / .json / .xml
+                  Importar / Restaurar
                 </button>
                 <button
                   type="button"
-                  onClick={() => exportLibraryToJson(songs)}
+                  onClick={onExportFullBackup}
+                  title="Baixar backup completo (músicas, cultos, avisos e PIX)"
                   className="flex items-center gap-1 transition-colors hover:text-white"
                 >
                   <Download className="h-3 w-3" />
-                  Backup
+                  Backup Igreja
                 </button>
                 <input
                   ref={fileInputRef}
@@ -342,6 +397,149 @@ export function SongsWorkspace({
                 />
               </div>
             </>
+          ) : (
+            /* Multiple Dated Services Selector & Controls */
+            <div className="mt-2.5 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <select
+                  value={activeService?.id ?? ''}
+                  onChange={(e) => {
+                    setEditingServiceMeta(false);
+                    onSelectService(e.target.value);
+                  }}
+                  aria-label="Selecionar roteiro de culto"
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-[#222B36] bg-[#090C10] px-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                >
+                  {services.map((svc) => (
+                    <option key={svc.id} value={svc.id}>
+                      {formatBrDate(svc.date)} · {svc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingServiceMeta(false);
+                    setCreatingService((v) => !v);
+                    setNewServiceName('');
+                  }}
+                  className="flex h-7 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-emerald-600 px-2 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                >
+                  <Plus className="h-3 w-3" />
+                  Novo Culto
+                </button>
+                {activeService && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onDuplicateService(activeService.id)}
+                      title="Duplicar este roteiro"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#171E27] text-[#CBD5E1] hover:text-white"
+                    >
+                      <Copy className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreatingService(false);
+                        setEditServiceName(activeService.name);
+                        setEditServiceDate(activeService.date);
+                        setEditingServiceMeta((v) => !v);
+                      }}
+                      title="Renomear culto ou alterar data"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#171E27] text-[#CBD5E1] hover:text-white"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                    {services.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteService(activeService.id)}
+                        title="Excluir roteiro"
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#171E27] text-[#8A96A6] hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {creatingService && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const cleaned = newServiceName.trim() || 'Culto Especial';
+                    onCreateService(cleaned, newServiceDate);
+                    setCreatingService(false);
+                    setNewServiceName('');
+                  }}
+                  className="space-y-2 rounded-lg border border-emerald-500/35 bg-[#090C10] p-2.5"
+                >
+                  <input
+                    type="text"
+                    value={newServiceName}
+                    onChange={(e) => setNewServiceName(e.target.value)}
+                    placeholder="Nome (ex: Culto de Domingo Noite)"
+                    autoFocus
+                    className="h-8 w-full rounded-md border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="date"
+                      value={newServiceDate}
+                      onChange={(e) => setNewServiceDate(e.target.value)}
+                      className="h-8 flex-1 rounded-md border border-[#222B36] bg-[#11161D] px-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="h-8 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500"
+                    >
+                      Criar
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {editingServiceMeta && activeService && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onUpdateServiceMeta(activeService.id, {
+                      name: editServiceName.trim() || activeService.name,
+                      date: editServiceDate || activeService.date,
+                    });
+                    setEditingServiceMeta(false);
+                  }}
+                  className="space-y-2 rounded-lg border border-[#2C3747] bg-[#090C10] p-2.5"
+                >
+                  <input
+                    type="text"
+                    value={editServiceName}
+                    onChange={(e) => setEditServiceName(e.target.value)}
+                    className="h-8 w-full rounded-md border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="date"
+                      value={editServiceDate}
+                      onChange={(e) => setEditServiceDate(e.target.value)}
+                      className="h-8 flex-1 rounded-md border border-[#222B36] bg-[#11161D] px-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="h-8 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500"
+                    >
+                      Salvar
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
 
           {importFeedback && (
@@ -422,7 +620,7 @@ export function SongsWorkspace({
                             e.stopPropagation();
                             onAddToService(song);
                           }}
-                          title="Adicionar ao roteiro do culto"
+                          title="Adicionar ao roteiro do culto ativo"
                           className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] hover:bg-[#222B36] hover:text-emerald-400"
                         >
                           <ListPlus className="h-3.5 w-3.5" />
@@ -457,7 +655,7 @@ export function SongsWorkspace({
             )
           ) : serviceOrder.length === 0 ? (
             <div className="p-6 text-center text-xs text-[#64748B]">
-              Roteiro vazio. Clique no ícone de lista ao lado de uma música no Acervo para montar a ordem do culto.
+              Este roteiro está vazio. Adicione músicas, passagens bíblicas, mídias ou a tela PIX clicando no ícone de lista.
             </div>
           ) : (
             <div className="divide-y divide-[#1A212C]">
@@ -486,7 +684,11 @@ export function SongsWorkspace({
                           ? 'Louvor'
                           : item.type === 'bible'
                             ? 'Bíblia'
-                            : 'Aviso'}
+                            : item.type === 'media'
+                              ? 'Mídia'
+                              : item.type === 'pix'
+                                ? 'Oferta PIX'
+                                : 'Aviso'}
                         {item.subtitle ? ` · ${item.subtitle}` : ''}
                       </div>
                     </div>

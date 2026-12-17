@@ -18,4 +18,14 @@ contextBridge.exposeInMainWorld('luminaDesktop', {
     ipcRenderer.on('lumina:outputs-changed', handler);
     return () => ipcRenderer.removeListener('lumina:outputs-changed', handler);
   },
+  getUpdateState: () => ipcRenderer.invoke('lumina:updater-get-state'),
+  saveUpdaterConfig: (payload) => ipcRenderer.invoke('lumina:updater-save-config', payload),
+  checkForUpdates: () => ipcRenderer.invoke('lumina:updater-check'),
+  downloadUpdate: () => ipcRenderer.invoke('lumina:updater-download'),
+  installUpdate: () => ipcRenderer.invoke('lumina:updater-install'),
+  onUpdateStateChanged: (callback) => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('lumina:updater-state-changed', handler);
+    return () => ipcRenderer.removeListener('lumina:updater-state-changed', handler);
+  },
 });

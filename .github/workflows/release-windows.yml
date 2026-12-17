@@ -1,0 +1,50 @@
+name: Gerar Release Windows (.exe)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Nova versão sem o "v" (ex: 1.1.0). Deixe vazio para usar a versão do package.json'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm install --legacy-peer-deps
+
+      - name: Ajustar versão do package.json (se informada)
+        shell: pwsh
+        if: ${{ inputs.version != '' }}
+        run: |
+          $v = "${{ inputs.version }}".Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Versão inválida: $v. Use o formato 1.1.0"
+          }
+          npm version $v --no-git-tag-version
+
+      - name: Compilar frontend (Vite)
+        run: npm run build
+
+      - name: Gerar instalador .exe e publicar Release no GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win nsis portable --publish always

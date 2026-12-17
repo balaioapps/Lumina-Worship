@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Globe,
+  Image as ImageIcon,
   Megaphone,
   Music,
   Palette,
@@ -11,8 +12,10 @@ import {
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
 import { LiveDirectorPanel } from './components/operator/LiveDirectorPanel';
+import { MediaPixWorkspace } from './components/operator/MediaPixWorkspace';
 import { NoticesWorkspace } from './components/operator/NoticesWorkspace';
 import { OnlineLyricsModal } from './components/operator/OnlineLyricsModal';
+import { OfflineIndicator, PWAInstallButton } from './components/operator/PWAInstallControl';
 import { RemoteControlModal } from './components/operator/RemoteControlModal';
 import { SongEditorModal } from './components/operator/SongEditorModal';
 import { SongsWorkspace } from './components/operator/SongsWorkspace';
@@ -27,27 +30,39 @@ import { useCustomMediaUrl } from './hooks/useCustomMediaUrl';
 import {
   SYNC_CHANNEL_NAME,
   broadcastLiveState,
+  exportChurchBackupJson,
   loadLiveState,
   loadNotices,
-  loadServiceOrder,
+  loadPixConfig,
+  loadServices,
   loadSongs,
+  parseChurchBackupJson,
   saveNotices,
-  saveServiceOrder,
+  savePixConfig,
+  saveServices,
   saveSongs,
   type SyncMessage,
 } from './lib/liveSync';
 import {
   deleteCustomMediaFile,
+  deletePresentationMediaFile,
   loadCustomMediaMeta,
+  loadPresentationMediaMeta,
   saveCustomMediaFile,
+  savePresentationMediaFile,
+  updatePresentationMediaMeta,
 } from './lib/mediaStorage';
 import type {
   BibleTranslation,
   BibleVerse,
   CustomMediaBg,
   LiveOutputState,
+  MediaFitMode,
   NoticeCategory,
   NoticeItem,
+  PixOfferConfig,
+  PreacherTimerState,
+  PresentationMediaItem,
   ProjectionSettings,
   RemoteCommand,
   RemoteSnapshot,
@@ -55,9 +70,10 @@ import type {
   SlideAlignment,
   Song,
   TypographyStyle,
+  WorshipService,
 } from './types/worship';
 
-type OperatorTab = 'songs' | 'bible' | 'notices' | 'themes';
+type OperatorTab = 'songs' | 'bible' | 'notices' | 'media' | 'themes';
 
 interface ActiveBibleChapter {
   translation: BibleTranslation;
@@ -65,7 +81,13 @@ interface ActiveBibleChapter {
   bookName: string;
   chapter: number;
   verses: BibleVerse[];
+  secondaryTranslation?: BibleTranslation;
+  secondaryVerses?: BibleVerse[];
 }
+
+type CarouselSlide =
+  | { kind: 'notice'; notice: NoticeItem }
+  | { kind: 'media'; media: PresentationMediaItem };
 
 function buildRemoteSnapshot(
   state: LiveOutputState,
@@ -103,8 +125,17 @@ function buildRemoteSnapshot(
   }
 
   if (state.content.kind === 'bible') {
-    const { startVerse, endVerse, bookId, chapter, bookName, translation, text, nextPreview } =
-      state.content;
+    const {
+      startVerse,
+      endVerse,
+      bookId,
+      chapter,
+      bookName,
+      translation,
+      secondaryTranslation,
+      text,
+      nextPreview,
+    } = state.content;
     const refRange = startVerse === endVerse ? `${startVerse}` : `${startVerse}-${endVerse}`;
     const hasChapter =
       bibleChapter && bibleChapter.bookId === bookId && bibleChapter.chapter === chapter;
@@ -122,7 +153,7 @@ function buildRemoteSnapshot(
       updatedAt: Date.now(),
       modeLabel: 'Bíblia Sagrada',
       title: `${bookName} ${chapter}:${refRange}`,
-      subtitle: translation,
+      subtitle: secondaryTranslation ? `${translation} / ${secondaryTranslation}` : translation,
       activeIndex,
       currentText: text,
       nextText: nextPreview ?? '',
@@ -143,6 +174,46 @@ function buildRemoteSnapshot(
       subtitle: 'Aviso em tela cheia',
       activeIndex: 0,
       currentText: state.content.body,
+      nextText: '',
+      cues: [],
+      blackout: state.blackout,
+      clearText: state.clearText,
+      logoMode: state.logoMode,
+      canPrev: false,
+      canNext: false,
+    };
+  }
+
+  if (state.content.kind === 'media') {
+    return {
+      updatedAt: Date.now(),
+      modeLabel: state.content.mediaKind === 'video' ? 'Vídeo no Telão' : 'Imagem no Telão',
+      title: state.content.name,
+      subtitle: state.content.mediaKind === 'video'
+        ? state.content.playing
+          ? 'Reproduzindo'
+          : 'Pausado'
+        : 'Tela cheia',
+      activeIndex: 0,
+      currentText: state.content.name,
+      nextText: '',
+      cues: [],
+      blackout: state.blackout,
+      clearText: state.clearText,
+      logoMode: state.logoMode,
+      canPrev: false,
+      canNext: false,
+    };
+  }
+
+  if (state.content.kind === 'pix') {
+    return {
+      updatedAt: Date.now(),
+      modeLabel: 'Dízimos e Ofertas',
+      title: state.content.config.headline,
+      subtitle: 'QR Code PIX',
+      activeIndex: 0,
+      currentText: state.content.config.pixKey,
       nextText: '',
       cues: [],
       blackout: state.blackout,
@@ -174,12 +245,25 @@ function OperatorStudio() {
   const [activeTab, setActiveTab] = useState<OperatorTab>('songs');
   const [songs, setSongs] = useState<Song[]>(() => loadSongs());
   const [notices, setNotices] = useState<NoticeItem[]>(() => loadNotices());
-  const [serviceOrder, setServiceOrder] = useState<ServiceItem[]>(() =>
-    loadServiceOrder(loadSongs())
+  const [services, setServices] = useState<WorshipService[]>(() => loadServices(loadSongs()));
+  const [activeServiceId, setActiveServiceId] = useState<string>(
+    () => loadServices(loadSongs())[0]?.id ?? ''
   );
   const [selectedSongId, setSelectedSongId] = useState<string>(() => loadSongs()[0]?.id ?? '');
   const [liveState, setLiveState] = useState<LiveOutputState>(() => loadLiveState(loadSongs()));
   const [customMedia, setCustomMedia] = useState<CustomMediaBg[]>(() => loadCustomMediaMeta());
+  const [presentationMedia, setPresentationMedia] = useState<PresentationMediaItem[]>(() =>
+    loadPresentationMediaMeta()
+  );
+  const [pixConfig, setPixConfig] = useState<PixOfferConfig>(() => loadPixConfig());
+
+  // Pre-Service Automatic Carousel state
+  const [carouselActive, setCarouselActive] = useState(false);
+  const [carouselIntervalSec, setCarouselIntervalSec] = useState(8);
+  const [carouselSlideIndex, setCarouselSlideIndex] = useState(0);
+  const [carouselNoticeIds, setCarouselNoticeIds] = useState<string[]>(() =>
+    loadNotices().map((n) => n.id)
+  );
 
   const [showOnlineModal, setShowOnlineModal] = useState(false);
   const [onlineSearchQuery, setOnlineSearchQuery] = useState('');
@@ -237,15 +321,108 @@ function OperatorStudio() {
   // Persist local collections
   useEffect(() => saveSongs(songs), [songs]);
   useEffect(() => saveNotices(notices), [notices]);
-  useEffect(() => saveServiceOrder(serviceOrder), [serviceOrder]);
+  useEffect(() => saveServices(services), [services]);
+  useEffect(() => savePixConfig(pixConfig), [pixConfig]);
 
-  // Keep activeBibleChapter hydrated whenever a Bible verse is live (even after reload or keyword search)
+  // Keep activeServiceId valid if services list changes
+  useEffect(() => {
+    if (services.length > 0 && !services.some((s) => s.id === activeServiceId)) {
+      setActiveServiceId(services[0].id);
+    }
+  }, [services, activeServiceId]);
+
+  const mutateActiveServiceItems = useCallback(
+    (updater: (items: ServiceItem[]) => ServiceItem[]) => {
+      setServices((prev) =>
+        prev.map((svc) =>
+          svc.id === activeServiceId
+            ? { ...svc, items: updater(svc.items), updatedAt: Date.now() }
+            : svc
+        )
+      );
+    },
+    [activeServiceId]
+  );
+
+  // Build ordered carousel slides from selected notices + carousel-flagged images
+  const carouselSlides = useMemo<CarouselSlide[]>(() => {
+    const selectedNotices: CarouselSlide[] = notices
+      .filter((n) => carouselNoticeIds.includes(n.id))
+      .map((notice) => ({ kind: 'notice', notice }));
+    const selectedImages: CarouselSlide[] = presentationMedia
+      .filter((m) => m.kind === 'image' && m.includeInCarousel)
+      .map((media) => ({ kind: 'media', media }));
+    return [...selectedImages, ...selectedNotices];
+  }, [notices, carouselNoticeIds, presentationMedia]);
+
+  const projectCarouselSlide = useCallback(
+    (slide: CarouselSlide) => {
+      if (slide.kind === 'notice') {
+        commitLiveState((prev) => ({
+          ...prev,
+          blackout: false,
+          clearText: false,
+          logoMode: false,
+          countdown: { ...prev.countdown, active: false },
+          content: {
+            kind: 'notice',
+            noticeId: slide.notice.id,
+            title: slide.notice.title,
+            body: slide.notice.body,
+            category: slide.notice.category,
+          },
+        }));
+      } else {
+        commitLiveState((prev) => ({
+          ...prev,
+          blackout: false,
+          clearText: false,
+          logoMode: false,
+          countdown: { ...prev.countdown, active: false },
+          content: {
+            kind: 'media',
+            mediaId: slide.media.id,
+            name: slide.media.name,
+            mediaKind: 'image',
+            fit: slide.media.fit,
+            playing: false,
+            muted: true,
+            loop: false,
+          },
+        }));
+      }
+    },
+    [commitLiveState]
+  );
+
+  // Automatic pre-service carousel timer
+  useEffect(() => {
+    if (!carouselActive) return;
+    if (carouselSlides.length === 0) {
+      setCarouselActive(false);
+      return;
+    }
+
+    const safeIdx = carouselSlideIndex % carouselSlides.length;
+    projectCarouselSlide(carouselSlides[safeIdx]);
+
+    if (carouselSlides.length === 1) return;
+
+    const timer = window.setInterval(() => {
+      setCarouselSlideIndex((prev) => (prev + 1) % carouselSlides.length);
+    }, Math.max(3, carouselIntervalSec) * 1000);
+
+    return () => window.clearInterval(timer);
+  }, [carouselActive, carouselSlideIndex, carouselIntervalSec, carouselSlides, projectCarouselSlide]);
+
+  // Keep activeBibleChapter hydrated whenever a Bible verse is live (supports dual translation)
   useEffect(() => {
     if (liveState.content.kind !== 'bible') return;
-    const { translation, bookId, chapter, bookName } = liveState.content;
+    const { translation, secondaryTranslation, bookId, chapter, bookName } = liveState.content;
     if (
       activeBibleChapter &&
       activeBibleChapter.translation === translation &&
+      activeBibleChapter.secondaryTranslation === secondaryTranslation &&
       activeBibleChapter.bookId === bookId &&
       activeBibleChapter.chapter === chapter
     ) {
@@ -253,15 +430,22 @@ function OperatorStudio() {
     }
 
     let cancelled = false;
-    void fetchBibleChapter(translation, bookId, chapter)
-      .then((res) => {
+    void Promise.all([
+      fetchBibleChapter(translation, bookId, chapter),
+      secondaryTranslation
+        ? fetchBibleChapter(secondaryTranslation, bookId, chapter).catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([primaryRes, secondaryRes]) => {
         if (!cancelled) {
           setActiveBibleChapter({
             translation,
             bookId,
             bookName,
             chapter,
-            verses: res.verses,
+            verses: primaryRes.verses,
+            secondaryTranslation: secondaryRes ? secondaryTranslation : undefined,
+            secondaryVerses: secondaryRes?.verses,
           });
         }
       })
@@ -274,7 +458,7 @@ function OperatorStudio() {
     };
   }, [liveState.content, activeBibleChapter]);
 
-  // Bible projection handler
+  // Bible projection handler (auto-pauses pre-service carousel)
   const handleProjectBible = useCallback(
     (payload: {
       translation: BibleTranslation;
@@ -285,7 +469,10 @@ function OperatorStudio() {
       endVerse: number;
       text: string;
       nextPreview?: string | null;
+      secondaryTranslation?: BibleTranslation;
+      secondaryText?: string;
     }) => {
+      setCarouselActive(false);
       commitLiveState((prev) => ({
         ...prev,
         blackout: false,
@@ -301,6 +488,7 @@ function OperatorStudio() {
     [commitLiveState]
   );
 
+  // Song slide projection handler (auto-pauses pre-service carousel)
   const handleProjectSlide = useCallback(
     (song: Song, slideIndex: number) => {
       const clamped = Math.max(0, Math.min(song.slides.length - 1, slideIndex));
@@ -308,6 +496,7 @@ function OperatorStudio() {
       if (!slide) return;
       const nextSlide = song.slides[clamped + 1] ?? null;
 
+      setCarouselActive(false);
       setSelectedSongId(song.id);
       commitLiveState((prev) => {
         const nextSettings: ProjectionSettings = { ...prev.settings };
@@ -380,6 +569,11 @@ function OperatorStudio() {
         const nextVerse = chapterData.verses[targetIdx + 1];
         const book = getBibleBookById(current.bookId);
 
+        const secVerse =
+          current.secondaryTranslation && chapterData.secondaryVerses
+            ? chapterData.secondaryVerses.find((v) => v.verse === targetVerse.verse)
+            : undefined;
+
         handleProjectBible({
           translation: current.translation,
           bookId: current.bookId,
@@ -391,6 +585,8 @@ function OperatorStudio() {
           nextPreview: nextVerse
             ? `${book.abbrev} ${current.chapter}:${nextVerse.verse} — ${nextVerse.text}`
             : null,
+          secondaryTranslation: secVerse ? current.secondaryTranslation : undefined,
+          secondaryText: secVerse?.text,
         });
       }
     },
@@ -422,6 +618,11 @@ function OperatorStudio() {
         if (!targetVerse) return;
         const nextVerse = chapterData.verses[index + 1];
         const book = getBibleBookById(current.bookId);
+        const secVerse =
+          current.secondaryTranslation && chapterData.secondaryVerses
+            ? chapterData.secondaryVerses.find((v) => v.verse === targetVerse.verse)
+            : undefined;
+
         handleProjectBible({
           translation: current.translation,
           bookId: current.bookId,
@@ -433,6 +634,8 @@ function OperatorStudio() {
           nextPreview: nextVerse
             ? `${book.abbrev} ${current.chapter}:${nextVerse.verse} — ${nextVerse.text}`
             : null,
+          secondaryTranslation: secVerse ? current.secondaryTranslation : undefined,
+          secondaryText: secVerse?.text,
         });
       }
     },
@@ -517,6 +720,7 @@ function OperatorStudio() {
         commitLiveState((prev) => ({ ...prev, clearText: !prev.clearText }));
         break;
       case 'TOGGLE_LOGO':
+        setCarouselActive(false);
         commitLiveState((prev) => ({
           ...prev,
           logoMode: !prev.logoMode,
@@ -598,6 +802,7 @@ function OperatorStudio() {
         commitLiveState((prev) => ({ ...prev, clearText: !prev.clearText }));
       } else if (e.key.toLowerCase() === 'l') {
         e.preventDefault();
+        setCarouselActive(false);
         commitLiveState((prev) => ({
           ...prev,
           logoMode: !prev.logoMode,
@@ -628,7 +833,6 @@ function OperatorStudio() {
     setSelectedSongId(saved.id);
     setEditingSong(undefined);
 
-    // If edited song is currently live, sync its slide text immediately
     if (liveState.content.kind === 'song' && liveState.content.songId === saved.id) {
       const idx = Math.min(liveState.content.slideIndex, saved.slides.length - 1);
       handleProjectSlide(saved, Math.max(0, idx));
@@ -638,7 +842,7 @@ function OperatorStudio() {
   const handleImportOnlineSong = (song: Song, projectNow: boolean) => {
     setSongs((prev) => [song, ...prev]);
     setSelectedSongId(song.id);
-    setServiceOrder((prev) => [
+    mutateActiveServiceItems((prev) => [
       ...prev,
       {
         id: `svc-${song.id}-${Date.now().toString(36)}`,
@@ -677,8 +881,11 @@ function OperatorStudio() {
       }
       return next;
     });
-    setServiceOrder((prev) =>
-      prev.filter((item) => !(item.type === 'song' && item.refId === songId))
+    setServices((prev) =>
+      prev.map((svc) => ({
+        ...svc,
+        items: svc.items.filter((item) => !(item.type === 'song' && item.refId === songId)),
+      }))
     );
   };
 
@@ -732,7 +939,6 @@ function OperatorStudio() {
     }
   };
 
-  // Inline quick typo fix on any slide (updates live projector immediately!)
   const handleUpdateSlideText = (songId: string, slideId: string, newText: string) => {
     let updatedSong: Song | null = null;
     setSongs((prev) =>
@@ -772,7 +978,6 @@ function OperatorStudio() {
     }
   };
 
-  // Link automatic background theme / custom media / typography style to a song
   const handleUpdateSongVisuals = (
     songId: string,
     patch: {
@@ -794,7 +999,6 @@ function OperatorStudio() {
       })
     );
 
-    // If this song is currently on air, transition smoothly right away
     if (liveState.content.kind === 'song' && liveState.content.songId === songId) {
       commitLiveState((prev) => {
         const nextSettings: ProjectionSettings = { ...prev.settings };
@@ -816,8 +1020,201 @@ function OperatorStudio() {
     }
   };
 
+  // Multiple Worship Services management
+  const handleCreateService = (name: string, date: string) => {
+    const created: WorshipService = {
+      id: `service-${Date.now().toString(36)}`,
+      name,
+      date,
+      items: [],
+      updatedAt: Date.now(),
+    };
+    setServices((prev) => [created, ...prev]);
+    setActiveServiceId(created.id);
+  };
+
+  const handleDuplicateService = (serviceId: string) => {
+    const source = services.find((s) => s.id === serviceId);
+    if (!source) return;
+    const copy: WorshipService = {
+      ...source,
+      id: `service-${Date.now().toString(36)}`,
+      name: `${source.name} (Cópia)`,
+      date: new Date().toISOString().slice(0, 10),
+      items: source.items.map((it, idx) => ({
+        ...it,
+        id: `svc-copy-${Date.now().toString(36)}-${idx}`,
+      })),
+      updatedAt: Date.now(),
+    };
+    setServices((prev) => [copy, ...prev]);
+    setActiveServiceId(copy.id);
+  };
+
+  const handleUpdateServiceMeta = (serviceId: string, patch: { name?: string; date?: string }) => {
+    setServices((prev) =>
+      prev.map((svc) =>
+        svc.id === serviceId ? { ...svc, ...patch, updatedAt: Date.now() } : svc
+      )
+    );
+  };
+
+  const handleDeleteService = (serviceId: string) => {
+    if (services.length <= 1) return;
+    setServices((prev) => {
+      const remaining = prev.filter((s) => s.id !== serviceId);
+      if (activeServiceId === serviceId && remaining[0]) {
+        setActiveServiceId(remaining[0].id);
+      }
+      return remaining;
+    });
+  };
+
+  // Full church backup export / import
+  const handleExportFullBackup = () => {
+    exportChurchBackupJson({ songs, services, notices, pixConfig });
+  };
+
+  const handleImportFullBackup = (rawJson: string): string => {
+    const parsed = parseChurchBackupJson(rawJson);
+    if (!parsed) {
+      return 'Arquivo de backup inválido.';
+    }
+    if (parsed.songs.length > 0) {
+      setSongs(parsed.songs);
+      setSelectedSongId(parsed.songs[0].id);
+    }
+    if (parsed.services.length > 0) {
+      setServices(parsed.services);
+      setActiveServiceId(parsed.services[0].id);
+    }
+    if (parsed.notices.length > 0) {
+      setNotices(parsed.notices);
+      setCarouselNoticeIds(parsed.notices.map((n) => n.id));
+    }
+    setPixConfig(parsed.pixConfig);
+    return `Backup restaurado: ${parsed.songs.length} músicas, ${parsed.services.length} cultos e ${parsed.notices.length} avisos.`;
+  };
+
+  // Full-screen Media & PIX handlers
+  const handleProjectMedia = useCallback(
+    (item: PresentationMediaItem) => {
+      setCarouselActive(false);
+      commitLiveState((prev) => ({
+        ...prev,
+        blackout: false,
+        clearText: false,
+        logoMode: false,
+        countdown: { ...prev.countdown, active: false },
+        content: {
+          kind: 'media',
+          mediaId: item.id,
+          name: item.name,
+          mediaKind: item.kind,
+          fit: item.fit,
+          playing: item.kind === 'video',
+          muted: false,
+          loop: false,
+          restartNonce: Date.now(),
+        },
+      }));
+    },
+    [commitLiveState]
+  );
+
+  const handleUpdateLiveVideoControl = useCallback(
+    (patch: Partial<{ playing: boolean; muted: boolean; loop: boolean; restart: boolean }>) => {
+      commitLiveState((prev) => {
+        if (prev.content.kind !== 'media') return prev;
+        return {
+          ...prev,
+          content: {
+            ...prev.content,
+            ...('playing' in patch && patch.playing !== undefined ? { playing: patch.playing } : {}),
+            ...('muted' in patch && patch.muted !== undefined ? { muted: patch.muted } : {}),
+            ...('loop' in patch && patch.loop !== undefined ? { loop: patch.loop } : {}),
+            ...(patch.restart ? { restartNonce: Date.now() } : {}),
+          },
+        };
+      });
+    },
+    [commitLiveState]
+  );
+
+  const handleProjectPix = useCallback(
+    (overrideConfig?: PixOfferConfig) => {
+      setCarouselActive(false);
+      const activeConfig = overrideConfig ?? pixConfig;
+      commitLiveState((prev) => ({
+        ...prev,
+        blackout: false,
+        clearText: false,
+        logoMode: false,
+        countdown: { ...prev.countdown, active: false },
+        content: {
+          kind: 'pix',
+          config: activeConfig,
+        },
+      }));
+    },
+    [commitLiveState, pixConfig]
+  );
+
+  const handleUpdatePixConfig = (patch: Partial<PixOfferConfig>) => {
+    const next = { ...pixConfig, ...patch };
+    setPixConfig(next);
+    if (liveState.content.kind === 'pix') {
+      commitLiveState((prev) => ({
+        ...prev,
+        content: { kind: 'pix', config: next },
+      }));
+    }
+  };
+
+  const handleUploadPresentationMedia = async (files: FileList | File[]) => {
+    const added: PresentationMediaItem[] = [];
+    for (const file of Array.from(files)) {
+      const saved = await savePresentationMediaFile(file);
+      added.push(saved);
+    }
+    if (added.length > 0) {
+      setPresentationMedia((prev) => [...added, ...prev]);
+    }
+  };
+
+  const handleUpdatePresentationMedia = (
+    id: string,
+    patch: Partial<{ fit: MediaFitMode; includeInCarousel: boolean }>
+  ) => {
+    const updated = updatePresentationMediaMeta(id, patch);
+    setPresentationMedia(updated);
+    if (
+      patch.fit &&
+      liveState.content.kind === 'media' &&
+      liveState.content.mediaId === id
+    ) {
+      commitLiveState((prev) =>
+        prev.content.kind === 'media'
+          ? { ...prev, content: { ...prev.content, fit: patch.fit! } }
+          : prev
+      );
+    }
+  };
+
+  const handleDeletePresentationMedia = async (id: string) => {
+    const updated = await deletePresentationMediaFile(id);
+    setPresentationMedia(updated);
+    setServices((prev) =>
+      prev.map((svc) => ({
+        ...svc,
+        items: svc.items.filter((item) => !(item.type === 'media' && item.mediaId === id)),
+      }))
+    );
+  };
+
+  // Service Order item handlers
   const handleAddToService = (song: Song) => {
-    setServiceOrder((prev) => [
+    mutateActiveServiceItems((prev) => [
       ...prev,
       {
         id: `svc-${song.id}-${Date.now().toString(36)}`,
@@ -836,7 +1233,7 @@ function OperatorStudio() {
     verse: number;
     translation: BibleTranslation;
   }) => {
-    setServiceOrder((prev) => [
+    mutateActiveServiceItems((prev) => [
       ...prev,
       {
         id: `svc-bible-${Date.now().toString(36)}`,
@@ -845,6 +1242,33 @@ function OperatorStudio() {
         label: `${payload.bookName} ${payload.chapter}:${payload.verse}`,
         subtitle: payload.translation,
         bibleMeta: payload,
+      },
+    ]);
+  };
+
+  const handleAddMediaToService = (item: PresentationMediaItem) => {
+    mutateActiveServiceItems((prev) => [
+      ...prev,
+      {
+        id: `svc-media-${Date.now().toString(36)}`,
+        type: 'media',
+        refId: item.id,
+        mediaId: item.id,
+        label: item.name,
+        subtitle: item.kind === 'video' ? 'Vídeo' : 'Imagem',
+      },
+    ]);
+  };
+
+  const handleAddPixToService = () => {
+    mutateActiveServiceItems((prev) => [
+      ...prev,
+      {
+        id: `svc-pix-${Date.now().toString(36)}`,
+        type: 'pix',
+        refId: 'pix',
+        label: pixConfig.headline || 'Dízimos e Ofertas',
+        subtitle: pixConfig.pixKey,
       },
     ]);
   };
@@ -864,11 +1288,20 @@ function OperatorStudio() {
         translation: item.bibleMeta.translation,
       });
       setActiveTab('bible');
+    } else if (item.type === 'media') {
+      const target = presentationMedia.find((m) => m.id === (item.mediaId ?? item.refId));
+      if (target) {
+        handleProjectMedia(target);
+      }
+      setActiveTab('media');
+    } else if (item.type === 'pix') {
+      handleProjectPix();
+      setActiveTab('media');
     }
   };
 
   const handleMoveServiceItem = (id: string, direction: -1 | 1) => {
-    setServiceOrder((prev) => {
+    mutateActiveServiceItems((prev) => {
       const idx = prev.findIndex((i) => i.id === id);
       const nextIdx = idx + direction;
       if (idx < 0 || nextIdx < 0 || nextIdx >= prev.length) return prev;
@@ -879,7 +1312,7 @@ function OperatorStudio() {
     });
   };
 
-  // Notices, Countdown & Stage Alert handlers
+  // Notices, Countdown, Preacher Timer & Stage Alert handlers
   const handleToggleLowerThird = (
     notice: { title: string; body: string; category: NoticeCategory } | null
   ) => {
@@ -892,6 +1325,7 @@ function OperatorStudio() {
   };
 
   const handleProjectFullNotice = (notice: NoticeItem) => {
+    setCarouselActive(false);
     commitLiveState((prev) => ({
       ...prev,
       blackout: false,
@@ -905,6 +1339,13 @@ function OperatorStudio() {
         body: notice.body,
         category: notice.category,
       },
+    }));
+  };
+
+  const handleUpdatePreacherTimer = (patch: Partial<PreacherTimerState>) => {
+    commitLiveState((prev) => ({
+      ...prev,
+      preacherTimer: { ...prev.preacherTimer, ...patch },
     }));
   };
 
@@ -940,9 +1381,14 @@ function OperatorStudio() {
   const navItems: { id: OperatorTab; label: string; icon: typeof Music }[] = [
     { id: 'songs', label: 'Músicas & Culto', icon: Music },
     { id: 'bible', label: 'Bíblia Sagrada', icon: BookOpen },
-    { id: 'notices', label: 'Avisos & Relógio', icon: Megaphone },
+    { id: 'notices', label: 'Avisos & Palco', icon: Megaphone },
+    { id: 'media', label: 'Mídia & PIX', icon: ImageIcon },
     { id: 'themes', label: 'Temas & Fundos', icon: Palette },
   ];
+
+  const carouselImageCount = presentationMedia.filter(
+    (m) => m.kind === 'image' && m.includeInCarousel
+  ).length;
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#090C10] text-[#F3F6FA]">
@@ -1011,11 +1457,14 @@ function OperatorStudio() {
                   </span>
                 )}
               </button>
+
+              {/* In-app PWA Offline Install Button (visible on supported browsers when not installed) */}
+              <PWAInstallButton />
             </div>
           </div>
         </div>
 
-        {/* Dedicated Second Monitor / Stage Output Launchers (Native Electron or Web) */}
+        {/* Dedicated Second Monitor / Stage Output Launchers + Desktop Updater */}
         <DesktopOutputsControl projectorUrl={projectorUrl} stageUrl={stageUrl} />
       </nav>
 
@@ -1024,11 +1473,19 @@ function OperatorStudio() {
         {activeTab === 'songs' && (
           <SongsWorkspace
             songs={songs}
-            serviceOrder={serviceOrder}
+            services={services}
+            activeServiceId={activeServiceId}
             selectedSongId={selectedSongId}
             liveState={liveState}
             customMedia={customMedia}
             onSelectSong={setSelectedSongId}
+            onSelectService={setActiveServiceId}
+            onCreateService={handleCreateService}
+            onDuplicateService={handleDuplicateService}
+            onUpdateServiceMeta={handleUpdateServiceMeta}
+            onDeleteService={handleDeleteService}
+            onExportFullBackup={handleExportFullBackup}
+            onImportFullBackup={handleImportFullBackup}
             onProjectSlide={handleProjectSlide}
             onUpdateSlideStyle={handleUpdateSlideStyle}
             onUpdateSlideText={handleUpdateSlideText}
@@ -1043,7 +1500,7 @@ function OperatorStudio() {
             onImportBatchSongs={handleImportBatchSongs}
             onAddToService={handleAddToService}
             onRemoveFromService={(id) =>
-              setServiceOrder((prev) => prev.filter((item) => item.id !== id))
+              mutateActiveServiceItems((prev) => prev.filter((item) => item.id !== id))
             }
             onMoveServiceItem={handleMoveServiceItem}
             onOpenServiceItem={handleOpenServiceItem}
@@ -1064,19 +1521,45 @@ function OperatorStudio() {
           <NoticesWorkspace
             notices={notices}
             liveState={liveState}
-            onSaveNotice={(n) => setNotices((prev) => [n, ...prev])}
-            onDeleteNotice={(id) => setNotices((prev) => prev.filter((n) => n.id !== id))}
+            carouselActive={carouselActive}
+            carouselIntervalSec={carouselIntervalSec}
+            carouselSlideIndex={carouselSlideIndex}
+            carouselTotalSlides={carouselSlides.length}
+            carouselImageCount={carouselImageCount}
+            carouselNoticeIds={carouselNoticeIds}
+            onToggleCarouselNotice={(id) =>
+              setCarouselNoticeIds((prev) =>
+                prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+              )
+            }
+            onSetCarouselInterval={setCarouselIntervalSec}
+            onToggleCarousel={() => {
+              if (!carouselActive) {
+                setCarouselSlideIndex(0);
+              }
+              setCarouselActive((v) => !v);
+            }}
+            onSaveNotice={(n) => {
+              setNotices((prev) => [n, ...prev]);
+              setCarouselNoticeIds((prev) => [...prev, n.id]);
+            }}
+            onDeleteNotice={(id) => {
+              setNotices((prev) => prev.filter((n) => n.id !== id));
+              setCarouselNoticeIds((prev) => prev.filter((x) => x !== id));
+            }}
             onToggleLowerThird={handleToggleLowerThird}
             onProjectFullNotice={handleProjectFullNotice}
-            onUpdateCountdown={(patch) =>
+            onUpdateCountdown={(patch) => {
+              if (patch.active) setCarouselActive(false);
               commitLiveState((prev) => ({
                 ...prev,
                 blackout: false,
                 clearText: false,
                 logoMode: false,
                 countdown: { ...prev.countdown, ...patch },
-              }))
-            }
+              }));
+            }}
+            onUpdatePreacherTimer={handleUpdatePreacherTimer}
             onSendStageAlert={(message) =>
               commitLiveState((prev) => ({
                 ...prev,
@@ -1085,6 +1568,23 @@ function OperatorStudio() {
                   : null,
               }))
             }
+          />
+        )}
+
+        {activeTab === 'media' && (
+          <MediaPixWorkspace
+            mediaItems={presentationMedia}
+            pixConfig={pixConfig}
+            liveState={liveState}
+            onUploadPresentationMedia={handleUploadPresentationMedia}
+            onUpdatePresentationMedia={handleUpdatePresentationMedia}
+            onDeletePresentationMedia={handleDeletePresentationMedia}
+            onProjectMedia={handleProjectMedia}
+            onAddMediaToService={handleAddMediaToService}
+            onUpdateLiveVideoControl={handleUpdateLiveVideoControl}
+            onUpdatePixConfig={handleUpdatePixConfig}
+            onProjectPix={() => handleProjectPix()}
+            onAddPixToService={handleAddPixToService}
           />
         )}
 
@@ -1106,36 +1606,50 @@ function OperatorStudio() {
         customMediaKind={customMediaResolved.kind}
         canPrev={canPrevSlide}
         canNext={canNextSlide}
+        carouselActive={carouselActive}
+        onStopCarousel={() => setCarouselActive(false)}
         onPrevSlide={() => handleStepSlide(-1)}
         onNextSlide={() => handleStepSlide(1)}
+        onToggleMediaPlay={() => {
+          if (liveState.content.kind === 'media') {
+            handleUpdateLiveVideoControl({ playing: !liveState.content.playing });
+          }
+        }}
+        onToggleMediaMute={() => {
+          if (liveState.content.kind === 'media') {
+            handleUpdateLiveVideoControl({ muted: !liveState.content.muted });
+          }
+        }}
         onToggleBlackout={() => commitLiveState((prev) => ({ ...prev, blackout: !prev.blackout }))}
         onToggleClearText={() =>
           commitLiveState((prev) => ({ ...prev, clearText: !prev.clearText }))
         }
-        onToggleLogoMode={() =>
+        onToggleLogoMode={() => {
+          setCarouselActive(false);
           commitLiveState((prev) => ({
             ...prev,
             logoMode: !prev.logoMode,
             blackout: false,
             clearText: false,
             countdown: { ...prev.countdown, active: false },
-          }))
-        }
+          }));
+        }}
         onToggleLowerThird={() =>
           commitLiveState((prev) => ({
             ...prev,
             lowerThird: { ...prev.lowerThird, active: !prev.lowerThird.active },
           }))
         }
-        onToggleCountdown={() =>
+        onToggleCountdown={() => {
+          setCarouselActive(false);
           commitLiveState((prev) => ({
             ...prev,
             blackout: false,
             clearText: false,
             logoMode: false,
             countdown: { ...prev.countdown, active: !prev.countdown.active },
-          }))
-        }
+          }));
+        }}
         onClearStageAlert={() => commitLiveState((prev) => ({ ...prev, stageAlert: null }))}
         onOpenInlineFullscreen={() => setInlineFullscreen(true)}
       />
@@ -1202,6 +1716,9 @@ function OperatorStudio() {
           </div>
         </div>
       )}
+
+      {/* Discreet Offline Indicator (only appears when internet drops) */}
+      <OfflineIndicator />
     </div>
   );
 }
@@ -1223,4 +1740,3 @@ export default function App() {
 
   return <OperatorStudio />;
 }
-

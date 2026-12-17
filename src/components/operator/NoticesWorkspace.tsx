@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bell,
   Clock,
@@ -6,17 +6,33 @@ import {
   Pause,
   Play,
   Plus,
+  Repeat,
   RotateCcw,
   Send,
+  Timer,
   Trash2,
   Tv,
   X,
 } from 'lucide-react';
-import type { LiveOutputState, NoticeCategory, NoticeItem } from '../../types/worship';
+import type {
+  LiveOutputState,
+  NoticeCategory,
+  NoticeItem,
+  PreacherTimerState,
+} from '../../types/worship';
 
 interface NoticesWorkspaceProps {
   notices: NoticeItem[];
   liveState: LiveOutputState;
+  carouselActive: boolean;
+  carouselIntervalSec: number;
+  carouselSlideIndex: number;
+  carouselTotalSlides: number;
+  carouselImageCount: number;
+  carouselNoticeIds: string[];
+  onToggleCarouselNotice: (id: string) => void;
+  onSetCarouselInterval: (seconds: number) => void;
+  onToggleCarousel: () => void;
   onSaveNotice: (notice: NoticeItem) => void;
   onDeleteNotice: (id: string) => void;
   onToggleLowerThird: (notice: { title: string; body: string; category: NoticeCategory } | null) => void;
@@ -30,6 +46,7 @@ interface NoticesWorkspaceProps {
     remainingSeconds?: number;
     targetTimestamp?: number | null;
   }) => void;
+  onUpdatePreacherTimer: (patch: Partial<PreacherTimerState>) => void;
   onSendStageAlert: (message: string | null) => void;
 }
 
@@ -55,14 +72,42 @@ const COUNTDOWN_PRESETS = [
   { label: '30 min', seconds: 1800 },
 ];
 
+const PREACHER_PRESETS = [
+  { label: '20m', seconds: 1200 },
+  { label: '30m', seconds: 1800 },
+  { label: '40m', seconds: 2400 },
+  { label: '45m', seconds: 2700 },
+  { label: '60m', seconds: 3600 },
+];
+
+const CAROUSEL_INTERVALS = [5, 8, 12, 15, 20];
+
+function formatPreacherReadout(seconds: number): string {
+  const isOver = seconds < 0;
+  const abs = Math.abs(Math.trunc(seconds));
+  const mins = Math.floor(abs / 60);
+  const secs = abs % 60;
+  return `${isOver ? '+' : ''}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function NoticesWorkspace({
   notices,
   liveState,
+  carouselActive,
+  carouselIntervalSec,
+  carouselSlideIndex,
+  carouselTotalSlides,
+  carouselImageCount,
+  carouselNoticeIds,
+  onToggleCarouselNotice,
+  onSetCarouselInterval,
+  onToggleCarousel,
   onSaveNotice,
   onDeleteNotice,
   onToggleLowerThird,
   onProjectFullNotice,
   onUpdateCountdown,
+  onUpdatePreacherTimer,
   onSendStageAlert,
 }: NoticesWorkspaceProps) {
   const [title, setTitle] = useState('');
@@ -70,7 +115,22 @@ export function NoticesWorkspace({
   const [category, setCategory] = useState<NoticeCategory>('geral');
 
   const [customMinutes, setCustomMinutes] = useState('10');
+  const [customPreacherMin, setCustomPreacherMin] = useState('40');
   const [stageMessage, setStageMessage] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const preacher = liveState.preacherTimer;
+
+  useEffect(() => {
+    if (!preacher.running) return;
+    const t = window.setInterval(() => setNowMs(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, [preacher.running]);
+
+  const currentPreacherSeconds =
+    preacher.running && preacher.targetTimestamp
+      ? Math.ceil((preacher.targetTimestamp - nowMs) / 1000)
+      : preacher.remainingSeconds;
 
   const handleCreateNotice = (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,17 +180,126 @@ export function NoticesWorkspace({
     });
   };
 
+  const handleStartPreacher = () => {
+    const base = preacher.remainingSeconds;
+    onUpdatePreacherTimer({
+      active: true,
+      running: true,
+      remainingSeconds: base,
+      targetTimestamp: Date.now() + base * 1000,
+    });
+  };
+
+  const handlePausePreacher = () => {
+    const remaining =
+      preacher.running && preacher.targetTimestamp
+        ? Math.ceil((preacher.targetTimestamp - Date.now()) / 1000)
+        : preacher.remainingSeconds;
+    onUpdatePreacherTimer({
+      running: false,
+      remainingSeconds: remaining,
+      targetTimestamp: null,
+    });
+  };
+
+  const handleSetPreacherSeconds = (secs: number) => {
+    onUpdatePreacherTimer({
+      durationSeconds: secs,
+      remainingSeconds: secs,
+      running: false,
+      targetTimestamp: null,
+    });
+  };
+
+  const handleAdjustPreacher = (deltaSec: number) => {
+    if (preacher.running && preacher.targetTimestamp) {
+      const nextTarget = preacher.targetTimestamp + deltaSec * 1000;
+      onUpdatePreacherTimer({
+        targetTimestamp: nextTarget,
+        remainingSeconds: Math.ceil((nextTarget - Date.now()) / 1000),
+      });
+    } else {
+      onUpdatePreacherTimer({
+        remainingSeconds: preacher.remainingSeconds + deltaSec,
+      });
+    }
+  };
+
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[#090C10] p-6">
-      <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Real-Time Notices (Lower-Third & Full-Screen) */}
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Left: Pre-Service Carousel + Real-Time Notices */}
         <div className="space-y-5 lg:col-span-7">
+          {/* Automatic Pre-Service Carousel Card */}
+          <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Repeat className="h-4 w-4 text-emerald-400" />
+                  <h2 className="text-base font-semibold text-white">Carrossel Automático Pré-Culto</h2>
+                </div>
+                <p className="mt-0.5 text-xs text-[#8A96A6]">
+                  Alterna automaticamente avisos selecionados e imagens da aba Mídia & PIX. Pausa sozinho ao projetar louvor ou Bíblia.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={carouselTotalSlides === 0}
+                onClick={onToggleCarousel}
+                className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-xs font-semibold transition-colors disabled:opacity-40 ${
+                  carouselActive
+                    ? 'bg-amber-600 text-white hover:bg-amber-500'
+                    : 'bg-emerald-600 text-white hover:bg-emerald-500'
+                }`}
+              >
+                {carouselActive ? (
+                  <>
+                    <Pause className="h-3.5 w-3.5" />
+                    Pausar Carrossel
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" />
+                    Iniciar Carrossel
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#1E2733] pt-3.5">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-[#8A96A6]">Intervalo:</span>
+                {CAROUSEL_INTERVALS.map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => onSetCarouselInterval(sec)}
+                    className={`h-7 rounded-md px-2 font-mono text-xs tabular-nums transition-colors ${
+                      carouselIntervalSec === sec
+                        ? 'border border-emerald-500/50 bg-emerald-600/20 font-semibold text-emerald-300'
+                        : 'border border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:text-white'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
+
+              <div className="font-mono text-xs text-[#8A96A6] tabular-nums">
+                {carouselActive
+                  ? `No ar: Slide ${Math.min(carouselSlideIndex + 1, carouselTotalSlides)} de ${carouselTotalSlides}`
+                  : `${carouselNoticeIds.length} avisos · ${carouselImageCount} imagens`}
+              </div>
+            </div>
+          </div>
+
+          {/* Saved Notices & Lower-Third */}
           <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-white">Avisos ao Vivo</h2>
                 <p className="mt-0.5 text-xs text-[#8A96A6]">
-                  Dispare em faixa inferior (Lower-Third) sobre a música ou em tela cheia.
+                  Dispare em faixa inferior (Lower-Third), em tela cheia ou marque para o carrossel pré-culto.
                 </p>
               </div>
               {liveState.lowerThird.active && (
@@ -197,6 +366,7 @@ export function NoticesWorkspace({
                   liveState.content.noticeId === notice.id &&
                   !liveState.logoMode &&
                   !liveState.countdown.active;
+                const inCarousel = carouselNoticeIds.includes(notice.id);
 
                 return (
                   <div key={notice.id} className="py-3.5 first:pt-4">
@@ -258,6 +428,19 @@ export function NoticesWorkspace({
                         <Tv className="h-3.5 w-3.5" />
                         {isFullActive ? 'Tela Cheia (No Ar)' : 'Tela Cheia'}
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onToggleCarouselNotice(notice.id)}
+                        className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs transition-colors ${
+                          inCarousel
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                            : 'border-[#222B36] bg-[#090C10] text-[#8A96A6] hover:text-white'
+                        }`}
+                      >
+                        <Repeat className="h-3 w-3" />
+                        {inCarousel ? 'No Carrossel' : '+ Carrossel'}
+                      </button>
                     </div>
                   </div>
                 );
@@ -266,14 +449,148 @@ export function NoticesWorkspace({
           </div>
         </div>
 
-        {/* Right: Countdown & Stage Private Alert */}
+        {/* Right: Exclusive Stage Preacher Timer + Congregation Countdown + Stage Alert */}
         <div className="space-y-5 lg:col-span-5">
-          {/* Countdown Panel */}
+          {/* Preacher Timer (Stage Return ONLY) */}
+          <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Timer className="h-4 w-4 text-emerald-400" />
+                <h2 className="text-base font-semibold text-white">Cronômetro de Pregação</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onUpdatePreacherTimer({ active: !preacher.active })}
+                className={`h-8 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
+                  preacher.active
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                    : 'border border-[#222B36] bg-[#171E27] text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {preacher.active ? 'Visível no Palco' : 'Exibir no Palco'}
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-[#8A96A6]">
+              Exclusivo da Tela de Retorno do Palco — nunca aparece no projetor da igreja. Fica âmbar nos últimos 5 min e vermelho ao estourar.
+            </p>
+
+            {/* Live Stage Readout */}
+            <div className="mt-3.5 flex items-center justify-between rounded-lg border border-[#222B36] bg-[#090C10] px-4 py-3">
+              <div>
+                <div className="text-[11px] font-medium text-[#8A96A6]">
+                  {currentPreacherSeconds < 0
+                    ? 'Tempo excedido'
+                    : currentPreacherSeconds <= preacher.warningThresholdSeconds
+                      ? 'Últimos minutos'
+                      : preacher.running
+                        ? 'Contando no palco'
+                        : 'Pronto para iniciar'}
+                </div>
+                <div
+                  className={`font-mono text-2xl font-bold tabular-nums ${
+                    currentPreacherSeconds < 0
+                      ? 'text-rose-400'
+                      : currentPreacherSeconds <= preacher.warningThresholdSeconds
+                        ? 'text-amber-300'
+                        : 'text-white'
+                  }`}
+                >
+                  {formatPreacherReadout(currentPreacherSeconds)}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleAdjustPreacher(-300)}
+                  className="h-8 rounded-md border border-[#222B36] bg-[#171E27] px-2.5 font-mono text-xs font-semibold text-[#CBD5E1] hover:text-white"
+                >
+                  -5m
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAdjustPreacher(300)}
+                  className="h-8 rounded-md border border-[#222B36] bg-[#171E27] px-2.5 font-mono text-xs font-semibold text-emerald-300 hover:bg-[#1F2937]"
+                >
+                  +5m
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-5 gap-1.5">
+              {PREACHER_PRESETS.map((p) => (
+                <button
+                  key={p.seconds}
+                  type="button"
+                  onClick={() => handleSetPreacherSeconds(p.seconds)}
+                  className={`h-8 rounded-lg font-mono text-xs tabular-nums transition-colors ${
+                    preacher.durationSeconds === p.seconds
+                      ? 'border border-emerald-500/50 bg-[#1F2A38] font-semibold text-emerald-300'
+                      : 'border border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:bg-[#171E27]'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-2.5 flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={180}
+                value={customPreacherMin}
+                onChange={(e) => setCustomPreacherMin(e.target.value)}
+                className="h-8 w-20 rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-xs text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const mins = Math.max(1, Math.min(180, Number(customPreacherMin) || 40));
+                  handleSetPreacherSeconds(mins * 60);
+                }}
+                className="h-8 rounded-lg border border-[#222B36] bg-[#171E27] px-3 text-xs font-medium text-[#E2E8F0] hover:bg-[#1F2937]"
+              >
+                Definir min
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-center gap-2">
+              {preacher.running ? (
+                <button
+                  type="button"
+                  onClick={handlePausePreacher}
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-amber-600 text-xs font-semibold text-white hover:bg-amber-500"
+                >
+                  <Pause className="h-3.5 w-3.5" />
+                  Pausar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleStartPreacher}
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-500"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Iniciar no Palco
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleSetPreacherSeconds(preacher.durationSeconds)}
+                title="Reiniciar tempo da pregação"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#222B36] bg-[#171E27] text-[#CBD5E1] hover:text-white"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Congregation Countdown Panel */}
           <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-emerald-400" />
-                <h2 className="text-base font-semibold text-white">Contagem Regressiva</h2>
+                <h2 className="text-base font-semibold text-white">Contagem Regressiva (Telão)</h2>
               </div>
               <button
                 type="button"

@@ -1,0 +1,291 @@
+import { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  KeyRound,
+  RefreshCw,
+  RotateCw,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { DesktopUpdateState } from '../../types/desktop';
+
+interface DesktopUpdaterModalProps {
+  updateState: DesktopUpdateState;
+  onUpdateState: (state: DesktopUpdateState) => void;
+  onClose: () => void;
+}
+
+export function DesktopUpdaterModal({
+  updateState,
+  onUpdateState,
+  onClose,
+}: DesktopUpdaterModalProps) {
+  const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
+  const [repo, setRepo] = useState(updateState.repo || '');
+  const [token, setToken] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRepo((prev) => prev || updateState.repo || '');
+  }, [updateState.repo]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!desktop) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const next = await desktop.saveUpdaterConfig({
+        repo: repo.trim(),
+        token: token.trim() || undefined,
+      });
+      onUpdateState(next);
+      setToken('');
+      if (next.status !== 'error') {
+        setFeedback('Configuração salva com criptografia do Windows. Verificando atualizações...');
+        const checked = await desktop.checkForUpdates();
+        onUpdateState(checked);
+        setFeedback(null);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearToken = async () => {
+    if (!desktop) return;
+    setSaving(true);
+    try {
+      const next = await desktop.saveUpdaterConfig({
+        repo: repo.trim(),
+        clearToken: true,
+      });
+      onUpdateState(next);
+      setToken('');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCheck = async () => {
+    if (!desktop) return;
+    const next = await desktop.checkForUpdates();
+    onUpdateState(next);
+  };
+
+  const handleDownload = async () => {
+    if (!desktop) return;
+    const next = await desktop.downloadUpdate();
+    onUpdateState(next);
+  };
+
+  const handleInstall = async () => {
+    if (!desktop) return;
+    await desktop.installUpdate();
+  };
+
+  const statusLabel = () => {
+    switch (updateState.status) {
+      case 'unconfigured':
+        return 'Aguardando configuração do repositório GitHub';
+      case 'checking':
+        return 'Verificando novas versões no GitHub...';
+      case 'available':
+        return `Nova versão v${updateState.availableVersion} pronta para baixar`;
+      case 'downloading':
+        return `Baixando atualização v${updateState.availableVersion ?? ''} (${updateState.downloadPercent ?? 0}%)`;
+      case 'downloaded':
+        return `Versão v${updateState.availableVersion} baixada — pronta para instalar`;
+      case 'up-to-date':
+        return 'Você já está na versão mais recente';
+      case 'error':
+        return 'Não foi possível concluir a verificação';
+      default:
+        return 'Pronto para verificar atualizações';
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="updater-modal-title"
+    >
+      <div className="w-full max-w-lg overflow-hidden rounded-xl border border-[#222B36] bg-[#11161D] shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#222B36] px-6 py-4">
+          <div>
+            <h2 id="updater-modal-title" className="text-base font-semibold text-white">
+              Auto-Atualização pelo GitHub
+            </h2>
+            <p className="mt-0.5 text-xs text-[#8A96A6]">
+              Versão instalada:{' '}
+              <span className="font-mono font-semibold text-emerald-400 tabular-nums">
+                v{updateState.currentVersion}
+              </span>
+              {updateState.isPortable ? ' · Modo Portátil' : ' · Instalador Windows'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar atualizações"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#8A96A6] hover:bg-[#171E27] hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-5 p-6">
+          {/* Status Card */}
+          <div className="rounded-lg border border-[#222B36] bg-[#090C10] p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-white">{statusLabel()}</div>
+                {updateState.releaseNotes && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#A3B1C2]">
+                    {updateState.releaseNotes}
+                  </p>
+                )}
+                {updateState.errorMessage && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-rose-300">
+                    {updateState.errorMessage}
+                  </p>
+                )}
+                {feedback && (
+                  <p className="mt-1.5 text-xs text-emerald-300">{feedback}</p>
+                )}
+              </div>
+
+              {updateState.status === 'up-to-date' && (
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
+              )}
+            </div>
+
+            {updateState.status === 'downloading' && (
+              <div className="mt-3">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#171E27]">
+                  <div
+                    className="h-full bg-emerald-500 transition-all duration-200"
+                    style={{ width: `${updateState.downloadPercent ?? 0}%` }}
+                  />
+                </div>
+                <div className="mt-1 text-right font-mono text-[11px] text-[#8A96A6] tabular-nums">
+                  {updateState.downloadPercent ?? 0}%
+                </div>
+              </div>
+            )}
+
+            {/* Operator Action Buttons (never interrupts live worship automatically) */}
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {updateState.status === 'downloaded' ? (
+                <button
+                  type="button"
+                  onClick={() => void handleInstall()}
+                  className="flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-500"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Instalar v{updateState.availableVersion} e Reiniciar
+                </button>
+              ) : updateState.status === 'available' ? (
+                <button
+                  type="button"
+                  onClick={() => void handleDownload()}
+                  className="flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-500"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Baixar Atualização (v{updateState.availableVersion})
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => void handleCheck()}
+                disabled={
+                  updateState.status === 'checking' ||
+                  updateState.status === 'downloading' ||
+                  !updateState.repo
+                }
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#11161D] px-3.5 text-xs font-medium text-[#E2E8F0] hover:bg-[#171E27] disabled:opacity-45"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${updateState.status === 'checking' ? 'animate-spin' : ''}`}
+                />
+                Verificar Agora
+              </button>
+            </div>
+          </div>
+
+          {/* Private GitHub Repository Configuration */}
+          <form onSubmit={handleSave} className="space-y-3.5">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">
+                Repositório GitHub (usuario/repositorio)
+              </label>
+              <input
+                type="text"
+                value={repo}
+                onChange={(e) => setRepo(e.target.value)}
+                placeholder="ex: minhaigreja/lumina-worship"
+                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1]">
+                  <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
+                  Token de Leitura (Repositório Privado)
+                </label>
+                {updateState.hasToken && (
+                  <button
+                    type="button"
+                    onClick={() => void handleClearToken()}
+                    className="flex items-center gap-1 text-[11px] text-rose-400 hover:underline"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Remover token salvo
+                  </button>
+                )}
+              </div>
+              <input
+                type="password"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                placeholder={
+                  updateState.hasToken
+                    ? 'Token criptografado já salvo (digite apenas para substituir)'
+                    : 'github_pat_... (Fine-Grained PAT com Contents: Read-only)'
+                }
+                autoComplete="off"
+                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-1.5 text-[11px] text-[#8A96A6]">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <span>Protegido com criptografia nativa do Windows</span>
+              </div>
+              <button
+                type="submit"
+                disabled={saving || !repo.trim()}
+                className="h-9 shrink-0 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-45"
+              >
+                {saving ? 'Salvando...' : 'Salvar e Verificar'}
+              </button>
+            </div>
+          </form>
+
+          <p className="border-t border-[#1E2733] pt-3 text-[11px] leading-relaxed text-[#8A96A6]">
+            No GitHub, acesse Settings → Developer settings → Personal access tokens → Fine-grained tokens, selecione apenas este repositório e marque somente <span className="text-[#CBD5E1]">Contents: Read-only</span>.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

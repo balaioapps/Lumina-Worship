@@ -3,6 +3,7 @@ export type TransitionStyle = 'cinematic' | 'dissolve' | 'slide' | 'instant';
 export type TypographyStyle = 'editorial' | 'minimal' | 'cinema' | 'bold';
 export type BibleTranslation = 'NVI' | 'ARA' | 'NTLH';
 export type NoticeCategory = 'geral' | 'estacionamento' | 'oferta' | 'agenda';
+export type MediaFitMode = 'contain' | 'cover';
 
 export interface SongSlide {
   id: string;
@@ -70,6 +71,26 @@ export interface CustomMediaBg {
   createdAt: number;
 }
 
+export interface PresentationMediaItem {
+  id: string;
+  name: string;
+  kind: 'image' | 'video';
+  mimeType: string;
+  fit: MediaFitMode;
+  includeInCarousel: boolean;
+  createdAt: number;
+}
+
+export interface PixOfferConfig {
+  headline: string;
+  subtitle: string;
+  pixKey: string;
+  merchantName: string;
+  merchantCity: string;
+  bankInfo: string;
+  verseText: string;
+}
+
 export interface CountdownState {
   active: boolean;
   running: boolean;
@@ -79,6 +100,17 @@ export interface CountdownState {
   remainingSeconds: number;
   /** Epoch ms when countdown hits 0 if running */
   targetTimestamp: number | null;
+}
+
+export interface PreacherTimerState {
+  active: boolean;
+  running: boolean;
+  durationSeconds: number;
+  remainingSeconds: number;
+  /** Epoch ms when timer hits 0 if running (can go negative for overtime) */
+  targetTimestamp: number | null;
+  warningThresholdSeconds: number;
+  allowOvertime: boolean;
 }
 
 export interface StageAlert {
@@ -109,6 +141,8 @@ export type LiveContent =
       endVerse: number;
       text: string;
       nextPreview?: string | null;
+      secondaryTranslation?: BibleTranslation;
+      secondaryText?: string;
     }
   | {
       kind: 'notice';
@@ -116,6 +150,21 @@ export type LiveContent =
       title: string;
       body: string;
       category: NoticeCategory;
+    }
+  | {
+      kind: 'media';
+      mediaId: string;
+      name: string;
+      mediaKind: 'image' | 'video';
+      fit: MediaFitMode;
+      playing: boolean;
+      muted: boolean;
+      loop: boolean;
+      restartNonce?: number;
+    }
+  | {
+      kind: 'pix';
+      config: PixOfferConfig;
     }
   | {
       kind: 'idle';
@@ -146,6 +195,7 @@ export interface LiveOutputState {
     category: NoticeCategory;
   };
   countdown: CountdownState;
+  preacherTimer: PreacherTimerState;
   stageAlert: StageAlert | null;
   settings: ProjectionSettings;
 }
@@ -183,10 +233,11 @@ export type RemoteCommand =
 
 export interface ServiceItem {
   id: string;
-  type: 'song' | 'bible' | 'notice';
+  type: 'song' | 'bible' | 'notice' | 'media' | 'pix';
   refId: string;
   label: string;
   subtitle?: string;
+  mediaId?: string;
   /** Optional metadata for bible items in service order */
   bibleMeta?: {
     bookId: number;
@@ -195,4 +246,13 @@ export interface ServiceItem {
     verse: number;
     translation: BibleTranslation;
   };
+}
+
+export interface WorshipService {
+  id: string;
+  name: string;
+  date: string; // YYYY-MM-DD
+  notes?: string;
+  items: ServiceItem[];
+  updatedAt: number;
 }

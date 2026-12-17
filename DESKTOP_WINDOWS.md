@@ -1,45 +1,45 @@
-# Como Gerar o Instalador Windows (.exe) — Lumina Worship
+# Instalador Windows (.exe) e Auto-Atualização pelo GitHub — Lumina Worship
 
-Este projeto já está totalmente configurado com **Electron**, **electron-builder** e **detecção nativa de múltiplos monitores** para gerar tanto o instalador tradicional quanto a versão portátil para Windows.
-
-## Pré-requisitos (apenas no computador onde você vai gerar o .exe)
-1. **Windows 10 ou 11 (64-bit)**
-2. **Node.js 22 ou superior** (baixe gratuitamente em [nodejs.org](https://nodejs.org))
-
-> Depois que os arquivos `.exe` forem gerados, **o computador da igreja NÃO precisa ter Node.js instalado**. Basta executar o instalador ou o portátil!
+O projeto já está configurado com **Electron**, **electron-builder**, **electron-updater** e **GitHub Actions** para gerar o instalador na nuvem e atualizar o computador da igreja automaticamente sem precisar enviar novos `.exe` toda vez.
 
 ---
 
-## Passo a Passo (3 comandos)
+## 1. Como publicar atualizações automáticas pelo GitHub (sem compilar no seu PC)
 
-1. **Baixe ou clone este projeto** em uma pasta do seu computador Windows.
-2. Abra o **Prompt de Comando** ou **PowerShell** dentro da pasta do projeto e instale as dependências (apenas na primeira vez):
-   ```bash
-   npm install
-   ```
-3. Gere o instalador completo e a versão portátil de uma só vez:
-   ```bash
+1. Envie o código para o seu **repositório privado no GitHub** (pelo botão GitHub no AI Studio ou `git push`).
+2. No GitHub, abra a aba **Actions** → selecione o workflow **Gerar Release Windows (.exe)**.
+3. Clique em **Run workflow**, digite o número da nova versão (ex.: `1.1.0`) e confirme.
+4. Em poucos minutos, o GitHub gera automaticamente na aba **Releases**:
+   - `Lumina-Worship-Setup-1.1.0.exe` (instalador completo — suporta auto-atualização)
+   - `Lumina-Worship-Portable-1.1.0.exe` (versão portátil)
+   - `latest.yml` e `.blockmap` (usados pelo auto-updater para baixar só o que mudou)
+
+*(Você também pode publicar criando uma tag Git, como `git tag v1.1.0 && git push origin v1.1.0`.)*
+
+---
+
+## 2. Como ativar a auto-atualização no computador da igreja (uma única vez)
+
+1. Instale o **`Lumina-Worship-Setup-1.x.x.exe`** no computador da igreja.
+2. No GitHub, crie um **Token somente leitura** para o repositório privado:
+   - Acesse **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+   - Em **Repository access**, selecione **Only select repositories** e escolha o repositório do Lumina Worship.
+   - Em **Permissions → Repository permissions**, marque apenas **Contents: Read-only**.
+   - Clique em **Generate token** e copie o código gerado (`github_pat_...`).
+3. Abra o **Lumina Worship** instalado na igreja, clique em **Atualizações** no canto inferior esquerdo, informe `seu-usuario/seu-repositorio`, cole o token e clique em **Salvar e Verificar**.
+   - O token fica salvo **criptografado pelo Windows (DPAPI)** somente naquele computador.
+   - A partir daí, sempre que você publicar uma nova Release no GitHub, o aplicativo avisará discretamente na barra lateral e só baixará/reiniciará quando o operador clicar.
+
+---
+
+## 3. Gerando o .exe localmente no Windows (opcional)
+
+Caso queira compilar manualmente no seu computador Windows com Node.js 22+:
+
+1. Abra a pasta do projeto, digite `cmd` na barra de endereço do Explorador de Arquivos e pressione **Enter**.
+2. Execute:
+   ```cmd
+   npm install --legacy-peer-deps
    npm run build:exe
    ```
-
----
-
-## Onde ficam os executáveis prontos?
-
-Ao concluir, abra a pasta `release/` dentro do projeto. Você encontrará:
-
-- **`Lumina-Worship-Setup-1.0.0.exe`** — Instalador completo em português (cria atalho na Área de Trabalho e no Menu Iniciar).
-- **`Lumina-Worship-Portable-1.0.0.exe`** — Versão portátil que abre direto sem instalação (ideal para pendrive).
-
-### Outros comandos úteis
-- `npm run build:exe:installer` — Gera apenas o instalador `Setup.exe`.
-- `npm run build:exe:portable` — Gera apenas o executável portátil `.exe`.
-- `npm run dev` e (em outro terminal) `npm run electron:dev` — Testa o aplicativo desktop em modo de desenvolvimento.
-
----
-
-## Usando com 2º Monitor (Projetor / Painel de LED)
-Ao abrir o **Lumina Worship** instalado no Windows:
-1. Conecte o cabo HDMI/DisplayPort do projetor em modo **Estender vídeo** (`Win + P` → *Estender*).
-2. Na barra lateral esquerda do operador, o **Monitor 2 (Externo)** já aparecerá detectado e pré-selecionado.
-3. Clique em **Projetar no Monitor**: a tela de projeção abrirá automaticamente em tela cheia sem bordas no telão, mantendo o foco do teclado (`↑`/`↓`, `C`, `B`, `L`) livre no painel do operador.
+3. Os executáveis ficarão prontos na pasta **`release/`**.

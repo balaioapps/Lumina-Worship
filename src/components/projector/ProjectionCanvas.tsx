@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import { getThemeById } from '../../data/themes';
+import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
+import { buildPixBrCode } from '../../lib/pixBrCode';
 import { parseKineticSlide } from '../../lib/typographyEngine';
 import type { LiveOutputState, NoticeCategory } from '../../types/worship';
 import { AtmosphericCanvas } from './AtmosphericCanvas';
@@ -37,7 +40,14 @@ export function ProjectionCanvas({
 }: ProjectionCanvasProps) {
   const theme = getThemeById(state.settings.themeId);
   const [liveRemaining, setLiveRemaining] = useState(state.countdown.remainingSeconds);
+  const [pixQrDataUrl, setPixQrDataUrl] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
+  // Resolve full-screen presentation media directly from IndexedDB so Operator Preview & Projector stay synced
+  const activeMediaId = state.content.kind === 'media' ? state.content.mediaId : null;
+  const presentationMedia = useCustomMediaUrl(activeMediaId);
+
+  // Countdown tick
   useEffect(() => {
     const computeRemaining = () => {
       if (state.countdown.running && state.countdown.targetTimestamp) {
@@ -55,6 +65,61 @@ export function ProjectionCanvas({
 
     return () => window.clearInterval(interval);
   }, [state.countdown.running, state.countdown.targetTimestamp, state.countdown.remainingSeconds]);
+
+  // Generate offline EMVCo BR Code QR whenever PIX slide is active
+  const pixPayload =
+    state.content.kind === 'pix' ? buildPixBrCode(state.content.config) : '';
+
+  useEffect(() => {
+    if (!pixPayload) {
+      setPixQrDataUrl(null);
+      return;
+    }
+    let cancelled = false;
+    void QRCode.toDataURL(pixPayload, {
+      width: 520,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#090C10',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (!cancelled) setPixQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setPixQrDataUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pixPayload]);
+
+  // Sync full-screen video playback state (play/pause/restart)
+  const mediaPlaying = state.content.kind === 'media' ? state.content.playing : false;
+  const mediaRestartNonce = state.content.kind === 'media' ? state.content.restartNonce : 0;
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || state.content.kind !== 'media' || state.content.mediaKind !== 'video') return;
+    if (mediaPlaying) {
+      void el.play().catch(() => {
+        // autoplay policy fallback
+      });
+    } else {
+      el.pause();
+    }
+  }, [mediaPlaying, presentationMedia.url, state.content.kind]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !mediaRestartNonce) return;
+    el.currentTime = 0;
+    if (mediaPlaying) {
+      void el.play().catch(() => {});
+    }
+  }, [mediaRestartNonce, mediaPlaying]);
 
   const fontScale = state.settings.fontScale || 1;
   const transition = state.settings.transition;
@@ -82,10 +147,20 @@ export function ProjectionCanvas({
     state.content.kind === 'song'
       ? `song-${state.content.songId}-${state.content.slide.id}-${state.content.slide.text}-${state.content.slide.emphasisIndex ?? 'auto'}-${state.content.slide.alignment ?? 'auto'}`
       : state.content.kind === 'bible'
-        ? `bible-${state.content.translation}-${state.content.bookId}-${state.content.chapter}-${state.content.startVerse}-${state.content.endVerse}`
+        ? `bible-${state.content.translation}-${state.content.secondaryTranslation ?? 'single'}-${state.content.bookId}-${state.content.chapter}-${state.content.startVerse}-${state.content.endVerse}`
         : state.content.kind === 'notice'
           ? `notice-${state.content.noticeId}-${state.content.title}-${state.content.body}`
-          : 'idle';
+          : state.content.kind === 'media'
+            ? `media-${state.content.mediaId}-${state.content.fit}`
+            : state.content.kind === 'pix'
+              ? `pix-${state.content.config.pixKey}-${state.content.config.headline}`
+              : 'idle';
+
+  const isFullscreenMediaStage =
+    !state.clearText &&
+    !state.countdown.active &&
+    !state.logoMode &&
+    state.content.kind === 'media';
 
   const renderPrimaryStage = () => {
     if (state.clearText) {
@@ -152,6 +227,158 @@ export function ProjectionCanvas({
           >
             {state.settings.churchName || 'Lumina Worship'}
           </h1>
+        </div>
+      );
+    }
+
+    // Full-screen Media (Image flyer or Announcement Video)
+    if (state.content.kind === 'media') {
+      const fitClass = state.content.fit === 'cover' ? 'object-cover' : 'object-contain';
+      return (
+        <div
+          key={contentKey}
+          className={`flex h-full w-full items-center justify-center bg-black ${lineAnimClass}`}
+        >
+          {presentationMedia.url ? (
+            state.content.mediaKind === 'video' ? (
+              <video
+                ref={videoRef}
+                src={presentationMedia.url}
+                autoPlay={state.content.playing}
+                loop={state.content.loop}
+                muted={isPreview ? true : state.content.muted}
+                playsInline
+                className={`h-full w-full ${fitClass}`}
+              />
+            ) : (
+              <img
+                src={presentationMedia.url}
+                alt={state.content.name}
+                className={`h-full w-full ${fitClass}`}
+              />
+            )
+          ) : (
+            <div className="text-center text-white/60" style={{ fontSize: '2cqw' }}>
+              Carregando mídia...
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Official PIX Offering Screen
+    if (state.content.kind === 'pix') {
+      const { config } = state.content;
+      return (
+        <div
+          key={contentKey}
+          className={`flex h-full w-full items-center justify-between gap-[5cqw] px-[8cqw] py-[6cqw] ${lineAnimClass}`}
+        >
+          <div className="flex min-w-0 flex-1 flex-col items-start text-left">
+            <span
+              className="font-display-sans font-extrabold uppercase tracking-[0.24em] text-emerald-300"
+              style={{ fontSize: `${(1.55 * fontScale).toFixed(2)}cqw` }}
+            >
+              CONTRIBUIÇÃO VIA PIX
+            </span>
+            <h2
+              className={`font-editorial-serif italic font-bold text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.5)] ${serifAnimClass}`}
+              style={{
+                fontSize: `${(6.1 * fontScale).toFixed(2)}cqw`,
+                lineHeight: 1.05,
+                marginTop: '1cqw',
+              }}
+            >
+              {config.headline || 'Dízimos e Ofertas'}
+            </h2>
+            {config.subtitle && (
+              <p
+                className="font-display-sans font-medium text-white/85"
+                style={{
+                  fontSize: `${(2.15 * fontScale).toFixed(2)}cqw`,
+                  lineHeight: 1.35,
+                  marginTop: '1.4cqw',
+                  maxWidth: '48cqw',
+                }}
+              >
+                {config.subtitle}
+              </p>
+            )}
+
+            <div
+              className="mt-[2.8cqw] rounded-[1.2cqw] border border-white/15 bg-black/45 px-[2.4cqw] py-[1.6cqw] backdrop-blur-md"
+              style={{ maxWidth: '50cqw' }}
+            >
+              <div
+                className="font-display-sans font-bold uppercase tracking-[0.18em] text-emerald-300/90"
+                style={{ fontSize: `${(1.25 * fontScale).toFixed(2)}cqw` }}
+              >
+                CHAVE PIX
+              </div>
+              <div
+                className="mt-[0.4cqw] break-all font-mono font-bold text-white tabular-nums"
+                style={{ fontSize: `${(2.85 * fontScale).toFixed(2)}cqw` }}
+              >
+                {config.pixKey || 'Chave não configurada'}
+              </div>
+              {config.merchantName && (
+                <div
+                  className="mt-[0.5cqw] font-display-sans font-medium text-white/80"
+                  style={{ fontSize: `${(1.55 * fontScale).toFixed(2)}cqw` }}
+                >
+                  {config.merchantName}
+                </div>
+              )}
+              {config.bankInfo && (
+                <div
+                  className="mt-[0.3cqw] font-display-sans text-white/65"
+                  style={{ fontSize: `${(1.35 * fontScale).toFixed(2)}cqw` }}
+                >
+                  {config.bankInfo}
+                </div>
+              )}
+            </div>
+
+            {config.verseText && (
+              <p
+                className="mt-[2.4cqw] font-editorial-serif italic text-white/80"
+                style={{
+                  fontSize: `${(1.95 * fontScale).toFixed(2)}cqw`,
+                  lineHeight: 1.35,
+                  maxWidth: '48cqw',
+                }}
+              >
+                {config.verseText}
+              </p>
+            )}
+          </div>
+
+          {/* High-contrast White QR Code Card */}
+          <div className="flex shrink-0 flex-col items-center">
+            <div className="rounded-[2cqw] bg-white p-[2cqw] shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
+              {pixQrDataUrl ? (
+                <img
+                  src={pixQrDataUrl}
+                  alt="QR Code PIX"
+                  className="block"
+                  style={{ width: '26cqw', height: '26cqw' }}
+                />
+              ) : (
+                <div
+                  className="flex items-center justify-center bg-slate-100 text-center font-medium text-slate-600"
+                  style={{ width: '26cqw', height: '26cqw', fontSize: '1.5cqw' }}
+                >
+                  Informe uma chave PIX
+                </div>
+              )}
+            </div>
+            <span
+              className="mt-[1.4cqw] font-display-sans font-bold uppercase tracking-[0.2em] text-white/75"
+              style={{ fontSize: `${(1.3 * fontScale).toFixed(2)}cqw` }}
+            >
+              ESCANEIE COM O APP DO BANCO
+            </span>
+          </div>
         </div>
       );
     }
@@ -317,15 +544,87 @@ export function ProjectionCanvas({
       );
     }
 
-    // Bible verse projection — clean, authoritative editorial scripture layout
+    // Bible verse projection — single-column OR side-by-side dual translation comparison
     if (state.content.kind === 'bible') {
-      const len = state.content.text.length;
-      const verseSize =
-        (len > 300 ? 2.55 : len > 200 ? 3.05 : len > 110 ? 3.65 : 4.35) * fontScale;
       const refText =
         state.content.endVerse > state.content.startVerse
           ? `${state.content.bookName} ${state.content.chapter}:${state.content.startVerse}–${state.content.endVerse}`
           : `${state.content.bookName} ${state.content.chapter}:${state.content.startVerse}`;
+
+      const hasDual = Boolean(state.content.secondaryTranslation && state.content.secondaryText);
+
+      if (hasDual) {
+        const maxLen = Math.max(
+          state.content.text.length,
+          (state.content.secondaryText ?? '').length
+        );
+        const dualSize =
+          (maxLen > 280 ? 1.95 : maxLen > 190 ? 2.3 : maxLen > 110 ? 2.7 : 3.15) * fontScale;
+
+        return (
+          <div
+            key={contentKey}
+            className={`flex h-full w-full flex-col justify-center px-[6.5cqw] py-[5cqw] text-left ${lineAnimClass}`}
+          >
+            <div className="grid grid-cols-2 items-start gap-[4cqw]">
+              <div className="min-w-0 pr-[1cqw]">
+                <div
+                  className="mb-[1.2cqw] font-mono font-bold uppercase tracking-[0.22em] text-emerald-300"
+                  style={{ fontSize: `${(1.45 * fontScale).toFixed(2)}cqw` }}
+                >
+                  {state.content.translation}
+                </div>
+                <p
+                  className="font-display-sans font-semibold text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.55)]"
+                  style={{
+                    fontSize: `${dualSize.toFixed(2)}cqw`,
+                    lineHeight: 1.38,
+                  }}
+                >
+                  “{state.content.text}”
+                </p>
+              </div>
+
+              <div className="min-w-0 border-l border-white/18 pl-[4cqw]">
+                <div
+                  className="mb-[1.2cqw] font-mono font-bold uppercase tracking-[0.22em] text-white/75"
+                  style={{ fontSize: `${(1.45 * fontScale).toFixed(2)}cqw` }}
+                >
+                  {state.content.secondaryTranslation}
+                </div>
+                <p
+                  className="font-display-sans font-medium text-white/92 drop-shadow-[0_4px_24px_rgba(0,0,0,0.55)]"
+                  style={{
+                    fontSize: `${dualSize.toFixed(2)}cqw`,
+                    lineHeight: 1.38,
+                  }}
+                >
+                  “{state.content.secondaryText}”
+                </p>
+              </div>
+            </div>
+
+            <div className={`mt-[3.2cqw] flex items-center gap-[1.4cqw] ${serifAnimClass}`}>
+              <span
+                className="font-editorial-serif italic font-bold text-white/95"
+                style={{ fontSize: `${(2.85 * fontScale).toFixed(2)}cqw` }}
+              >
+                {refText}
+              </span>
+              <span
+                className="font-mono uppercase tracking-[0.18em] text-white/65"
+                style={{ fontSize: `${(1.4 * fontScale).toFixed(2)}cqw` }}
+              >
+                · {state.content.translation} / {state.content.secondaryTranslation}
+              </span>
+            </div>
+          </div>
+        );
+      }
+
+      const len = state.content.text.length;
+      const verseSize =
+        (len > 300 ? 2.55 : len > 200 ? 3.05 : len > 110 ? 3.65 : 4.35) * fontScale;
 
       return (
         <div
@@ -342,9 +641,7 @@ export function ProjectionCanvas({
           >
             “{state.content.text}”
           </p>
-          <div
-            className={`mt-[2.8cqw] flex items-center gap-[1.4cqw] ${serifAnimClass}`}
-          >
+          <div className={`mt-[2.8cqw] flex items-center gap-[1.4cqw] ${serifAnimClass}`}>
             <span
               className="font-editorial-serif italic font-bold text-white/95"
               style={{ fontSize: `${(3.1 * fontScale).toFixed(2)}cqw` }}
@@ -411,16 +708,18 @@ export function ProjectionCanvas({
       className="relative h-full w-full select-none overflow-hidden bg-black"
       style={{ containerType: 'inline-size' }}
     >
-      <AtmosphericCanvas
-        theme={theme}
-        motionSpeed={state.settings.motionSpeed}
-        scrimOpacity={state.settings.scrimOpacity}
-        customMediaUrl={customMediaUrl}
-        customMediaKind={customMediaKind}
-        isPreview={isPreview}
-      />
+      {!isFullscreenMediaStage && (
+        <AtmosphericCanvas
+          theme={theme}
+          motionSpeed={state.settings.motionSpeed}
+          scrimOpacity={state.settings.scrimOpacity}
+          customMediaUrl={customMediaUrl}
+          customMediaKind={customMediaKind}
+          isPreview={isPreview}
+        />
+      )}
 
-      {/* Primary lyric / Bible / Notice / Countdown layer */}
+      {/* Primary lyric / Bible / Notice / Media / PIX / Countdown layer */}
       <div className="relative z-10 h-full w-full">{renderPrimaryStage()}</div>
 
       {/* Real-time Lower-Third broadcast overlay (renders cleanly over lyrics/Bible) */}

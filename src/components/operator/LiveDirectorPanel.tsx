@@ -8,7 +8,11 @@ import {
   EyeOff,
   Maximize2,
   Megaphone,
+  Pause,
+  Play,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { extractTokensAndMarkup } from '../../lib/typographyEngine';
 import type { LiveOutputState } from '../../types/worship';
@@ -20,8 +24,12 @@ interface LiveDirectorPanelProps {
   customMediaKind: 'image' | 'video' | null;
   canPrev: boolean;
   canNext: boolean;
+  carouselActive?: boolean;
+  onStopCarousel?: () => void;
   onPrevSlide: () => void;
   onNextSlide: () => void;
+  onToggleMediaPlay?: () => void;
+  onToggleMediaMute?: () => void;
   onToggleBlackout: () => void;
   onToggleClearText: () => void;
   onToggleLogoMode: () => void;
@@ -37,8 +45,12 @@ export function LiveDirectorPanel({
   customMediaKind,
   canPrev,
   canNext,
+  carouselActive = false,
+  onStopCarousel,
   onPrevSlide,
   onNextSlide,
+  onToggleMediaPlay,
+  onToggleMediaMute,
   onToggleBlackout,
   onToggleClearText,
   onToggleLogoMode,
@@ -72,7 +84,13 @@ export function LiveDirectorPanel({
         ? 'Contagem Regressiva'
         : liveState.logoMode
           ? 'Tela de Espera'
-          : 'Saída Ao Vivo';
+          : carouselActive
+            ? 'Carrossel Ativo'
+            : liveState.content.kind === 'pix'
+              ? 'Tela PIX'
+              : liveState.content.kind === 'media'
+                ? 'Mídia Tela Cheia'
+                : 'Saída Ao Vivo';
 
   const nextSlidePreview =
     liveState.content.kind === 'song'
@@ -81,7 +99,17 @@ export function LiveDirectorPanel({
         : 'Fim da música'
       : liveState.content.kind === 'bible'
         ? liveState.content.nextPreview || 'Fim do capítulo'
-        : '—';
+        : liveState.content.kind === 'media'
+          ? `${liveState.content.mediaKind === 'video' ? 'Vídeo' : 'Imagem'} · ${liveState.content.name}`
+          : liveState.content.kind === 'pix'
+            ? `Chave PIX · ${liveState.content.config.pixKey}`
+            : '—';
+
+  const isLiveVideo =
+    liveState.content.kind === 'media' &&
+    liveState.content.mediaKind === 'video' &&
+    !liveState.logoMode &&
+    !liveState.countdown.active;
 
   return (
     <aside className="flex w-[332px] shrink-0 flex-col border-l border-[#222B36] bg-[#0D1117]">
@@ -121,6 +149,58 @@ export function LiveDirectorPanel({
           />
         </div>
 
+        {/* Quick Video Controls when a full-screen video is on air */}
+        {isLiveVideo && liveState.content.kind === 'media' && (
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onToggleMediaPlay}
+              className="flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] text-xs font-medium text-white hover:bg-[#171E27]"
+            >
+              {liveState.content.playing ? (
+                <>
+                  <Pause className="h-3.5 w-3.5 text-amber-400" />
+                  Pausar Vídeo
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 text-emerald-400" />
+                  Reproduzir
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMediaMute}
+              className="flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] text-xs font-medium text-white hover:bg-[#171E27]"
+            >
+              {liveState.content.muted ? (
+                <>
+                  <VolumeX className="h-3.5 w-3.5 text-rose-400" />
+                  Sem Áudio
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
+                  Áudio Ativo
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Active Carousel Quick Stop */}
+        {carouselActive && onStopCarousel && (
+          <button
+            type="button"
+            onClick={onStopCarousel}
+            className="mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-500/50 bg-amber-500/15 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+          >
+            <Pause className="h-3.5 w-3.5" />
+            Pausar Carrossel Pré-Culto
+          </button>
+        )}
+
         {/* Slide Stepping Controls */}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
@@ -146,7 +226,11 @@ export function LiveDirectorPanel({
 
       {/* Next Slide Cue */}
       <div className="border-b border-[#222B36] px-4 py-3.5">
-        <div className="text-[11px] font-medium text-[#8A96A6]">Próximo Slide</div>
+        <div className="text-[11px] font-medium text-[#8A96A6]">
+          {liveState.content.kind === 'media' || liveState.content.kind === 'pix'
+            ? 'Em Exibição'
+            : 'Próximo Slide'}
+        </div>
         <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#CBD5E1]">
           {nextSlidePreview}
         </p>

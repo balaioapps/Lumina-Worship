@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { loadCustomMediaMeta, loadCustomMediaObjectUrl } from '../lib/mediaStorage';
+import {
+  loadCustomMediaMeta,
+  loadCustomMediaObjectUrl,
+  loadPresentationMediaMeta,
+} from '../lib/mediaStorage';
 
 export function useCustomMediaUrl(customMediaId: string | null) {
   const [resolved, setResolved] = useState<{
@@ -16,8 +20,9 @@ export function useCustomMediaUrl(customMediaId: string | null) {
     let cancelled = false;
     let createdUrl: string | null = null;
 
-    const meta = loadCustomMediaMeta().find((m) => m.id === customMediaId);
-    const kind = meta?.kind ?? 'image';
+    const bgMeta = loadCustomMediaMeta().find((m) => m.id === customMediaId);
+    const presMeta = bgMeta ? undefined : loadPresentationMediaMeta().find((m) => m.id === customMediaId);
+    const kind = bgMeta?.kind ?? presMeta?.kind ?? 'image';
 
     void loadCustomMediaObjectUrl(customMediaId).then((url) => {
       if (cancelled) {

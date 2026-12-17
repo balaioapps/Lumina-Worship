@@ -1,6 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Monitor, MonitorOff, Radio } from 'lucide-react';
-import type { DesktopDisplay, DesktopOutputStatus } from '../../types/desktop';
+import {
+  Check,
+  Copy,
+  DownloadCloud,
+  ExternalLink,
+  Monitor,
+  MonitorOff,
+  Radio,
+} from 'lucide-react';
+import type {
+  DesktopDisplay,
+  DesktopOutputStatus,
+  DesktopUpdateState,
+} from '../../types/desktop';
+import { DesktopUpdaterModal } from './DesktopUpdaterModal';
 
 interface DesktopOutputsControlProps {
   projectorUrl: string;
@@ -20,6 +33,14 @@ export function DesktopOutputsControl({ projectorUrl, stageUrl }: DesktopOutputs
     projectorDisplayId: null,
     stageDisplayId: null,
   });
+  const [updateState, setUpdateState] = useState<DesktopUpdateState>({
+    status: 'unconfigured',
+    currentVersion: '1.0.0',
+    repo: '',
+    hasToken: false,
+    isPortable: false,
+  });
+  const [showUpdaterModal, setShowUpdaterModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState<'projector' | 'stage' | null>(null);
 
   useEffect(() => {
@@ -41,13 +62,18 @@ export function DesktopOutputsControl({ projectorUrl, stageUrl }: DesktopOutputs
 
     void desktop.getDisplays().then(applyDisplays);
     void desktop.getOutputs().then(setStatus);
+    void desktop.getUpdateState?.().then((s) => {
+      if (s) setUpdateState(s);
+    });
 
     const unsubDisplays = desktop.onDisplaysChanged(applyDisplays);
     const unsubOutputs = desktop.onOutputsChanged(setStatus);
+    const unsubUpdater = desktop.onUpdateStateChanged?.(setUpdateState);
 
     return () => {
       unsubDisplays();
       unsubOutputs();
+      unsubUpdater?.();
     };
   }, [desktop]);
 
@@ -62,94 +88,132 @@ export function DesktopOutputsControl({ projectorUrl, stageUrl }: DesktopOutputs
   };
 
   if (isDesktop && desktop) {
+    const hasUpdateReady =
+      updateState.status === 'available' || updateState.status === 'downloaded';
+
     return (
-      <div className="border-t border-[#222B36] p-3.5 space-y-3">
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="font-medium text-[#8A96A6]">Monitores Detectados</span>
-          <span className="font-mono text-[#64748B] tabular-nums">{displays.length} tela(s)</span>
+      <>
+        <div className="border-t border-[#222B36] p-3.5 space-y-3">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-medium text-[#8A96A6]">Monitores Detectados</span>
+            <span className="font-mono text-[#64748B] tabular-nums">{displays.length} tela(s)</span>
+          </div>
+
+          {/* Projector Native Display Selector */}
+          <div className="space-y-1.5">
+            <label className="block text-[11px] text-[#8A96A6]">Saída do Projetor</label>
+            <select
+              value={selectedProjectorId ?? ''}
+              onChange={(e) => setSelectedProjectorId(Number(e.target.value))}
+              className="h-8 w-full rounded-lg border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-emerald-500 focus:outline-none"
+            >
+              {displays.map((d) => (
+                <option key={d.id} value={d.id}>
+                  Monitor {d.index} · {d.isPrimary ? 'Principal' : 'Externo'} ({d.width}×{d.height})
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() =>
+                void (status.projectorOpen
+                  ? desktop.closeOutput('projector')
+                  : desktop.openOutput('projector', selectedProjectorId)
+                ).then(setStatus)
+              }
+              className={`flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                status.projectorOpen
+                  ? 'border border-rose-500/60 bg-rose-600/20 text-rose-200 hover:bg-rose-600/30'
+                  : 'bg-emerald-600 text-white hover:bg-emerald-500'
+              }`}
+            >
+              {status.projectorOpen ? (
+                <>
+                  <MonitorOff className="h-3.5 w-3.5" />
+                  Fechar Projetor
+                </>
+              ) : (
+                <>
+                  <Monitor className="h-3.5 w-3.5" />
+                  Projetar no Monitor
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Stage Return Native Display Selector */}
+          <div className="space-y-1.5 border-t border-[#1A212C] pt-2.5">
+            <label className="block text-[11px] text-[#8A96A6]">Retorno de Palco</label>
+            <select
+              value={selectedStageId ?? ''}
+              onChange={(e) => setSelectedStageId(Number(e.target.value))}
+              className="h-8 w-full rounded-lg border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-amber-500 focus:outline-none"
+            >
+              {displays.map((d) => (
+                <option key={d.id} value={d.id}>
+                  Monitor {d.index} · {d.isPrimary ? 'Principal' : 'Externo'} ({d.width}×{d.height})
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() =>
+                void (status.stageOpen
+                  ? desktop.closeOutput('stage')
+                  : desktop.openOutput('stage', selectedStageId)
+                ).then(setStatus)
+              }
+              className={`flex h-9 w-full items-center justify-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                status.stageOpen
+                  ? 'border-amber-500/60 bg-amber-600/20 text-amber-200 hover:bg-amber-600/30'
+                  : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0] hover:bg-[#171E27]'
+              }`}
+            >
+              <Radio className="h-3.5 w-3.5 text-amber-400" />
+              {status.stageOpen ? 'Fechar Palco' : 'Abrir Retorno Palco'}
+            </button>
+          </div>
+
+          {/* GitHub Auto-Update Trigger */}
+          <div className="border-t border-[#1A212C] pt-2.5">
+            <button
+              type="button"
+              onClick={() => setShowUpdaterModal(true)}
+              className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                hasUpdateReady
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                  : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27] hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-2 truncate">
+                <DownloadCloud
+                  className={`h-3.5 w-3.5 shrink-0 ${hasUpdateReady ? 'text-emerald-400' : 'text-[#8A96A6]'}`}
+                />
+                {updateState.status === 'downloaded'
+                  ? `Instalar v${updateState.availableVersion}`
+                  : updateState.status === 'available'
+                    ? `Nova v${updateState.availableVersion}`
+                    : updateState.status === 'downloading'
+                      ? `Baixando ${updateState.downloadPercent ?? 0}%`
+                      : 'Atualizações'}
+              </span>
+              <span className="font-mono text-[10px] text-[#8A96A6] tabular-nums">
+                v{updateState.currentVersion}
+              </span>
+            </button>
+          </div>
         </div>
 
-        {/* Projector Native Display Selector */}
-        <div className="space-y-1.5">
-          <label className="block text-[11px] text-[#8A96A6]">Saída do Projetor</label>
-          <select
-            value={selectedProjectorId ?? ''}
-            onChange={(e) => setSelectedProjectorId(Number(e.target.value))}
-            className="h-8 w-full rounded-lg border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-emerald-500 focus:outline-none"
-          >
-            {displays.map((d) => (
-              <option key={d.id} value={d.id}>
-                Monitor {d.index} · {d.isPrimary ? 'Principal' : 'Externo'} ({d.width}×{d.height})
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() =>
-              void (status.projectorOpen
-                ? desktop.closeOutput('projector')
-                : desktop.openOutput('projector', selectedProjectorId)
-              ).then(setStatus)
-            }
-            className={`flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
-              status.projectorOpen
-                ? 'border border-rose-500/60 bg-rose-600/20 text-rose-200 hover:bg-rose-600/30'
-                : 'bg-emerald-600 text-white hover:bg-emerald-500'
-            }`}
-          >
-            {status.projectorOpen ? (
-              <>
-                <MonitorOff className="h-3.5 w-3.5" />
-                Fechar Projetor
-              </>
-            ) : (
-              <>
-                <Monitor className="h-3.5 w-3.5" />
-                Projetar no Monitor
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Stage Return Native Display Selector */}
-        <div className="space-y-1.5 border-t border-[#1A212C] pt-2.5">
-          <label className="block text-[11px] text-[#8A96A6]">Retorno de Palco</label>
-          <select
-            value={selectedStageId ?? ''}
-            onChange={(e) => setSelectedStageId(Number(e.target.value))}
-            className="h-8 w-full rounded-lg border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-amber-500 focus:outline-none"
-          >
-            {displays.map((d) => (
-              <option key={d.id} value={d.id}>
-                Monitor {d.index} · {d.isPrimary ? 'Principal' : 'Externo'} ({d.width}×{d.height})
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() =>
-              void (status.stageOpen
-                ? desktop.closeOutput('stage')
-                : desktop.openOutput('stage', selectedStageId)
-              ).then(setStatus)
-            }
-            className={`flex h-9 w-full items-center justify-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-              status.stageOpen
-                ? 'border-amber-500/60 bg-amber-600/20 text-amber-200 hover:bg-amber-600/30'
-                : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0] hover:bg-[#171E27]'
-            }`}
-          >
-            <Radio className="h-3.5 w-3.5 text-amber-400" />
-            {status.stageOpen ? 'Fechar Palco' : 'Abrir Retorno Palco'}
-          </button>
-        </div>
-
-        <p className="text-[11px] leading-relaxed text-[#64748B]">
-          Atalhos: ↑/↓ slides · C limpar · B tela preta · L espera.
-        </p>
-      </div>
+        {showUpdaterModal && (
+          <DesktopUpdaterModal
+            updateState={updateState}
+            onUpdateState={setUpdateState}
+            onClose={() => setShowUpdaterModal(false)}
+          />
+        )}
+      </>
     );
   }
 

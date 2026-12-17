@@ -10,6 +10,9 @@ files:
   - build/icon.png
   - package.json
 asar: true
+publish:
+  - provider: github
+    releaseType: release
 win:
   icon: build/icon.png
   target:
@@ -33,3 +36,4 @@ nsis:
   artifactName: Lumina-Worship-Setup-${version}.exe
 portable:
   artifactName: Lumina-Worship-Portable-${version}.exe
+
