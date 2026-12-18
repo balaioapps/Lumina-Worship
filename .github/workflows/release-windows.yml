@@ -50,6 +50,18 @@ jobs:
       - name: Compilar frontend (Vite)
         run: npm run build
 
+      - name: Criar e enviar Tag Git para a Release
+        shell: pwsh
+        run: |
+          $pkgVersion = (Get-Content package.json | ConvertFrom-Json).version
+          $tagName = "v$pkgVersion"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git tag $tagName -f
+          git push origin $tagName --force
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Gerar instalador .exe e publicar Release no GitHub
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
