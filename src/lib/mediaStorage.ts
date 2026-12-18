@@ -1,9 +1,15 @@
-import type { CustomMediaBg, MediaFitMode, PresentationMediaItem } from '../types/worship';
+import type {
+  CustomMediaBg,
+  MediaFitMode,
+  PresentationMediaItem,
+  SermonDeck,
+} from '../types/worship';
 
 const DB_NAME = 'lumina-worship-media';
 const STORE_NAME = 'backgrounds';
 const META_KEY = 'lumina_custom_media_meta_v1';
 const PRESENTATION_META_KEY = 'lumina_presentation_media_v1';
+const SERMON_DECKS_META_KEY = 'lumina_sermon_decks_v1';
 
 function openMediaDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -17,6 +23,30 @@ function openMediaDb(): Promise<IDBDatabase> {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+export async function saveMediaBlob(id: string, blob: Blob): Promise<void> {
+  const db = await openMediaDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(blob, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function deleteMediaBlob(id: string): Promise<void> {
+  try {
+    const db = await openMediaDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // ignore cleanup failures
+  }
 }
 
 export function loadCustomMediaMeta(): CustomMediaBg[] {
@@ -49,13 +79,7 @@ export async function saveCustomMediaFile(file: File): Promise<CustomMediaBg> {
     createdAt: Date.now(),
   };
 
-  const db = await openMediaDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(file, id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await saveMediaBlob(id, file);
 
   const existing = loadCustomMediaMeta();
   saveCustomMediaMeta([meta, ...existing]);
@@ -79,17 +103,7 @@ export async function loadCustomMediaObjectUrl(id: string): Promise<string | nul
 }
 
 export async function deleteCustomMediaFile(id: string): Promise<CustomMediaBg[]> {
-  try {
-    const db = await openMediaDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // continue removing metadata
-  }
+  await deleteMediaBlob(id);
   const updated = loadCustomMediaMeta().filter((item) => item.id !== id);
   saveCustomMediaMeta(updated);
   return updated;
@@ -131,13 +145,7 @@ export async function savePresentationMediaFile(file: File): Promise<Presentatio
     createdAt: Date.now(),
   };
 
-  const db = await openMediaDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(file, id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await saveMediaBlob(id, file);
 
   const existing = loadPresentationMediaMeta();
   savePresentationMediaMeta([meta, ...existing]);
@@ -156,18 +164,76 @@ export function updatePresentationMediaMeta(
 }
 
 export async function deletePresentationMediaFile(id: string): Promise<PresentationMediaItem[]> {
-  try {
-    const db = await openMediaDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // continue removing metadata
-  }
+  await deleteMediaBlob(id);
   const updated = loadPresentationMediaMeta().filter((item) => item.id !== id);
   savePresentationMediaMeta(updated);
+  return updated;
+}
+
+// ============================================================================
+// Church Logo Image (Standby Screen + Optional Discreet Watermark)
+// ============================================================================
+
+export async function saveChurchLogoFile(file: File, previousLogoId?: string | null): Promise<string> {
+  const id = `logo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  await saveMediaBlob(id, file);
+  if (previousLogoId) {
+    await deleteMediaBlob(previousLogoId);
+  }
+  return id;
+}
+
+export async function deleteChurchLogoFile(logoId: string): Promise<void> {
+  await deleteMediaBlob(logoId);
+}
+
+// ============================================================================
+// Sermon Slide Decks (Imported PDFs & Multi-Image Preacher Decks)
+// ============================================================================
+
+export function loadSermonDecks(): SermonDeck[] {
+  try {
+    const raw = localStorage.getItem(SERMON_DECKS_META_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SermonDeck[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSermonDecks(decks: SermonDeck[]) {
+  try {
+    localStorage.setItem(SERMON_DECKS_META_KEY, JSON.stringify(decks));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function addSermonDeck(deck: SermonDeck): SermonDeck[] {
+  const updated = [deck, ...loadSermonDecks().filter((d) => d.id !== deck.id)];
+  saveSermonDecks(updated);
+  return updated;
+}
+
+export function updateSermonDeckMeta(
+  deckId: string,
+  patch: Partial<{ name: string; fit: MediaFitMode }>
+): SermonDeck[] {
+  const updated = loadSermonDecks().map((deck) =>
+    deck.id === deckId ? { ...deck, ...patch } : deck
+  );
+  saveSermonDecks(updated);
+  return updated;
+}
+
+export async function deleteSermonDeck(deckId: string): Promise<SermonDeck[]> {
+  const all = loadSermonDecks();
+  const target = all.find((d) => d.id === deckId);
+  if (target) {
+    await Promise.all(target.slides.map((sl) => deleteMediaBlob(sl.mediaId)));
+  }
+  const updated = all.filter((d) => d.id !== deckId);
+  saveSermonDecks(updated);
   return updated;
 }

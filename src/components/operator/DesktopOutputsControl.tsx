@@ -18,9 +18,14 @@ import { DesktopUpdaterModal } from './DesktopUpdaterModal';
 interface DesktopOutputsControlProps {
   projectorUrl: string;
   stageUrl: string;
+  isBasicMode?: boolean;
 }
 
-export function DesktopOutputsControl({ projectorUrl, stageUrl }: DesktopOutputsControlProps) {
+export function DesktopOutputsControl({
+  projectorUrl,
+  stageUrl,
+  isBasicMode = false,
+}: DesktopOutputsControlProps) {
   const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
   const isDesktop = Boolean(desktop?.isDesktop);
 
@@ -105,7 +110,7 @@ export function DesktopOutputsControl({ projectorUrl, stageUrl }: DesktopOutputs
             <select
               value={selectedProjectorId ?? ''}
               onChange={(e) => setSelectedProjectorId(Number(e.target.value))}
-              className="h-8 w-full rounded-lg border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-emerald-500 focus:outline-none"
+              className="h-8 w-full rounded-lg border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-blue-500 focus:outline-none"
             >
               {displays.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -125,7 +130,7 @@ export function DesktopOutputsControl({ projectorUrl, stageUrl }: DesktopOutputs
               className={`flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
                 status.projectorOpen
                   ? 'border border-rose-500/60 bg-rose-600/20 text-rose-200 hover:bg-rose-600/30'
-                  : 'bg-emerald-600 text-white hover:bg-emerald-500'
+                  : 'bg-blue-600 text-white hover:bg-blue-500'
               }`}
             >
               {status.projectorOpen ? (
@@ -142,68 +147,72 @@ export function DesktopOutputsControl({ projectorUrl, stageUrl }: DesktopOutputs
             </button>
           </div>
 
-          {/* Stage Return Native Display Selector */}
-          <div className="space-y-1.5 border-t border-[#1A212C] pt-2.5">
-            <label className="block text-[11px] text-[#8A96A6]">Retorno de Palco</label>
-            <select
-              value={selectedStageId ?? ''}
-              onChange={(e) => setSelectedStageId(Number(e.target.value))}
-              className="h-8 w-full rounded-lg border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-amber-500 focus:outline-none"
-            >
-              {displays.map((d) => (
-                <option key={d.id} value={d.id}>
-                  Monitor {d.index} · {d.isPrimary ? 'Principal' : 'Externo'} ({d.width}×{d.height})
-                </option>
-              ))}
-            </select>
+          {/* Stage Return Native Display Selector (Advanced Mode only) */}
+          {!isBasicMode && (
+            <div className="space-y-1.5 border-t border-[#1A212C] pt-2.5">
+              <label className="block text-[11px] text-[#8A96A6]">Retorno de Palco</label>
+              <select
+                value={selectedStageId ?? ''}
+                onChange={(e) => setSelectedStageId(Number(e.target.value))}
+                className="h-8 w-full rounded-lg border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-amber-500 focus:outline-none"
+              >
+                {displays.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    Monitor {d.index} · {d.isPrimary ? 'Principal' : 'Externo'} ({d.width}×{d.height})
+                  </option>
+                ))}
+              </select>
 
-            <button
-              type="button"
-              onClick={() =>
-                void (status.stageOpen
-                  ? desktop.closeOutput('stage')
-                  : desktop.openOutput('stage', selectedStageId)
-                ).then(setStatus)
-              }
-              className={`flex h-9 w-full items-center justify-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                status.stageOpen
-                  ? 'border-amber-500/60 bg-amber-600/20 text-amber-200 hover:bg-amber-600/30'
-                  : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0] hover:bg-[#171E27]'
-              }`}
-            >
-              <Radio className="h-3.5 w-3.5 text-amber-400" />
-              {status.stageOpen ? 'Fechar Palco' : 'Abrir Retorno Palco'}
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void (status.stageOpen
+                    ? desktop.closeOutput('stage')
+                    : desktop.openOutput('stage', selectedStageId)
+                  ).then(setStatus)
+                }
+                className={`flex h-9 w-full items-center justify-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                  status.stageOpen
+                    ? 'border-amber-500/60 bg-amber-600/20 text-amber-200 hover:bg-amber-600/30'
+                    : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0] hover:bg-[#171E27]'
+                }`}
+              >
+                <Radio className="h-3.5 w-3.5 text-amber-400" />
+                {status.stageOpen ? 'Fechar Palco' : 'Abrir Retorno Palco'}
+              </button>
+            </div>
+          )}
 
-          {/* GitHub Auto-Update Trigger */}
-          <div className="border-t border-[#1A212C] pt-2.5">
-            <button
-              type="button"
-              onClick={() => setShowUpdaterModal(true)}
-              className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                hasUpdateReady
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                  : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27] hover:text-white'
-              }`}
-            >
-              <span className="flex items-center gap-2 truncate">
-                <DownloadCloud
-                  className={`h-3.5 w-3.5 shrink-0 ${hasUpdateReady ? 'text-emerald-400' : 'text-[#8A96A6]'}`}
-                />
-                {updateState.status === 'downloaded'
-                  ? `Instalar v${updateState.availableVersion}`
-                  : updateState.status === 'available'
-                    ? `Nova v${updateState.availableVersion}`
-                    : updateState.status === 'downloading'
-                      ? `Baixando ${updateState.downloadPercent ?? 0}%`
-                      : 'Atualizações'}
-              </span>
-              <span className="font-mono text-[10px] text-[#8A96A6] tabular-nums">
-                v{updateState.currentVersion}
-              </span>
-            </button>
-          </div>
+          {/* GitHub Auto-Update Trigger (always shown in Advanced, or in Basic only when update is ready) */}
+          {(!isBasicMode || hasUpdateReady) && (
+            <div className="border-t border-[#1A212C] pt-2.5">
+              <button
+                type="button"
+                onClick={() => setShowUpdaterModal(true)}
+                className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                  hasUpdateReady
+                    ? 'border-blue-500/60 bg-blue-500/15 text-blue-200 hover:bg-blue-500/25'
+                    : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27] hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <DownloadCloud
+                    className={`h-3.5 w-3.5 shrink-0 ${hasUpdateReady ? 'text-blue-400' : 'text-[#8A96A6]'}`}
+                  />
+                  {updateState.status === 'downloaded'
+                    ? `Instalar v${updateState.availableVersion}`
+                    : updateState.status === 'available'
+                      ? `Nova v${updateState.availableVersion}`
+                      : updateState.status === 'downloading'
+                        ? `Baixando ${updateState.downloadPercent ?? 0}%`
+                        : 'Atualizações'}
+                </span>
+                <span className="font-mono text-[10px] text-[#8A96A6] tabular-nums">
+                  v{updateState.currentVersion}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
         {showUpdaterModal && (
@@ -227,7 +236,7 @@ export function DesktopOutputsControl({ projectorUrl, stageUrl }: DesktopOutputs
           href={projectorUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex h-9 flex-1 items-center justify-between rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 whitespace-nowrap"
+          className="flex h-9 flex-1 items-center justify-between rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-500 whitespace-nowrap"
         >
           <span className="flex items-center gap-2">
             <Monitor className="h-3.5 w-3.5" />
@@ -242,39 +251,41 @@ export function DesktopOutputsControl({ projectorUrl, stageUrl }: DesktopOutputs
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-white"
         >
           {copiedLink === 'projector' ? (
-            <Check className="h-3.5 w-3.5 text-emerald-400" />
+            <Check className="h-3.5 w-3.5 text-blue-400" />
           ) : (
             <Copy className="h-3.5 w-3.5" />
           )}
         </button>
       </div>
 
-      <div className="flex items-center gap-1.5">
-        <a
-          href={stageUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex h-9 flex-1 items-center justify-between rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#171E27] whitespace-nowrap"
-        >
-          <span className="flex items-center gap-2">
-            <Radio className="h-3.5 w-3.5 text-amber-400" />
-            Retorno Palco
-          </span>
-          <ExternalLink className="h-3 w-3 opacity-70" />
-        </a>
-        <button
-          type="button"
-          onClick={() => void copyScreenUrl('stage')}
-          title="Copiar link do retorno de palco"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-white"
-        >
-          {copiedLink === 'stage' ? (
-            <Check className="h-3.5 w-3.5 text-emerald-400" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
-          )}
-        </button>
-      </div>
+      {!isBasicMode && (
+        <div className="flex items-center gap-1.5">
+          <a
+            href={stageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex h-9 flex-1 items-center justify-between rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#171E27] whitespace-nowrap"
+          >
+            <span className="flex items-center gap-2">
+              <Radio className="h-3.5 w-3.5 text-amber-400" />
+              Retorno Palco
+            </span>
+            <ExternalLink className="h-3 w-3 opacity-70" />
+          </a>
+          <button
+            type="button"
+            onClick={() => void copyScreenUrl('stage')}
+            title="Copiar link do retorno de palco"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-white"
+          >
+            {copiedLink === 'stage' ? (
+              <Check className="h-3.5 w-3.5 text-blue-400" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+          </button>
+        </div>
+      )}
 
       <p className="pt-1 text-[11px] leading-relaxed text-[#64748B]">
         Arraste a janela do Projetor para o 2º monitor e clique em Tela Cheia. Atalhos: ↑/↓, C, B, L.

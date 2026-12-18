@@ -1,16 +1,62 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Eraser,
   EyeOff,
+  FileText,
+  Globe,
+  Image as ImageIcon,
   KeyRound,
+  Layers,
+  ListMusic,
+  Loader2,
+  Music,
+  Pause,
+  Play,
+  QrCode,
+  Radio,
   RefreshCw,
+  Search,
+  SlidersHorizontal,
   Sparkles,
+  Square,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import type { RemoteCommand, RemoteSnapshot } from '../../types/worship';
+import type { RemoteCommand, RemoteSnapshot, ServiceItem } from '../../types/worship';
+import { RemoteBibleTab } from './RemoteBibleTab';
+import { RemoteMoreTab } from './RemoteMoreTab';
+
+type RemoteTab = 'live' | 'service' | 'songs' | 'bible' | 'more';
+type ServiceSubTab = 'order' | 'outlines' | 'sermons';
+
+interface OnlineLyricHit {
+  id: string;
+  trackName: string;
+  artistName: string;
+  plainLyrics: string;
+}
+
+function getServiceItemMeta(type: ServiceItem['type']) {
+  switch (type) {
+    case 'song':
+      return { label: 'Música', icon: Music };
+    case 'bible':
+      return { label: 'Bíblia', icon: BookOpen };
+    case 'outline':
+      return { label: 'Esboço', icon: FileText };
+    case 'sermon':
+      return { label: 'Slides', icon: Layers };
+    case 'media':
+      return { label: 'Mídia', icon: ImageIcon };
+    case 'pix':
+      return { label: 'PIX', icon: QrCode };
+    default:
+      return { label: 'Item', icon: ListMusic };
+  }
+}
 
 export function MobileRemoteScreen() {
   const initialPin = new URLSearchParams(window.location.search).get('pin') || '';
@@ -20,6 +66,18 @@ export function MobileRemoteScreen() {
   const [connected, setConnected] = useState(false);
   const [snapshot, setSnapshot] = useState<RemoteSnapshot | null>(null);
   const [sending, setSending] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<RemoteTab>('live');
+  const [desktopRightTab, setDesktopRightTab] = useState<Exclude<RemoteTab, 'live'>>('service');
+  const [serviceSubTab, setServiceSubTab] = useState<ServiceSubTab>('order');
+
+  // Songs tab state
+  const [songMode, setSongMode] = useState<'library' | 'online'>('library');
+  const [songSearch, setSongSearch] = useState('');
+  const [onlineQuery, setOnlineQuery] = useState('');
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineError, setOnlineError] = useState<string | null>(null);
+  const [onlineResults, setOnlineResults] = useState<OnlineLyricHit[]>([]);
 
   const esRef = useRef<EventSource | null>(null);
 
@@ -76,23 +134,63 @@ export function MobileRemoteScreen() {
     };
   }, [pin, connectStream]);
 
-  const sendCommand = async (command: RemoteCommand) => {
-    if (!pin || sending) return;
-    setSending(true);
-    try {
-      const resp = await fetch('/api/remote/command', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin, command }),
-      });
-      if (resp.status === 401) {
-        setPinError('PIN inválido. Confira o código na tela do operador.');
+  const sendCommand = useCallback(
+    async (command: RemoteCommand) => {
+      if (!pin || sending) return;
+      setSending(true);
+      try {
+        const resp = await fetch('/api/remote/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin, command }),
+        });
+        if (resp.status === 401) {
+          setPinError('PIN inválido. Confira o código na tela do operador.');
+          setConnected(false);
+        }
+      } catch {
         setConnected(false);
+      } finally {
+        window.setTimeout(() => setSending(false), 75);
+      }
+    },
+    [pin, sending]
+  );
+
+  const filteredSongs = useMemo(() => {
+    const list = snapshot?.songs ?? [];
+    const q = songSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (s) => s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q)
+    );
+  }, [snapshot?.songs, songSearch]);
+
+  const handleSearchOnlineLyrics = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = onlineQuery.trim();
+    if (q.length < 2) {
+      setOnlineError('Digite ao menos 2 caracteres.');
+      return;
+    }
+    setOnlineLoading(true);
+    setOnlineError(null);
+    try {
+      const resp = await fetch(`/api/lyrics/search?q=${encodeURIComponent(q)}`);
+      const data = (await resp.json()) as { results?: OnlineLyricHit[]; error?: string };
+      if (!resp.ok) {
+        setOnlineError(data.error || 'Não foi possível buscar letras online.');
+        setOnlineResults([]);
+      } else {
+        const list = data.results ?? [];
+        setOnlineResults(list);
+        if (list.length === 0) setOnlineError('Nenhuma música encontrada.');
       }
     } catch {
-      setConnected(false);
+      setOnlineError('Sem conexão com o servidor de letras.');
+      setOnlineResults([]);
     } finally {
-      window.setTimeout(() => setSending(false), 90);
+      setOnlineLoading(false);
     }
   };
 
@@ -101,13 +199,14 @@ export function MobileRemoteScreen() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#090C10] px-6 text-[#F3F6FA]">
         <div className="w-full max-w-sm rounded-2xl border border-[#222B36] bg-[#11161D] p-6">
-          <div className="flex items-center gap-2.5 text-emerald-400">
+          <div className="flex items-center gap-2.5 text-blue-400">
             <KeyRound className="h-5 w-5" />
             <span className="text-sm font-semibold">Conectar Controle Remoto</span>
           </div>
           <h1 className="mt-2 text-lg font-bold text-white">Lumina Worship</h1>
           <p className="mt-1 text-xs leading-relaxed text-[#8A96A6]">
-            Digite o PIN de 4 dígitos exibido na janela “Controle Remoto” do operador ou escaneie o QR Code.
+            Digite o PIN de 4 dígitos exibido na janela “Controle Remoto” do operador ou escaneie o
+            QR Code.
           </p>
 
           <form
@@ -130,12 +229,12 @@ export function MobileRemoteScreen() {
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
               placeholder="0000"
-              className="h-14 w-full rounded-xl border border-[#222B36] bg-[#090C10] text-center font-mono text-2xl font-bold tracking-[0.4em] text-white placeholder-[#334155] focus:border-emerald-500 focus:outline-none"
+              className="h-14 w-full rounded-xl border border-[#222B36] bg-[#090C10] text-center font-mono text-2xl font-bold tracking-[0.4em] text-white placeholder-[#334155] focus:border-blue-500 focus:outline-none"
             />
             {pinError && <p className="text-xs text-rose-400">{pinError}</p>}
             <button
               type="submit"
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-emerald-600 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 active:scale-[0.99]"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-blue-600 text-sm font-semibold text-white transition-colors hover:bg-blue-500 active:scale-[0.99]"
             >
               Conectar ao Operador
             </button>
@@ -145,22 +244,579 @@ export function MobileRemoteScreen() {
     );
   }
 
+  // Reusable Live Cockpit (used as Tab 1 on Mobile and permanently on Left Column on Desktop)
+  const liveCockpit = (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      {/* Live Output Status Card */}
+      <div className="shrink-0 rounded-2xl border border-blue-500/35 bg-[#11161D] p-3.5">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-blue-400">
+          <span className="truncate">{snapshot?.modeLabel || 'Em Espera'}</span>
+          {snapshot?.blackout ? (
+            <span className="text-rose-400">Tela Preta</span>
+          ) : snapshot?.clearText ? (
+            <span className="text-amber-400">Texto Oculto</span>
+          ) : snapshot?.logoMode ? (
+            <span className="text-sky-400">Modo Espera</span>
+          ) : snapshot?.carouselActive ? (
+            <span className="text-blue-300">Carrossel Ativo</span>
+          ) : null}
+        </div>
+        <p className="mt-1.5 line-clamp-3 text-base font-bold leading-snug text-white">
+          {snapshot?.currentText || 'Nenhum slide ativo no momento.'}
+        </p>
+        <div className="mt-2 truncate border-t border-[#1F2937] pt-2 text-xs text-[#8A96A6]">
+          <span className="font-semibold text-amber-300/90">Próximo: </span>
+          {snapshot?.nextText || '—'}
+        </div>
+
+        {/* Inline Video Controls when video is live */}
+        {snapshot?.mediaControl && (
+          <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-[#1F2937] pt-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                void sendCommand({
+                  action: 'MEDIA_CONTROL',
+                  patch: { playing: !snapshot.mediaControl?.playing },
+                })
+              }
+              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-xs font-semibold text-white"
+            >
+              {snapshot.mediaControl.playing ? (
+                <>
+                  <Pause className="h-3.5 w-3.5" /> Pausar Vídeo
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5" /> Reproduzir Vídeo
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void sendCommand({
+                  action: 'MEDIA_CONTROL',
+                  patch: { muted: !snapshot.mediaControl?.muted },
+                })
+              }
+              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#2A3544] bg-[#171E27] text-xs font-semibold text-[#CBD5E1]"
+            >
+              {snapshot.mediaControl.muted ? 'Ativar Áudio' : 'Silenciar Áudio'}
+            </button>
+          </div>
+        )}
+
+        {/* Active Lower-Third / Countdown quick dismiss strip */}
+        {(snapshot?.lowerThird.active || snapshot?.countdown.active) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[#1F2937] pt-2.5">
+            {snapshot.lowerThird.active && (
+              <button
+                type="button"
+                onClick={() => void sendCommand({ action: 'SET_LOWER_THIRD', notice: null })}
+                className="min-h-[36px] rounded-lg border border-amber-500/40 bg-amber-600/20 px-2.5 text-[11px] font-semibold text-amber-200"
+              >
+                Ocultar Rodapé
+              </button>
+            )}
+            {snapshot.countdown.active && (
+              <button
+                type="button"
+                onClick={() => void sendCommand({ action: 'SET_COUNTDOWN', active: false })}
+                className="min-h-[36px] rounded-lg border border-blue-500/40 bg-blue-600/20 px-2.5 text-[11px] font-semibold text-blue-200"
+              >
+                Parar Contagem
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Quick Output Control Bar (4 >=44px targets) */}
+      <div className="grid shrink-0 grid-cols-4 gap-2">
+        <button
+          type="button"
+          onClick={() => void sendCommand({ action: 'TOGGLE_CLEAR' })}
+          className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 text-[11px] font-medium transition-colors active:scale-[0.98] ${
+            snapshot?.clearText
+              ? 'border-amber-500 bg-amber-600/25 text-amber-200'
+              : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
+          }`}
+        >
+          <Eraser className="h-4 w-4" />
+          Limpar
+        </button>
+        <button
+          type="button"
+          onClick={() => void sendCommand({ action: 'TOGGLE_BLACKOUT' })}
+          className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 text-[11px] font-medium transition-colors active:scale-[0.98] ${
+            snapshot?.blackout
+              ? 'border-rose-500 bg-rose-600/25 text-rose-200'
+              : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
+          }`}
+        >
+          <EyeOff className="h-4 w-4" />
+          Preto
+        </button>
+        <button
+          type="button"
+          onClick={() => void sendCommand({ action: 'TOGGLE_LOGO' })}
+          className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 text-[11px] font-medium transition-colors active:scale-[0.98] ${
+            snapshot?.logoMode
+              ? 'border-blue-500 bg-blue-600/25 text-blue-200'
+              : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
+          }`}
+        >
+          <Sparkles className="h-4 w-4" />
+          Logo
+        </button>
+        <button
+          type="button"
+          onClick={() => void sendCommand({ action: 'CLEAR_LIVE' })}
+          className="flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border border-[#222B36] bg-[#11161D] px-1.5 text-[11px] font-medium text-[#CBD5E1] transition-colors hover:border-rose-500/40 active:scale-[0.98]"
+        >
+          <Square className="h-4 w-4" />
+          Zerar
+        </button>
+      </div>
+
+      {/* Scrollable Quick-Jump Cue List */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#222B36] bg-[#11161D]">
+        <div className="flex items-center justify-between border-b border-[#222B36] px-4 py-2 text-xs font-semibold text-[#8A96A6]">
+          <span>Slides / Itens no Ar</span>
+          <span className="font-mono text-[11px] tabular-nums">
+            {snapshot?.cues.length ?? 0}
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 divide-y divide-[#1B222D] overflow-y-auto">
+          {snapshot && snapshot.cues.length > 0 ? (
+            snapshot.cues.map((cue) => {
+              const isActive = cue.index === snapshot.activeIndex;
+              return (
+                <button
+                  key={`${cue.index}-${cue.label}`}
+                  type="button"
+                  onClick={() => void sendCommand({ action: 'JUMP', index: cue.index })}
+                  className={`flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-blue-600/25 ${
+                    isActive
+                      ? 'bg-blue-600/20 text-white'
+                      : 'text-[#CBD5E1] hover:bg-[#171E27]'
+                  }`}
+                >
+                  <span
+                    className={`w-8 shrink-0 font-mono text-xs font-semibold tabular-nums ${
+                      isActive ? 'text-blue-300' : 'text-[#64748B]'
+                    }`}
+                  >
+                    {cue.label}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    {cue.section && (
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-[#8A96A6]">
+                        {cue.section}
+                      </div>
+                    )}
+                    <div className="truncate text-sm font-medium">{cue.text}</div>
+                  </div>
+                  {isActive && (
+                    <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-blue-300">
+                      No Ar
+                    </span>
+                  )}
+                </button>
+              );
+            })
+          ) : (
+            <div className="flex h-full min-h-[140px] flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#64748B]">
+              <p>Escolha uma música, versículo, esboço ou item do culto nas abas abaixo.</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Primary Stepping Buttons (Thumb Zone inside Live View) */}
+      <div className="grid shrink-0 grid-cols-2 gap-3">
+        <button
+          type="button"
+          disabled={!snapshot?.canPrev}
+          onClick={() => void sendCommand({ action: 'PREV' })}
+          className="flex h-13 items-center justify-center gap-2 rounded-2xl border border-[#2A3544] bg-[#171E27] text-base font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-35"
+        >
+          <ChevronLeft className="h-5 w-5" />
+          Anterior
+        </button>
+        <button
+          type="button"
+          disabled={!snapshot?.canNext}
+          onClick={() => void sendCommand({ action: 'NEXT' })}
+          className="flex h-13 items-center justify-center gap-2 rounded-2xl bg-blue-600 text-base font-bold text-white transition-transform hover:bg-blue-500 active:scale-[0.98] disabled:opacity-35"
+        >
+          Próximo
+          <ChevronRight className="h-5 w-5" />
+        </button>
+      </div>
+    </div>
+  );
+
+  // Reusable Service Order / Outlines / Sermons Tab
+  const serviceTabContent = (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#222B36] bg-[#11161D] p-1">
+        <button
+          type="button"
+          onClick={() => setServiceSubTab('order')}
+          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+            serviceSubTab === 'order' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+          }`}
+        >
+          <ListMusic className="h-3.5 w-3.5" />
+          Ordem ({snapshot?.activeServiceItems.length ?? 0})
+        </button>
+        <button
+          type="button"
+          onClick={() => setServiceSubTab('outlines')}
+          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+            serviceSubTab === 'outlines'
+              ? 'bg-blue-600 text-white'
+              : 'text-[#8A96A6] hover:text-white'
+          }`}
+        >
+          <FileText className="h-3.5 w-3.5" />
+          Esboços ({snapshot?.outlines.length ?? 0})
+        </button>
+        <button
+          type="button"
+          onClick={() => setServiceSubTab('sermons')}
+          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+            serviceSubTab === 'sermons'
+              ? 'bg-blue-600 text-white'
+              : 'text-[#8A96A6] hover:text-white'
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5" />
+          Slides ({snapshot?.sermonDecks.length ?? 0})
+        </button>
+      </div>
+
+      {serviceSubTab === 'order' && snapshot && snapshot.services.length > 0 && (
+        <select
+          aria-label="Culto ativo"
+          value={snapshot.activeServiceId}
+          onChange={(e) => void sendCommand({ action: 'SELECT_SERVICE', serviceId: e.target.value })}
+          className="h-11 w-full shrink-0 rounded-xl border border-[#222B36] bg-[#11161D] px-3 text-xs font-semibold text-white focus:border-blue-500 focus:outline-none"
+        >
+          {snapshot.services.map((svc) => (
+            <option key={svc.id} value={svc.id}>
+              {svc.name} · {svc.itemCount} itens
+            </option>
+          ))}
+        </select>
+      )}
+
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[#222B36] bg-[#11161D]">
+        {serviceSubTab === 'order' ? (
+          !snapshot || snapshot.activeServiceItems.length === 0 ? (
+            <div className="p-6 text-center text-xs text-[#64748B]">
+              Nenhum item na ordem deste culto. Adicione louvores ou versículos pela aba Músicas ou
+              Bíblia.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#1A222D]">
+              {snapshot.activeServiceItems.map((item, idx) => {
+                const meta = getServiceItemMeta(item.type);
+                const Icon = meta.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      void sendCommand({ action: 'ACTIVATE_SERVICE_ITEM', itemId: item.id });
+                      setActiveTab('live');
+                    }}
+                    className="flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left text-[#CBD5E1] transition-colors hover:bg-[#171E27] active:bg-blue-600/25"
+                  >
+                    <span className="w-6 shrink-0 font-mono text-xs text-[#64748B] tabular-nums">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <Icon className="h-4 w-4 shrink-0 text-blue-400" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold text-white">{item.label}</div>
+                      <div className="truncate text-xs text-[#8A96A6]">
+                        {meta.label}
+                        {item.subtitle ? ` · ${item.subtitle}` : ''}
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-xs font-semibold text-blue-300">Projetar</span>
+                  </button>
+                );
+              })}
+            </div>
+          )
+        ) : serviceSubTab === 'outlines' ? (
+          !snapshot || snapshot.outlines.length === 0 ? (
+            <div className="p-6 text-center text-xs text-[#64748B]">
+              Nenhum esboço do Emet importado ou enviado ao Lumina ainda.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#1A222D]">
+              {snapshot.outlines.map((outline) => {
+                const isLive = snapshot.activeIds?.outlineId === outline.id;
+                return (
+                  <button
+                    key={outline.id}
+                    type="button"
+                    onClick={() => {
+                      void sendCommand({
+                        action: 'PROJECT_OUTLINE',
+                        outlineId: outline.id,
+                        blockIndex: 0,
+                      });
+                      setActiveTab('live');
+                    }}
+                    className={`flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
+                      isLive ? 'bg-blue-600/20 text-white' : 'text-[#CBD5E1] hover:bg-[#171E27]'
+                    }`}
+                  >
+                    <FileText className="h-4 w-4 shrink-0 text-blue-400" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold text-white">
+                        {outline.title}
+                      </div>
+                      <div className="truncate text-xs text-[#8A96A6]">
+                        {outline.blockCount} blocos · {outline.translation}
+                        {outline.preacher ? ` · ${outline.preacher}` : ''}
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-xs font-semibold text-blue-300">
+                      {isLive ? 'No Ar' : 'Projetar'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )
+        ) : !snapshot || snapshot.sermonDecks.length === 0 ? (
+          <div className="p-6 text-center text-xs text-[#64748B]">
+            Nenhum PDF ou deck de slides de pregação importado.
+          </div>
+        ) : (
+          <div className="divide-y divide-[#1A222D]">
+            {snapshot.sermonDecks.map((deck) => {
+              const isLive = snapshot.activeIds?.deckId === deck.id;
+              return (
+                <button
+                  key={deck.id}
+                  type="button"
+                  onClick={() => {
+                    void sendCommand({
+                      action: 'PROJECT_SERMON_SLIDE',
+                      deckId: deck.id,
+                      slideIndex: 0,
+                    });
+                    setActiveTab('live');
+                  }}
+                  className={`flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
+                    isLive ? 'bg-blue-600/20 text-white' : 'text-[#CBD5E1] hover:bg-[#171E27]'
+                  }`}
+                >
+                  <Layers className="h-4 w-4 shrink-0 text-blue-400" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-white">{deck.name}</div>
+                    <div className="text-xs text-[#8A96A6] tabular-nums">
+                      {deck.slideCount} slides
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-blue-300">
+                    {isLive ? 'No Ar' : 'Projetar'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  // Reusable Songs Library + Online Lyrics Search Tab
+  const songsTabContent = (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#222B36] bg-[#11161D] p-1">
+        <button
+          type="button"
+          onClick={() => setSongMode('library')}
+          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+            songMode === 'library' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+          }`}
+        >
+          <Music className="h-3.5 w-3.5" />
+          Acervo ({snapshot?.songs.length ?? 0})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSongMode('online')}
+          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+            songMode === 'online' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+          }`}
+        >
+          <Globe className="h-3.5 w-3.5" />
+          Buscar Online
+        </button>
+      </div>
+
+      {songMode === 'library' ? (
+        <>
+          <div className="relative shrink-0">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+            <input
+              type="search"
+              value={songSearch}
+              onChange={(e) => setSongSearch(e.target.value)}
+              placeholder="Filtrar música ou cantor..."
+              className="h-11 w-full rounded-xl border border-[#222B36] bg-[#11161D] pl-10 pr-3 text-sm text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[#222B36] bg-[#11161D]">
+            {filteredSongs.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#64748B]">
+                Nenhuma música encontrada no acervo. Use &quot;Buscar Online&quot; para baixar e
+                projetar agora.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#1A222D]">
+                {filteredSongs.map((s) => {
+                  const isLive = snapshot?.activeIds?.songId === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        void sendCommand({ action: 'PROJECT_SONG', songId: s.id, slideIndex: 0 });
+                        setActiveTab('live');
+                      }}
+                      className={`flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
+                        isLive ? 'bg-blue-600/20 text-white' : 'text-[#CBD5E1] hover:bg-[#171E27]'
+                      }`}
+                    >
+                      <Music className="h-4 w-4 shrink-0 text-blue-400" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-semibold text-white">{s.title}</div>
+                        <div className="truncate text-xs text-[#8A96A6] tabular-nums">
+                          {s.artist || 'Louvor'} · {s.slideCount} slides
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-xs font-semibold text-blue-300">
+                        {isLive ? 'No Ar' : 'Projetar'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <form onSubmit={(e) => void handleSearchOnlineLyrics(e)} className="flex shrink-0 gap-2">
+            <input
+              type="search"
+              value={onlineQuery}
+              onChange={(e) => setOnlineQuery(e.target.value)}
+              placeholder="Nome do louvor ou ministério..."
+              className="h-11 min-w-0 flex-1 rounded-xl border border-[#222B36] bg-[#11161D] px-3 text-sm text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={onlineLoading}
+              className="flex h-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+            >
+              {onlineLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Buscar'}
+            </button>
+          </form>
+
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[#222B36] bg-[#11161D]">
+            {onlineError ? (
+              <div className="p-6 text-center text-xs text-[#8A96A6]">{onlineError}</div>
+            ) : onlineResults.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#64748B]">
+                Pesquise qualquer louvor online e toque para importar e projetar no telão.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#1A222D]">
+                {onlineResults.map((hit) => (
+                  <button
+                    key={hit.id}
+                    type="button"
+                    onClick={() => {
+                      void sendCommand({
+                        action: 'IMPORT_AND_PROJECT_SONG',
+                        title: hit.trackName,
+                        artist: hit.artistName,
+                        lyrics: hit.plainLyrics,
+                      });
+                      setActiveTab('live');
+                    }}
+                    className="flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left text-[#CBD5E1] hover:bg-[#171E27] active:bg-blue-600/25"
+                  >
+                    <Globe className="h-4 w-4 shrink-0 text-blue-400" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold text-white">
+                        {hit.trackName}
+                      </div>
+                      <div className="truncate text-xs text-[#8A96A6]">{hit.artistName}</div>
+                    </div>
+                    <span className="shrink-0 text-xs font-semibold text-blue-300">Projetar</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+
+  const mobileTabs: { id: RemoteTab; label: string; icon: typeof Radio }[] = [
+    { id: 'live', label: 'Ao Vivo', icon: Radio },
+    { id: 'service', label: 'Culto', icon: ListMusic },
+    { id: 'songs', label: 'Músicas', icon: Music },
+    { id: 'bible', label: 'Bíblia', icon: BookOpen },
+    { id: 'more', label: 'Mais', icon: SlidersHorizontal },
+  ];
+
+  const desktopTabs: { id: Exclude<RemoteTab, 'live'>; label: string; icon: typeof ListMusic }[] = [
+    { id: 'service', label: 'Culto & Esboços', icon: ListMusic },
+    { id: 'songs', label: 'Músicas', icon: Music },
+    { id: 'bible', label: 'Bíblia Sagrada', icon: BookOpen },
+    { id: 'more', label: 'Palco, Mídia & Temas', icon: SlidersHorizontal },
+  ];
+
+  const renderRightWorkspace = (tab: Exclude<RemoteTab, 'live'>) => {
+    if (tab === 'service') return serviceTabContent;
+    if (tab === 'songs') return songsTabContent;
+    if (tab === 'bible') {
+      return <RemoteBibleTab snapshot={snapshot} onSendCommand={sendCommand} />;
+    }
+    return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} />;
+  };
+
   return (
-    <div className="flex h-dvh w-screen flex-col bg-[#090C10] text-[#F3F6FA]">
-      {/* Compact Sticky Top Bar (<10% viewport height) */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117]/95 px-4 backdrop-blur-md">
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#090C10] text-[#F3F6FA]">
+      {/* Compact Sticky Header (44px) */}
+      <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117]/95 px-4 backdrop-blur-md">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-white">
+          <div className="truncate text-xs font-bold text-white">
             {snapshot?.title || 'Lumina Worship'}
           </div>
-          <div className="truncate text-[11px] text-[#8A96A6]">
+          <div className="truncate text-[10px] text-[#8A96A6]">
             {snapshot?.subtitle || 'Aguardando painel do operador'}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span
-            className={`flex items-center gap-1.5 text-xs font-medium ${
-              connected ? 'text-emerald-400' : 'text-amber-400'
+            className={`flex items-center gap-1 text-[11px] font-medium ${
+              connected ? 'text-blue-400' : 'text-amber-400'
             }`}
           >
             {connected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
@@ -171,154 +827,71 @@ export function MobileRemoteScreen() {
               type="button"
               onClick={() => connectStream(pin)}
               aria-label="Reconectar"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#CBD5E1]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#CBD5E1]"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
       </header>
 
-      {/* Main Responsive Stretch Area (1-col mobile, 2-col tablet/desktop) */}
-      <main className="mx-auto grid min-h-0 w-full max-w-5xl flex-1 grid-cols-1 gap-4 overflow-hidden p-4 lg:grid-cols-12">
-        {/* Live Now & Next Card */}
-        <section className="flex flex-col gap-3 lg:col-span-5">
-          <div className="rounded-2xl border border-emerald-500/35 bg-[#11161D] p-4">
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-              <span>{snapshot?.modeLabel || 'No Projetor'}</span>
-              {snapshot?.blackout && <span className="text-rose-400">Tela Preta</span>}
-              {!snapshot?.blackout && snapshot?.clearText && (
-                <span className="text-amber-400">Texto Oculto</span>
-              )}
-              {!snapshot?.blackout && snapshot?.logoMode && (
-                <span className="text-sky-400">Espera</span>
-              )}
-            </div>
-            <p className="mt-2 text-lg font-bold leading-snug text-white">
-              {snapshot?.currentText || 'Nenhum slide ativo no momento.'}
-            </p>
-            <div className="mt-3 border-t border-[#1F2937] pt-2.5 text-xs text-[#8A96A6]">
-              <span className="font-semibold text-amber-300/90">Próximo: </span>
-              {snapshot?.nextText || '—'}
-            </div>
-          </div>
+      {/* Mobile Single-Column Content (< lg) */}
+      <main className="min-h-0 flex-1 overflow-hidden p-3 lg:hidden">
+        {activeTab === 'live'
+          ? liveCockpit
+          : renderRightWorkspace(activeTab)}
+      </main>
 
-          {/* Quick Output Toggles */}
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => void sendCommand({ action: 'TOGGLE_CLEAR' })}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl border px-2 text-xs font-medium transition-colors active:scale-[0.98] ${
-                snapshot?.clearText
-                  ? 'border-amber-500 bg-amber-600/25 text-amber-200'
-                  : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
-              }`}
-            >
-              <Eraser className="h-4 w-4" />
-              Limpar
-            </button>
-            <button
-              type="button"
-              onClick={() => void sendCommand({ action: 'TOGGLE_BLACKOUT' })}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl border px-2 text-xs font-medium transition-colors active:scale-[0.98] ${
-                snapshot?.blackout
-                  ? 'border-rose-500 bg-rose-600/25 text-rose-200'
-                  : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
-              }`}
-            >
-              <EyeOff className="h-4 w-4" />
-              Tela Preta
-            </button>
-            <button
-              type="button"
-              onClick={() => void sendCommand({ action: 'TOGGLE_LOGO' })}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl border px-2 text-xs font-medium transition-colors active:scale-[0.98] ${
-                snapshot?.logoMode
-                  ? 'border-emerald-500 bg-emerald-600/25 text-emerald-200'
-                  : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
-              }`}
-            >
-              <Sparkles className="h-4 w-4" />
-              Espera
-            </button>
+      {/* Desktop / Wide Tablet Two-Column Layout (>= lg) */}
+      <main className="mx-auto hidden min-h-0 w-full max-w-6xl flex-1 gap-4 overflow-hidden p-4 lg:grid lg:grid-cols-12">
+        <section className="min-h-0 lg:col-span-5">{liveCockpit}</section>
+        <section className="flex min-h-0 flex-col gap-3 lg:col-span-7">
+          <div className="grid shrink-0 grid-cols-4 gap-1 rounded-xl border border-[#222B36] bg-[#11161D] p-1">
+            {desktopTabs.map((t) => {
+              const Icon = t.icon;
+              const active = desktopRightTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setDesktopRightTab(t.id)}
+                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    active ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{t.label}</span>
+                </button>
+              );
+            })}
           </div>
-        </section>
-
-        {/* Scrollable Quick-Jump Cue List */}
-        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#222B36] bg-[#11161D] lg:col-span-7">
-          <div className="border-b border-[#222B36] px-4 py-2.5 text-xs font-semibold text-[#8A96A6]">
-            Toque em qualquer item para enviar ao telão
-          </div>
-          <div className="min-h-0 flex-1 divide-y divide-[#1B222D] overflow-y-auto">
-            {snapshot && snapshot.cues.length > 0 ? (
-              snapshot.cues.map((cue) => {
-                const isActive = cue.index === snapshot.activeIndex;
-                return (
-                  <button
-                    key={`${cue.index}-${cue.label}`}
-                    type="button"
-                    onClick={() => void sendCommand({ action: 'JUMP', index: cue.index })}
-                    className={`flex min-h-[54px] w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-emerald-600/25 ${
-                      isActive
-                        ? 'bg-emerald-600/20 text-white'
-                        : 'text-[#CBD5E1] hover:bg-[#171E27]'
-                    }`}
-                  >
-                    <span
-                      className={`w-7 shrink-0 font-mono text-xs font-semibold tabular-nums ${
-                        isActive ? 'text-emerald-300' : 'text-[#64748B]'
-                      }`}
-                    >
-                      {cue.label}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      {cue.section && (
-                        <div className="text-[10px] font-medium uppercase tracking-wider text-[#8A96A6]">
-                          {cue.section}
-                        </div>
-                      )}
-                      <div className="truncate text-sm font-medium">{cue.text}</div>
-                    </div>
-                    {isActive && (
-                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                        No Ar
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-            ) : (
-              <div className="flex h-full items-center justify-center p-6 text-center text-xs text-[#64748B]">
-                Abra uma música ou capítulo bíblico no painel do operador para ver a lista aqui.
-              </div>
-            )}
-          </div>
+          <div className="min-h-0 flex-1">{renderRightWorkspace(desktopRightTab)}</div>
         </section>
       </main>
 
-      {/* Bottom Natural Thumb-Zone Primary Stepping Dock */}
-      <footer className="shrink-0 border-t border-[#222B36] bg-[#0D1117]/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md">
-        <div className="mx-auto grid max-w-5xl grid-cols-2 gap-3">
-          <button
-            type="button"
-            disabled={!snapshot?.canPrev}
-            onClick={() => void sendCommand({ action: 'PREV' })}
-            className="flex h-14 items-center justify-center gap-2 rounded-2xl border border-[#2A3544] bg-[#171E27] text-base font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-35"
-          >
-            <ChevronLeft className="h-5 w-5" />
-            Anterior
-          </button>
-          <button
-            type="button"
-            disabled={!snapshot?.canNext}
-            onClick={() => void sendCommand({ action: 'NEXT' })}
-            className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-base font-bold text-white transition-transform hover:bg-emerald-500 active:scale-[0.98] disabled:opacity-35"
-          >
-            Próximo
-            <ChevronRight className="h-5 w-5" />
-          </button>
-        </div>
-      </footer>
+      {/* Mobile Sticky Bottom Tab Bar (56px + safe area) */}
+      <nav
+        aria-label="Navegação do controle remoto"
+        className="grid h-14 shrink-0 grid-cols-5 items-center border-t border-[#222B36] bg-[#0D1117]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      >
+        {mobileTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors ${
+                active ? 'text-blue-400' : 'text-[#8A96A6] hover:text-white'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span className="text-[10px] font-medium tracking-tight">{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

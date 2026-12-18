@@ -1,5 +1,8 @@
 import express from 'express';
 import type { Request, Response } from 'express';
+import crypto from 'node:crypto';
+import dgram from 'node:dgram';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,9 +13,62 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+const SUPPORTED_BIBLE_TRANSLATIONS = new Set([
+  'NVI',
+  'ARA',
+  'NTLH',
+  'ACF',
+  'ARC',
+  'NVT',
+  'NAA',
+  'KJA',
+  'A21',
+  'NBV',
+  'VFL',
+  'MSG',
+  'TB',
+  'OL',
+  'CNBB',
+]);
+
+const TRANSLATION_ALIASES: Record<string, string> = {
+  NVIPT: 'NVI',
+  ACF11: 'ACF',
+  ARC09: 'ARC',
+  BKJ: 'KJA',
+  BKJ1611: 'KJA',
+  ALM21: 'A21',
+  AS21: 'A21',
+  NBV07: 'NBV',
+  MENS: 'MSG',
+  TB10: 'TB',
+};
+
+function normalizeTranslationParam(raw: unknown): string {
+  const key = String(raw ?? '').trim().toUpperCase();
+  return TRANSLATION_ALIASES[key] || key;
+}
+
 const TRANSLATION_SLUGS: Record<string, string> = {
   ARA: 'ARA',
   NTLH: 'NTLH',
+  ACF: 'ACF11',
+  ARC: 'ARC09',
+  NVT: 'NVT',
+  NAA: 'NAA',
+  KJA: 'KJA',
+  A21: 'ALM21',
+  NBV: 'NBV07',
+  VFL: 'VFL',
+  MSG: 'MENS',
+  TB: 'TB10',
+  OL: 'OL',
+  CNBB: 'CNBB',
+};
+
+const JSON_BIBLE_URLS: Record<string, string> = {
+  NVI: 'https://raw.githubusercontent.com/thiagobodruk/biblia/master/json/nvi.json',
+  ACF: 'https://raw.githubusercontent.com/thiagobodruk/biblia/master/json/acf.json',
 };
 
 interface CachedEntry<T> {
@@ -20,7 +76,7 @@ interface CachedEntry<T> {
   expiresAt: number;
 }
 
-interface NviBookJson {
+interface JsonBibleBook {
   abbrev: string;
   name?: string;
   chapters: string[][];
@@ -30,42 +86,46 @@ const bibleChapterCache = new Map<string, CachedEntry<unknown>>();
 const lyricsSearchCache = new Map<string, CachedEntry<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
 
-let nviBooksPromise: Promise<NviBookJson[]> | null = null;
+const jsonBiblePromises = new Map<string, Promise<JsonBibleBook[]>>();
 
-async function getNviBooks(): Promise<NviBookJson[]> {
-  if (!nviBooksPromise) {
-    nviBooksPromise = (async () => {
-      const url = 'https://raw.githubusercontent.com/thiagobodruk/biblia/master/json/nvi.json';
-      const resp = await fetchWithTimeout(
-        url,
-        { 'User-Agent': 'LuminaWorship/1.0', Accept: 'application/json' },
-        15000
-      );
-      if (!resp.ok) {
-        nviBooksPromise = null;
-        throw new Error('Falha ao baixar base NVI.');
-      }
-      const rawText = (await resp.text()).replace(/^\uFEFF/, '');
-      const parsed = JSON.parse(rawText) as NviBookJson[];
-      if (!Array.isArray(parsed) || parsed.length < 66) {
-        nviBooksPromise = null;
-        throw new Error('Base NVI inválida.');
-      }
-      return parsed;
-    })().catch((err) => {
-      nviBooksPromise = null;
-      throw err;
-    });
-  }
-  return nviBooksPromise;
+async function getJsonBibleBooks(translation: 'NVI' | 'ACF'): Promise<JsonBibleBook[]> {
+  const existing = jsonBiblePromises.get(translation);
+  if (existing) return existing;
+
+  const loader = (async () => {
+    const url = JSON_BIBLE_URLS[translation];
+    const resp = await fetchWithTimeout(
+      url,
+      { 'User-Agent': 'LuminaWorship/1.0', Accept: 'application/json' },
+      15000
+    );
+    if (!resp.ok) {
+      jsonBiblePromises.delete(translation);
+      throw new Error(`Falha ao baixar base ${translation}.`);
+    }
+    const rawText = (await resp.text()).replace(/^\uFEFF/, '');
+    const parsed = JSON.parse(rawText) as JsonBibleBook[];
+    if (!Array.isArray(parsed) || parsed.length < 66) {
+      jsonBiblePromises.delete(translation);
+      throw new Error(`Base ${translation} inválida.`);
+    }
+    return parsed;
+  })().catch((err) => {
+    jsonBiblePromises.delete(translation);
+    throw err;
+  });
+
+  jsonBiblePromises.set(translation, loader);
+  return loader;
 }
 
 function stripHtml(raw: string): string {
   return raw
     .replace(/<S>\d+<\/S>/gi, '')
-    .replace(/<sup>.*?<\/sup>/gi, '')
+    .replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, '')
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<[^>]+>/g, '')
+    .replace(/\s+([.,;:!?])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -176,14 +236,14 @@ async function startServer() {
     }
   });
 
-  // Bible Chapter Proxy (NVI full JSON + bolls.life ARA & NTLH — all 66 books)
+  // Bible Chapter Proxy across 15 Portuguese translations
   app.get('/api/bible/chapter/:translation/:bookId/:chapter', async (req: Request, res: Response) => {
-    const translation = String(req.params.translation ?? '').toUpperCase();
+    const translation = normalizeTranslationParam(req.params.translation);
     const bookId = Number(req.params.bookId);
     const chapter = Number(req.params.chapter);
 
     if (
-      !['NVI', 'ARA', 'NTLH'].includes(translation) ||
+      !SUPPORTED_BIBLE_TRANSLATIONS.has(translation) ||
       !Number.isInteger(bookId) ||
       bookId < 1 ||
       bookId > 66 ||
@@ -195,13 +255,13 @@ async function startServer() {
       return;
     }
 
-    if (translation === 'NVI') {
+    if (translation === 'NVI' || translation === 'ACF') {
       try {
-        const books = await getNviBooks();
+        const books = await getJsonBibleBooks(translation);
         const book = books[bookId - 1];
         const chVerses = book?.chapters?.[chapter - 1];
         if (!chVerses) {
-          res.status(404).json({ error: 'Capítulo não encontrado na tradução NVI.' });
+          res.status(404).json({ error: `Capítulo não encontrado na tradução ${translation}.` });
           return;
         }
         const verses = chVerses.map((text, idx) => ({
@@ -211,8 +271,11 @@ async function startServer() {
         res.json({ translation, bookId, chapter, verses, cached: true });
         return;
       } catch {
-        res.status(504).json({ error: 'Não foi possível carregar a tradução NVI no momento.' });
-        return;
+        // For ACF, gracefully fall through to bolls.life ACF11 if GitHub JSON is unreachable
+        if (translation === 'NVI') {
+          res.status(504).json({ error: 'Não foi possível carregar a tradução NVI no momento.' });
+          return;
+        }
       }
     }
 
@@ -260,19 +323,137 @@ async function startServer() {
     }
   });
 
-  // Bible Keyword Search Proxy (NVI in-memory + bolls.life ARA & NTLH)
+  // Chapter count per canonical book (1..66) for batch offline downloads
+  const BOOK_CHAPTER_COUNTS = [
+    50, 40, 27, 36, 34, 24, 21, 4, 31, 24, 22, 25, 29, 36, 10, 13, 10, 42, 150, 31,
+    12, 8, 66, 52, 5, 48, 12, 14, 3, 9, 1, 4, 7, 3, 3, 3, 2, 14, 4,
+    28, 16, 24, 21, 28, 16, 16, 13, 6, 6, 4, 4, 5, 3, 6, 4, 3, 1, 13, 5, 5,
+    3, 5, 1, 1, 1, 22,
+  ];
+
+  // Download entire 66-book Bible in one request (NVI / ACF)
+  app.get('/api/bible/bundle/:translation', async (req: Request, res: Response) => {
+    const translation = normalizeTranslationParam(req.params.translation);
+    if (translation !== 'NVI' && translation !== 'ACF') {
+      res.status(404).json({ error: 'Pacote único disponível apenas para NVI e ACF. Use /api/bible/book.' });
+      return;
+    }
+
+    try {
+      const rawBooks = await getJsonBibleBooks(translation);
+      const books = rawBooks.slice(0, 66).map((book, bIdx) => ({
+        bookId: bIdx + 1,
+        chapters: (book.chapters || []).map((chVerses, cIdx) => ({
+          chapter: cIdx + 1,
+          verses: (chVerses || []).map((text, vIdx) => ({
+            verse: vIdx + 1,
+            text: String(text).trim(),
+          })),
+        })),
+      }));
+      res.json({ translation, totalBooks: books.length, books });
+    } catch {
+      res.status(504).json({ error: `Não foi possível baixar o pacote completo de ${translation}.` });
+    }
+  });
+
+  // Download all chapters of a single book in parallel batches (for all 15 translations)
+  app.get('/api/bible/book/:translation/:bookId', async (req: Request, res: Response) => {
+    const translation = normalizeTranslationParam(req.params.translation);
+    const bookId = Number(req.params.bookId);
+
+    if (!SUPPORTED_BIBLE_TRANSLATIONS.has(translation) || !Number.isInteger(bookId) || bookId < 1 || bookId > 66) {
+      res.status(400).json({ error: 'Parâmetros inválidos para download de livro.' });
+      return;
+    }
+
+    if (translation === 'NVI' || translation === 'ACF') {
+      try {
+        const rawBooks = await getJsonBibleBooks(translation);
+        const book = rawBooks[bookId - 1];
+        const chapters: Record<number, Array<{ verse: number; text: string }>> = {};
+        (book?.chapters ?? []).forEach((chVerses, cIdx) => {
+          chapters[cIdx + 1] = chVerses.map((text, vIdx) => ({
+            verse: vIdx + 1,
+            text: String(text).trim(),
+          }));
+        });
+        res.json({ translation, bookId, totalChapters: Object.keys(chapters).length, chapters });
+        return;
+      } catch {
+        if (translation === 'NVI') {
+          res.status(504).json({ error: 'Falha ao carregar livro da tradução NVI.' });
+          return;
+        }
+      }
+    }
+
+    const slug = TRANSLATION_SLUGS[translation];
+    const totalChapters = BOOK_CHAPTER_COUNTS[bookId - 1] ?? 1;
+    const chapters: Record<number, Array<{ verse: number; text: string }>> = {};
+    const CONCURRENCY = 6;
+
+    try {
+      for (let start = 1; start <= totalChapters; start += CONCURRENCY) {
+        const batchNums: number[] = [];
+        for (let c = start; c < start + CONCURRENCY && c <= totalChapters; c++) {
+          batchNums.push(c);
+        }
+
+        await Promise.all(
+          batchNums.map(async (chapter) => {
+            const cacheKey = `${translation}:${bookId}:${chapter}`;
+            const cached = bibleChapterCache.get(cacheKey);
+            if (cached && cached.expiresAt > Date.now()) {
+              chapters[chapter] = cached.data as Array<{ verse: number; text: string }>;
+              return;
+            }
+
+            const url = `https://bolls.life/get-chapter/${slug}/${bookId}/${chapter}/`;
+            const upstream = await fetchWithTimeout(
+              url,
+              { 'User-Agent': 'LuminaWorship/1.0', Accept: 'application/json' },
+              12000
+            );
+            if (!upstream.ok) {
+              throw new Error(`HTTP ${upstream.status} em ${translation} ${bookId}:${chapter}`);
+            }
+            const rawVerses = (await upstream.json()) as Array<{ verse?: number; text?: string }>;
+            const verses = rawVerses
+              .filter((v) => typeof v.verse === 'number' && typeof v.text === 'string')
+              .map((v) => ({ verse: v.verse as number, text: stripHtml(v.text as string) }))
+              .sort((a, b) => a.verse - b.verse);
+
+            bibleChapterCache.set(cacheKey, {
+              data: verses,
+              expiresAt: Date.now() + CACHE_TTL_MS,
+            });
+            chapters[chapter] = verses;
+          })
+        );
+      }
+
+      res.json({ translation, bookId, totalChapters, chapters });
+    } catch {
+      res.status(502).json({
+        error: `Falha ao baixar ${translation} (livro ${bookId}). Tente novamente em instantes.`,
+      });
+    }
+  });
+
+  // Bible Keyword Search Proxy across 15 Portuguese translations
   app.get('/api/bible/search/:translation', async (req: Request, res: Response) => {
-    const translation = String(req.params.translation ?? '').toUpperCase();
+    const translation = normalizeTranslationParam(req.params.translation);
     const q = String(req.query.q ?? '').trim();
 
-    if (!['NVI', 'ARA', 'NTLH'].includes(translation) || q.length < 3) {
+    if (!SUPPORTED_BIBLE_TRANSLATIONS.has(translation) || q.length < 3) {
       res.status(400).json({ error: 'Digite ao menos 3 caracteres para pesquisar na Bíblia.' });
       return;
     }
 
-    if (translation === 'NVI') {
+    if (translation === 'NVI' || translation === 'ACF') {
       try {
-        const books = await getNviBooks();
+        const books = await getJsonBibleBooks(translation);
         const needle = normalizeSearch(q);
         const results: Array<{ bookId: number; chapter: number; verse: number; text: string }> = [];
 
@@ -298,8 +479,10 @@ async function startServer() {
         res.json({ translation, results });
         return;
       } catch {
-        res.status(504).json({ error: 'Não foi possível pesquisar na tradução NVI no momento.' });
-        return;
+        if (translation === 'NVI') {
+          res.status(504).json({ error: 'Não foi possível pesquisar na tradução NVI no momento.' });
+          return;
+        }
       }
     }
 
@@ -417,6 +600,7 @@ async function startServer() {
       broadcastPresence();
     } else {
       sendSse(res, 'presence', { connectedRemotes: remoteStreams.size });
+      sendSse(res, 'emet_auth_state', buildEmetAuthSnapshot());
     }
 
     const heartbeat = setInterval(() => {
@@ -457,6 +641,27 @@ async function startServer() {
       'TOGGLE_BLACKOUT',
       'TOGGLE_CLEAR',
       'TOGGLE_LOGO',
+      'CLEAR_LIVE',
+      'SELECT_SERVICE',
+      'ACTIVATE_SERVICE_ITEM',
+      'PROJECT_SONG',
+      'IMPORT_AND_PROJECT_SONG',
+      'PROJECT_BIBLE',
+      'TOGGLE_AUTO_SPLIT',
+      'PROJECT_OUTLINE',
+      'PROJECT_SERMON_SLIDE',
+      'PROJECT_MEDIA',
+      'MEDIA_CONTROL',
+      'PROJECT_PIX',
+      'PROJECT_NOTICE',
+      'SET_LOWER_THIRD',
+      'TOGGLE_CAROUSEL',
+      'SET_COUNTDOWN',
+      'PREACHER_TIMER',
+      'SEND_STAGE_ALERT',
+      'UPDATE_SETTINGS',
+      'DMX_TRIGGER_SCENE',
+      'DMX_TOGGLE_BLACKOUT',
     ]);
     if (!command || typeof command.action !== 'string' || !allowed.has(command.action)) {
       res.status(400).json({ error: 'Comando inválido.' });
@@ -468,10 +673,448 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // ---------------------------------------------------------------------------
+  // Emet App LAN Bridge (Auto-Discovery + Mandatory Operator Authorization)
+  // ---------------------------------------------------------------------------
+  interface EmetPairRequestRecord {
+    requestId: string;
+    clientId: string;
+    deviceName: string;
+    ip: string;
+    status: 'pending' | 'approved' | 'rejected';
+    token?: string;
+    createdAt: number;
+    updatedAt: number;
+  }
+
+  interface EmetAuthorizedRecord {
+    token: string;
+    clientId: string;
+    deviceName: string;
+    ip: string;
+    approvedAt: number;
+    lastSeenAt: number;
+  }
+
+  const EMET_DISCOVERY_UDP_PORT = 37920;
+  const emetOperatorSecret = crypto.randomBytes(16).toString('hex');
+  const emetPairRequests = new Map<string, EmetPairRequestRecord>();
+  const emetAuthorizedClients = new Map<string, EmetAuthorizedRecord>();
+
+  const buildEmetAuthSnapshot = () => ({
+    operatorKey: emetOperatorSecret,
+    pending: Array.from(emetPairRequests.values())
+      .filter((r) => r.status === 'pending')
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map(({ requestId, clientId, deviceName, ip, createdAt }) => ({
+        requestId,
+        clientId,
+        deviceName,
+        ip,
+        createdAt,
+      })),
+    authorized: Array.from(emetAuthorizedClients.values())
+      .sort((a, b) => b.approvedAt - a.approvedAt)
+      .map(({ clientId, deviceName, ip, approvedAt, lastSeenAt }) => ({
+        clientId,
+        deviceName,
+        ip,
+        approvedAt,
+        lastSeenAt,
+      })),
+  });
+
+  const broadcastEmetAuthState = () => {
+    const snap = buildEmetAuthSnapshot();
+    for (const op of operatorStreams) {
+      sendSse(op, 'emet_auth_state', snap);
+    }
+  };
+
+  const extractClientIp = (req: Request): string => {
+    const forwarded = req.headers['x-forwarded-for'];
+    const raw = Array.isArray(forwarded)
+      ? forwarded[0]
+      : typeof forwarded === 'string'
+        ? forwarded.split(',')[0]
+        : req.ip || req.socket.remoteAddress || '';
+    return String(raw).replace(/^::ffff:/, '').trim() || 'Rede Local';
+  };
+
+  const extractEmetToken = (req: Request): string => {
+    const auth = String(req.headers.authorization ?? '').trim();
+    if (auth.toLowerCase().startsWith('bearer ')) {
+      return auth.slice(7).trim();
+    }
+    const headerTok = String(req.headers['x-emet-token'] ?? '').trim();
+    if (headerTok) return headerTok;
+    const bodyTok =
+      req.body && typeof req.body === 'object' && 'token' in req.body
+        ? String((req.body as { token?: unknown }).token ?? '').trim()
+        : '';
+    return bodyTok;
+  };
+
+  const getAuthorizedEmetClient = (req: Request): EmetAuthorizedRecord | null => {
+    const token = extractEmetToken(req);
+    if (!token) return null;
+    const client = emetAuthorizedClients.get(token);
+    if (!client) return null;
+    client.lastSeenAt = Date.now();
+    return client;
+  };
+
+  const requireAuthorizedEmet = (req: Request, res: Response): EmetAuthorizedRecord | null => {
+    const client = getAuthorizedEmetClient(req);
+    if (!client) {
+      res.status(401).json({
+        ok: false,
+        code: 'UNAUTHORIZED',
+        error:
+          'Conexão remota do Emet não autorizada. Solicite autorização em POST /api/emet/pair e peça ao operador do Lumina para aprovar.',
+      });
+      return null;
+    }
+    return client;
+  };
+
+  // Operator-only pairing management routes (no wildcard CORS)
+  const isOperatorAuthorized = (req: Request): boolean => {
+    return String(req.headers['x-operator-key'] ?? '') === emetOperatorSecret;
+  };
+
+  app.get('/api/emet/clients', (req: Request, res: Response) => {
+    if (!isOperatorAuthorized(req)) {
+      res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
+      return;
+    }
+    res.json(buildEmetAuthSnapshot());
+  });
+
+  app.post('/api/emet/authorize', (req: Request, res: Response) => {
+    if (!isOperatorAuthorized(req)) {
+      res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
+      return;
+    }
+    const { requestId, approved } = (req.body ?? {}) as {
+      requestId?: string;
+      approved?: boolean;
+    };
+    const record = emetPairRequests.get(String(requestId ?? ''));
+    if (!record) {
+      res.status(404).json({ error: 'Solicitação de conexão não encontrada.' });
+      return;
+    }
+    record.updatedAt = Date.now();
+    if (approved) {
+      // Revoke any previous token for the same clientId so each approval issues a clean token
+      for (const [tok, existing] of emetAuthorizedClients.entries()) {
+        if (existing.clientId === record.clientId) {
+          emetAuthorizedClients.delete(tok);
+        }
+      }
+      const token = crypto.randomBytes(24).toString('hex');
+      record.status = 'approved';
+      record.token = token;
+      emetAuthorizedClients.set(token, {
+        token,
+        clientId: record.clientId,
+        deviceName: record.deviceName,
+        ip: record.ip,
+        approvedAt: Date.now(),
+        lastSeenAt: Date.now(),
+      });
+    } else {
+      record.status = 'rejected';
+      record.token = undefined;
+    }
+    broadcastEmetAuthState();
+    res.json({ ok: true, status: record.status });
+  });
+
+  app.post('/api/emet/revoke', (req: Request, res: Response) => {
+    if (!isOperatorAuthorized(req)) {
+      res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
+      return;
+    }
+    const { clientId } = (req.body ?? {}) as { clientId?: string };
+    const target = String(clientId ?? '');
+    for (const [tok, client] of emetAuthorizedClients.entries()) {
+      if (client.clientId === target) {
+        emetAuthorizedClients.delete(tok);
+      }
+    }
+    for (const reqRecord of emetPairRequests.values()) {
+      if (reqRecord.clientId === target && reqRecord.status === 'approved') {
+        reqRecord.status = 'rejected';
+        reqRecord.token = undefined;
+        reqRecord.updatedAt = Date.now();
+      }
+    }
+    broadcastEmetAuthState();
+    res.json({ ok: true });
+  });
+
+  // Public Emet Bridge routes (CORS + PNA enabled for LAN auto-discovery and pairing)
+  const emetCors = (req: Request, res: Response, next: () => void) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Emet-Token, X-Lumina-Pin'
+    );
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  };
+
+  app.use('/api/emet/discover', emetCors);
+  app.use('/api/emet/status', emetCors);
+  app.use('/api/emet/pair', emetCors);
+  app.use('/api/emet/outline', emetCors);
+  app.use('/api/emet/project-verse', emetCors);
+  app.use('/api/emet/project-slide', emetCors);
+  app.use('/api/emet/command', emetCors);
+
+  const buildDiscoveryPayload = (client: EmetAuthorizedRecord | null) => ({
+    ok: true,
+    app: 'Lumina Worship',
+    protocol: 'emet-bridge-v1',
+    pairingRequired: true,
+    authorized: Boolean(client),
+    port: PORT,
+    discoveryUdpPort: EMET_DISCOVERY_UDP_PORT,
+    lanUrls: getLanUrls(PORT),
+    operatorConnected: operatorStreams.size > 0,
+    translations: Array.from(SUPPORTED_BIBLE_TRANSLATIONS),
+    liveSnapshot: client ? latestRemoteSnapshot : null,
+  });
+
+  app.get('/api/emet/discover', (req: Request, res: Response) => {
+    const client = getAuthorizedEmetClient(req);
+    res.json(buildDiscoveryPayload(client));
+  });
+
+  app.get('/api/emet/status', (req: Request, res: Response) => {
+    const client = getAuthorizedEmetClient(req);
+    res.json(buildDiscoveryPayload(client));
+  });
+
+  app.post('/api/emet/pair', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as { clientId?: string; deviceName?: string };
+    const ip = extractClientIp(req);
+    const clientId =
+      String(body.clientId ?? '').trim() || `emet-${crypto.createHash('sha1').update(ip).digest('hex').slice(0, 10)}`;
+    const deviceName = String(body.deviceName ?? '').trim().slice(0, 60) || `Emet (${ip})`;
+
+    // Always require explicit operator authorization for every connection attempt
+    const existingPending = Array.from(emetPairRequests.values()).find(
+      (r) => r.clientId === clientId && r.status === 'pending' && Date.now() - r.createdAt < 120000
+    );
+    if (existingPending) {
+      existingPending.deviceName = deviceName;
+      existingPending.ip = ip;
+      existingPending.updatedAt = Date.now();
+      res.status(202).json({
+        ok: true,
+        status: 'pending',
+        requestId: existingPending.requestId,
+        clientId,
+        deviceName,
+      });
+      return;
+    }
+
+    const requestId = crypto.randomUUID();
+    const record: EmetPairRequestRecord = {
+      requestId,
+      clientId,
+      deviceName,
+      ip,
+      status: 'pending',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    emetPairRequests.set(requestId, record);
+    // Keep map bounded
+    if (emetPairRequests.size > 50) {
+      const oldestKey = emetPairRequests.keys().next().value;
+      if (oldestKey) emetPairRequests.delete(oldestKey);
+    }
+
+    for (const op of operatorStreams) {
+      sendSse(op, 'emet_pair_request', {
+        requestId,
+        clientId,
+        deviceName,
+        ip,
+        createdAt: record.createdAt,
+      });
+    }
+    broadcastEmetAuthState();
+
+    res.status(202).json({
+      ok: true,
+      status: 'pending',
+      requestId,
+      clientId,
+      deviceName,
+    });
+  });
+
+  app.get('/api/emet/pair/:requestId', (req: Request, res: Response) => {
+    const requestId = String(req.params.requestId ?? '');
+    const record = emetPairRequests.get(requestId);
+    if (!record) {
+      res.status(404).json({ ok: false, status: 'expired', error: 'Solicitação não encontrada.' });
+      return;
+    }
+    if (record.status === 'approved' && record.token) {
+      res.json({
+        ok: true,
+        status: 'approved',
+        requestId: record.requestId,
+        clientId: record.clientId,
+        deviceName: record.deviceName,
+        token: record.token,
+      });
+      return;
+    }
+    if (record.status === 'rejected') {
+      res.status(403).json({
+        ok: false,
+        status: 'rejected',
+        requestId: record.requestId,
+        error: 'Conexão recusada ou revogada pelo operador do Lumina.',
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      status: 'pending',
+      requestId: record.requestId,
+      clientId: record.clientId,
+      deviceName: record.deviceName,
+    });
+  });
+
+  app.post('/api/emet/outline', (req: Request, res: Response) => {
+    if (!requireAuthorizedEmet(req, res)) return;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const title = String(body.title ?? '').trim();
+    if (!title) {
+      res.status(400).json({ error: 'Campo "title" obrigatório para enviar esboço.' });
+      return;
+    }
+    for (const op of operatorStreams) {
+      sendSse(op, 'emet_outline', body);
+    }
+    res.json({ ok: true, delivered: operatorStreams.size > 0 });
+  });
+
+  app.post('/api/emet/project-verse', (req: Request, res: Response) => {
+    if (!requireAuthorizedEmet(req, res)) return;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const hasRef = typeof body.reference === 'string' && body.reference.trim().length > 0;
+    const hasCoords = Number.isInteger(Number(body.bookId)) && Number.isInteger(Number(body.chapter));
+    if (!hasRef && !hasCoords) {
+      res
+        .status(400)
+        .json({ error: 'Envie "reference" (ex: "Jo 3:16") ou "bookId" e "chapter".' });
+      return;
+    }
+    for (const op of operatorStreams) {
+      sendSse(op, 'emet_verse', body);
+    }
+    res.json({ ok: true, delivered: operatorStreams.size > 0 });
+  });
+
+  app.post('/api/emet/project-slide', (req: Request, res: Response) => {
+    if (!requireAuthorizedEmet(req, res)) return;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const headline = String(body.headline ?? '').trim();
+    if (!headline) {
+      res.status(400).json({ error: 'Campo "headline" obrigatório para projetar slide.' });
+      return;
+    }
+    for (const op of operatorStreams) {
+      sendSse(op, 'emet_slide', body);
+    }
+    res.json({ ok: true, delivered: operatorStreams.size > 0 });
+  });
+
+  app.post('/api/emet/command', (req: Request, res: Response) => {
+    if (!requireAuthorizedEmet(req, res)) return;
+    const body = (req.body ?? {}) as { action?: string; index?: number };
+    const rawAction = String(body.action ?? '').toUpperCase();
+    const aliasMap: Record<string, string> = {
+      NEXT: 'NEXT',
+      PREV: 'PREV',
+      JUMP: 'JUMP',
+      BLACKOUT: 'TOGGLE_BLACKOUT',
+      TOGGLE_BLACKOUT: 'TOGGLE_BLACKOUT',
+      CLEAR: 'TOGGLE_CLEAR',
+      TOGGLE_CLEAR: 'TOGGLE_CLEAR',
+      LOGO: 'TOGGLE_LOGO',
+      TOGGLE_LOGO: 'TOGGLE_LOGO',
+    };
+    const mapped = aliasMap[rawAction];
+    if (!mapped) {
+      res.status(400).json({ error: 'Ação inválida.' });
+      return;
+    }
+    const command =
+      mapped === 'JUMP' && typeof body.index === 'number'
+        ? { action: 'JUMP', index: body.index }
+        : { action: mapped };
+    for (const op of operatorStreams) {
+      sendSse(op, 'command', command);
+    }
+    res.json({ ok: true, delivered: operatorStreams.size > 0 });
+  });
+
+  // Start lightweight UDP broadcast discovery responder for instant auto-detection by Emet
+  try {
+    const udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    udpSocket.on('error', () => {
+      // ignore UDP bind failure in restricted sandboxes
+    });
+    udpSocket.on('message', (msg, rinfo) => {
+      const text = msg.toString('utf8').trim();
+      if (!text.includes('LUMINA_DISCOVER') && !text.includes('lumina-worship')) return;
+      const reply = Buffer.from(
+        JSON.stringify({
+          ok: true,
+          app: 'Lumina Worship',
+          protocol: 'emet-bridge-v1',
+          pairingRequired: true,
+          port: PORT,
+          lanUrls: getLanUrls(PORT),
+        })
+      );
+      udpSocket.send(reply, rinfo.port, rinfo.address, () => {});
+    });
+    udpSocket.bind(EMET_DISCOVERY_UDP_PORT, '0.0.0.0');
+  } catch {
+    // ignore UDP socket errors
+  }
+
+  const httpServer = http.createServer(app);
+
   if (!IS_PROD) {
+    if (process.env.K_SERVICE) {
+      process.env.DISABLE_HMR = 'true';
+    }
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: disableHmr ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -483,7 +1126,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Lumina Worship server running at http://0.0.0.0:${PORT}`);
   });
 }

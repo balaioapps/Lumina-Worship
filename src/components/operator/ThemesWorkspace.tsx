@@ -1,9 +1,13 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Check, Film, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
-import { THEME_PRESETS } from '../../data/themes';
+import { BACKGROUND_EFFECT_LABELS, THEME_PRESETS } from '../../data/themes';
+import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import type {
+  BackgroundEffect,
   CustomMediaBg,
+  LyricVerticalPosition,
   ProjectionSettings,
+  ThemePreset,
   TransitionStyle,
   TypographyStyle,
 } from '../../types/worship';
@@ -14,10 +18,12 @@ interface ThemesWorkspaceProps {
   onUpdateSettings: (patch: Partial<ProjectionSettings>) => void;
   onUploadMedia: (file: File) => Promise<void>;
   onDeleteMedia: (id: string) => Promise<void>;
+  onUploadChurchLogo: (file: File) => Promise<void>;
+  onRemoveChurchLogo: () => Promise<void>;
 }
 
 const TRANSITIONS: { id: TransitionStyle; label: string; desc: string }[] = [
-  { id: 'cinematic', label: 'Cinematográfico', desc: 'Blur + revelação escalonada do itálico' },
+  { id: 'cinematic', label: 'Cinematográfico', desc: 'Blur + revelação escalonada do destaque' },
   { id: 'dissolve', label: 'Dissolver Suave', desc: 'Transição de opacidade limpa' },
   { id: 'slide', label: 'Deslizar Editorial', desc: 'Elevação sutil das frases' },
   { id: 'instant', label: 'Corte Direto', desc: 'Sem animação (zero atraso)' },
@@ -28,6 +34,11 @@ const TYPOGRAPHY_STYLES: { id: TypographyStyle; label: string; desc: string }[] 
     id: 'editorial',
     label: 'Editorial Cinético',
     desc: 'Caixa alta forte + palavra focal em itálico serifado gigante',
+  },
+  {
+    id: 'editorial-pulse',
+    label: 'Editorial Pulsante',
+    desc: 'Igual ao Sans + Serifa, com pulso luminoso na palavra em destaque',
   },
   {
     id: 'minimal',
@@ -44,6 +55,204 @@ const TYPOGRAPHY_STYLES: { id: TypographyStyle; label: string; desc: string }[] 
     label: 'Impacto LED',
     desc: 'Caixa alta extra-bold de máxima leitura à distância',
   },
+  {
+    id: 'script',
+    label: 'Manuscrito Adoração',
+    desc: 'Palavra focal em caligrafia fluida ampla com texto de apoio limpo',
+  },
+  {
+    id: 'outline',
+    label: 'Contorno Moderno',
+    desc: 'Estilo conferência misturando texto vazado (outline) e destaque sólido',
+  },
+  {
+    id: 'classic',
+    label: 'Clássico Solene',
+    desc: 'Versalete elegante com espaçamento amplo e filetes finos',
+  },
+  {
+    id: 'highlight',
+    label: 'Faixa Luminosa',
+    desc: 'Faixa translúcida na cor do tema por trás do destaque para leitura máxima',
+  },
+];
+
+const EFFECT_SHORT_NAME: Record<BackgroundEffect, string> = {
+  fog: 'Névoa',
+  rays: 'Raios',
+  particles: 'Partículas',
+  aurora: 'Aurora',
+  starfield: 'Estrelas',
+  geometric: 'Geométrico',
+};
+
+function PresetEffectArtwork({ preset }: { preset: ThemePreset }) {
+  if (preset.effect === 'rays') {
+    return (
+      <svg
+        viewBox="0 0 240 96"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-75"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={`ray-${preset.id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={preset.accentColor} stopOpacity="0.65" />
+            <stop offset="100%" stopColor={preset.glowColor} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <polygon points="48,-4 56,-4 18,96 -14,96" fill={`url(#ray-${preset.id})`} />
+        <polygon points="114,-4 126,-4 152,96 88,96" fill={`url(#ray-${preset.id})`} />
+        <polygon points="184,-4 192,-4 252,96 210,96" fill={`url(#ray-${preset.id})`} />
+      </svg>
+    );
+  }
+
+  if (preset.effect === 'particles') {
+    return (
+      <svg
+        viewBox="0 0 240 96"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        aria-hidden="true"
+      >
+        <circle cx="34" cy="28" r="10" fill={preset.accentColor} fillOpacity="0.22" />
+        <circle cx="196" cy="24" r="12" fill={preset.glowColor} fillOpacity="0.26" />
+        <circle cx="152" cy="70" r="8" fill={preset.accentColor} fillOpacity="0.2" />
+        <circle cx="58" cy="64" r="2.2" fill="#ffffff" fillOpacity="0.85" />
+        <circle cx="94" cy="20" r="1.8" fill={preset.accentColor} fillOpacity="0.9" />
+        <circle cx="176" cy="54" r="2.4" fill="#ffffff" fillOpacity="0.8" />
+        <circle cx="212" cy="74" r="1.6" fill={preset.accentColor} fillOpacity="0.85" />
+        <circle cx="24" cy="76" r="1.8" fill="#ffffff" fillOpacity="0.7" />
+        <circle cx="132" cy="18" r="1.5" fill="#ffffff" fillOpacity="0.75" />
+      </svg>
+    );
+  }
+
+  if (preset.effect === 'aurora') {
+    return (
+      <svg
+        viewBox="0 0 240 96"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        aria-hidden="true"
+      >
+        <path
+          d="M0 54 C 55 24, 110 74, 170 42 C 205 24, 224 38, 240 32 L 240 96 L 0 96 Z"
+          fill={preset.glowColor}
+          fillOpacity="0.3"
+        />
+        <path
+          d="M0 64 C 60 36, 125 82, 185 48 C 212 34, 228 48, 240 42"
+          fill="none"
+          stroke={preset.accentColor}
+          strokeOpacity="0.75"
+          strokeWidth="1.6"
+        />
+        <path
+          d="M0 38 C 68 58, 128 16, 195 36 C 216 42, 230 34, 240 30"
+          fill="none"
+          stroke={preset.accentColor}
+          strokeOpacity="0.45"
+          strokeWidth="1.2"
+        />
+      </svg>
+    );
+  }
+
+  if (preset.effect === 'starfield') {
+    return (
+      <svg
+        viewBox="0 0 240 96"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        aria-hidden="true"
+      >
+        {[
+          [22, 18, 1.4],
+          [56, 32, 1.1],
+          [82, 14, 1.8],
+          [112, 24, 1.0],
+          [148, 16, 1.5],
+          [188, 28, 2.0],
+          [218, 18, 1.2],
+          [38, 74, 1.3],
+          [74, 62, 1.0],
+          [166, 72, 1.4],
+          [206, 66, 1.7],
+          [18, 48, 1.1],
+        ].map(([cx, cy, r], idx) => (
+          <circle
+            key={idx}
+            cx={cx}
+            cy={cy}
+            r={r}
+            fill={idx % 3 === 0 ? preset.accentColor : '#ffffff'}
+            fillOpacity="0.88"
+          />
+        ))}
+        <line
+          x1="194"
+          y1="14"
+          x2="164"
+          y2="30"
+          stroke="#ffffff"
+          strokeOpacity="0.55"
+          strokeWidth="1.1"
+        />
+      </svg>
+    );
+  }
+
+  if (preset.effect === 'geometric') {
+    return (
+      <svg
+        viewBox="0 0 240 96"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        aria-hidden="true"
+      >
+        <path
+          d="M0 24 Q 60 12, 120 24 T 240 24 M0 48 Q 60 36, 120 48 T 240 48 M0 72 Q 60 60, 120 72 T 240 72"
+          fill="none"
+          stroke={preset.accentColor}
+          strokeOpacity="0.32"
+          strokeWidth="1"
+        />
+        <polygon
+          points="120,10 156,30 156,66 120,86 84,66 84,30"
+          fill="none"
+          stroke={preset.accentColor}
+          strokeOpacity="0.52"
+          strokeWidth="1.2"
+        />
+        <line
+          x1="46"
+          y1="0"
+          x2="14"
+          y2="96"
+          stroke={preset.glowColor}
+          strokeOpacity="0.45"
+          strokeWidth="1"
+        />
+        <line
+          x1="214"
+          y1="0"
+          x2="182"
+          y2="96"
+          stroke={preset.glowColor}
+          strokeOpacity="0.45"
+          strokeWidth="1"
+        />
+      </svg>
+    );
+  }
+
+  return null;
+}
+
+const VERTICAL_POSITIONS: { id: LyricVerticalPosition; label: string }[] = [
+  { id: 'top', label: 'Topo' },
+  { id: 'center', label: 'Centro' },
+  { id: 'bottom', label: 'Inferior' },
 ];
 
 export function ThemesWorkspace({
@@ -52,10 +261,26 @@ export function ThemesWorkspace({
   onUpdateSettings,
   onUploadMedia,
   onDeleteMedia,
+  onUploadChurchLogo,
+  onRemoveChurchLogo,
 }: ThemesWorkspaceProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const [effectFilter, setEffectFilter] = useState<'all' | BackgroundEffect>('all');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+
+  const churchLogoResolved = useCustomMediaUrl(settings.churchLogoId);
+
+  const visiblePresets = useMemo(
+    () =>
+      effectFilter === 'all'
+        ? THEME_PRESETS
+        : THEME_PRESETS.filter((preset) => preset.effect === effectFilter),
+    [effectFilter]
+  );
 
   const handleFileChange = async (file: File) => {
     if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
@@ -73,22 +298,63 @@ export function ThemesWorkspace({
     }
   };
 
+  const handleLogoFileChange = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      setLogoError('Envie uma imagem da logo (PNG transparente, SVG ou WebP).');
+      return;
+    }
+    setLogoError(null);
+    setUploadingLogo(true);
+    try {
+      await onUploadChurchLogo(file);
+    } catch {
+      setLogoError('Não foi possível salvar a logo da igreja localmente.');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[#090C10] p-6">
       <div className="mx-auto max-w-5xl space-y-6">
-        {/* Atmospheric Animated Presets */}
+        {/* Atmospheric & Generative Animated Presets */}
         <section className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-white">Fundos Atmosféricos Animados</h2>
+              <h2 className="text-base font-semibold text-white">Fundos Animados em Tempo Real</h2>
               <p className="mt-0.5 text-xs text-[#8A96A6]">
-                Névoa volumétrica em tempo real a 60fps com contraste calibrado para projeção e painéis de LED.
+                Raios de palco, partículas, aurora fluida, céu estrelado, linhas geométricas e névoa volumétrica a 60fps.
               </p>
+            </div>
+
+            {/* Interactive Effect Filter Control */}
+            <div
+              className="flex flex-wrap items-center gap-1 rounded-lg bg-[#090C10] p-1"
+              role="group"
+              aria-label="Filtrar fundos por estilo de animação"
+            >
+              {BACKGROUND_EFFECT_LABELS.map((item) => {
+                const active = effectFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setEffectFilter(item.id)}
+                    className={`h-7 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-blue-600 text-white'
+                        : 'text-[#8A96A6] hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {THEME_PRESETS.map((preset) => {
+            {visiblePresets.map((preset) => {
               const active = settings.themeId === preset.id && !settings.customMediaId;
               return (
                 <button
@@ -97,32 +363,38 @@ export function ThemesWorkspace({
                   onClick={() => onUpdateSettings({ themeId: preset.id, customMediaId: null })}
                   className={`group overflow-hidden rounded-lg border text-left transition-all ${
                     active
-                      ? 'border-emerald-500 ring-1 ring-emerald-500/40'
+                      ? 'border-blue-500 ring-1 ring-blue-500/45'
                       : 'border-[#222B36] hover:border-[#364457]'
                   }`}
                 >
                   <div
                     className="relative flex h-24 items-center justify-center overflow-hidden p-3"
                     style={{
-                      background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 45%, ${preset.baseColor} 100%)`,
+                      background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
                     }}
                   >
-                    <div className="text-center leading-tight">
+                    <PresetEffectArtwork preset={preset} />
+                    <div className="relative z-10 text-center leading-tight">
                       <div className="font-display-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/90">
                         ELE ENTROU
                       </div>
-                      <div className="font-editorial-serif text-xl italic font-bold text-white">
+                      <div className="font-editorial-serif text-xl italic font-bold text-white drop-shadow">
                         em casa
                       </div>
                     </div>
                     {active && (
-                      <div className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-black">
+                      <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white">
                         <Check className="h-3 w-3" />
                       </div>
                     )}
                   </div>
                   <div className="bg-[#0D1117] px-3 py-2.5">
-                    <div className="text-xs font-semibold text-white">{preset.name}</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold text-white">{preset.name}</span>
+                      <span className="shrink-0 text-[10px] font-medium text-[#8A96A6]">
+                        {EFFECT_SHORT_NAME[preset.effect]}
+                      </span>
+                    </div>
                     <div className="mt-0.5 line-clamp-1 text-[11px] text-[#8A96A6]">
                       {preset.description}
                     </div>
@@ -133,12 +405,12 @@ export function ThemesWorkspace({
           </div>
         </section>
 
-        {/* Typography Styles Gallery */}
+        {/* Typography Styles Gallery (8 Writing Styles) */}
         <section className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
           <div>
-            <h2 className="text-base font-semibold text-white">Estilos Tipográficos das Letras</h2>
+            <h2 className="text-base font-semibold text-white">Formas de Escrita das Letras</h2>
             <p className="mt-0.5 text-xs text-[#8A96A6]">
-              Escolha o estilo global do projetor. Você também pode definir um tema específico por música na aba Músicas.
+              Escolha o estilo global do projetor. Você também pode vincular uma forma de escrita diferente para cada música na aba Músicas.
             </p>
           </div>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -151,7 +423,7 @@ export function ThemesWorkspace({
                   onClick={() => onUpdateSettings({ typographyStyle: st.id })}
                   className={`flex flex-col justify-between rounded-lg border p-3.5 text-left transition-all ${
                     active
-                      ? 'border-emerald-500 bg-emerald-500/12 text-white'
+                      ? 'border-blue-500 bg-blue-500/14 text-white'
                       : 'border-[#222B36] bg-[#0D1117] text-[#CBD5E1] hover:border-[#364457]'
                   }`}
                 >
@@ -161,8 +433,18 @@ export function ThemesWorkspace({
                         <div className="text-[9px] font-extrabold uppercase tracking-wider text-white/85">
                           ELE ESTÁ NA
                         </div>
-                        <div className="font-editorial-serif text-lg italic font-bold text-white">
+                        <div className="my-0.5 font-editorial-serif text-lg italic font-bold leading-none text-white">
                           mesa
+                        </div>
+                      </div>
+                    )}
+                    {st.id === 'editorial-pulse' && (
+                      <div className="leading-tight">
+                        <div className="text-[9px] font-extrabold uppercase tracking-wider text-white/85">
+                          ELE ESTÁ NA
+                        </div>
+                        <div className="my-0.5 font-editorial-serif text-lg italic font-bold leading-none text-white">
+                          <span className="anim-emphasis-pulse">mesa</span>
                         </div>
                       </div>
                     )}
@@ -179,6 +461,39 @@ export function ThemesWorkspace({
                     {st.id === 'bold' && (
                       <div className="text-xs font-extrabold uppercase tracking-wider text-white">
                         ELE ESTÁ NA MESA
+                      </div>
+                    )}
+                    {st.id === 'script' && (
+                      <div className="leading-tight">
+                        <div className="text-[8px] font-semibold uppercase tracking-[0.18em] text-white/80">
+                          ELE ESTÁ NA
+                        </div>
+                        <div className="font-worship-script text-2xl font-bold leading-none text-white">
+                          mesa
+                        </div>
+                      </div>
+                    )}
+                    {st.id === 'outline' && (
+                      <div className="text-xs font-extrabold uppercase tracking-wide">
+                        <span className="text-outline-worship">ELE ESTÁ </span>
+                        <span className="text-white">NA MESA</span>
+                      </div>
+                    )}
+                    {st.id === 'classic' && (
+                      <div className="flex flex-col items-center gap-1">
+                        <span className="h-px w-8 bg-white/40" aria-hidden="true" />
+                        <span className="font-classic-serif text-[11px] font-semibold uppercase tracking-[0.12em] text-white">
+                          ELE ESTÁ NA MESA
+                        </span>
+                        <span className="h-px w-8 bg-white/40" aria-hidden="true" />
+                      </div>
+                    )}
+                    {st.id === 'highlight' && (
+                      <div className="text-xs font-extrabold text-white/90">
+                        Ele está na{' '}
+                        <span className="rounded bg-blue-600/85 px-1.5 py-0.5 text-white">
+                          mesa
+                        </span>
                       </div>
                     )}
                   </div>
@@ -205,7 +520,7 @@ export function ThemesWorkspace({
               type="button"
               disabled={uploading}
               onClick={() => inputRef.current?.click()}
-              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60"
+              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
             >
               <Upload className="h-3.5 w-3.5" />
               {uploading ? 'Salvando...' : 'Enviar Fundo Local'}
@@ -249,13 +564,13 @@ export function ThemesWorkspace({
                     }}
                     className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-3 transition-colors ${
                       active
-                        ? 'border-emerald-500 bg-emerald-500/12 text-white'
+                        ? 'border-blue-500 bg-blue-500/14 text-white'
                         : 'border-[#222B36] bg-[#0D1117] text-[#CBD5E1] hover:bg-[#151C26]'
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       {item.kind === 'video' ? (
-                        <Film className="h-4 w-4 shrink-0 text-emerald-400" />
+                        <Film className="h-4 w-4 shrink-0 text-blue-400" />
                       ) : (
                         <ImageIcon className="h-4 w-4 shrink-0 text-sky-400" />
                       )}
@@ -284,10 +599,61 @@ export function ThemesWorkspace({
           )}
         </section>
 
-        {/* Fine Controls: Motion, Scrim, Font Scale, Transition & Church Identity */}
+        {/* Fine Controls: Position, Shadow, Motion, Scrim, Transition & Church Logo */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-6 space-y-4">
+          <div className="space-y-4 rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-6">
             <h3 className="text-sm font-semibold text-white">Ajustes da Projeção</h3>
+
+            {/* Vertical Lyric Position */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="text-[#CBD5E1]">Posição Vertical das Letras</span>
+                <span className="text-[11px] text-[#8A96A6]">Louvor e Bíblia</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[#090C10] p-1">
+                {VERTICAL_POSITIONS.map((pos) => {
+                  const active = (settings.verticalPosition || 'center') === pos.id;
+                  return (
+                    <button
+                      key={pos.id}
+                      type="button"
+                      onClick={() => onUpdateSettings({ verticalPosition: pos.id })}
+                      className={`h-8 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-blue-600 text-white'
+                          : 'text-[#8A96A6] hover:bg-[#171E27] hover:text-white'
+                      }`}
+                    >
+                      {pos.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Text Shadow Strength */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="text-[#CBD5E1]">Intensidade da Sombra das Letras</span>
+                <span className="font-mono text-[#8A96A6] tabular-nums">
+                  {Math.round((settings.textShadowStrength ?? 0.6) * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.2}
+                max={1.0}
+                step={0.05}
+                value={settings.textShadowStrength ?? 0.6}
+                onChange={(e) => onUpdateSettings({ textShadowStrength: Number(e.target.value) })}
+                className="w-full accent-blue-500"
+              />
+              <div className="mt-1 flex justify-between text-[10px] text-[#64748B]">
+                <span>Suave</span>
+                <span>Equilibrada</span>
+                <span>Forte</span>
+              </div>
+            </div>
 
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
@@ -303,13 +669,13 @@ export function ThemesWorkspace({
                 step={0.05}
                 value={settings.fontScale}
                 onChange={(e) => onUpdateSettings({ fontScale: Number(e.target.value) })}
-                className="w-full accent-emerald-500"
+                className="w-full accent-blue-500"
               />
             </div>
 
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="text-[#CBD5E1]">Velocidade da Névoa Animada</span>
+                <span className="text-[#CBD5E1]">Velocidade da Animação de Fundo</span>
                 <span className="font-mono text-[#8A96A6] tabular-nums">
                   {settings.motionSpeed.toFixed(2)}x
                 </span>
@@ -321,7 +687,7 @@ export function ThemesWorkspace({
                 step={0.05}
                 value={settings.motionSpeed}
                 onChange={(e) => onUpdateSettings({ motionSpeed: Number(e.target.value) })}
-                className="w-full accent-emerald-500"
+                className="w-full accent-blue-500"
               />
             </div>
 
@@ -339,12 +705,12 @@ export function ThemesWorkspace({
                 step={0.05}
                 value={settings.scrimOpacity}
                 onChange={(e) => onUpdateSettings({ scrimOpacity: Number(e.target.value) })}
-                className="w-full accent-emerald-500"
+                className="w-full accent-blue-500"
               />
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-6 space-y-4">
+          <div className="space-y-4 rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-6">
             <h3 className="text-sm font-semibold text-white">Transição e Tela de Espera</h3>
 
             <div className="grid grid-cols-2 gap-2">
@@ -357,7 +723,7 @@ export function ThemesWorkspace({
                     onClick={() => onUpdateSettings({ transition: tr.id })}
                     className={`rounded-lg border p-2.5 text-left transition-colors ${
                       active
-                        ? 'border-emerald-500 bg-emerald-500/12 text-white'
+                        ? 'border-blue-500 bg-blue-500/14 text-white'
                         : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:bg-[#171E27]'
                     }`}
                   >
@@ -368,6 +734,93 @@ export function ThemesWorkspace({
               })}
             </div>
 
+            {/* Church Logo Image Uploader for Standby & Optional Watermark */}
+            <div className="rounded-lg border border-[#222B36] bg-[#090C10] p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#222B36] bg-[#0D1117] p-1.5">
+                    {churchLogoResolved.url ? (
+                      <img
+                        src={churchLogoResolved.url}
+                        alt="Logo da igreja"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <ImageIcon className="h-5 w-5 text-[#64748B]" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-white">Logo da Igreja (Imagem)</div>
+                    <div className="mt-0.5 text-[11px] text-[#8A96A6]">
+                      PNG transparente, SVG ou WebP para a Tela de Espera.
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={uploadingLogo}
+                    onClick={() => logoInputRef.current?.click()}
+                    className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingLogo ? 'Salvando...' : settings.churchLogoId ? 'Trocar' : 'Enviar Logo'}
+                  </button>
+                  {settings.churchLogoId && (
+                    <button
+                      type="button"
+                      onClick={() => void onRemoveChurchLogo()}
+                      title="Remover imagem da logo"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/svg+xml,image/webp,image/jpeg"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      void handleLogoFileChange(file);
+                      e.target.value = '';
+                    }
+                  }}
+                />
+              </div>
+
+              {logoError && <p className="mt-2 text-xs text-rose-400">{logoError}</p>}
+
+              {settings.churchLogoId && (
+                <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-[#1C2430] pt-2.5 text-xs text-[#CBD5E1]">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={settings.showChurchNameWithLogo ?? true}
+                      onChange={(e) =>
+                        onUpdateSettings({ showChurchNameWithLogo: e.target.checked })
+                      }
+                      className="h-3.5 w-3.5 rounded accent-blue-500"
+                    />
+                    Mostrar nome abaixo da logo
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={settings.logoWatermark ?? false}
+                      onChange={(e) => onUpdateSettings({ logoWatermark: e.target.checked })}
+                      className="h-3.5 w-3.5 rounded accent-blue-500"
+                    />
+                    Marca d&apos;água discreta no canto
+                  </label>
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-3 pt-1">
               <div>
                 <label className="mb-1 block text-xs text-[#8A96A6]">Nome na Tela de Espera</label>
@@ -375,7 +828,7 @@ export function ThemesWorkspace({
                   type="text"
                   value={settings.churchName}
                   onChange={(e) => onUpdateSettings({ churchName: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
                 />
               </div>
               <div>
@@ -384,7 +837,7 @@ export function ThemesWorkspace({
                   type="text"
                   value={settings.churchSubtitle}
                   onChange={(e) => onUpdateSettings({ churchSubtitle: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>

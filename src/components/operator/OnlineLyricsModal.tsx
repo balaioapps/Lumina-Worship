@@ -148,13 +148,13 @@ export function OnlineLyricsModal({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Digite o nome do louvor ou ministério (ex: Bondade de Deus Isaias Saad)..."
                 autoFocus
-                className="h-10 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-10 pr-4 text-sm text-[#F3F6FA] placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
+                className="h-10 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-10 pr-4 text-sm text-[#F3F6FA] placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-60"
+              className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
               Buscar
@@ -168,7 +168,7 @@ export function OnlineLyricsModal({
                 key={item}
                 type="button"
                 onClick={() => void runSearch(item)}
-                className="text-emerald-400 underline-offset-4 transition-colors hover:text-emerald-300 hover:underline"
+                className="text-blue-400 underline-offset-4 transition-colors hover:text-blue-300 hover:underline"
               >
                 {item}
               </button>
@@ -216,7 +216,7 @@ export function OnlineLyricsModal({
                       onClick={() => setSelected(item)}
                       className={`flex w-full items-start justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
                         isSel
-                          ? 'bg-emerald-500/12 text-white'
+                          ? 'bg-blue-500/12 text-white'
                           : 'text-[#CBD5E1] hover:bg-[#171E27]'
                       }`}
                     >
@@ -228,7 +228,7 @@ export function OnlineLyricsModal({
                         </div>
                       </div>
                       {isImported && (
-                        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-400">
+                        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-blue-400">
                           <Check className="h-3.5 w-3.5" />
                           Salva
                         </span>
@@ -265,7 +265,7 @@ export function OnlineLyricsModal({
                     <button
                       type="button"
                       onClick={() => handleConfirmImport(true)}
-                      className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3.5 text-xs font-medium text-white transition-colors hover:bg-emerald-500"
+                      className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-medium text-white transition-colors hover:bg-blue-500"
                     >
                       <Check className="h-3.5 w-3.5" />
                       Importar e Projetar
@@ -292,7 +292,7 @@ export function OnlineLyricsModal({
                               </span>
                             )}
                             {layout.emphasisWord && (
-                              <span className="font-editorial-serif text-base italic font-bold text-emerald-300">
+                              <span className="font-editorial-serif text-base italic font-bold text-blue-300">
                                 {layout.emphasisWord}
                               </span>
                             )}

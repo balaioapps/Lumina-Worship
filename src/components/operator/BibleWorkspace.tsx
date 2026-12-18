@@ -1,7 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Columns2, ListPlus, Loader2, Search } from 'lucide-react';
+import {
+  BookOpen,
+  Columns2,
+  HardDriveDownload,
+  ListPlus,
+  Loader2,
+  Search,
+  SplitSquareHorizontal,
+} from 'lucide-react';
 import { BIBLE_BOOKS, getBibleBookById, parseBibleReference } from '../../data/bibleBooks';
-import { fetchBibleChapter } from '../../data/offlineBible';
+import {
+  BIBLE_TRANSLATIONS,
+  EXTRA_BIBLE_TRANSLATIONS,
+  PRIMARY_BIBLE_TRANSLATIONS,
+} from '../../data/bibleTranslations';
+import {
+  fetchBibleChapter,
+  getOfflineBibleStatusMap,
+  isTranslationOfflineReady,
+  searchOfflineBible,
+} from '../../data/offlineBible';
+import { splitBibleTextIntoParts } from '../../lib/biblePagination';
+import { OfflineBibleManagerModal } from './OfflineBibleManagerModal';
 import type { BibleTranslation, BibleVerse, LiveOutputState } from '../../types/worship';
 
 interface BibleWorkspaceProps {
@@ -40,6 +60,8 @@ interface BibleWorkspaceProps {
     secondaryTranslation?: BibleTranslation;
     secondaryVerses?: BibleVerse[];
   }) => void;
+  onToggleAutoSplit: () => void;
+  isBasicMode?: boolean;
 }
 
 interface KeywordSearchResult {
@@ -49,15 +71,11 @@ interface KeywordSearchResult {
   text: string;
 }
 
-const TRANSLATIONS: { id: BibleTranslation; label: string; full: string }[] = [
-  { id: 'NVI', label: 'NVI', full: 'Nova Versão Internacional' },
-  { id: 'ARA', label: 'ARA', full: 'Almeida Revista e Atualizada' },
-  { id: 'NTLH', label: 'NTLH', full: 'Nova Tradução na Linguagem de Hoje' },
-];
+const TRANSLATIONS = BIBLE_TRANSLATIONS;
 
 function getDefaultSecondary(primary: BibleTranslation): BibleTranslation {
-  if (primary === 'NVI') return 'NTLH';
-  if (primary === 'ARA') return 'NVI';
+  if (primary === 'NVI') return 'NVT';
+  if (primary === 'ACF' || primary === 'ARC' || primary === 'NAA') return 'NTLH';
   return 'NVI';
 }
 
@@ -67,6 +85,8 @@ export function BibleWorkspace({
   onAddBibleToService,
   initialSelection,
   onChapterLoaded,
+  onToggleAutoSplit,
+  isBasicMode = false,
 }: BibleWorkspaceProps) {
   const [translation, setTranslation] = useState<BibleTranslation>(
     initialSelection?.translation ?? 'NVI'
@@ -91,11 +111,19 @@ export function BibleWorkspace({
   const [selectedRangeStart, setSelectedRangeStart] = useState<number | null>(null);
   const [keywordResults, setKeywordResults] = useState<KeywordSearchResult[] | null>(null);
   const [searchingKeywords, setSearchingKeywords] = useState(false);
+  const [offlineModalOpen, setOfflineModalOpen] = useState(false);
+  const [offlineReadyCount, setOfflineReadyCount] = useState(0);
   const [pendingHighlightVerse, setPendingHighlightVerse] = useState<number | null>(
     initialSelection?.verse ?? null
   );
 
   const activeBook = useMemo(() => getBibleBookById(bookId), [bookId]);
+
+  useEffect(() => {
+    void getOfflineBibleStatusMap().then((map) => {
+      setOfflineReadyCount(Object.values(map).filter((m) => m.complete).length);
+    });
+  }, []);
 
   useEffect(() => {
     if (initialSelection) {
@@ -280,15 +308,32 @@ export function BibleWorkspace({
     setSearchingKeywords(true);
     setError(null);
     try {
+      const offlineReady = await isTranslationOfflineReady(translation);
+      if (offlineReady) {
+        const localResults = await searchOfflineBible(translation, trimmed);
+        setKeywordResults(localResults);
+        return;
+      }
+
       const resp = await fetch(`/api/bible/search/${translation}?q=${encodeURIComponent(trimmed)}`);
       const data = (await resp.json()) as { results?: KeywordSearchResult[]; error?: string };
       if (!resp.ok) {
+        const localFallback = await searchOfflineBible(translation, trimmed);
+        if (localFallback.length > 0) {
+          setKeywordResults(localFallback);
+          return;
+        }
         setError(data.error || 'Não foi possível pesquisar na Bíblia.');
         return;
       }
       setKeywordResults(data.results ?? []);
     } catch {
-      setError('Erro ao pesquisar palavras na Bíblia.');
+      const localFallback = await searchOfflineBible(translation, trimmed);
+      if (localFallback.length > 0) {
+        setKeywordResults(localFallback);
+      } else {
+        setError('Erro ao pesquisar palavras na Bíblia. Baixe a tradução para pesquisa 100% offline.');
+      }
     } finally {
       setSearchingKeywords(false);
     }
@@ -363,13 +408,13 @@ export function BibleWorkspace({
               value={quickQuery}
               onChange={(e) => setQuickQuery(e.target.value)}
               placeholder="Ir direto (ex: Jo 3 16, Sl 23, Rm 8:28) ou buscar palavra..."
-              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-9 pr-3 text-xs text-[#F3F6FA] placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-9 pr-3 text-xs text-[#F3F6FA] placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={searchingKeywords}
-            className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60"
+            className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
           >
             {searchingKeywords ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Buscar'}
           </button>
@@ -387,10 +432,10 @@ export function BibleWorkspace({
           )}
         </form>
 
-        {/* Live Translation Switcher + Dual Side-by-Side Comparison */}
+        {/* Live Translation Switcher + Dual Side-by-Side Comparison + Auto-Split */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex shrink-0 items-center gap-1 rounded-lg bg-[#090C10] p-1">
-            {TRANSLATIONS.map((tr) => {
+          <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-[#090C10] p-1">
+            {PRIMARY_BIBLE_TRANSLATIONS.map((tr) => {
               const active = translation === tr.id;
               return (
                 <button
@@ -398,43 +443,99 @@ export function BibleWorkspace({
                   type="button"
                   title={tr.full}
                   onClick={() => handleTranslationSwitch(tr.id)}
-                  className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    active ? 'bg-emerald-600 text-white' : 'text-[#8A96A6] hover:text-white'
+                  className={`h-7 rounded-md px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
                   }`}
                 >
                   {tr.label}
                 </button>
               );
             })}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleToggleCompareMode}
-            title="Projetar duas traduções da Bíblia lado a lado no telão"
-            className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-              compareMode
-                ? 'border-emerald-500/60 bg-emerald-600/20 text-emerald-200'
-                : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
-            }`}
-          >
-            <Columns2 className="h-3.5 w-3.5" />
-            2 Versões
-          </button>
-
-          {compareMode && (
             <select
-              value={secondaryTranslation}
-              onChange={(e) => handleSecondarySwitch(e.target.value as BibleTranslation)}
-              aria-label="Segunda tradução lado a lado"
-              className="h-9 rounded-lg border border-emerald-500/40 bg-[#090C10] px-2.5 text-xs font-semibold text-emerald-300 focus:border-emerald-500 focus:outline-none"
+              value={EXTRA_BIBLE_TRANSLATIONS.some((t) => t.id === translation) ? translation : ''}
+              onChange={(e) => {
+                if (e.target.value) {
+                  handleTranslationSwitch(e.target.value as BibleTranslation);
+                }
+              }}
+              aria-label="Mais traduções da Bíblia"
+              className={`h-7 rounded-md px-1.5 text-xs font-semibold transition-colors focus:outline-none ${
+                EXTRA_BIBLE_TRANSLATIONS.some((t) => t.id === translation)
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-transparent text-[#8A96A6] hover:text-white'
+              }`}
             >
-              {TRANSLATIONS.filter((t) => t.id !== translation).map((tr) => (
-                <option key={tr.id} value={tr.id}>
-                  + {tr.label}
+              <option value="" className="bg-[#0D1117] text-[#94A3B8]">
+                + Versões
+              </option>
+              {EXTRA_BIBLE_TRANSLATIONS.map((tr) => (
+                <option key={tr.id} value={tr.id} className="bg-[#0D1117] text-white">
+                  {tr.label} · {tr.full}
                 </option>
               ))}
             </select>
+          </div>
+
+          {!isBasicMode && (
+            <>
+              <button
+                type="button"
+                onClick={onToggleAutoSplit}
+                title="Dividir automaticamente versículos extensos em partes menores e confortáveis para o telão"
+                className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                  liveState.settings.autoSplitLongVerses
+                    ? 'border-blue-500/60 bg-blue-600/20 text-blue-200'
+                    : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                }`}
+              >
+                <SplitSquareHorizontal className="h-3.5 w-3.5" />
+                Dividir longos
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleCompareMode}
+                title="Projetar duas traduções da Bíblia lado a lado no telão"
+                className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                  compareMode
+                    ? 'border-blue-500/60 bg-blue-600/20 text-blue-200'
+                    : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                }`}
+              >
+                <Columns2 className="h-3.5 w-3.5" />
+                2 Versões
+              </button>
+
+              {compareMode && (
+                <select
+                  value={secondaryTranslation}
+                  onChange={(e) => handleSecondarySwitch(e.target.value as BibleTranslation)}
+                  aria-label="Segunda tradução lado a lado"
+                  className="h-9 rounded-lg border border-blue-500/40 bg-[#090C10] px-2.5 text-xs font-semibold text-blue-300 focus:border-blue-500 focus:outline-none"
+                >
+                  {TRANSLATIONS.filter((t) => t.id !== translation).map((tr) => (
+                    <option key={tr.id} value={tr.id}>
+                      + {tr.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setOfflineModalOpen(true)}
+                title="Baixar Bíblias completas para leitura e busca 100% offline"
+                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-blue-500/50 hover:bg-[#171E27] hover:text-white"
+              >
+                <HardDriveDownload className="h-3.5 w-3.5 text-blue-400" />
+                Bíblias Offline
+                {offlineReadyCount > 0 && (
+                  <span className="rounded bg-blue-600/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-300 tabular-nums">
+                    {offlineReadyCount}
+                  </span>
+                )}
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -463,7 +564,7 @@ export function BibleWorkspace({
               value={bookFilter}
               onChange={(e) => setBookFilter(e.target.value)}
               placeholder="Filtrar livro..."
-              className="mt-2 h-8 w-full rounded-md border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
+              className="mt-2 h-8 w-full rounded-md border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
             />
           </div>
 
@@ -482,7 +583,7 @@ export function BibleWorkspace({
                   }}
                   className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs transition-colors ${
                     active
-                      ? 'bg-[#171E27] font-semibold text-emerald-300'
+                      ? 'bg-[#171E27] font-semibold text-blue-300'
                       : 'text-[#CBD5E1] hover:bg-[#131922]'
                   }`}
                 >
@@ -516,7 +617,7 @@ export function BibleWorkspace({
                     }}
                     className={`flex h-8 items-center justify-center rounded-md font-mono text-xs tabular-nums transition-colors ${
                       active
-                        ? 'bg-emerald-600 font-semibold text-white'
+                        ? 'bg-blue-600 font-semibold text-white'
                         : 'bg-[#11161D] text-[#CBD5E1] hover:bg-[#1B2430] hover:text-white'
                     }`}
                   >
@@ -532,7 +633,7 @@ export function BibleWorkspace({
         <div className="col-span-7 flex min-h-0 flex-col bg-[#090C10]">
           <div className="flex items-center justify-between border-b border-[#222B36] bg-[#0D1117] px-5 py-2.5">
             <div className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-emerald-400" />
+              <BookOpen className="h-4 w-4 text-blue-400" />
               <span className="text-sm font-semibold text-white">
                 {keywordResults !== null
                   ? `Resultados para "${quickQuery}" (${keywordResults.length})`
@@ -589,9 +690,9 @@ export function BibleWorkspace({
                             nextPreview: null,
                           });
                         }}
-                        className="w-full rounded-lg border border-[#1B222D] bg-[#11161D] px-4 py-3 text-left transition-colors hover:border-emerald-500/50 hover:bg-[#151C26]"
+                        className="w-full rounded-lg border border-[#1B222D] bg-[#11161D] px-4 py-3 text-left transition-colors hover:border-blue-500/50 hover:bg-[#151C26]"
                       >
-                        <div className="flex items-center justify-between text-xs font-semibold text-emerald-400">
+                        <div className="flex items-center justify-between text-xs font-semibold text-blue-400">
                           <span>
                             {b.name} {res.chapter}:{res.verse} · {translation}
                           </span>
@@ -619,6 +720,13 @@ export function BibleWorkspace({
                     !liveState.logoMode &&
                     !liveState.countdown.active;
                   const secText = compareMode ? secondaryMap.get(v.verse) : undefined;
+                  const splitCount = liveState.settings.autoSplitLongVerses
+                    ? splitBibleTextIntoParts(v.text).length
+                    : 1;
+                  const livePartLabel =
+                    isLive && liveBible?.totalParts && liveBible.totalParts > 1
+                      ? `Ao Vivo · ${(liveBible.partIndex ?? 0) + 1}/${liveBible.totalParts}`
+                      : 'Ao Vivo';
 
                   return (
                     <div
@@ -634,13 +742,13 @@ export function BibleWorkspace({
                       }}
                       className={`group flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 text-left transition-all ${
                         isLive
-                          ? 'border-emerald-500/70 bg-emerald-600/20 text-white'
+                          ? 'border-blue-500/70 bg-blue-600/20 text-white'
                           : 'border-[#1B222D] bg-[#11161D] text-[#D8E1EC] hover:border-[#2C3747] hover:bg-[#151C26]'
                       }`}
                     >
                       <span
                         className={`mt-0.5 w-6 shrink-0 font-mono text-xs font-semibold tabular-nums ${
-                          isLive ? 'text-emerald-300' : 'text-[#64748B]'
+                          isLive ? 'text-blue-300' : 'text-[#64748B]'
                         }`}
                       >
                         {v.verse}
@@ -649,7 +757,7 @@ export function BibleWorkspace({
                         <p className="text-sm leading-relaxed">{v.text}</p>
                         {secText && (
                           <p className="border-t border-white/8 pt-1.5 text-xs leading-relaxed text-[#94A3B8]">
-                            <span className="mr-1.5 font-mono text-[10px] font-bold uppercase text-emerald-400/90">
+                            <span className="mr-1.5 font-mono text-[10px] font-bold uppercase text-blue-400/90">
                               {secondaryTranslation}
                             </span>
                             {secText}
@@ -657,9 +765,14 @@ export function BibleWorkspace({
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
+                        {!isLive && splitCount > 1 && (
+                          <span className="font-mono text-[10px] text-[#8A96A6] tabular-nums whitespace-nowrap">
+                            {splitCount} slides
+                          </span>
+                        )}
                         {isLive && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                            Ao Vivo
+                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 tabular-nums whitespace-nowrap">
+                            {livePartLabel}
                           </span>
                         )}
                         <button
@@ -675,7 +788,7 @@ export function BibleWorkspace({
                             });
                           }}
                           title="Fixar passagem no roteiro do culto"
-                          className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] opacity-0 transition-opacity hover:bg-[#222B36] hover:text-emerald-400 group-hover:opacity-100"
+                          className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] opacity-0 transition-opacity hover:bg-[#222B36] hover:text-blue-400 group-hover:opacity-100"
                         >
                           <ListPlus className="h-3.5 w-3.5" />
                         </button>
@@ -688,6 +801,15 @@ export function BibleWorkspace({
           </div>
         </div>
       </div>
+
+      {!isBasicMode && (
+        <OfflineBibleManagerModal
+          open={offlineModalOpen}
+          activeTranslation={translation}
+          onClose={() => setOfflineModalOpen(false)}
+          onStatusChange={setOfflineReadyCount}
+        />
+      )}
     </div>
   );
 }

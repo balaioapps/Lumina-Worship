@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Save, X } from 'lucide-react';
-import { parseKineticSlide, parseRawLyricsToSlides } from '../../lib/typographyEngine';
+import { Minus, Plus, Save, X } from 'lucide-react';
+import {
+  extractMusicMetadataFromRaw,
+  parseKineticSlide,
+  parseRawLyricsToSlides,
+  transposeMusicalKey,
+  transposeRawLyricsChords,
+} from '../../lib/typographyEngine';
 import type { Song } from '../../types/worship';
 
 interface SongEditorModalProps {
@@ -18,6 +24,9 @@ function serializeSongToText(song: Song): string {
       if (lines.length > 0) lines.push('');
       lines.push(`[${slide.section}]`);
       lastSection = slide.section;
+    }
+    if (slide.chords) {
+      lines.push(slide.chords);
     }
     lines.push(slide.text);
   }
@@ -39,6 +48,26 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
     [rawLyrics, stripChords, splitLongLines]
   );
 
+  const handleRawLyricsChange = (nextRaw: string) => {
+    setRawLyrics(nextRaw);
+    setFormError(null);
+
+    const detected = extractMusicMetadataFromRaw(nextRaw);
+    if (!musicalKey.trim() && detected.musicalKey) {
+      setMusicalKey(detected.musicalKey);
+    }
+    if (!bpm.trim() && detected.bpm) {
+      setBpm(String(detected.bpm));
+    }
+  };
+
+  const handleTransposeInModal = (semitones: number) => {
+    if (musicalKey.trim()) {
+      setMusicalKey((prev) => transposeMusicalKey(prev, semitones));
+    }
+    setRawLyrics((prev) => transposeRawLyricsChords(prev, semitones));
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
@@ -58,12 +87,17 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
       artist: artist.trim() || 'Acervo Local',
       musicalKey: musicalKey.trim() || undefined,
       bpm: bpm.trim() ? Number(bpm) || undefined : undefined,
+      themeId: initialSong?.themeId,
+      customMediaId: initialSong?.customMediaId,
+      typographyStyle: initialSong?.typographyStyle,
       slides: parsedSlides,
       updatedAt: Date.now(),
     };
 
     onSave(song);
   };
+
+  const detectedChordsCount = parsedSlides.filter((s) => Boolean(s.chords)).length;
 
   return (
     <div
@@ -83,7 +117,7 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
               {initialSong ? 'Editar Música' : 'Nova Música / Colagem Inteligente'}
             </h2>
             <p className="mt-0.5 text-xs text-[#8A96A6]">
-              Cole a letra inteira (mesmo com cifras). Use [Verso 1] ou [Refrão] para seções e *palavra* para forçar o itálico.
+              Cole a letra inteira (mesmo com cifras). As cifras ficam ocultas no telão e vão direto para o Retorno de Palco.
             </p>
           </div>
           <button
@@ -98,7 +132,7 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
 
         {/* Metadata fields */}
         <div className="grid grid-cols-1 gap-3 border-b border-[#222B36] px-6 py-4 sm:grid-cols-12">
-          <div className="sm:col-span-5">
+          <div className="sm:col-span-4">
             <label className="mb-1 block text-xs font-medium text-[#8A96A6]">Título</label>
             <input
               type="text"
@@ -108,7 +142,7 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
                 setFormError(null);
               }}
               placeholder="Ex: Ele Entrou em Casa"
-              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-sm text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-sm text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
             />
           </div>
           <div className="sm:col-span-4">
@@ -118,18 +152,36 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
               value={artist}
               onChange={(e) => setArtist(e.target.value)}
               placeholder="Ex: Casa Worship"
-              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-sm text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-sm text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-[#8A96A6]">Tom</label>
-            <input
-              type="text"
-              value={musicalKey}
-              onChange={(e) => setMusicalKey(e.target.value)}
-              placeholder="E, G, Bm"
-              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-sm text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
-            />
+          <div className="sm:col-span-3">
+            <label className="mb-1 block text-xs font-medium text-[#8A96A6]">Tom / Transpor</label>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleTransposeInModal(-1)}
+                title="Descer ½ tom"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#090C10] text-[#CBD5E1] transition-colors hover:border-blue-500/50 hover:text-white"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <input
+                type="text"
+                value={musicalKey}
+                onChange={(e) => setMusicalKey(e.target.value)}
+                placeholder="E, G, Bm"
+                className="h-9 min-w-0 flex-1 rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 text-center text-sm font-semibold text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => handleTransposeInModal(1)}
+                title="Subir ½ tom"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#090C10] text-[#CBD5E1] transition-colors hover:border-blue-500/50 hover:text-white"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
           <div className="sm:col-span-1">
             <label className="mb-1 block text-xs font-medium text-[#8A96A6]">BPM</label>
@@ -138,7 +190,7 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
               value={bpm}
               onChange={(e) => setBpm(e.target.value)}
               placeholder="72"
-              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-sm text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none tabular-nums"
+              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2 font-mono text-sm text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none tabular-nums"
             />
           </div>
         </div>
@@ -147,23 +199,23 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-12">
           <div className="flex min-h-0 flex-col border-b border-[#222B36] p-5 md:col-span-6 md:border-b-0 md:border-r">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-[#CBD5E1]">Letra Bruta</span>
+              <span className="font-medium text-[#CBD5E1]">Letra Bruta / Cifra</span>
               <div className="flex items-center gap-4 text-[#8A96A6]">
-                <label className="flex cursor-pointer items-center gap-1.5">
+                <label className="flex cursor-pointer items-center gap-1.5" title="Oculta cifras no telão e envia para o Retorno de Palco">
                   <input
                     type="checkbox"
                     checked={stripChords}
                     onChange={(e) => setStripChords(e.target.checked)}
-                    className="rounded border-[#334155] accent-emerald-500"
+                    className="rounded border-[#334155] accent-blue-500"
                   />
-                  Remover cifras
+                  Enviar cifras ao palco
                 </label>
                 <label className="flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
                     checked={splitLongLines}
                     onChange={(e) => setSplitLongLines(e.target.checked)}
-                    className="rounded border-[#334155] accent-emerald-500"
+                    className="rounded border-[#334155] accent-blue-500"
                   />
                   Quebrar frases longas
                 </label>
@@ -171,12 +223,9 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
             </div>
             <textarea
               value={rawLyrics}
-              onChange={(e) => {
-                setRawLyrics(e.target.value);
-                setFormError(null);
-              }}
-              placeholder={`[Verso 1]\nEle *entrou* em casa\nEle está na *mesa*\nEle nos observa\n\n[Refrão]\nE reconhecemos quem Tu és...`}
-              className="min-h-0 flex-1 resize-none rounded-lg border border-[#222B36] bg-[#090C10] p-3.5 font-mono text-sm leading-relaxed text-[#F3F6FA] placeholder-[#475569] focus:border-emerald-500 focus:outline-none"
+              onChange={(e) => handleRawLyricsChange(e.target.value)}
+              placeholder={`Tom: G\nBPM: 72\n\n[Verso 1]\nG          D/F#\nEle *entrou* em casa\nEm7        C9\nEle está na *mesa*`}
+              className="min-h-0 flex-1 resize-none rounded-lg border border-[#222B36] bg-[#090C10] p-3.5 font-mono text-sm leading-relaxed text-[#F3F6FA] placeholder-[#475569] focus:border-blue-500 focus:outline-none"
             />
           </div>
 
@@ -185,7 +234,11 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
               <span className="font-medium text-[#CBD5E1]">
                 Prévia dos Slides ({parsedSlides.length})
               </span>
-              <span className="text-[#8A96A6]">Palavra em verde = itálico gigante</span>
+              <span className="text-[#8A96A6]">
+                {detectedChordsCount > 0
+                  ? `${detectedChordsCount} slides com cifra para o palco`
+                  : 'Palavra destacada = itálico gigante'}
+              </span>
             </div>
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
               {parsedSlides.length === 0 ? (
@@ -207,6 +260,11 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
                         </span>
                         <span>{layout.resolvedAlignment === 'center' ? 'Centro' : 'Esquerda'}</span>
                       </div>
+                      {slide.chords && (
+                        <div className="mt-1 font-mono text-xs font-semibold tracking-wide text-amber-300">
+                          {slide.chords}
+                        </div>
+                      )}
                       <div className="mt-1 text-sm text-[#E2E8F0]">
                         {layout.prefix && (
                           <span className="font-semibold uppercase tracking-wide text-[#CBD5E1]">
@@ -214,7 +272,7 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
                           </span>
                         )}
                         {layout.emphasisWord && (
-                          <span className="font-editorial-serif text-base italic font-bold text-emerald-300">
+                          <span className="font-editorial-serif text-base italic font-bold text-blue-300">
                             {layout.emphasisWord}
                           </span>
                         )}
@@ -246,7 +304,7 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
             </button>
             <button
               type="submit"
-              className="flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
+              className="flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-5 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
             >
               <Save className="h-3.5 w-3.5" />
               Salvar Música

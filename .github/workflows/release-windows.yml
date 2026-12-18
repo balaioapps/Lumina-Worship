@@ -41,6 +41,12 @@ jobs:
           }
           npm version $v --no-git-tag-version
 
+      - name: Gravar repositório padrão para auto-atualização sem configuração
+        shell: pwsh
+        run: |
+          $json = @{ repo = "${{ github.repository }}" } | ConvertTo-Json -Compress
+          Set-Content -Path "electron/updater-defaults.json" -Value $json -Encoding utf8
+
       - name: Compilar frontend (Vite)
         run: npm run build
 

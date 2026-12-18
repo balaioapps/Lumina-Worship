@@ -16,7 +16,7 @@ export function PWAInstallButton() {
         onClick={() => void install()}
         className="flex h-10 w-full items-center gap-3 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap"
       >
-        <Download className="h-4 w-4 shrink-0 text-emerald-400" />
+        <Download className="h-4 w-4 shrink-0 text-blue-400" />
         Instalar App Offline
       </button>
     );
@@ -30,7 +30,7 @@ export function PWAInstallButton() {
           onClick={() => setShowIOSGuide(true)}
           className="flex h-10 w-full items-center gap-3 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap"
         >
-          <Download className="h-4 w-4 shrink-0 text-emerald-400" />
+          <Download className="h-4 w-4 shrink-0 text-blue-400" />
           Instalar no iPad / iOS
         </button>
 
@@ -59,7 +59,7 @@ export function PWAInstallButton() {
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-4 h-9 w-full rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-500"
+                className="mt-4 h-9 w-full rounded-lg bg-blue-600 text-xs font-semibold text-white hover:bg-blue-500"
               >
                 Entendi
               </button>

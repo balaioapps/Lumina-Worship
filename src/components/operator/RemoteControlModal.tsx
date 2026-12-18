@@ -100,7 +100,7 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#222B36] px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <Smartphone className="h-5 w-5 text-emerald-400" />
+            <Smartphone className="h-5 w-5 text-blue-400" />
             <div>
               <h2 id="remote-modal-title" className="text-base font-semibold text-white">
                 Controle Remoto pelo Celular
@@ -141,7 +141,7 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
               <div className="flex items-center justify-between rounded-lg border border-[#222B36] bg-[#090C10] px-3.5 py-2.5">
                 <div>
                   <div className="text-[11px] text-[#8A96A6]">PIN de Acesso</div>
-                  <div className="font-mono text-xl font-bold tracking-[0.22em] text-emerald-400 tabular-nums">
+                  <div className="font-mono text-xl font-bold tracking-[0.22em] text-blue-400 tabular-nums">
                     {info?.pin || '----'}
                   </div>
                 </div>
@@ -158,7 +158,7 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
 
               <div className="flex items-center justify-between text-xs text-[#CBD5E1]">
                 <span className="flex items-center gap-2 text-[#8A96A6]">
-                  <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+                  <Wifi className="h-3.5 w-3.5 text-blue-400" />
                   Celulares conectados
                 </span>
                 <span className="font-mono font-semibold text-white tabular-nums">
@@ -175,7 +175,7 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
                   <select
                     value={selectedBaseUrl}
                     onChange={(e) => setSelectedBaseUrl(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-xs text-[#E2E8F0] focus:border-emerald-500 focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-xs text-[#E2E8F0] focus:border-blue-500 focus:outline-none"
                   >
                     {urlOptions.map((u) => (
                       <option key={u} value={u}>
@@ -195,7 +195,7 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
                 >
                   {copied ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      <Check className="h-3.5 w-3.5 text-blue-400" />
                       Link Copiado
                     </>
                   ) : (
@@ -210,7 +210,7 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
                     href={`/?mode=remote&pin=${encodeURIComponent(info?.pin || '')}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                    className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-500"
                   >
                     Testar
                     <ExternalLink className="h-3.5 w-3.5" />
@@ -221,7 +221,7 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
           </div>
 
           <p className="mt-5 border-t border-[#1E2733] pt-3.5 text-[11px] leading-relaxed text-[#8A96A6]">
-            No computador da igreja (Windows .exe ou servidor local), certifique-se de que o computador e o celular estejam na mesma rede Wi-Fi. Os comandos de avançar, voltar, limpar e tela preta sincronizam instantaneamente.
+            No computador da igreja (Windows .exe ou servidor local), certifique-se de que o computador e o celular estejam na mesma rede Wi-Fi. Pelo celular você controla cultos, louvores, Bíblia, esboços, avisos, cronômetro do palco, mídia, PIX e temas em tempo real.
           </p>
         </div>
       </div>

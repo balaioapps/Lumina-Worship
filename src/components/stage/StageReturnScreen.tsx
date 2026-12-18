@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Maximize2, Minimize2 } from 'lucide-react';
+import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import {
   LIVE_STATE_STORAGE_KEY,
   SYNC_CHANNEL_NAME,
@@ -7,7 +8,7 @@ import {
   type SyncMessage,
 } from '../../lib/liveSync';
 import { extractTokensAndMarkup } from '../../lib/typographyEngine';
-import type { LiveOutputState } from '../../types/worship';
+import type { LiveOutputState, StageTheme } from '../../types/worship';
 
 function formatClock(date: Date): string {
   return date.toLocaleTimeString('pt-BR', {
@@ -37,12 +38,60 @@ function formatPreacherTimer(seconds: number): string {
   return `${prefix}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+const STAGE_THEME_CLASSES: Record<
+  StageTheme,
+  {
+    root: string;
+    border: string;
+    label: string;
+    accent: string;
+    primaryText: string;
+    nextHeader: string;
+    nextText: string;
+  }
+> = {
+  obsidian: {
+    root: 'bg-[#050709] text-white',
+    border: 'border-[#1E2630]',
+    label: 'text-[#8A96A6]',
+    accent: 'text-blue-400',
+    primaryText: 'text-white',
+    nextHeader: 'text-amber-400/90',
+    nextText: 'text-amber-200/85',
+  },
+  'high-contrast': {
+    root: 'bg-black text-white',
+    border: 'border-white/20',
+    label: 'text-white/75',
+    accent: 'text-yellow-400',
+    primaryText: 'text-yellow-300',
+    nextHeader: 'text-white/80',
+    nextText: 'text-white/85',
+  },
+  'midnight-blue': {
+    root: 'bg-[#071022] text-white',
+    border: 'border-[#1C2E4A]',
+    label: 'text-sky-200/65',
+    accent: 'text-sky-400',
+    primaryText: 'text-[#F4F8FF]',
+    nextHeader: 'text-blue-300',
+    nextText: 'text-sky-100/80',
+  },
+};
+
 export function StageReturnScreen() {
   const [liveState, setLiveState] = useState<LiveOutputState>(() => loadLiveState());
   const [now, setNow] = useState(() => new Date());
   const [showHud, setShowHud] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const hideTimerRef = useRef<number | null>(null);
+
+  const currentSermonMediaId =
+    liveState.content.kind === 'sermon' ? liveState.content.mediaId : null;
+  const nextSermonMediaId =
+    liveState.content.kind === 'sermon' ? (liveState.content.nextMediaId ?? null) : null;
+  const currentSermonImg = useCustomMediaUrl(currentSermonMediaId);
+  const nextSermonImg = useCustomMediaUrl(nextSermonMediaId);
 
   useEffect(() => {
     document.title = 'Retorno de Palco — Lumina Worship';
@@ -105,6 +154,18 @@ export function StageReturnScreen() {
     }
   };
 
+  const stageSettings = liveState.stageSettings ?? {
+    fontScale: 1.0,
+    showClock: true,
+    showNextSlide: true,
+    showPreacherTimer: true,
+    showChords: true,
+    theme: 'obsidian' as StageTheme,
+  };
+  const showChords = stageSettings.showChords !== false;
+  const palette = STAGE_THEME_CLASSES[stageSettings.theme] ?? STAGE_THEME_CLASSES.obsidian;
+  const stageScale = Math.max(0.75, Math.min(1.4, stageSettings.fontScale || 1));
+
   const remainingCountdown =
     liveState.countdown.running && liveState.countdown.targetTimestamp
       ? Math.max(0, Math.ceil((liveState.countdown.targetTimestamp - now.getTime()) / 1000))
@@ -126,13 +187,23 @@ export function StageReturnScreen() {
 
   let currentLabel = 'Aguardando projeção';
   let currentText = '';
+  let currentChords = '';
+  let currentSubtext = '';
+  let stageNotes = '';
   let nextText = '';
+  let nextChords = '';
+  let songMusicalKey = '';
+  let songBpm: number | undefined;
 
   if (liveState.content.kind === 'song') {
     currentLabel = `${liveState.content.songTitle} · Slide ${liveState.content.slideIndex + 1}/${liveState.content.totalSlides}${
       liveState.content.slide.section ? ` · ${liveState.content.slide.section}` : ''
     }`;
+    songMusicalKey = liveState.content.musicalKey ?? '';
+    songBpm = liveState.content.bpm;
+    currentChords = showChords ? (liveState.content.slide.chords ?? '') : '';
     currentText = extractTokensAndMarkup(liveState.content.slide.text).tokens.join(' ');
+    nextChords = showChords ? (liveState.content.nextSlide?.chords ?? '') : '';
     nextText = liveState.content.nextSlide
       ? extractTokensAndMarkup(liveState.content.nextSlide.text).tokens.join(' ')
       : 'Fim da música';
@@ -141,22 +212,43 @@ export function StageReturnScreen() {
       liveState.content.endVerse > liveState.content.startVerse
         ? `${liveState.content.bookName} ${liveState.content.chapter}:${liveState.content.startVerse}–${liveState.content.endVerse}`
         : `${liveState.content.bookName} ${liveState.content.chapter}:${liveState.content.startVerse}`;
+    const partSuffix =
+      liveState.content.totalParts && liveState.content.totalParts > 1
+        ? ` · Parte ${(liveState.content.partIndex ?? 0) + 1}/${liveState.content.totalParts}`
+        : '';
+    const emetPrefix = liveState.content.emetContext
+      ? `${liveState.content.emetContext.outlineTitle} (${liveState.content.emetContext.blockIndex + 1}/${liveState.content.emetContext.totalBlocks}) · `
+      : '';
     currentLabel = liveState.content.secondaryTranslation
-      ? `${ref} · ${liveState.content.translation} / ${liveState.content.secondaryTranslation}`
-      : `${ref} · ${liveState.content.translation}`;
+      ? `${emetPrefix}${ref} · ${liveState.content.translation} / ${liveState.content.secondaryTranslation}${partSuffix}`
+      : `${emetPrefix}${ref} · ${liveState.content.translation}${partSuffix}`;
     currentText = liveState.content.text;
     nextText = liveState.content.nextPreview || '';
+  } else if (liveState.content.kind === 'outline') {
+    currentLabel = `${liveState.content.outlineTitle} · ${liveState.content.label} (${liveState.content.blockIndex + 1}/${liveState.content.totalBlocks})`;
+    currentText = liveState.content.headline;
+    currentSubtext = liveState.content.body ?? '';
+    stageNotes = liveState.content.stageNotes ?? '';
+    nextText = liveState.content.nextPreview || 'Fim do esboço';
   } else if (liveState.content.kind === 'notice') {
     currentLabel = `Aviso · ${liveState.content.title}`;
     currentText = liveState.content.body || liveState.content.title;
   } else if (liveState.content.kind === 'media') {
     currentLabel = `${liveState.content.mediaKind === 'video' ? 'Vídeo em Tela Cheia' : 'Imagem em Tela Cheia'}`;
     currentText = liveState.content.name;
-    nextText = liveState.content.mediaKind === 'video'
-      ? liveState.content.playing
-        ? 'Vídeo em reprodução no telão'
-        : 'Vídeo pausado'
-      : 'Arte de aviso no telão';
+    nextText =
+      liveState.content.mediaKind === 'video'
+        ? liveState.content.playing
+          ? 'Vídeo em reprodução no telão'
+          : 'Vídeo pausado'
+        : 'Arte de aviso no telão';
+  } else if (liveState.content.kind === 'sermon') {
+    currentLabel = `${liveState.content.deckName} · Slide ${liveState.content.slideIndex + 1}/${liveState.content.totalSlides}`;
+    currentText = `Slide ${liveState.content.slideIndex + 1} de ${liveState.content.totalSlides}`;
+    nextText =
+      liveState.content.slideIndex + 1 < liveState.content.totalSlides
+        ? `Slide ${liveState.content.slideIndex + 2} de ${liveState.content.totalSlides}`
+        : 'Fim da apresentação';
   } else if (liveState.content.kind === 'pix') {
     currentLabel = 'Dízimos e Ofertas · PIX';
     currentText = `${liveState.content.config.headline} — ${liveState.content.config.pixKey}`;
@@ -164,26 +256,44 @@ export function StageReturnScreen() {
   }
 
   return (
-    <div className="flex h-screen w-screen flex-col justify-between overflow-hidden bg-[#050709] p-8 text-white select-none">
+    <div
+      className={`flex h-screen w-screen flex-col justify-between overflow-hidden p-8 select-none transition-colors ${palette.root}`}
+    >
       {/* Top Stage Header: Song/Ref + Preacher Timer + Live Clock + Countdown */}
-      <header className="flex items-center justify-between gap-6 border-b border-[#1E2630] pb-5">
+      <header className={`flex items-center justify-between gap-6 border-b pb-5 ${palette.border}`}>
         <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
+          <div className={`text-xs font-semibold uppercase tracking-[0.2em] ${palette.accent}`}>
             Retorno de Palco
           </div>
-          <div className="mt-1 truncate text-xl font-semibold text-[#CBD5E1]">{currentLabel}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <span className="truncate text-xl font-semibold text-[#CBD5E1]">{currentLabel}</span>
+            {showChords && (songMusicalKey || songBpm) && (
+              <div className="flex shrink-0 items-center gap-2 font-mono text-sm font-bold tabular-nums">
+                {songMusicalKey && (
+                  <span className="rounded-md border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-amber-300">
+                    Tom: {songMusicalKey}
+                  </span>
+                )}
+                {songBpm && (
+                  <span className="rounded-md border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-white/90">
+                    {songBpm} BPM
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-8">
           {/* Exclusive Preacher Timer (NEVER shown on congregation projector) */}
-          {preacher?.active && (
+          {stageSettings.showPreacherTimer && preacher?.active && (
             <div
               className={`rounded-xl border px-5 py-2.5 text-right transition-colors ${
                 preacherOvertime
                   ? 'border-rose-500/80 bg-rose-500/20'
                   : preacherWarning
                     ? 'border-amber-500/75 bg-amber-500/18'
-                    : 'border-emerald-500/40 bg-emerald-500/10'
+                    : 'border-blue-500/40 bg-blue-500/10'
               }`}
             >
               <div
@@ -192,7 +302,7 @@ export function StageReturnScreen() {
                     ? 'text-rose-300'
                     : preacherWarning
                       ? 'text-amber-300'
-                      : 'text-emerald-300'
+                      : 'text-blue-300'
                 }`}
               >
                 {preacherOvertime
@@ -227,14 +337,16 @@ export function StageReturnScreen() {
             </div>
           )}
 
-          <div className="text-right">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#64748B]">
-              Horário Local
+          {stageSettings.showClock && (
+            <div className="text-right">
+              <div className={`text-[11px] font-semibold uppercase tracking-[0.18em] ${palette.label}`}>
+                Horário Local
+              </div>
+              <div className="font-mono text-4xl font-bold text-white tabular-nums">
+                {formatClock(now)}
+              </div>
             </div>
-            <div className="font-mono text-4xl font-bold text-white tabular-nums">
-              {formatClock(now)}
-            </div>
-          </div>
+          )}
         </div>
       </header>
 
@@ -253,9 +365,9 @@ export function StageReturnScreen() {
         </div>
       )}
 
-      {/* Primary Current Slide (Huge high-contrast white) */}
+      {/* Primary Current Slide (Visual preview for Sermon PDF/Images, Scaled high-contrast text otherwise) */}
       <main className="flex min-h-0 flex-1 flex-col justify-center py-6">
-        <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#8A96A6]">
+        <div className={`flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] ${palette.label}`}>
           <span>Agora no Projetor</span>
           {liveState.blackout && (
             <span className="text-rose-400">· Projetor em Tela Preta (Blackout)</span>
@@ -268,20 +380,110 @@ export function StageReturnScreen() {
           )}
         </div>
 
-        <div className="mt-4 text-5xl font-bold leading-tight tracking-tight text-white lg:text-6xl">
-          {currentText || 'Nenhum slide ativo'}
-        </div>
+        {liveState.content.kind === 'sermon' ? (
+          <div className="mt-4 grid min-h-0 flex-1 grid-cols-12 items-center gap-6">
+            <div
+              className={`flex h-full min-h-0 items-center justify-center overflow-hidden rounded-xl border bg-black ${
+                stageSettings.showNextSlide ? 'col-span-8' : 'col-span-12'
+              } ${palette.border}`}
+            >
+              {currentSermonImg.url ? (
+                <img
+                  src={currentSermonImg.url}
+                  alt={currentText}
+                  className="max-h-full max-w-full object-contain"
+                />
+              ) : (
+                <span className="text-lg text-white/60">{currentText}</span>
+              )}
+            </div>
+            {stageSettings.showNextSlide && (
+              <div className="col-span-4 flex h-full min-h-0 flex-col justify-center">
+                <div className={`mb-2 text-xs font-semibold uppercase tracking-[0.2em] ${palette.nextHeader}`}>
+                  Próximo Slide
+                </div>
+                <div
+                  className={`flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border bg-black ${palette.border}`}
+                >
+                  {nextSermonImg.url ? (
+                    <img
+                      src={nextSermonImg.url}
+                      alt={nextText}
+                      className="max-h-full max-w-full object-contain opacity-90"
+                    />
+                  ) : (
+                    <span className="text-sm text-white/50">{nextText}</span>
+                  )}
+                </div>
+                <div className={`mt-2 text-sm font-medium ${palette.nextText}`}>{nextText}</div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mt-4 flex min-h-0 flex-1 flex-col justify-center overflow-y-auto">
+            {currentChords && (
+              <div
+                className="mb-2 font-mono font-bold tracking-wider text-amber-300"
+                style={{ fontSize: `${(2.0 * stageScale).toFixed(2)}rem` }}
+              >
+                {currentChords}
+              </div>
+            )}
+            <div
+              className={`font-bold leading-tight tracking-tight ${palette.primaryText}`}
+              style={{ fontSize: `${(3.6 * stageScale).toFixed(2)}rem` }}
+            >
+              {currentText || 'Nenhum slide ativo'}
+            </div>
+            {currentSubtext && (
+              <div
+                className="mt-4 font-medium leading-snug text-white/80"
+                style={{ fontSize: `${(1.85 * stageScale).toFixed(2)}rem` }}
+              >
+                {currentSubtext}
+              </div>
+            )}
+            {stageNotes && (
+              <div className={`mt-6 rounded-xl border bg-white/[0.04] p-5 ${palette.border}`}>
+                <div
+                  className={`text-xs font-semibold uppercase tracking-[0.2em] ${palette.accent}`}
+                >
+                  Notas do Pregador (Exclusivo Palco)
+                </div>
+                <p
+                  className="mt-2 whitespace-pre-line leading-relaxed text-white/85"
+                  style={{ fontSize: `${(1.35 * stageScale).toFixed(2)}rem` }}
+                >
+                  {stageNotes}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
       </main>
 
-      {/* Next Slide Preview (Warm Amber for quick visual distinction) */}
-      <footer className="border-t border-[#1E2630] pt-5">
-        <div className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-400/90">
-          Próximo Slide
-        </div>
-        <div className="mt-2 truncate text-3xl font-medium text-amber-200/85 lg:text-4xl">
-          {nextText || '—'}
-        </div>
-      </footer>
+      {/* Next Slide Preview Footer (hidden for sermon since shown side-by-side above) */}
+      {stageSettings.showNextSlide && liveState.content.kind !== 'sermon' && (
+        <footer className={`border-t pt-5 ${palette.border}`}>
+          <div className={`text-xs font-semibold uppercase tracking-[0.2em] ${palette.nextHeader}`}>
+            Próximo Slide
+          </div>
+          {nextChords && (
+            <div
+              className="mt-1.5 font-mono font-bold tracking-wider text-amber-300/90"
+              style={{ fontSize: `${(1.35 * stageScale).toFixed(2)}rem` }}
+            >
+              {nextChords}
+            </div>
+          )}
+          <div
+            className={`mt-1.5 truncate font-medium ${palette.nextText}`}
+            style={{ fontSize: `${(2.0 * stageScale).toFixed(2)}rem` }}
+          >
+            {nextText || '—'}
+          </div>
+        </footer>
+      )}
 
       {/* Auto-hiding Fullscreen trigger */}
       <div

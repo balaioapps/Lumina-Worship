@@ -1,22 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  FileText,
   Globe,
   Image as ImageIcon,
+  Lightbulb,
   Megaphone,
   Music,
   Palette,
+  ShieldCheck,
   Smartphone,
+  Wifi,
   X,
 } from 'lucide-react';
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
+import { DmxWorkspace } from './components/operator/DmxWorkspace';
+import { EmetImportModal } from './components/operator/EmetImportModal';
+import { EmetOutlineWorkspace } from './components/operator/EmetOutlineWorkspace';
 import { LiveDirectorPanel } from './components/operator/LiveDirectorPanel';
 import { MediaPixWorkspace } from './components/operator/MediaPixWorkspace';
 import { NoticesWorkspace } from './components/operator/NoticesWorkspace';
 import { OnlineLyricsModal } from './components/operator/OnlineLyricsModal';
 import { OfflineIndicator, PWAInstallButton } from './components/operator/PWAInstallControl';
+import { QuickCommandModal, type QuickCommandAction } from './components/operator/QuickCommandModal';
+import { QuickLowerThirdModal } from './components/operator/QuickLowerThirdModal';
 import { RemoteControlModal } from './components/operator/RemoteControlModal';
+import { ServiceShareModal } from './components/operator/ServiceShareModal';
+import { ShortcutsHelpModal } from './components/operator/ShortcutsHelpModal';
 import { SongEditorModal } from './components/operator/SongEditorModal';
 import { SongsWorkspace } from './components/operator/SongsWorkspace';
 import { ThemesWorkspace } from './components/operator/ThemesWorkspace';
@@ -24,38 +35,64 @@ import { ProjectionCanvas } from './components/projector/ProjectionCanvas';
 import { ProjectorScreen } from './components/projector/ProjectorScreen';
 import { MobileRemoteScreen } from './components/remote/MobileRemoteScreen';
 import { StageReturnScreen } from './components/stage/StageReturnScreen';
-import { getBibleBookById } from './data/bibleBooks';
+import { getBibleBookById, parseBibleReference } from './data/bibleBooks';
+import { normalizeBibleTranslation } from './data/bibleTranslations';
 import { fetchBibleChapter } from './data/offlineBible';
 import { useCustomMediaUrl } from './hooks/useCustomMediaUrl';
+import { splitBibleTextIntoParts } from './lib/biblePagination';
+import { dmxUsbEngine, type DmxDriverRuntimeState } from './lib/dmxUsbDriver';
+import { midiEngine, type MidiEngineRuntimeState } from './lib/midiEngine';
+import { extractBibleReferencesFromText, formatBibleRefLabel } from './lib/emetPdfParser';
 import {
   SYNC_CHANNEL_NAME,
   broadcastLiveState,
   exportChurchBackupJson,
+  loadDmxConfig,
+  loadEmetOutlines,
   loadLiveState,
   loadNotices,
   loadPixConfig,
+  loadRecentHistory,
   loadServices,
   loadSongs,
   parseChurchBackupJson,
+  saveDmxConfig,
+  saveEmetOutlines,
   saveNotices,
   savePixConfig,
+  saveRecentHistory,
   saveServices,
   saveSongs,
   type SyncMessage,
 } from './lib/liveSync';
 import {
+  addSermonDeck,
+  deleteChurchLogoFile,
   deleteCustomMediaFile,
   deletePresentationMediaFile,
+  deleteSermonDeck,
   loadCustomMediaMeta,
   loadPresentationMediaMeta,
+  loadSermonDecks,
+  saveChurchLogoFile,
   saveCustomMediaFile,
   savePresentationMediaFile,
   updatePresentationMediaMeta,
+  updateSermonDeckMeta,
 } from './lib/mediaStorage';
+import { parseRawLyricsToSlides, transposeSongChords } from './lib/typographyEngine';
 import type {
   BibleTranslation,
   BibleVerse,
   CustomMediaBg,
+  DmxDriverMode,
+  DmxLightingConfig,
+  EmetAuthorizedDevice,
+  EmetBibleRef,
+  EmetOutline,
+  EmetOutlineBlock,
+  EmetOutlineBlockKind,
+  EmetPairRequest,
   LiveOutputState,
   MediaFitMode,
   NoticeCategory,
@@ -64,16 +101,20 @@ import type {
   PreacherTimerState,
   PresentationMediaItem,
   ProjectionSettings,
+  RecentHistoryItem,
   RemoteCommand,
   RemoteSnapshot,
+  SermonDeck,
   ServiceItem,
   SlideAlignment,
   Song,
+  StageDisplaySettings,
   TypographyStyle,
   WorshipService,
 } from './types/worship';
 
-type OperatorTab = 'songs' | 'bible' | 'notices' | 'media' | 'themes';
+type OperatorTab = 'songs' | 'bible' | 'emet' | 'notices' | 'media' | 'themes' | 'dmx';
+type OperatorMode = 'basic' | 'advanced';
 
 interface ActiveBibleChapter {
   translation: BibleTranslation;
@@ -93,9 +134,156 @@ function buildRemoteSnapshot(
   state: LiveOutputState,
   songsList: Song[],
   bibleChapter: ActiveBibleChapter | null,
+  sermonDecks: SermonDeck[],
+  emetOutlines: EmetOutline[],
+  servicesList: WorshipService[],
+  activeServiceId: string,
+  mediaList: PresentationMediaItem[],
+  noticesList: NoticeItem[],
+  pixCfg: PixOfferConfig,
+  carouselActive: boolean,
   canPrev: boolean,
-  canNext: boolean
+  canNext: boolean,
+  dmxCfg?: DmxLightingConfig | null
 ): RemoteSnapshot {
+  const activeService =
+    servicesList.find((s) => s.id === activeServiceId) ?? servicesList[0] ?? null;
+
+  const currentContent = state.content;
+  const activeIds: RemoteSnapshot['activeIds'] =
+    currentContent.kind === 'song'
+      ? { songId: currentContent.songId }
+      : currentContent.kind === 'outline'
+        ? { outlineId: currentContent.outlineId }
+        : currentContent.kind === 'sermon'
+          ? { deckId: currentContent.deckId }
+          : currentContent.kind === 'media'
+            ? { mediaId: currentContent.mediaId }
+            : currentContent.kind === 'notice'
+              ? { noticeId: currentContent.noticeId }
+              : currentContent.kind === 'bible' && currentContent.emetContext
+                ? { outlineId: currentContent.emetContext.outlineId }
+                : undefined;
+
+  const sharedBase = {
+    updatedAt: Date.now(),
+    contentKind: currentContent.kind,
+    blackout: state.blackout,
+    clearText: state.clearText,
+    logoMode: state.logoMode,
+    canPrev,
+    canNext,
+    carouselActive,
+    activeIds,
+    mediaControl:
+      currentContent.kind === 'media' && currentContent.mediaKind === 'video'
+        ? {
+            playing: currentContent.playing,
+            muted: currentContent.muted,
+            loop: currentContent.loop,
+          }
+        : null,
+    lowerThird: {
+      active: state.lowerThird.active,
+      title: state.lowerThird.title,
+      body: state.lowerThird.body,
+    },
+    countdown: {
+      active: state.countdown.active,
+      running: state.countdown.running,
+      headline: state.countdown.headline,
+      durationSeconds: state.countdown.durationSeconds,
+      remainingSeconds: state.countdown.remainingSeconds,
+      targetTimestamp: state.countdown.targetTimestamp,
+    },
+    preacherTimer: {
+      active: state.preacherTimer.active,
+      running: state.preacherTimer.running,
+      durationSeconds: state.preacherTimer.durationSeconds,
+      remainingSeconds: state.preacherTimer.remainingSeconds,
+      targetTimestamp: state.preacherTimer.targetTimestamp,
+    },
+    stageAlert: state.stageAlert?.active ? state.stageAlert.message : null,
+    bible: {
+      translation:
+        currentContent.kind === 'bible'
+          ? currentContent.translation
+          : bibleChapter?.translation ?? 'NVI',
+      bookId:
+        currentContent.kind === 'bible' ? currentContent.bookId : bibleChapter?.bookId ?? 43,
+      bookName:
+        currentContent.kind === 'bible'
+          ? currentContent.bookName
+          : bibleChapter?.bookName ?? 'João',
+      chapter:
+        currentContent.kind === 'bible' ? currentContent.chapter : bibleChapter?.chapter ?? 3,
+      startVerse: currentContent.kind === 'bible' ? currentContent.startVerse : undefined,
+      autoSplit: state.settings.autoSplitLongVerses,
+    },
+    activeServiceId: activeService?.id ?? '',
+    services: servicesList.map((s) => ({
+      id: s.id,
+      name: s.name,
+      date: s.date,
+      itemCount: s.items.length,
+    })),
+    activeServiceItems: activeService?.items ?? [],
+    songs: songsList.map((s) => ({
+      id: s.id,
+      title: s.title,
+      artist: s.artist,
+      slideCount: s.slides.length,
+    })),
+    outlines: emetOutlines.map((o) => ({
+      id: o.id,
+      title: o.title,
+      preacher: o.preacher,
+      blockCount: o.blocks.length,
+      translation: o.translation,
+    })),
+    sermonDecks: sermonDecks.map((d) => ({
+      id: d.id,
+      name: d.name,
+      slideCount: d.slides.length,
+    })),
+    mediaItems: mediaList.map((m) => ({
+      id: m.id,
+      name: m.name,
+      kind: m.kind,
+    })),
+    notices: noticesList.map((n) => ({
+      id: n.id,
+      title: n.title,
+      body: n.body,
+      category: n.category,
+    })),
+    pix: {
+      configured: Boolean(pixCfg.pixKey.trim()),
+      headline: pixCfg.headline || 'Dízimos e Ofertas',
+    },
+    settings: {
+      themeId: state.settings.themeId,
+      fontScale: state.settings.fontScale,
+      verticalPosition: state.settings.verticalPosition,
+      typographyStyle: state.settings.typographyStyle,
+      scrimOpacity: state.settings.scrimOpacity,
+      logoWatermark: state.settings.logoWatermark,
+    },
+    ...(dmxCfg
+      ? {
+          dmx: {
+            blackout: dmxCfg.blackout,
+            activeSceneId: dmxCfg.activeSceneId,
+            scenes: dmxCfg.scenes.map((sc) => ({
+              id: sc.id,
+              name: sc.name,
+              accentHex: sc.accentHex,
+            })),
+          },
+        }
+      : {}),
+  };
+
   if (state.content.kind === 'song') {
     const { songId } = state.content;
     const song = songsList.find((s) => s.id === songId);
@@ -108,7 +296,7 @@ function buildRemoteSnapshot(
         }))
       : [];
     return {
-      updatedAt: Date.now(),
+      ...sharedBase,
       modeLabel: 'Louvor Ao Vivo',
       title: state.content.songTitle,
       subtitle: `${state.content.artist} · Slide ${state.content.slideIndex + 1}/${state.content.totalSlides}`,
@@ -116,11 +304,30 @@ function buildRemoteSnapshot(
       currentText: state.content.slide.text,
       nextText: state.content.nextSlide?.text ?? '',
       cues,
-      blackout: state.blackout,
-      clearText: state.clearText,
-      logoMode: state.logoMode,
-      canPrev,
-      canNext,
+    };
+  }
+
+  if (state.content.kind === 'outline') {
+    const { outlineId, outlineTitle, blockIndex, totalBlocks, label, headline, nextPreview } =
+      state.content;
+    const outline = emetOutlines.find((o) => o.id === outlineId);
+    const cues = outline
+      ? outline.blocks.map((b, idx) => ({
+          index: idx,
+          label: String(idx + 1).padStart(2, '0'),
+          text: b.headline,
+          section: b.label,
+        }))
+      : [];
+    return {
+      ...sharedBase,
+      modeLabel: 'Esboço Emet',
+      title: outlineTitle,
+      subtitle: `${label} · ${blockIndex + 1}/${totalBlocks}`,
+      activeIndex: blockIndex,
+      currentText: headline,
+      nextText: nextPreview ?? '',
+      cues,
     };
   }
 
@@ -134,9 +341,38 @@ function buildRemoteSnapshot(
       translation,
       secondaryTranslation,
       text,
+      partIndex,
+      totalParts,
       nextPreview,
+      emetContext,
     } = state.content;
     const refRange = startVerse === endVerse ? `${startVerse}` : `${startVerse}-${endVerse}`;
+    const baseSub = secondaryTranslation ? `${translation} / ${secondaryTranslation}` : translation;
+    const partSuffix =
+      totalParts && totalParts > 1 ? ` · Parte ${(partIndex ?? 0) + 1}/${totalParts}` : '';
+
+    if (emetContext) {
+      const outline = emetOutlines.find((o) => o.id === emetContext.outlineId);
+      const cues = outline
+        ? outline.blocks.map((b, idx) => ({
+            index: idx,
+            label: String(idx + 1).padStart(2, '0'),
+            text: b.headline,
+            section: b.label,
+          }))
+        : [];
+      return {
+        ...sharedBase,
+        modeLabel: 'Esboço Emet · Bíblia',
+        title: `${bookName} ${chapter}:${refRange}`,
+        subtitle: `${emetContext.outlineTitle} · ${emetContext.blockIndex + 1}/${emetContext.totalBlocks} · ${baseSub}${partSuffix}`,
+        activeIndex: emetContext.blockIndex,
+        currentText: text,
+        nextText: nextPreview ?? '',
+        cues,
+      };
+    }
+
     const hasChapter =
       bibleChapter && bibleChapter.bookId === bookId && bibleChapter.chapter === chapter;
     const cues = hasChapter
@@ -150,25 +386,46 @@ function buildRemoteSnapshot(
       ? bibleChapter.verses.findIndex((v) => v.verse === startVerse)
       : -1;
     return {
-      updatedAt: Date.now(),
+      ...sharedBase,
       modeLabel: 'Bíblia Sagrada',
       title: `${bookName} ${chapter}:${refRange}`,
-      subtitle: secondaryTranslation ? `${translation} / ${secondaryTranslation}` : translation,
+      subtitle: `${baseSub}${partSuffix}`,
       activeIndex,
       currentText: text,
       nextText: nextPreview ?? '',
       cues,
-      blackout: state.blackout,
-      clearText: state.clearText,
-      logoMode: state.logoMode,
-      canPrev,
-      canNext,
+    };
+  }
+
+  if (state.content.kind === 'sermon') {
+    const { deckId, deckName, slideIndex, totalSlides } = state.content;
+    const deck = sermonDecks.find((d) => d.id === deckId);
+    const cues = deck
+      ? deck.slides.map((sl, idx) => ({
+          index: idx,
+          label: String(idx + 1).padStart(2, '0'),
+          text: sl.label || `Slide ${idx + 1}`,
+        }))
+      : Array.from({ length: totalSlides }, (_, idx) => ({
+          index: idx,
+          label: String(idx + 1).padStart(2, '0'),
+          text: `Slide ${idx + 1}`,
+        }));
+    return {
+      ...sharedBase,
+      modeLabel: 'Slides de Pregação',
+      title: deckName,
+      subtitle: `Slide ${slideIndex + 1}/${totalSlides}`,
+      activeIndex: slideIndex,
+      currentText: `Slide ${slideIndex + 1} de ${totalSlides}`,
+      nextText: slideIndex + 1 < totalSlides ? `Slide ${slideIndex + 2} de ${totalSlides}` : '',
+      cues,
     };
   }
 
   if (state.content.kind === 'notice') {
     return {
-      updatedAt: Date.now(),
+      ...sharedBase,
       modeLabel: 'Aviso em Tela',
       title: state.content.title,
       subtitle: 'Aviso em tela cheia',
@@ -176,39 +433,30 @@ function buildRemoteSnapshot(
       currentText: state.content.body,
       nextText: '',
       cues: [],
-      blackout: state.blackout,
-      clearText: state.clearText,
-      logoMode: state.logoMode,
-      canPrev: false,
-      canNext: false,
     };
   }
 
   if (state.content.kind === 'media') {
     return {
-      updatedAt: Date.now(),
+      ...sharedBase,
       modeLabel: state.content.mediaKind === 'video' ? 'Vídeo no Telão' : 'Imagem no Telão',
       title: state.content.name,
-      subtitle: state.content.mediaKind === 'video'
-        ? state.content.playing
-          ? 'Reproduzindo'
-          : 'Pausado'
-        : 'Tela cheia',
+      subtitle:
+        state.content.mediaKind === 'video'
+          ? state.content.playing
+            ? 'Reproduzindo'
+            : 'Pausado'
+          : 'Tela cheia',
       activeIndex: 0,
       currentText: state.content.name,
       nextText: '',
       cues: [],
-      blackout: state.blackout,
-      clearText: state.clearText,
-      logoMode: state.logoMode,
-      canPrev: false,
-      canNext: false,
     };
   }
 
   if (state.content.kind === 'pix') {
     return {
-      updatedAt: Date.now(),
+      ...sharedBase,
       modeLabel: 'Dízimos e Ofertas',
       title: state.content.config.headline,
       subtitle: 'QR Code PIX',
@@ -216,16 +464,11 @@ function buildRemoteSnapshot(
       currentText: state.content.config.pixKey,
       nextText: '',
       cues: [],
-      blackout: state.blackout,
-      clearText: state.clearText,
-      logoMode: state.logoMode,
-      canPrev: false,
-      canNext: false,
     };
   }
 
   return {
-    updatedAt: Date.now(),
+    ...sharedBase,
     modeLabel: 'Em Espera',
     title: state.settings.churchName,
     subtitle: state.settings.churchSubtitle,
@@ -233,16 +476,20 @@ function buildRemoteSnapshot(
     currentText: '',
     nextText: '',
     cues: [],
-    blackout: state.blackout,
-    clearText: state.clearText,
-    logoMode: state.logoMode,
-    canPrev: false,
-    canNext: false,
   };
 }
 
 function OperatorStudio() {
+  const [operatorMode, setOperatorMode] = useState<OperatorMode>('basic');
   const [activeTab, setActiveTab] = useState<OperatorTab>('songs');
+  const isBasicMode = operatorMode === 'basic';
+
+  const handleSetOperatorMode = (nextMode: OperatorMode) => {
+    setOperatorMode(nextMode);
+    if (nextMode === 'basic' && activeTab !== 'songs' && activeTab !== 'bible') {
+      setActiveTab('songs');
+    }
+  };
   const [songs, setSongs] = useState<Song[]>(() => loadSongs());
   const [notices, setNotices] = useState<NoticeItem[]>(() => loadNotices());
   const [services, setServices] = useState<WorshipService[]>(() => loadServices(loadSongs()));
@@ -254,6 +501,18 @@ function OperatorStudio() {
   const [customMedia, setCustomMedia] = useState<CustomMediaBg[]>(() => loadCustomMediaMeta());
   const [presentationMedia, setPresentationMedia] = useState<PresentationMediaItem[]>(() =>
     loadPresentationMediaMeta()
+  );
+  const [sermonDecks, setSermonDecks] = useState<SermonDeck[]>(() => loadSermonDecks());
+  const [selectedDeckId, setSelectedDeckId] = useState<string | null>(
+    () => loadSermonDecks()[0]?.id ?? null
+  );
+  const [emetOutlines, setEmetOutlines] = useState<EmetOutline[]>(() => loadEmetOutlines());
+  const [selectedOutlineId, setSelectedOutlineId] = useState<string | null>(
+    () => loadEmetOutlines()[0]?.id ?? null
+  );
+  const [pendingEmetDraft, setPendingEmetDraft] = useState<EmetOutline | null>(null);
+  const [recentHistory, setRecentHistory] = useState<RecentHistoryItem[]>(() =>
+    loadRecentHistory()
   );
   const [pixConfig, setPixConfig] = useState<PixOfferConfig>(() => loadPixConfig());
 
@@ -268,7 +527,15 @@ function OperatorStudio() {
   const [showOnlineModal, setShowOnlineModal] = useState(false);
   const [onlineSearchQuery, setOnlineSearchQuery] = useState('');
   const [showRemoteModal, setShowRemoteModal] = useState(false);
+  const [showQuickCommand, setShowQuickCommand] = useState(false);
+  const [showQuickLowerThird, setShowQuickLowerThird] = useState(false);
+  const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
+  const [shareServiceId, setShareServiceId] = useState<string | null>(null);
   const [connectedRemotes, setConnectedRemotes] = useState(0);
+  const [emetOperatorKey, setEmetOperatorKey] = useState<string>('');
+  const [emetPendingRequests, setEmetPendingRequests] = useState<EmetPairRequest[]>([]);
+  const [emetAuthorizedClients, setEmetAuthorizedClients] = useState<EmetAuthorizedDevice[]>([]);
+  const [emetAuthBusyId, setEmetAuthBusyId] = useState<string | null>(null);
   const [editingSong, setEditingSong] = useState<Song | null | undefined>(undefined);
   const [inlineFullscreen, setInlineFullscreen] = useState(false);
   const [activeBibleChapter, setActiveBibleChapter] = useState<ActiveBibleChapter | null>(null);
@@ -278,6 +545,10 @@ function OperatorStudio() {
     verse?: number;
     translation?: BibleTranslation;
   } | null>(null);
+  const [dmxConfig, setDmxConfig] = useState<DmxLightingConfig>(() => loadDmxConfig());
+  const [dmxRuntime, setDmxRuntime] = useState<DmxDriverRuntimeState>(() =>
+    dmxUsbEngine.getRuntimeState()
+  );
 
   const channelRef = useRef<BroadcastChannel | null>(null);
   const liveStateRef = useRef<LiveOutputState>(liveState);
@@ -318,11 +589,153 @@ function OperatorStudio() {
     []
   );
 
+  const [midiRuntime, setMidiRuntime] = useState<MidiEngineRuntimeState>(() => ({
+    supported: false,
+    permissionGranted: false,
+    devices: [],
+    lastMessage: null,
+    learningKey: null,
+  }));
+
   // Persist local collections
   useEffect(() => saveSongs(songs), [songs]);
   useEffect(() => saveNotices(notices), [notices]);
   useEffect(() => saveServices(services), [services]);
   useEffect(() => savePixConfig(pixConfig), [pixConfig]);
+  useEffect(() => saveRecentHistory(recentHistory), [recentHistory]);
+  useEffect(() => saveEmetOutlines(emetOutlines), [emetOutlines]);
+  useEffect(() => {
+    saveDmxConfig(dmxConfig);
+    dmxUsbEngine.syncConfig(dmxConfig);
+    midiEngine.syncConfig(dmxConfig);
+  }, [dmxConfig]);
+
+  useEffect(() => dmxUsbEngine.subscribe(setDmxRuntime), []);
+  useEffect(() => midiEngine.subscribeState(setMidiRuntime), []);
+
+  const handleTriggerDmxScene = useCallback((sceneId: string) => {
+    setDmxConfig((prev) => {
+      const scene = prev.scenes.find((s) => s.id === sceneId);
+      if (!scene) return prev;
+      const nextLive = { ...prev.liveValues };
+      for (const zone of prev.zones) {
+        if (scene.zones[zone.id]) {
+          nextLive[zone.id] = { ...scene.zones[zone.id] };
+        }
+      }
+      return {
+        ...prev,
+        blackout: false,
+        activeSceneId: scene.id,
+        fadeSeconds: scene.fadeSeconds,
+        masterDimmer: scene.masterDimmer,
+        liveValues: nextLive,
+      };
+    });
+  }, []);
+
+  const handleToggleDmxBlackout = useCallback(() => {
+    setDmxConfig((prev) => ({ ...prev, blackout: !prev.blackout }));
+  }, []);
+
+  useEffect(() => {
+    return midiEngine.subscribeActions((actionId, value) => {
+      if (actionId === 'action-blackout') {
+        handleToggleDmxBlackout();
+      } else if (actionId === 'action-white-test') {
+        setDmxConfig((prev) => {
+          const nextLive = { ...prev.liveValues };
+          for (const zone of prev.zones) {
+            nextLive[zone.id] = { dimmer: 255, r: 255, g: 255, b: 255, w: 255 };
+          }
+          return {
+            ...prev,
+            blackout: false,
+            masterDimmer: 255,
+            activeSceneId: null,
+            rgbCalibration: { r: 255, g: 255, b: 255, w: 255 },
+            liveValues: nextLive,
+          };
+        });
+      } else if (actionId === 'action-master-dimmer') {
+        setDmxConfig((prev) => ({ ...prev, masterDimmer: value * 2 }));
+      } else if (actionId.startsWith('scene-')) {
+        const sceneId = actionId.replace('scene-', '');
+        handleTriggerDmxScene(sceneId);
+      } else if (actionId.startsWith('chase-')) {
+        const chaseId = actionId.replace('chase-', '');
+        setDmxConfig((prev) => ({
+          ...prev,
+          activeChaseId: prev.activeChaseId === chaseId ? null : chaseId,
+          chases: prev.chases.map((c) => ({
+            ...c,
+            active: c.id === chaseId ? prev.activeChaseId !== chaseId : false,
+          })),
+        }));
+      }
+    });
+  }, [handleTriggerDmxScene, handleToggleDmxBlackout]);
+
+  // Auto-sync DMX Blackout with Projector Blackout (Advanced Mode only)
+  const prevProjBlackoutRef = useRef(liveState.blackout);
+  useEffect(() => {
+    if (prevProjBlackoutRef.current === liveState.blackout) return;
+    prevProjBlackoutRef.current = liveState.blackout;
+    if (!isBasicMode && dmxConfig.syncWithBlackout) {
+      setDmxConfig((prev) => ({ ...prev, blackout: liveState.blackout }));
+    }
+  }, [liveState.blackout, isBasicMode, dmxConfig.syncWithBlackout]);
+
+  // Auto-sync DMX Scene when entering Wait / Logo Mode (Advanced Mode only)
+  const prevProjLogoModeRef = useRef(liveState.logoMode);
+  useEffect(() => {
+    const enteredLogo = !prevProjLogoModeRef.current && liveState.logoMode;
+    prevProjLogoModeRef.current = liveState.logoMode;
+    if (enteredLogo && !isBasicMode && dmxConfig.logoSceneId) {
+      handleTriggerDmxScene(dmxConfig.logoSceneId);
+    }
+  }, [liveState.logoMode, isBasicMode, dmxConfig.logoSceneId, handleTriggerDmxScene]);
+
+  // Auto-hide lower third when timer expires
+  useEffect(() => {
+    if (!liveState.lowerThird.active || !liveState.lowerThird.expiresAt) return;
+    const msLeft = liveState.lowerThird.expiresAt - Date.now();
+    if (msLeft <= 0) {
+      commitLiveState((prev) => ({
+        ...prev,
+        lowerThird: { ...prev.lowerThird, active: false, expiresAt: null },
+      }));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      commitLiveState((prev) => ({
+        ...prev,
+        lowerThird: { ...prev.lowerThird, active: false, expiresAt: null },
+      }));
+    }, msLeft + 50);
+    return () => window.clearTimeout(timer);
+  }, [liveState.lowerThird.active, liveState.lowerThird.expiresAt, commitLiveState]);
+
+  const recordRecentItem = useCallback((entry: RecentHistoryItem) => {
+    setRecentHistory((prev) => {
+      const deduped = prev.filter((item) => {
+        if (entry.kind === 'song' && item.kind === 'song') {
+          return item.songId !== entry.songId;
+        }
+        if (entry.kind === 'bible' && item.kind === 'bible') {
+          return !(
+            item.translation === entry.translation &&
+            item.bookId === entry.bookId &&
+            item.chapter === entry.chapter &&
+            item.startVerse === entry.startVerse &&
+            item.endVerse === entry.endVerse
+          );
+        }
+        return true;
+      });
+      return [entry, ...deduped].slice(0, 12);
+    });
+  }, []);
 
   // Keep activeServiceId valid if services list changes
   useEffect(() => {
@@ -458,7 +871,7 @@ function OperatorStudio() {
     };
   }, [liveState.content, activeBibleChapter]);
 
-  // Bible projection handler (auto-pauses pre-service carousel)
+  // Bible projection handler (supports auto-split pagination + recent history + auto-pauses carousel)
   const handleProjectBible = useCallback(
     (payload: {
       translation: BibleTranslation;
@@ -471,8 +884,46 @@ function OperatorStudio() {
       nextPreview?: string | null;
       secondaryTranslation?: BibleTranslation;
       secondaryText?: string;
+      partIndex?: number;
+      skipHistory?: boolean;
+      overrideAutoSplit?: boolean;
+      emetContext?: {
+        outlineId: string;
+        outlineTitle: string;
+        blockIndex: number;
+        totalBlocks: number;
+        label: string;
+      };
     }) => {
       setCarouselActive(false);
+
+      const shouldSplit =
+        payload.overrideAutoSplit ?? liveStateRef.current.settings.autoSplitLongVerses;
+      const primaryParts = shouldSplit
+        ? splitBibleTextIntoParts(payload.text)
+        : [payload.text];
+      const secondaryParts = payload.secondaryText
+        ? shouldSplit
+          ? splitBibleTextIntoParts(payload.secondaryText)
+          : [payload.secondaryText]
+        : [];
+      const totalParts = Math.max(primaryParts.length, secondaryParts.length, 1);
+      const resolvedPart = Math.max(0, Math.min(totalParts - 1, payload.partIndex ?? 0));
+      const visibleText =
+        primaryParts[resolvedPart] ?? primaryParts[primaryParts.length - 1] ?? payload.text;
+      const visibleSecondaryText = payload.secondaryText
+        ? secondaryParts[resolvedPart] ??
+          secondaryParts[secondaryParts.length - 1] ??
+          payload.secondaryText
+        : undefined;
+
+      const resolvedNextPreview =
+        resolvedPart + 1 < totalParts
+          ? `Parte ${resolvedPart + 2}/${totalParts} — ${
+              primaryParts[resolvedPart + 1] ?? visibleText
+            }`
+          : payload.nextPreview ?? null;
+
       commitLiveState((prev) => ({
         ...prev,
         blackout: false,
@@ -481,14 +932,50 @@ function OperatorStudio() {
         countdown: { ...prev.countdown, active: false },
         content: {
           kind: 'bible',
-          ...payload,
+          translation: payload.translation,
+          bookId: payload.bookId,
+          bookName: payload.bookName,
+          chapter: payload.chapter,
+          startVerse: payload.startVerse,
+          endVerse: payload.endVerse,
+          text: visibleText,
+          fullText: payload.text,
+          partIndex: resolvedPart,
+          totalParts,
+          nextPreview: resolvedNextPreview,
+          secondaryTranslation: payload.secondaryTranslation,
+          secondaryText: visibleSecondaryText,
+          secondaryFullText: payload.secondaryText,
+          emetContext: payload.emetContext,
         },
       }));
+
+      if (!payload.skipHistory) {
+        const refRange =
+          payload.startVerse === payload.endVerse
+            ? `${payload.startVerse}`
+            : `${payload.startVerse}-${payload.endVerse}`;
+        recordRecentItem({
+          id: `rec-bible-${payload.translation}-${payload.bookId}-${payload.chapter}-${payload.startVerse}-${payload.endVerse}`,
+          kind: 'bible',
+          translation: payload.translation,
+          bookId: payload.bookId,
+          bookName: payload.bookName,
+          chapter: payload.chapter,
+          startVerse: payload.startVerse,
+          endVerse: payload.endVerse,
+          label: `${payload.bookName} ${payload.chapter}:${refRange}`,
+          subtitle: payload.secondaryTranslation
+            ? `${payload.translation} / ${payload.secondaryTranslation}`
+            : payload.translation,
+          projectedAt: Date.now(),
+        });
+      }
     },
-    [commitLiveState]
+    [commitLiveState, recordRecentItem]
   );
 
-  // Song slide projection handler (auto-pauses pre-service carousel)
+  // Song slide projection handler (auto-pauses pre-service carousel + records recent history)
   const handleProjectSlide = useCallback(
     (song: Song, slideIndex: number) => {
       const clamped = Math.max(0, Math.min(song.slides.length - 1, slideIndex));
@@ -498,6 +985,10 @@ function OperatorStudio() {
 
       setCarouselActive(false);
       setSelectedSongId(song.id);
+      const prevContent = liveStateRef.current.content;
+      const isSongStartOrSwitch =
+        clamped === 0 || prevContent.kind !== 'song' || prevContent.songId !== song.id;
+
       commitLiveState((prev) => {
         const nextSettings: ProjectionSettings = { ...prev.settings };
         if (song.customMediaId) {
@@ -523,6 +1014,8 @@ function OperatorStudio() {
             songId: song.id,
             songTitle: song.title,
             artist: song.artist,
+            musicalKey: song.musicalKey,
+            bpm: song.bpm,
             slideIndex: clamped,
             totalSlides: song.slides.length,
             slide,
@@ -530,8 +1023,199 @@ function OperatorStudio() {
           },
         };
       });
+
+      if (!isBasicMode && song.dmxSceneId && isSongStartOrSwitch) {
+        handleTriggerDmxScene(song.dmxSceneId);
+      }
+
+      recordRecentItem({
+        id: `rec-song-${song.id}`,
+        kind: 'song',
+        songId: song.id,
+        label: song.title,
+        subtitle: song.artist || 'Louvor',
+        projectedAt: Date.now(),
+      });
+    },
+    [commitLiveState, recordRecentItem, isBasicMode, handleTriggerDmxScene]
+  );
+
+  // Sermon slide deck projection handler
+  const handleProjectSermonSlide = useCallback(
+    (deck: SermonDeck, slideIndex: number) => {
+      if (deck.slides.length === 0) return;
+      const clamped = Math.max(0, Math.min(deck.slides.length - 1, slideIndex));
+      const slide = deck.slides[clamped];
+      if (!slide) return;
+
+      setCarouselActive(false);
+      setSelectedDeckId(deck.id);
+      commitLiveState((prev) => ({
+        ...prev,
+        blackout: false,
+        clearText: false,
+        logoMode: false,
+        countdown: { ...prev.countdown, active: false },
+        content: {
+          kind: 'sermon',
+          deckId: deck.id,
+          deckName: deck.name,
+          slideIndex: clamped,
+          totalSlides: deck.slides.length,
+          mediaId: slide.mediaId,
+          nextMediaId: deck.slides[clamped + 1]?.mediaId ?? null,
+          fit: deck.fit,
+        },
+      }));
     },
     [commitLiveState]
+  );
+
+  // Emet Outline block projection (handles cover, points, quotes AND inline Bible scripture blocks seamlessly)
+  const handleProjectOutlineBlock = useCallback(
+    (outline: EmetOutline, blockIndex: number) => {
+      if (outline.blocks.length === 0) return;
+      const clamped = Math.max(0, Math.min(outline.blocks.length - 1, blockIndex));
+      const block = outline.blocks[clamped];
+      if (!block) return;
+
+      const nextBlock = outline.blocks[clamped + 1] ?? null;
+      const nextPreview = nextBlock ? `${nextBlock.label}: ${nextBlock.headline}` : null;
+
+      setCarouselActive(false);
+      setSelectedOutlineId(outline.id);
+
+      if (block.kind === 'scripture' && block.bibleRef) {
+        const ref = block.bibleRef;
+        const emetContext = {
+          outlineId: outline.id,
+          outlineTitle: outline.title,
+          blockIndex: clamped,
+          totalBlocks: outline.blocks.length,
+          label: block.label,
+        };
+
+        void fetchBibleChapter(outline.translation, ref.bookId, ref.chapter)
+          .then((res) => {
+            const rangeVerses = res.verses.filter(
+              (v) => v.verse >= ref.startVerse && v.verse <= ref.endVerse
+            );
+            const selectedVerses =
+              rangeVerses.length > 0 ? rangeVerses : res.verses.slice(0, 1);
+            if (selectedVerses.length === 0) throw new Error('Versículo não encontrado');
+
+            const combinedText =
+              selectedVerses.length === 1
+                ? selectedVerses[0].text
+                : selectedVerses.map((v) => `${v.verse}. ${v.text}`).join(' ');
+
+            handleProjectBible({
+              translation: outline.translation,
+              bookId: ref.bookId,
+              bookName: ref.bookName,
+              chapter: ref.chapter,
+              startVerse: selectedVerses[0].verse,
+              endVerse: selectedVerses[selectedVerses.length - 1].verse,
+              text: combinedText,
+              nextPreview,
+              emetContext,
+            });
+          })
+          .catch(() => {
+            // Graceful offline fallback: show scripture reference in outline layout
+            commitLiveState((prev) => ({
+              ...prev,
+              blackout: false,
+              clearText: false,
+              logoMode: false,
+              countdown: { ...prev.countdown, active: false },
+              content: {
+                kind: 'outline',
+                outlineId: outline.id,
+                outlineTitle: outline.title,
+                preacher: outline.preacher,
+                blockIndex: clamped,
+                totalBlocks: outline.blocks.length,
+                blockKind: 'point',
+                label: `${block.label} · ${outline.translation}`,
+                headline: ref.label,
+                body: 'Capítulo indisponível offline — abra na Bíblia Sagrada para carregar.',
+                nextPreview,
+              },
+            }));
+          });
+        return;
+      }
+
+      commitLiveState((prev) => ({
+        ...prev,
+        blackout: false,
+        clearText: false,
+        logoMode: false,
+        countdown: { ...prev.countdown, active: false },
+        content: {
+          kind: 'outline',
+          outlineId: outline.id,
+          outlineTitle: outline.title,
+          preacher: outline.preacher,
+          blockIndex: clamped,
+          totalBlocks: outline.blocks.length,
+          blockKind: block.kind === 'scripture' ? 'point' : block.kind,
+          label: block.label,
+          headline: block.headline,
+          body: block.body || undefined,
+          stageNotes: block.stageNotes,
+          nextPreview,
+        },
+      }));
+    },
+    [commitLiveState, handleProjectBible]
+  );
+
+  const handleProjectEmetBibleRef = useCallback(
+    (ref: EmetBibleRef, translation: BibleTranslation) => {
+      void fetchBibleChapter(translation, ref.bookId, ref.chapter)
+        .then((res) => {
+          const rangeVerses = res.verses.filter(
+            (v) => v.verse >= ref.startVerse && v.verse <= ref.endVerse
+          );
+          const selected = rangeVerses.length > 0 ? rangeVerses : res.verses.slice(0, 1);
+          if (selected.length === 0) return;
+          const endIdx = res.verses.findIndex(
+            (v) => v.verse === selected[selected.length - 1].verse
+          );
+          const nextVerse = endIdx >= 0 ? res.verses[endIdx + 1] : undefined;
+          const book = getBibleBookById(ref.bookId);
+          const combinedText =
+            selected.length === 1
+              ? selected[0].text
+              : selected.map((v) => `${v.verse}. ${v.text}`).join(' ');
+
+          handleProjectBible({
+            translation,
+            bookId: ref.bookId,
+            bookName: ref.bookName,
+            chapter: ref.chapter,
+            startVerse: selected[0].verse,
+            endVerse: selected[selected.length - 1].verse,
+            text: combinedText,
+            nextPreview: nextVerse
+              ? `${book.abbrev} ${ref.chapter}:${nextVerse.verse} — ${nextVerse.text}`
+              : null,
+          });
+        })
+        .catch(() => {
+          // Jump to Bible tab if chapter needs manual retry
+          setBibleJump({
+            bookId: ref.bookId,
+            chapter: ref.chapter,
+            verse: ref.startVerse,
+            translation,
+          });
+          setActiveTab('bible');
+        });
+    },
+    [handleProjectBible]
   );
 
   const handleStepSlide = useCallback(
@@ -547,14 +1231,86 @@ function OperatorStudio() {
         return;
       }
 
+      if (current.kind === 'outline') {
+        const outline = emetOutlines.find((o) => o.id === current.outlineId);
+        if (!outline) return;
+        const target = current.blockIndex + delta;
+        if (target >= 0 && target < outline.blocks.length) {
+          handleProjectOutlineBlock(outline, target);
+        }
+        return;
+      }
+
+      if (current.kind === 'sermon') {
+        const deck = sermonDecks.find((d) => d.id === current.deckId);
+        if (!deck) return;
+        const target = current.slideIndex + delta;
+        if (target >= 0 && target < deck.slides.length) {
+          handleProjectSermonSlide(deck, target);
+        }
+        return;
+      }
+
       if (current.kind === 'bible') {
         const chapterData = activeBibleChapterRef.current;
-        if (
-          !chapterData ||
-          chapterData.bookId !== current.bookId ||
-          chapterData.chapter !== current.chapter ||
-          chapterData.verses.length === 0
-        ) {
+        const hasMatchingChapter = Boolean(
+          chapterData &&
+            chapterData.bookId === current.bookId &&
+            chapterData.chapter === current.chapter &&
+            chapterData.verses.length > 0
+        );
+
+        // First step between split parts of the same verse
+        const currentTotalParts = current.totalParts ?? 1;
+        const currentPartIndex = current.partIndex ?? 0;
+        if (currentTotalParts > 1) {
+          const nextPart = currentPartIndex + delta;
+          if (nextPart >= 0 && nextPart < currentTotalParts) {
+            let followingPreview: string | null = null;
+            if (current.emetContext) {
+              const outline = emetOutlines.find((o) => o.id === current.emetContext?.outlineId);
+              const nextBlock = outline?.blocks[current.emetContext.blockIndex + 1];
+              followingPreview = nextBlock ? `${nextBlock.label}: ${nextBlock.headline}` : null;
+            } else if (hasMatchingChapter && chapterData) {
+              const endIdx = chapterData.verses.findIndex((v) => v.verse === current.endVerse);
+              const nextVerse = endIdx >= 0 ? chapterData.verses[endIdx + 1] : undefined;
+              if (nextVerse) {
+                const book = getBibleBookById(current.bookId);
+                followingPreview = `${book.abbrev} ${current.chapter}:${nextVerse.verse} — ${nextVerse.text}`;
+              }
+            }
+            handleProjectBible({
+              translation: current.translation,
+              bookId: current.bookId,
+              bookName: current.bookName,
+              chapter: current.chapter,
+              startVerse: current.startVerse,
+              endVerse: current.endVerse,
+              text: current.fullText ?? current.text,
+              nextPreview: followingPreview,
+              secondaryTranslation: current.secondaryTranslation,
+              secondaryText: current.secondaryFullText ?? current.secondaryText,
+              partIndex: nextPart,
+              skipHistory: true,
+              emetContext: current.emetContext,
+            });
+            return;
+          }
+        }
+
+        // If this Bible verse belongs to an active Emet Outline, step to the next/prev block in the outline!
+        if (current.emetContext) {
+          const outline = emetOutlines.find((o) => o.id === current.emetContext?.outlineId);
+          if (outline) {
+            const targetBlock = current.emetContext.blockIndex + delta;
+            if (targetBlock >= 0 && targetBlock < outline.blocks.length) {
+              handleProjectOutlineBlock(outline, targetBlock);
+            }
+          }
+          return;
+        }
+
+        if (!hasMatchingChapter || !chapterData) {
           return;
         }
 
@@ -574,6 +1330,13 @@ function OperatorStudio() {
             ? chapterData.secondaryVerses.find((v) => v.verse === targetVerse.verse)
             : undefined;
 
+        let targetPartIndex = 0;
+        if (delta < 0 && liveStateRef.current.settings.autoSplitLongVerses) {
+          const primaryCount = splitBibleTextIntoParts(targetVerse.text).length;
+          const secondaryCount = secVerse ? splitBibleTextIntoParts(secVerse.text).length : 0;
+          targetPartIndex = Math.max(primaryCount, secondaryCount, 1) - 1;
+        }
+
         handleProjectBible({
           translation: current.translation,
           bookId: current.bookId,
@@ -587,10 +1350,19 @@ function OperatorStudio() {
             : null,
           secondaryTranslation: secVerse ? current.secondaryTranslation : undefined,
           secondaryText: secVerse?.text,
+          partIndex: targetPartIndex,
         });
       }
     },
-    [songs, handleProjectSlide, handleProjectBible]
+    [
+      songs,
+      sermonDecks,
+      emetOutlines,
+      handleProjectSlide,
+      handleProjectSermonSlide,
+      handleProjectOutlineBlock,
+      handleProjectBible,
+    ]
   );
 
   const handleJumpCue = useCallback(
@@ -605,7 +1377,33 @@ function OperatorStudio() {
         return;
       }
 
+      if (current.kind === 'outline') {
+        const outline = emetOutlines.find((o) => o.id === current.outlineId);
+        if (!outline) return;
+        if (index >= 0 && index < outline.blocks.length) {
+          handleProjectOutlineBlock(outline, index);
+        }
+        return;
+      }
+
+      if (current.kind === 'sermon') {
+        const deck = sermonDecks.find((d) => d.id === current.deckId);
+        if (!deck) return;
+        if (index >= 0 && index < deck.slides.length) {
+          handleProjectSermonSlide(deck, index);
+        }
+        return;
+      }
+
       if (current.kind === 'bible') {
+        if (current.emetContext) {
+          const outline = emetOutlines.find((o) => o.id === current.emetContext?.outlineId);
+          if (outline && index >= 0 && index < outline.blocks.length) {
+            handleProjectOutlineBlock(outline, index);
+          }
+          return;
+        }
+
         const chapterData = activeBibleChapterRef.current;
         if (
           !chapterData ||
@@ -639,7 +1437,15 @@ function OperatorStudio() {
         });
       }
     },
-    [songs, handleProjectSlide, handleProjectBible]
+    [
+      songs,
+      sermonDecks,
+      emetOutlines,
+      handleProjectSlide,
+      handleProjectSermonSlide,
+      handleProjectOutlineBlock,
+      handleProjectBible,
+    ]
   );
 
   const canPrevSlide = useMemo(() => {
@@ -647,15 +1453,26 @@ function OperatorStudio() {
     if (content.kind === 'song') {
       return content.slideIndex > 0;
     }
-    if (
-      content.kind === 'bible' &&
-      activeBibleChapter &&
-      activeBibleChapter.bookId === content.bookId &&
-      activeBibleChapter.chapter === content.chapter
-    ) {
-      const targetStart = content.startVerse;
-      const idx = activeBibleChapter.verses.findIndex((v) => v.verse === targetStart);
-      return idx > 0;
+    if (content.kind === 'outline') {
+      return content.blockIndex > 0;
+    }
+    if (content.kind === 'sermon') {
+      return content.slideIndex > 0;
+    }
+    if (content.kind === 'bible') {
+      if ((content.partIndex ?? 0) > 0) return true;
+      if (content.emetContext) {
+        return content.emetContext.blockIndex > 0;
+      }
+      if (
+        activeBibleChapter &&
+        activeBibleChapter.bookId === content.bookId &&
+        activeBibleChapter.chapter === content.chapter
+      ) {
+        const targetStart = content.startVerse;
+        const idx = activeBibleChapter.verses.findIndex((v) => v.verse === targetStart);
+        return idx > 0;
+      }
     }
     return false;
   }, [liveState.content, activeBibleChapter]);
@@ -665,23 +1482,66 @@ function OperatorStudio() {
     if (content.kind === 'song') {
       return content.slideIndex < content.totalSlides - 1;
     }
-    if (
-      content.kind === 'bible' &&
-      activeBibleChapter &&
-      activeBibleChapter.bookId === content.bookId &&
-      activeBibleChapter.chapter === content.chapter
-    ) {
-      const targetEnd = content.endVerse;
-      const idx = activeBibleChapter.verses.findIndex((v) => v.verse === targetEnd);
-      return idx >= 0 && idx < activeBibleChapter.verses.length - 1;
+    if (content.kind === 'outline') {
+      return content.blockIndex < content.totalBlocks - 1;
+    }
+    if (content.kind === 'sermon') {
+      return content.slideIndex < content.totalSlides - 1;
+    }
+    if (content.kind === 'bible') {
+      if ((content.partIndex ?? 0) + 1 < (content.totalParts ?? 1)) return true;
+      if (content.emetContext) {
+        return content.emetContext.blockIndex < content.emetContext.totalBlocks - 1;
+      }
+      if (
+        activeBibleChapter &&
+        activeBibleChapter.bookId === content.bookId &&
+        activeBibleChapter.chapter === content.chapter
+      ) {
+        const targetEnd = content.endVerse;
+        const idx = activeBibleChapter.verses.findIndex((v) => v.verse === targetEnd);
+        return idx >= 0 && idx < activeBibleChapter.verses.length - 1;
+      }
     }
     return false;
   }, [liveState.content, activeBibleChapter]);
 
   // Publish live snapshot to the Wi-Fi Remote SSE hub whenever state changes
   const remoteSnapshot = useMemo(
-    () => buildRemoteSnapshot(liveState, songs, activeBibleChapter, canPrevSlide, canNextSlide),
-    [liveState, songs, activeBibleChapter, canPrevSlide, canNextSlide]
+    () =>
+      buildRemoteSnapshot(
+        liveState,
+        songs,
+        activeBibleChapter,
+        sermonDecks,
+        emetOutlines,
+        services,
+        activeServiceId,
+        presentationMedia,
+        notices,
+        pixConfig,
+        carouselActive,
+        canPrevSlide,
+        canNextSlide,
+        isBasicMode ? null : dmxConfig
+      ),
+    [
+      liveState,
+      songs,
+      activeBibleChapter,
+      sermonDecks,
+      emetOutlines,
+      services,
+      activeServiceId,
+      presentationMedia,
+      notices,
+      pixConfig,
+      carouselActive,
+      canPrevSlide,
+      canNextSlide,
+      isBasicMode,
+      dmxConfig,
+    ]
   );
   const remoteSnapshotRef = useRef<RemoteSnapshot>(remoteSnapshot);
   remoteSnapshotRef.current = remoteSnapshot;
@@ -729,10 +1589,288 @@ function OperatorStudio() {
           countdown: { ...prev.countdown, active: false },
         }));
         break;
+      case 'CLEAR_LIVE':
+        setCarouselActive(false);
+        commitLiveState((prev) => ({
+          ...prev,
+          blackout: false,
+          clearText: false,
+          logoMode: false,
+          countdown: { ...prev.countdown, active: false },
+          content: { kind: 'idle' },
+        }));
+        break;
+      case 'SELECT_SERVICE': {
+        if (services.some((s) => s.id === cmd.serviceId)) {
+          setActiveServiceId(cmd.serviceId);
+        }
+        break;
+      }
+      case 'ACTIVATE_SERVICE_ITEM': {
+        const svc = services.find((s) => s.id === activeServiceId) ?? services[0];
+        const item = svc?.items.find((i) => i.id === cmd.itemId);
+        if (!item) break;
+        if (item.type === 'song') {
+          const song = songs.find((s) => s.id === item.refId);
+          if (song) handleProjectSlide(song, 0);
+        } else if (item.type === 'bible' && item.bibleMeta) {
+          const m = item.bibleMeta;
+          void fetchBibleChapter(m.translation, m.bookId, m.chapter)
+            .then((res) => {
+              const target = res.verses.find((v) => v.verse === m.verse) ?? res.verses[0];
+              if (!target) return;
+              const book = getBibleBookById(m.bookId);
+              const idx = res.verses.findIndex((v) => v.verse === target.verse);
+              const nextV = idx >= 0 ? res.verses[idx + 1] : undefined;
+              handleProjectBible({
+                translation: m.translation,
+                bookId: m.bookId,
+                bookName: book.name,
+                chapter: m.chapter,
+                startVerse: target.verse,
+                endVerse: target.verse,
+                text: target.text,
+                nextPreview: nextV ? `${book.abbrev} ${m.chapter}:${nextV.verse} — ${nextV.text}` : null,
+              });
+            })
+            .catch(() => {});
+        } else if (item.type === 'outline') {
+          const outline = emetOutlines.find((o) => o.id === item.refId);
+          if (outline) handleProjectOutlineBlock(outline, 0);
+        } else if (item.type === 'sermon') {
+          const deck = sermonDecks.find((d) => d.id === item.refId);
+          if (deck) handleProjectSermonSlide(deck, 0);
+        } else if (item.type === 'media') {
+          const target = presentationMedia.find((m) => m.id === (item.mediaId ?? item.refId));
+          if (target) handleProjectMedia(target);
+        } else if (item.type === 'pix') {
+          handleProjectPix();
+        }
+        break;
+      }
+      case 'PROJECT_SONG': {
+        const song = songs.find((s) => s.id === cmd.songId);
+        if (song) {
+          handleProjectSlide(song, cmd.slideIndex ?? 0);
+        }
+        break;
+      }
+      case 'IMPORT_AND_PROJECT_SONG': {
+        const slides = parseRawLyricsToSlides(cmd.lyrics, {
+          stripChords: true,
+          splitLongLines: true,
+        });
+        if (slides.length === 0) break;
+        const newSong: Song = {
+          id: `song-remote-${Date.now().toString(36)}`,
+          title: cmd.title.trim() || 'Música Sem Título',
+          artist: cmd.artist.trim() || 'Adicionada pelo Remoto',
+          slides,
+          updatedAt: Date.now(),
+        };
+        setSongs((prev) => [newSong, ...prev]);
+        setSelectedSongId(newSong.id);
+        mutateActiveServiceItems((prev) => [
+          ...prev,
+          {
+            id: `svc-${newSong.id}`,
+            type: 'song',
+            refId: newSong.id,
+            label: newSong.title,
+            subtitle: newSong.artist,
+          },
+        ]);
+        handleProjectSlide(newSong, 0);
+        break;
+      }
+      case 'PROJECT_BIBLE': {
+        const book = getBibleBookById(cmd.bookId);
+        const startVerse = Math.max(1, cmd.startVerse);
+        const endVerse = Math.max(startVerse, cmd.endVerse ?? startVerse);
+        void fetchBibleChapter(cmd.translation, cmd.bookId, cmd.chapter)
+          .then((res) => {
+            const selected = res.verses.filter(
+              (v) => v.verse >= startVerse && v.verse <= endVerse
+            );
+            const fallback = selected.length > 0 ? selected : res.verses.slice(0, 1);
+            if (fallback.length === 0) return;
+            const endIdx = res.verses.findIndex(
+              (v) => v.verse === fallback[fallback.length - 1].verse
+            );
+            const nextV = endIdx >= 0 ? res.verses[endIdx + 1] : undefined;
+            const combined =
+              fallback.length === 1
+                ? fallback[0].text
+                : fallback.map((v) => `${v.verse}. ${v.text}`).join(' ');
+            setActiveBibleChapter({
+              translation: cmd.translation,
+              bookId: cmd.bookId,
+              bookName: book.name,
+              chapter: cmd.chapter,
+              verses: res.verses,
+            });
+            handleProjectBible({
+              translation: cmd.translation,
+              bookId: cmd.bookId,
+              bookName: book.name,
+              chapter: cmd.chapter,
+              startVerse: fallback[0].verse,
+              endVerse: fallback[fallback.length - 1].verse,
+              text: combined,
+              nextPreview: nextV ? `${book.abbrev} ${cmd.chapter}:${nextV.verse} — ${nextV.text}` : null,
+            });
+          })
+          .catch(() => {});
+        break;
+      }
+      case 'TOGGLE_AUTO_SPLIT':
+        handleToggleAutoSplit();
+        break;
+      case 'PROJECT_OUTLINE': {
+        const outline = emetOutlines.find((o) => o.id === cmd.outlineId);
+        if (outline) handleProjectOutlineBlock(outline, cmd.blockIndex ?? 0);
+        break;
+      }
+      case 'PROJECT_SERMON_SLIDE': {
+        const deck = sermonDecks.find((d) => d.id === cmd.deckId);
+        if (deck) handleProjectSermonSlide(deck, cmd.slideIndex ?? 0);
+        break;
+      }
+      case 'PROJECT_MEDIA': {
+        const item = presentationMedia.find((m) => m.id === cmd.mediaId);
+        if (item) handleProjectMedia(item);
+        break;
+      }
+      case 'MEDIA_CONTROL':
+        handleUpdateLiveVideoControl(cmd.patch);
+        break;
+      case 'PROJECT_PIX':
+        handleProjectPix();
+        break;
+      case 'PROJECT_NOTICE': {
+        const notice = notices.find((n) => n.id === cmd.noticeId);
+        if (notice) handleProjectFullNotice(notice);
+        break;
+      }
+      case 'SET_LOWER_THIRD':
+        handleToggleLowerThird(
+          cmd.notice
+            ? {
+                title: cmd.notice.title,
+                body: cmd.notice.body,
+                category: cmd.notice.category ?? 'geral',
+              }
+            : null
+        );
+        break;
+      case 'TOGGLE_CAROUSEL':
+        if (!carouselActive) setCarouselSlideIndex(0);
+        setCarouselActive((v) => !v);
+        break;
+      case 'SET_COUNTDOWN': {
+        if (!cmd.active) {
+          commitLiveState((prev) => ({
+            ...prev,
+            countdown: { ...prev.countdown, active: false, running: false, targetTimestamp: null },
+          }));
+        } else {
+          setCarouselActive(false);
+          const secs = Math.max(60, Math.round((cmd.minutes ?? 10) * 60));
+          commitLiveState((prev) => ({
+            ...prev,
+            blackout: false,
+            clearText: false,
+            logoMode: false,
+            countdown: {
+              ...prev.countdown,
+              active: true,
+              running: true,
+              headline: cmd.label?.trim() || prev.countdown.headline || 'O culto começará em breve',
+              durationSeconds: secs,
+              remainingSeconds: secs,
+              targetTimestamp: Date.now() + secs * 1000,
+            },
+          }));
+        }
+        break;
+      }
+      case 'PREACHER_TIMER': {
+        const pt = liveStateRef.current.preacherTimer;
+        if (cmd.op === 'start') {
+          const base = pt.remainingSeconds;
+          handleUpdatePreacherTimer({
+            active: true,
+            running: true,
+            remainingSeconds: base,
+            targetTimestamp: Date.now() + base * 1000,
+          });
+        } else if (cmd.op === 'pause') {
+          const rem =
+            pt.running && pt.targetTimestamp
+              ? Math.ceil((pt.targetTimestamp - Date.now()) / 1000)
+              : pt.remainingSeconds;
+          handleUpdatePreacherTimer({
+            running: false,
+            remainingSeconds: rem,
+            targetTimestamp: null,
+          });
+        } else if (cmd.op === 'reset') {
+          handleUpdatePreacherTimer({
+            running: false,
+            remainingSeconds: pt.durationSeconds,
+            targetTimestamp: null,
+          });
+        } else if (cmd.op === 'set_minutes') {
+          const mins = Math.max(1, Math.min(180, cmd.minutes ?? 40));
+          const secs = mins * 60;
+          handleUpdatePreacherTimer({
+            durationSeconds: secs,
+            remainingSeconds: secs,
+            running: false,
+            targetTimestamp: null,
+          });
+        } else if (cmd.op === 'toggle_visible') {
+          handleUpdatePreacherTimer({ active: !pt.active });
+        }
+        break;
+      }
+      case 'SEND_STAGE_ALERT':
+        commitLiveState((prev) => ({
+          ...prev,
+          stageAlert: cmd.message?.trim()
+            ? {
+                id: `alt-${Date.now()}`,
+                message: cmd.message.trim(),
+                active: true,
+                sentAt: Date.now(),
+              }
+            : null,
+        }));
+        break;
+      case 'UPDATE_SETTINGS':
+        handleUpdateSettings(cmd.patch);
+        break;
+      case 'DMX_TRIGGER_SCENE':
+        if (!isBasicMode) handleTriggerDmxScene(cmd.sceneId);
+        break;
+      case 'DMX_TOGGLE_BLACKOUT':
+        if (!isBasicMode) handleToggleDmxBlackout();
+        break;
     }
   };
 
-  // Subscribe as operator to receive Wi-Fi Mobile Remote commands and presence updates
+  // Keep latest Emet LAN Bridge handlers in a ref so the SSE connection stays persistent
+  const emetBridgeHandlerRef = useRef<{
+    onOutline: (payload: Record<string, unknown>) => void;
+    onVerse: (payload: Record<string, unknown>) => void;
+    onSlide: (payload: Record<string, unknown>) => void;
+  }>({
+    onOutline: () => {},
+    onVerse: () => {},
+    onSlide: () => {},
+  });
+
+  // Subscribe as operator to receive Wi-Fi Mobile Remote commands, presence updates, and Emet LAN Bridge events
   useEffect(() => {
     const es = new EventSource('/api/remote/events?role=operator');
 
@@ -765,6 +1903,54 @@ function OperatorStudio() {
       }
     });
 
+    es.addEventListener('emet_outline', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as Record<string, unknown>;
+        emetBridgeHandlerRef.current.onOutline(payload);
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('emet_verse', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as Record<string, unknown>;
+        emetBridgeHandlerRef.current.onVerse(payload);
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('emet_slide', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as Record<string, unknown>;
+        emetBridgeHandlerRef.current.onSlide(payload);
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('emet_auth_state', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as {
+          operatorKey?: string;
+          pending?: EmetPairRequest[];
+          authorized?: EmetAuthorizedDevice[];
+        };
+        if (typeof payload.operatorKey === 'string' && payload.operatorKey) {
+          setEmetOperatorKey(payload.operatorKey);
+        }
+        if (Array.isArray(payload.pending)) {
+          setEmetPendingRequests(payload.pending);
+        }
+        if (Array.isArray(payload.authorized)) {
+          setEmetAuthorizedClients(payload.authorized);
+        }
+      } catch {
+        // ignore
+      }
+    });
+
     return () => {
       es.close();
     };
@@ -786,7 +1972,37 @@ function OperatorStudio() {
         return;
       }
 
-      if (isTyping || showOnlineModal || showRemoteModal || editingSong !== undefined) return;
+      if (!isBasicMode && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowQuickCommand((v) => !v);
+        return;
+      }
+
+      if (
+        isTyping ||
+        showOnlineModal ||
+        showRemoteModal ||
+        showQuickCommand ||
+        showQuickLowerThird ||
+        showShortcutsHelp ||
+        shareServiceId !== null ||
+        pendingEmetDraft !== null ||
+        editingSong !== undefined
+      ) {
+        return;
+      }
+
+      if (!isBasicMode && e.key === '?') {
+        e.preventDefault();
+        setShowShortcutsHelp((v) => !v);
+        return;
+      }
+
+      if (!isBasicMode && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        handleJumpCue(Number(e.key) - 1);
+        return;
+      }
 
       if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault();
@@ -817,9 +2033,16 @@ function OperatorStudio() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     handleStepSlide,
+    handleJumpCue,
     commitLiveState,
+    isBasicMode,
     showOnlineModal,
     showRemoteModal,
+    showQuickCommand,
+    showQuickLowerThird,
+    showShortcutsHelp,
+    shareServiceId,
+    pendingEmetDraft,
     editingSong,
     inlineFullscreen,
   ]);
@@ -978,12 +2201,40 @@ function OperatorStudio() {
     }
   };
 
+  const handleTransposeSong = (songId: string, semitones: number) => {
+    const existing = songs.find((s) => s.id === songId);
+    if (!existing) return;
+    const transposed = transposeSongChords(existing, semitones);
+    setSongs((prev) => prev.map((song) => (song.id === songId ? transposed : song)));
+
+    if (liveState.content.kind === 'song' && liveState.content.songId === songId) {
+      const currentIdx = liveState.content.slideIndex;
+      const updatedSlide = transposed.slides[currentIdx];
+      if (updatedSlide) {
+        commitLiveState((prev) => ({
+          ...prev,
+          content:
+            prev.content.kind === 'song'
+              ? {
+                  ...prev.content,
+                  musicalKey: transposed.musicalKey,
+                  bpm: transposed.bpm,
+                  slide: updatedSlide,
+                  nextSlide: transposed.slides[currentIdx + 1] ?? null,
+                }
+              : prev.content,
+        }));
+      }
+    }
+  };
+
   const handleUpdateSongVisuals = (
     songId: string,
     patch: {
       themeId?: string;
       customMediaId?: string | null;
       typographyStyle?: TypographyStyle;
+      dmxSceneId?: string | undefined;
     }
   ) => {
     setSongs((prev) =>
@@ -995,6 +2246,7 @@ function OperatorStudio() {
           ...('themeId' in patch ? { themeId: patch.themeId } : {}),
           ...('customMediaId' in patch ? { customMediaId: patch.customMediaId } : {}),
           ...('typographyStyle' in patch ? { typographyStyle: patch.typographyStyle } : {}),
+          ...('dmxSceneId' in patch ? { dmxSceneId: patch.dmxSceneId } : {}),
         };
       })
     );
@@ -1018,6 +2270,60 @@ function OperatorStudio() {
         return { ...prev, settings: nextSettings };
       });
     }
+  };
+
+  const handleReorderSlides = (songId: string, fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex) return;
+    let updatedSong: Song | null = null;
+    setSongs((prev) =>
+      prev.map((song) => {
+        if (song.id !== songId) return song;
+        const copy = [...song.slides];
+        if (fromIndex < 0 || fromIndex >= copy.length || toIndex < 0 || toIndex >= copy.length) {
+          return song;
+        }
+        const [moved] = copy.splice(fromIndex, 1);
+        copy.splice(toIndex, 0, moved);
+        updatedSong = { ...song, slides: copy, updatedAt: Date.now() };
+        return updatedSong;
+      })
+    );
+    if (updatedSong && liveState.content.kind === 'song' && liveState.content.songId === songId) {
+      const target = updatedSong as Song;
+      const liveId = liveState.content.slide.id;
+      const newIdx = Math.max(0, target.slides.findIndex((s) => s.id === liveId));
+      handleProjectSlide(target, newIdx);
+    }
+  };
+
+  const handleDuplicateSlide = (songId: string, slideId: string) => {
+    setSongs((prev) =>
+      prev.map((song) => {
+        if (song.id !== songId) return song;
+        const idx = song.slides.findIndex((s) => s.id === slideId);
+        if (idx < 0) return song;
+        const src = song.slides[idx];
+        const copy = [...song.slides];
+        copy.splice(idx + 1, 0, {
+          ...src,
+          id: `${src.id}-dup-${Date.now().toString(36)}`,
+        });
+        return { ...song, slides: copy, updatedAt: Date.now() };
+      })
+    );
+  };
+
+  const handleDeleteSlide = (songId: string, slideId: string) => {
+    setSongs((prev) =>
+      prev.map((song) => {
+        if (song.id !== songId || song.slides.length <= 1) return song;
+        return {
+          ...song,
+          slides: song.slides.filter((s) => s.id !== slideId),
+          updatedAt: Date.now(),
+        };
+      })
+    );
   };
 
   // Multiple Worship Services management
@@ -1051,7 +2357,10 @@ function OperatorStudio() {
     setActiveServiceId(copy.id);
   };
 
-  const handleUpdateServiceMeta = (serviceId: string, patch: { name?: string; date?: string }) => {
+  const handleUpdateServiceMeta = (
+    serviceId: string,
+    patch: { name?: string; date?: string; notes?: string }
+  ) => {
     setServices((prev) =>
       prev.map((svc) =>
         svc.id === serviceId ? { ...svc, ...patch, updatedAt: Date.now() } : svc
@@ -1212,6 +2521,461 @@ function OperatorStudio() {
     );
   };
 
+  // Sermon Deck handlers
+  const handleSermonDeckImported = (deck: SermonDeck) => {
+    const updated = addSermonDeck(deck);
+    setSermonDecks(updated);
+    setSelectedDeckId(deck.id);
+  };
+
+  const handleUpdateSermonDeckFit = (deckId: string, fit: MediaFitMode) => {
+    const updated = updateSermonDeckMeta(deckId, { fit });
+    setSermonDecks(updated);
+    if (liveState.content.kind === 'sermon' && liveState.content.deckId === deckId) {
+      commitLiveState((prev) =>
+        prev.content.kind === 'sermon'
+          ? { ...prev, content: { ...prev.content, fit } }
+          : prev
+      );
+    }
+  };
+
+  const handleDeleteSermonDeck = async (deckId: string) => {
+    const updated = await deleteSermonDeck(deckId);
+    setSermonDecks(updated);
+    if (selectedDeckId === deckId) {
+      setSelectedDeckId(updated[0]?.id ?? null);
+    }
+    setServices((prev) =>
+      prev.map((svc) => ({
+        ...svc,
+        items: svc.items.filter((item) => !(item.type === 'sermon' && item.refId === deckId)),
+      }))
+    );
+    if (liveState.content.kind === 'sermon' && liveState.content.deckId === deckId) {
+      commitLiveState((prev) => ({ ...prev, content: { kind: 'idle' } }));
+    }
+  };
+
+  const handleAddSermonDeckToService = (deck: SermonDeck) => {
+    mutateActiveServiceItems((prev) => [
+      ...prev,
+      {
+        id: `svc-sermon-${Date.now().toString(36)}`,
+        type: 'sermon',
+        refId: deck.id,
+        label: deck.name,
+        subtitle: `${deck.slides.length} slides`,
+      },
+    ]);
+  };
+
+  // Emet Outline handlers
+  const handleAddOutlineToService = (outline: EmetOutline) => {
+    mutateActiveServiceItems((prev) => [
+      ...prev,
+      {
+        id: `svc-outline-${Date.now().toString(36)}`,
+        type: 'outline',
+        refId: outline.id,
+        label: outline.title,
+        subtitle:
+          outline.baseScripture ||
+          `${outline.blocks.length} blocos · ${outline.translation}`,
+      },
+    ]);
+  };
+
+  const handleConfirmEmetImport = (
+    outline: EmetOutline,
+    options: { addToService: boolean; projectCoverNow: boolean }
+  ) => {
+    setEmetOutlines((prev) => [outline, ...prev.filter((o) => o.id !== outline.id)]);
+    setSelectedOutlineId(outline.id);
+    setPendingEmetDraft(null);
+    if (options.addToService) {
+      handleAddOutlineToService(outline);
+    }
+    if (options.projectCoverNow) {
+      handleProjectOutlineBlock(outline, 0);
+    }
+  };
+
+  // Emet LAN Bridge incoming handlers (over same Wi-Fi via /api/emet/*)
+  emetBridgeHandlerRef.current = {
+    onOutline: (raw) => {
+      const title = String(raw.title ?? '').trim();
+      if (!title) return;
+
+      const translation: BibleTranslation = normalizeBibleTranslation(raw.translation, 'NVI');
+
+      const preacher =
+        typeof raw.preacher === 'string' && raw.preacher.trim() ? raw.preacher.trim() : undefined;
+      const dateLabel =
+        typeof raw.dateLabel === 'string' && raw.dateLabel.trim()
+          ? raw.dateLabel.trim()
+          : undefined;
+      const baseScripture =
+        typeof raw.baseScripture === 'string' && raw.baseScripture.trim()
+          ? raw.baseScripture.trim()
+          : undefined;
+
+      const outlineId = `emet-lan-${Date.now().toString(36)}`;
+      const rawBlocks = Array.isArray(raw.blocks) ? raw.blocks : [];
+      const validKinds = new Set<EmetOutlineBlockKind>(['cover', 'point', 'quote', 'scripture']);
+      const normalizedBlocks: EmetOutlineBlock[] = [];
+
+      const resolveRef = (input: unknown): EmetBibleRef | undefined => {
+        if (typeof input === 'string' && input.trim()) {
+          const fromText = extractBibleReferencesFromText(input, true)[0];
+          if (fromText) return fromText;
+          const parsed = parseBibleReference(input);
+          if (parsed) {
+            const book = parsed.book;
+            const startVerse = parsed.startVerse ?? 1;
+            const endVerse = parsed.endVerse ?? startVerse;
+            return {
+              id: `ref-${book.id}-${parsed.chapter}-${startVerse}-${endVerse}`,
+              label: formatBibleRefLabel(book.name, parsed.chapter, startVerse, endVerse),
+              bookId: book.id,
+              bookName: book.name,
+              abbrev: book.abbrev,
+              chapter: parsed.chapter,
+              startVerse,
+              endVerse,
+            };
+          }
+        }
+        if (input && typeof input === 'object') {
+          const obj = input as Record<string, unknown>;
+          const bookId = Number(obj.bookId);
+          const chapter = Number(obj.chapter);
+          if (
+            Number.isInteger(bookId) &&
+            bookId >= 1 &&
+            bookId <= 66 &&
+            Number.isInteger(chapter) &&
+            chapter >= 1
+          ) {
+            const book = getBibleBookById(bookId);
+            const startVerse = Math.max(1, Number(obj.startVerse ?? obj.verse ?? 1) || 1);
+            const endVerse = Math.max(startVerse, Number(obj.endVerse ?? startVerse) || startVerse);
+            return {
+              id: `ref-${bookId}-${chapter}-${startVerse}-${endVerse}`,
+              label:
+                typeof obj.label === 'string' && obj.label.trim()
+                  ? obj.label.trim()
+                  : formatBibleRefLabel(book.name, chapter, startVerse, endVerse),
+              bookId,
+              bookName: book.name,
+              abbrev: book.abbrev,
+              chapter,
+              startVerse,
+              endVerse,
+            };
+          }
+        }
+        return undefined;
+      };
+
+      let pointCounter = 0;
+      for (let i = 0; i < rawBlocks.length; i++) {
+        const item = rawBlocks[i];
+        if (!item || typeof item !== 'object') continue;
+        const obj = item as Record<string, unknown>;
+        const rawKind = String(obj.kind ?? 'point') as EmetOutlineBlockKind;
+        const kind: EmetOutlineBlockKind = validKinds.has(rawKind) ? rawKind : 'point';
+        const bibleRef =
+          resolveRef(obj.bibleRef ?? obj.reference) ??
+          (kind === 'scripture' ? resolveRef(obj.headline) : undefined);
+
+        if (kind === 'point') pointCounter += 1;
+
+        const defaultLabel =
+          kind === 'cover'
+            ? 'Capa'
+            : kind === 'quote'
+              ? 'Destaque'
+              : kind === 'scripture'
+                ? 'Leitura Bíblica'
+                : `Ponto ${String(pointCounter).padStart(2, '0')}`;
+
+        const headline = String(obj.headline ?? bibleRef?.label ?? '').trim();
+        const body = String(obj.body ?? '').trim();
+        if (!headline && !body) continue;
+
+        normalizedBlocks.push({
+          id: `${outlineId}-blk-${i}`,
+          kind,
+          label:
+            typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : defaultLabel,
+          headline: headline || defaultLabel,
+          body,
+          stageNotes:
+            typeof obj.stageNotes === 'string' && obj.stageNotes.trim()
+              ? obj.stageNotes.trim()
+              : undefined,
+          bibleRef,
+        });
+      }
+
+      if (!normalizedBlocks.some((b) => b.kind === 'cover')) {
+        normalizedBlocks.unshift({
+          id: `${outlineId}-cover`,
+          kind: 'cover',
+          label: 'Capa da Pregação',
+          headline: title,
+          body: [baseScripture, preacher, dateLabel].filter(Boolean).join(' · '),
+        });
+      }
+
+      // Collect all cited Bible references (explicit + auto-detected from text)
+      const refMap = new Map<string, EmetBibleRef>();
+      const pushRef = (r: EmetBibleRef | undefined) => {
+        if (!r) return;
+        const key = `${r.bookId}:${r.chapter}:${r.startVerse}-${r.endVerse}`;
+        if (!refMap.has(key)) refMap.set(key, r);
+      };
+
+      if (Array.isArray(raw.references)) {
+        for (const r of raw.references) pushRef(resolveRef(r));
+      }
+      if (baseScripture) {
+        for (const r of extractBibleReferencesFromText(baseScripture, true)) pushRef(r);
+      }
+      for (const b of normalizedBlocks) {
+        pushRef(b.bibleRef);
+        for (const r of extractBibleReferencesFromText(`${b.headline} ${b.body}`, true)) {
+          pushRef(r);
+        }
+      }
+
+      const newOutline: EmetOutline = {
+        id: outlineId,
+        title,
+        preacher,
+        dateLabel,
+        baseScripture,
+        fileName: 'Emet via Wi-Fi',
+        translation,
+        blocks: normalizedBlocks,
+        references: Array.from(refMap.values()),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+
+      setEmetOutlines((prev) => [newOutline, ...prev]);
+      setSelectedOutlineId(newOutline.id);
+      setActiveTab('emet');
+
+      if (raw.addToService !== false) {
+        handleAddOutlineToService(newOutline);
+      }
+      if (raw.projectNow === true) {
+        handleProjectOutlineBlock(newOutline, 0);
+      }
+    },
+
+    onVerse: (raw) => {
+      const translation: BibleTranslation = normalizeBibleTranslation(raw.translation, 'NVI');
+      const rawCustomTranslation = String(raw.translation ?? '').trim().toUpperCase();
+
+      let ref: EmetBibleRef | undefined;
+      const bookIdNum = Number(raw.bookId);
+      const chapterNum = Number(raw.chapter);
+
+      if (
+        Number.isInteger(bookIdNum) &&
+        bookIdNum >= 1 &&
+        bookIdNum <= 66 &&
+        Number.isInteger(chapterNum) &&
+        chapterNum >= 1
+      ) {
+        const book = getBibleBookById(bookIdNum);
+        const startVerse = Math.max(1, Number(raw.startVerse ?? raw.verse ?? 1) || 1);
+        const endVerse = Math.max(startVerse, Number(raw.endVerse ?? startVerse) || startVerse);
+        ref = {
+          id: `lan-ref-${bookIdNum}-${chapterNum}-${startVerse}-${endVerse}`,
+          label: formatBibleRefLabel(book.name, chapterNum, startVerse, endVerse),
+          bookId: bookIdNum,
+          bookName: book.name,
+          abbrev: book.abbrev,
+          chapter: chapterNum,
+          startVerse,
+          endVerse,
+        };
+      } else if (typeof raw.reference === 'string' && raw.reference.trim()) {
+        const extracted = extractBibleReferencesFromText(raw.reference, true)[0];
+        if (extracted) {
+          ref = extracted;
+        } else {
+          const parsed = parseBibleReference(raw.reference);
+          if (parsed) {
+            const book = parsed.book;
+            const startVerse = parsed.startVerse ?? 1;
+            const endVerse = parsed.endVerse ?? startVerse;
+            ref = {
+              id: `lan-ref-${book.id}-${parsed.chapter}-${startVerse}-${endVerse}`,
+              label: formatBibleRefLabel(book.name, parsed.chapter, startVerse, endVerse),
+              bookId: book.id,
+              bookName: book.name,
+              abbrev: book.abbrev,
+              chapter: parsed.chapter,
+              startVerse,
+              endVerse,
+            };
+          }
+        }
+      }
+
+      const suppliedText = typeof raw.text === 'string' ? raw.text.trim() : '';
+      if (ref && suppliedText) {
+        handleProjectBible({
+          translation: (rawCustomTranslation || translation) as BibleTranslation,
+          bookId: ref.bookId,
+          bookName: ref.bookName,
+          chapter: ref.chapter,
+          startVerse: ref.startVerse,
+          endVerse: ref.endVerse,
+          text: suppliedText,
+          nextPreview: typeof raw.nextPreview === 'string' ? raw.nextPreview : null,
+        });
+        return;
+      }
+
+      if (ref) {
+        handleProjectEmetBibleRef(ref, translation);
+      }
+    },
+
+    onSlide: (raw) => {
+      const headline = String(raw.headline ?? '').trim();
+      if (!headline) return;
+      const rawKind = String(raw.blockKind ?? 'point');
+      const blockKind: 'cover' | 'point' | 'quote' =
+        rawKind === 'cover' || rawKind === 'quote' ? rawKind : 'point';
+
+      setCarouselActive(false);
+      commitLiveState((prev) => ({
+        ...prev,
+        blackout: false,
+        clearText: false,
+        logoMode: false,
+        countdown: { ...prev.countdown, active: false },
+        content: {
+          kind: 'outline',
+          outlineId: 'emet-live',
+          outlineTitle:
+            typeof raw.outlineTitle === 'string' && raw.outlineTitle.trim()
+              ? raw.outlineTitle.trim()
+              : 'Emet Ao Vivo',
+          preacher:
+            typeof raw.preacher === 'string' && raw.preacher.trim()
+              ? raw.preacher.trim()
+              : undefined,
+          blockIndex: 0,
+          totalBlocks: 1,
+          blockKind,
+          label:
+            typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : 'Esboço Emet',
+          headline,
+          body: typeof raw.body === 'string' && raw.body.trim() ? raw.body.trim() : undefined,
+          stageNotes:
+            typeof raw.stageNotes === 'string' && raw.stageNotes.trim()
+              ? raw.stageNotes.trim()
+              : undefined,
+          nextPreview: typeof raw.nextPreview === 'string' ? raw.nextPreview : null,
+        },
+      }));
+    },
+  };
+
+  const handleUpdateEmetOutline = (
+    outlineId: string,
+    updater: (prev: EmetOutline) => EmetOutline
+  ) => {
+    let nextOutline: EmetOutline | null = null;
+    setEmetOutlines((prev) =>
+      prev.map((o) => {
+        if (o.id !== outlineId) return o;
+        const updated = updater(o);
+        nextOutline = updated;
+        return updated;
+      })
+    );
+
+    if (
+      nextOutline &&
+      liveState.content.kind === 'outline' &&
+      liveState.content.outlineId === outlineId
+    ) {
+      const targetOutline = nextOutline as EmetOutline;
+      const idx = Math.min(liveState.content.blockIndex, targetOutline.blocks.length - 1);
+      if (idx >= 0) {
+        handleProjectOutlineBlock(targetOutline, idx);
+      }
+    }
+  };
+
+  const handleDeleteEmetOutline = (outlineId: string) => {
+    setEmetOutlines((prev) => {
+      const remaining = prev.filter((o) => o.id !== outlineId);
+      if (selectedOutlineId === outlineId) {
+        setSelectedOutlineId(remaining[0]?.id ?? null);
+      }
+      return remaining;
+    });
+    setServices((prev) =>
+      prev.map((svc) => ({
+        ...svc,
+        items: svc.items.filter((item) => !(item.type === 'outline' && item.refId === outlineId)),
+      }))
+    );
+    if (
+      (liveState.content.kind === 'outline' && liveState.content.outlineId === outlineId) ||
+      (liveState.content.kind === 'bible' && liveState.content.emetContext?.outlineId === outlineId)
+    ) {
+      commitLiveState((prev) => ({ ...prev, content: { kind: 'idle' } }));
+    }
+  };
+
+  const handleAuthorizeEmet = async (requestId: string, approved: boolean) => {
+    if (!emetOperatorKey || emetAuthBusyId) return;
+    setEmetAuthBusyId(requestId);
+    try {
+      const resp = await fetch('/api/emet/authorize', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Operator-Key': emetOperatorKey,
+        },
+        body: JSON.stringify({ requestId, approved }),
+      });
+      if (resp.ok) {
+        setEmetPendingRequests((prev) => prev.filter((r) => r.requestId !== requestId));
+      }
+    } finally {
+      setEmetAuthBusyId(null);
+    }
+  };
+
+  const handleRevokeEmet = async (clientId: string) => {
+    if (!emetOperatorKey || emetAuthBusyId) return;
+    setEmetAuthBusyId(clientId);
+    try {
+      await fetch('/api/emet/revoke', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Operator-Key': emetOperatorKey,
+        },
+        body: JSON.stringify({ clientId }),
+      });
+    } finally {
+      setEmetAuthBusyId(null);
+    }
+  };
+
   // Service Order item handlers
   const handleAddToService = (song: Song) => {
     mutateActiveServiceItems((prev) => [
@@ -1288,6 +3052,20 @@ function OperatorStudio() {
         translation: item.bibleMeta.translation,
       });
       setActiveTab('bible');
+    } else if (item.type === 'outline') {
+      const outline = emetOutlines.find((o) => o.id === item.refId);
+      if (outline) {
+        setSelectedOutlineId(outline.id);
+        handleProjectOutlineBlock(outline, 0);
+      }
+      setActiveTab('emet');
+    } else if (item.type === 'sermon') {
+      const deck = sermonDecks.find((d) => d.id === item.refId);
+      if (deck) {
+        setSelectedDeckId(deck.id);
+        handleProjectSermonSlide(deck, 0);
+      }
+      setActiveTab('media');
     } else if (item.type === 'media') {
       const target = presentationMedia.find((m) => m.id === (item.mediaId ?? item.refId));
       if (target) {
@@ -1297,6 +3075,96 @@ function OperatorStudio() {
     } else if (item.type === 'pix') {
       handleProjectPix();
       setActiveTab('media');
+    }
+  };
+
+  const handleRecallRecent = (item: RecentHistoryItem) => {
+    if (item.kind === 'song') {
+      const song = songs.find((s) => s.id === item.songId);
+      if (song) {
+        handleProjectSlide(song, 0);
+        setActiveTab('songs');
+      }
+      return;
+    }
+
+    setBibleJump({
+      bookId: item.bookId,
+      chapter: item.chapter,
+      verse: item.startVerse,
+      translation: item.translation,
+    });
+    setActiveTab('bible');
+
+    void fetchBibleChapter(item.translation, item.bookId, item.chapter)
+      .then((res) => {
+        const rangeVerses = res.verses.filter(
+          (v) => v.verse >= item.startVerse && v.verse <= item.endVerse
+        );
+        if (rangeVerses.length === 0) return;
+        const endIdx = res.verses.findIndex((v) => v.verse === item.endVerse);
+        const nextVerse = endIdx >= 0 ? res.verses[endIdx + 1] : undefined;
+        const book = getBibleBookById(item.bookId);
+        const combinedText =
+          rangeVerses.length === 1
+            ? rangeVerses[0].text
+            : rangeVerses.map((v) => `${v.verse}. ${v.text}`).join(' ');
+        handleProjectBible({
+          translation: item.translation,
+          bookId: item.bookId,
+          bookName: item.bookName,
+          chapter: item.chapter,
+          startVerse: item.startVerse,
+          endVerse: item.endVerse,
+          text: combinedText,
+          nextPreview: nextVerse
+            ? `${book.abbrev} ${item.chapter}:${nextVerse.verse} — ${nextVerse.text}`
+            : null,
+        });
+      })
+      .catch(() => {
+        // BibleWorkspace will handle chapter loading feedback
+      });
+  };
+
+  const handleToggleAutoSplit = () => {
+    const nextValue = !liveStateRef.current.settings.autoSplitLongVerses;
+    commitLiveState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, autoSplitLongVerses: nextValue },
+    }));
+
+    const current = liveStateRef.current.content;
+    if (current.kind === 'bible') {
+      let followingVersePreview: string | null = null;
+      const chapterData = activeBibleChapterRef.current;
+      if (
+        chapterData &&
+        chapterData.bookId === current.bookId &&
+        chapterData.chapter === current.chapter
+      ) {
+        const endIdx = chapterData.verses.findIndex((v) => v.verse === current.endVerse);
+        const nextVerse = endIdx >= 0 ? chapterData.verses[endIdx + 1] : undefined;
+        if (nextVerse) {
+          const book = getBibleBookById(current.bookId);
+          followingVersePreview = `${book.abbrev} ${current.chapter}:${nextVerse.verse} — ${nextVerse.text}`;
+        }
+      }
+      handleProjectBible({
+        translation: current.translation,
+        bookId: current.bookId,
+        bookName: current.bookName,
+        chapter: current.chapter,
+        startVerse: current.startVerse,
+        endVerse: current.endVerse,
+        text: current.fullText ?? current.text,
+        nextPreview: followingVersePreview,
+        secondaryTranslation: current.secondaryTranslation,
+        secondaryText: current.secondaryFullText ?? current.secondaryText,
+        partIndex: 0,
+        skipHistory: true,
+        overrideAutoSplit: nextValue,
+      });
     }
   };
 
@@ -1314,13 +3182,29 @@ function OperatorStudio() {
 
   // Notices, Countdown, Preacher Timer & Stage Alert handlers
   const handleToggleLowerThird = (
-    notice: { title: string; body: string; category: NoticeCategory } | null
+    notice: {
+      title: string;
+      body: string;
+      category: NoticeCategory;
+      durationSeconds?: number;
+    } | null
   ) => {
+    const expiresAt =
+      notice && notice.durationSeconds && notice.durationSeconds > 0
+        ? Date.now() + notice.durationSeconds * 1000
+        : null;
     commitLiveState((prev) => ({
       ...prev,
       lowerThird: notice
-        ? { active: true, ...notice }
-        : { ...prev.lowerThird, active: false },
+        ? {
+            active: true,
+            title: notice.title,
+            body: notice.body,
+            category: notice.category,
+            durationSeconds: notice.durationSeconds,
+            expiresAt,
+          }
+        : { ...prev.lowerThird, active: false, expiresAt: null },
     }));
   };
 
@@ -1349,11 +3233,31 @@ function OperatorStudio() {
     }));
   };
 
+  const handleUpdateStageSettings = (patch: Partial<StageDisplaySettings>) => {
+    commitLiveState((prev) => ({
+      ...prev,
+      stageSettings: { ...prev.stageSettings, ...patch },
+    }));
+  };
+
   const handleUpdateSettings = (patch: Partial<ProjectionSettings>) => {
     commitLiveState((prev) => ({
       ...prev,
       settings: { ...prev.settings, ...patch },
     }));
+  };
+
+  const handleUploadChurchLogo = async (file: File) => {
+    const newLogoId = await saveChurchLogoFile(file, liveStateRef.current.settings.churchLogoId);
+    handleUpdateSettings({ churchLogoId: newLogoId });
+  };
+
+  const handleRemoveChurchLogo = async () => {
+    const currentLogoId = liveStateRef.current.settings.churchLogoId;
+    if (currentLogoId) {
+      await deleteChurchLogoFile(currentLogoId);
+    }
+    handleUpdateSettings({ churchLogoId: null, logoWatermark: false });
   };
 
   const handleUploadMedia = async (file: File) => {
@@ -1381,10 +3285,17 @@ function OperatorStudio() {
   const navItems: { id: OperatorTab; label: string; icon: typeof Music }[] = [
     { id: 'songs', label: 'Músicas & Culto', icon: Music },
     { id: 'bible', label: 'Bíblia Sagrada', icon: BookOpen },
+    { id: 'emet', label: 'Esboço Emet', icon: FileText },
     { id: 'notices', label: 'Avisos & Palco', icon: Megaphone },
     { id: 'media', label: 'Mídia & PIX', icon: ImageIcon },
     { id: 'themes', label: 'Temas & Fundos', icon: Palette },
+    { id: 'dmx', label: 'Iluminação DMX', icon: Lightbulb },
   ];
+
+  const visibleNavItems = isBasicMode
+    ? navItems.filter((item) => item.id === 'songs' || item.id === 'bible')
+    : navItems;
+  const activeTabMeta = navItems.find((item) => item.id === activeTab) ?? navItems[0];
 
   const carouselImageCount = presentationMedia.filter(
     (m) => m.kind === 'image' && m.includeInCarousel
@@ -1399,7 +3310,7 @@ function OperatorStudio() {
           <div className="flex h-14 items-center border-b border-[#222B36] px-5">
             <span className="font-display-sans text-base font-bold tracking-tight text-white whitespace-nowrap">
               Lumina{' '}
-              <span className="font-editorial-serif italic font-semibold text-emerald-400">
+              <span className="font-editorial-serif italic font-semibold text-blue-400">
                 Worship
               </span>
             </span>
@@ -1407,7 +3318,7 @@ function OperatorStudio() {
 
           {/* Primary Workspaces */}
           <div className="space-y-1 p-3">
-            {navItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
@@ -1422,7 +3333,7 @@ function OperatorStudio() {
                   }`}
                 >
                   <Icon
-                    className={`h-4 w-4 shrink-0 ${active ? 'text-emerald-400' : 'text-[#64748B]'}`}
+                    className={`h-4 w-4 shrink-0 ${active ? 'text-blue-400' : 'text-[#64748B]'}`}
                   />
                   {item.label}
                 </button>
@@ -1436,27 +3347,29 @@ function OperatorStudio() {
                   setOnlineSearchQuery('');
                   setShowOnlineModal(true);
                 }}
-                className="flex h-10 w-full items-center gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-3 text-sm font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20 whitespace-nowrap"
+                className="flex h-10 w-full items-center gap-3 rounded-lg border border-blue-500/40 bg-blue-500/12 px-3 text-sm font-semibold text-blue-300 transition-colors hover:bg-blue-500/20 whitespace-nowrap"
               >
-                <Globe className="h-4 w-4 shrink-0 text-emerald-400" />
+                <Globe className="h-4 w-4 shrink-0 text-blue-400" />
                 Buscar Letras Online
               </button>
 
-              <button
-                type="button"
-                onClick={() => setShowRemoteModal(true)}
-                className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap"
-              >
-                <span className="flex items-center gap-3">
-                  <Smartphone className="h-4 w-4 shrink-0 text-emerald-400" />
-                  Controle Remoto
-                </span>
-                {connectedRemotes > 0 && (
-                  <span className="font-mono text-xs font-semibold text-emerald-400 tabular-nums">
-                    {connectedRemotes}
+              {!isBasicMode && (
+                <button
+                  type="button"
+                  onClick={() => setShowRemoteModal(true)}
+                  className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap"
+                >
+                  <span className="flex items-center gap-3">
+                    <Smartphone className="h-4 w-4 shrink-0 text-blue-400" />
+                    Controle Remoto
                   </span>
-                )}
-              </button>
+                  {connectedRemotes > 0 && (
+                    <span className="font-mono text-xs font-semibold text-blue-400 tabular-nums">
+                      {connectedRemotes}
+                    </span>
+                  )}
+                </button>
+              )}
 
               {/* In-app PWA Offline Install Button (visible on supported browsers when not installed) */}
               <PWAInstallButton />
@@ -1465,55 +3378,142 @@ function OperatorStudio() {
         </div>
 
         {/* Dedicated Second Monitor / Stage Output Launchers + Desktop Updater */}
-        <DesktopOutputsControl projectorUrl={projectorUrl} stageUrl={stageUrl} />
+        <DesktopOutputsControl
+          projectorUrl={projectorUrl}
+          stageUrl={stageUrl}
+          isBasicMode={isBasicMode}
+        />
       </nav>
 
-      {/* Center Active Workspace */}
-      <main className="flex min-w-0 flex-1 overflow-hidden">
-        {activeTab === 'songs' && (
-          <SongsWorkspace
-            songs={songs}
-            services={services}
-            activeServiceId={activeServiceId}
-            selectedSongId={selectedSongId}
-            liveState={liveState}
-            customMedia={customMedia}
-            onSelectSong={setSelectedSongId}
-            onSelectService={setActiveServiceId}
-            onCreateService={handleCreateService}
-            onDuplicateService={handleDuplicateService}
-            onUpdateServiceMeta={handleUpdateServiceMeta}
-            onDeleteService={handleDeleteService}
-            onExportFullBackup={handleExportFullBackup}
-            onImportFullBackup={handleImportFullBackup}
-            onProjectSlide={handleProjectSlide}
-            onUpdateSlideStyle={handleUpdateSlideStyle}
-            onUpdateSlideText={handleUpdateSlideText}
-            onUpdateSongVisuals={handleUpdateSongVisuals}
-            onOpenOnlineSearch={(q) => {
-              setOnlineSearchQuery(q ?? '');
-              setShowOnlineModal(true);
-            }}
-            onOpenNewSong={() => setEditingSong(null)}
-            onEditSong={(song) => setEditingSong(song)}
-            onDeleteSong={handleDeleteSong}
-            onImportBatchSongs={handleImportBatchSongs}
-            onAddToService={handleAddToService}
-            onRemoveFromService={(id) =>
-              mutateActiveServiceItems((prev) => prev.filter((item) => item.id !== id))
-            }
-            onMoveServiceItem={handleMoveServiceItem}
-            onOpenServiceItem={handleOpenServiceItem}
-          />
-        )}
+      {/* Top Operator Header + Main Content & Live Director */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-6 border-b border-[#222B36] bg-[#0B0F14] px-6">
+          <div className="flex min-w-0 items-center gap-2.5 text-sm">
+            <span className="truncate font-semibold text-white whitespace-nowrap">
+              {activeTabMeta.label}
+            </span>
+            <span className="text-[#475569]" aria-hidden="true">
+              ·
+            </span>
+            <span className="hidden truncate text-xs text-[#8A96A6] sm:inline">
+              {isBasicMode
+                ? 'Modo essencial: Louvor, Bíblia, Ordem do Culto e Telão'
+                : 'Estúdio completo: Palco, Emet, Mídias, PIX e Controle Remoto'}
+            </span>
+          </div>
 
-        {activeTab === 'bible' && (
-          <BibleWorkspace
+          <div
+            role="group"
+            aria-label="Modo de operação"
+            title="Alternar entre Modo Básico (essencial) e Modo Avançado (todos os recursos)"
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-[#222B36] bg-[#090C10] p-1"
+          >
+            <button
+              type="button"
+              onClick={() => handleSetOperatorMode('basic')}
+              className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                isBasicMode
+                  ? 'bg-blue-600 text-white'
+                  : 'text-[#8A96A6] hover:text-white'
+              }`}
+            >
+              Modo Básico
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetOperatorMode('advanced')}
+              className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                !isBasicMode
+                  ? 'bg-blue-600 text-white'
+                  : 'text-[#8A96A6] hover:text-white'
+              }`}
+            >
+              Modo Avançado
+            </button>
+          </div>
+        </header>
+
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {/* Center Active Workspace */}
+          <main className="flex min-w-0 flex-1 overflow-hidden">
+            {activeTab === 'songs' && (
+              <SongsWorkspace
+                songs={songs}
+                services={services}
+                activeServiceId={activeServiceId}
+                selectedSongId={selectedSongId}
+                liveState={liveState}
+                customMedia={customMedia}
+                onSelectSong={setSelectedSongId}
+                onSelectService={setActiveServiceId}
+                onCreateService={handleCreateService}
+                onDuplicateService={handleDuplicateService}
+                onUpdateServiceMeta={handleUpdateServiceMeta}
+                onDeleteService={handleDeleteService}
+                onOpenShareService={setShareServiceId}
+                onExportFullBackup={handleExportFullBackup}
+                onImportFullBackup={handleImportFullBackup}
+                onProjectSlide={handleProjectSlide}
+                onUpdateSlideStyle={handleUpdateSlideStyle}
+                onUpdateSlideText={handleUpdateSlideText}
+                onUpdateSongVisuals={handleUpdateSongVisuals}
+                dmxScenes={
+                  !isBasicMode
+                    ? dmxConfig.scenes.map(({ id, name, accentHex }) => ({ id, name, accentHex }))
+                    : []
+                }
+                onOpenOnlineSearch={(q) => {
+                  setOnlineSearchQuery(q ?? '');
+                  setShowOnlineModal(true);
+                }}
+                onOpenNewSong={() => setEditingSong(null)}
+                onEditSong={(song) => setEditingSong(song)}
+                onDeleteSong={handleDeleteSong}
+                onImportBatchSongs={handleImportBatchSongs}
+                onAddToService={handleAddToService}
+                onRemoveFromService={(id) =>
+                  mutateActiveServiceItems((prev) => prev.filter((item) => item.id !== id))
+                }
+                onMoveServiceItem={handleMoveServiceItem}
+                onOpenServiceItem={handleOpenServiceItem}
+                onTransposeSong={handleTransposeSong}
+                onReorderSlides={handleReorderSlides}
+                onDuplicateSlide={handleDuplicateSlide}
+                onDeleteSlide={handleDeleteSlide}
+                isBasicMode={isBasicMode}
+              />
+            )}
+
+            {activeTab === 'bible' && (
+              <BibleWorkspace
+                liveState={liveState}
+                onProjectBible={handleProjectBible}
+                onAddBibleToService={handleAddBibleToService}
+                initialSelection={bibleJump}
+                onChapterLoaded={setActiveBibleChapter}
+                onToggleAutoSplit={handleToggleAutoSplit}
+                isBasicMode={isBasicMode}
+              />
+            )}
+
+        {activeTab === 'emet' && (
+          <EmetOutlineWorkspace
+            outlines={emetOutlines}
+            selectedOutlineId={selectedOutlineId}
             liveState={liveState}
-            onProjectBible={handleProjectBible}
-            onAddBibleToService={handleAddBibleToService}
-            initialSelection={bibleJump}
-            onChapterLoaded={setActiveBibleChapter}
+            defaultTranslation={activeBibleChapter?.translation ?? 'NVI'}
+            emetPendingRequests={emetPendingRequests}
+            emetAuthorizedClients={emetAuthorizedClients}
+            onAuthorizeEmet={handleAuthorizeEmet}
+            onRevokeEmet={handleRevokeEmet}
+            onSelectOutline={setSelectedOutlineId}
+            onDraftParsed={setPendingEmetDraft}
+            onUpdateOutline={handleUpdateEmetOutline}
+            onDeleteOutline={handleDeleteEmetOutline}
+            onProjectOutlineBlock={handleProjectOutlineBlock}
+            onProjectBibleRef={handleProjectEmetBibleRef}
+            onAddOutlineToService={handleAddOutlineToService}
+            onGoToMediaSlides={() => setActiveTab('media')}
           />
         )}
 
@@ -1560,6 +3560,7 @@ function OperatorStudio() {
               }));
             }}
             onUpdatePreacherTimer={handleUpdatePreacherTimer}
+            onUpdateStageSettings={handleUpdateStageSettings}
             onSendStageAlert={(message) =>
               commitLiveState((prev) => ({
                 ...prev,
@@ -1574,8 +3575,16 @@ function OperatorStudio() {
         {activeTab === 'media' && (
           <MediaPixWorkspace
             mediaItems={presentationMedia}
+            sermonDecks={sermonDecks}
+            selectedDeckId={selectedDeckId}
             pixConfig={pixConfig}
             liveState={liveState}
+            onSelectDeck={setSelectedDeckId}
+            onSermonDeckImported={handleSermonDeckImported}
+            onUpdateSermonDeckFit={handleUpdateSermonDeckFit}
+            onDeleteSermonDeck={handleDeleteSermonDeck}
+            onProjectSermonSlide={handleProjectSermonSlide}
+            onAddSermonDeckToService={handleAddSermonDeckToService}
             onUploadPresentationMedia={handleUploadPresentationMedia}
             onUpdatePresentationMedia={handleUpdatePresentationMedia}
             onDeletePresentationMedia={handleDeletePresentationMedia}
@@ -1595,6 +3604,46 @@ function OperatorStudio() {
             onUpdateSettings={handleUpdateSettings}
             onUploadMedia={handleUploadMedia}
             onDeleteMedia={handleDeleteMedia}
+            onUploadChurchLogo={handleUploadChurchLogo}
+            onRemoveChurchLogo={handleRemoveChurchLogo}
+          />
+        )}
+
+        {!isBasicMode && activeTab === 'dmx' && (
+          <DmxWorkspace
+            config={dmxConfig}
+            runtime={dmxRuntime}
+            midiRuntime={midiRuntime}
+            onUpdateConfig={setDmxConfig}
+            onTriggerScene={handleTriggerDmxScene}
+            onToggleBlackout={handleToggleDmxBlackout}
+            onConnectUsb={async (mode: Exclude<DmxDriverMode, 'simulation'>) => {
+              await dmxUsbEngine.connect(mode);
+            }}
+            onDisconnectUsb={async () => {
+              await dmxUsbEngine.disconnect(false);
+            }}
+            onInitMidi={async () => {
+              await midiEngine.initMidi();
+            }}
+            onToggleMidiEnabled={(enabled) => {
+              setDmxConfig((prev) => ({ ...prev, midiEnabled: enabled }));
+              if (enabled) void midiEngine.initMidi();
+            }}
+            onStartLearn={(actionKey) => {
+              midiEngine.startLearn(actionKey, (mapping) => {
+                setDmxConfig((prev) => ({
+                  ...prev,
+                  midiMappings: {
+                    ...(prev.midiMappings ?? {}),
+                    [actionKey]: mapping,
+                  },
+                }));
+              });
+            }}
+            onCancelLearn={() => {
+              midiEngine.cancelLearn();
+            }}
           />
         )}
       </main>
@@ -1607,6 +3656,9 @@ function OperatorStudio() {
         canPrev={canPrevSlide}
         canNext={canNextSlide}
         carouselActive={carouselActive}
+        recentHistory={recentHistory}
+        onRecallRecent={handleRecallRecent}
+        onClearRecentHistory={() => setRecentHistory([])}
         onStopCarousel={() => setCarouselActive(false)}
         onPrevSlide={() => handleStepSlide(-1)}
         onNextSlide={() => handleStepSlide(1)}
@@ -1640,19 +3692,42 @@ function OperatorStudio() {
             lowerThird: { ...prev.lowerThird, active: !prev.lowerThird.active },
           }))
         }
-        onToggleCountdown={() => {
-          setCarouselActive(false);
-          commitLiveState((prev) => ({
-            ...prev,
-            blackout: false,
-            clearText: false,
-            logoMode: false,
-            countdown: { ...prev.countdown, active: !prev.countdown.active },
-          }));
-        }}
-        onClearStageAlert={() => commitLiveState((prev) => ({ ...prev, stageAlert: null }))}
-        onOpenInlineFullscreen={() => setInlineFullscreen(true)}
-      />
+            onToggleCountdown={() => {
+              setCarouselActive(false);
+              commitLiveState((prev) => ({
+                ...prev,
+                blackout: false,
+                clearText: false,
+                logoMode: false,
+                countdown: { ...prev.countdown, active: !prev.countdown.active },
+              }));
+            }}
+            onClearStageAlert={() => commitLiveState((prev) => ({ ...prev, stageAlert: null }))}
+            onOpenInlineFullscreen={() => setInlineFullscreen(true)}
+            onOpenQuickSearch={() => setShowQuickCommand(true)}
+            onOpenQuickLowerThird={() => setShowQuickLowerThird(true)}
+            onClearLowerThird={() => handleToggleLowerThird(null)}
+            onOpenShortcutsHelp={() => setShowShortcutsHelp(true)}
+            dmxControl={
+              !isBasicMode
+                ? {
+                    blackout: dmxConfig.blackout,
+                    activeSceneId: dmxConfig.activeSceneId,
+                    scenes: dmxConfig.scenes.map(({ id, name, accentHex }) => ({
+                      id,
+                      name,
+                      accentHex,
+                    })),
+                    onTriggerScene: handleTriggerDmxScene,
+                    onToggleBlackout: handleToggleDmxBlackout,
+                    onOpenConsole: () => setActiveTab('dmx'),
+                  }
+                : undefined
+            }
+            isBasicMode={isBasicMode}
+          />
+        </div>
+      </div>
 
       {/* Online Lyrics Search Modal */}
       {showOnlineModal && (
@@ -1671,6 +3746,22 @@ function OperatorStudio() {
         />
       )}
 
+      {/* Service Order WhatsApp & Print Export Modal */}
+      {shareServiceId &&
+        (() => {
+          const targetService = services.find((s) => s.id === shareServiceId);
+          if (!targetService) return null;
+          return (
+            <ServiceShareModal
+              service={targetService}
+              songs={songs}
+              churchName={liveState.settings.churchName}
+              onUpdateNotes={(svcId, notes) => handleUpdateServiceMeta(svcId, { notes })}
+              onClose={() => setShareServiceId(null)}
+            />
+          );
+        })()}
+
       {/* Manual / Smart Paste Song Editor Modal */}
       {editingSong !== undefined && (
         <SongEditorModal
@@ -1679,6 +3770,166 @@ function OperatorStudio() {
           onSave={handleSaveSong}
         />
       )}
+
+      {/* Emet PDF Outline Review & Import Modal */}
+      {pendingEmetDraft && (
+        <EmetImportModal
+          draft={pendingEmetDraft}
+          onClose={() => setPendingEmetDraft(null)}
+          onConfirm={handleConfirmEmetImport}
+        />
+      )}
+
+      {/* Quick Command Search Palette (Ctrl+K, Advanced Mode) */}
+      {!isBasicMode && (
+        <QuickCommandModal
+          open={showQuickCommand}
+          songs={songs}
+          serviceItems={services.find((s) => s.id === activeServiceId)?.items ?? []}
+          notices={notices}
+          outlines={emetOutlines}
+          activeTranslation={activeBibleChapter?.translation ?? 'NVI'}
+          liveState={liveState}
+          onClose={() => setShowQuickCommand(false)}
+          onProjectSongSlide={handleProjectSlide}
+          onProjectBibleRef={async (bookId, chapter, startVerse, endVerse) => {
+            const translation = activeBibleChapter?.translation ?? 'NVI';
+            const res = await fetchBibleChapter(translation, bookId, chapter);
+            const startV = Math.max(1, startVerse);
+            const endV = Math.max(startV, endVerse ?? startV);
+            const picked = res.verses.filter((v) => v.verse >= startV && v.verse <= endV);
+            const fallback = picked.length > 0 ? picked : res.verses.slice(0, 1);
+            if (fallback.length === 0) return;
+            const book = getBibleBookById(bookId);
+            const nextV = res.verses.find((v) => v.verse === fallback[fallback.length - 1].verse + 1);
+            handleProjectBible({
+              translation,
+              bookId,
+              bookName: book.name,
+              chapter,
+              startVerse: fallback[0].verse,
+              endVerse: fallback[fallback.length - 1].verse,
+              text:
+                fallback.length === 1
+                  ? fallback[0].text
+                  : fallback.map((v) => `${v.verse}. ${v.text}`).join(' '),
+              nextPreview: nextV
+                ? `${book.abbrev} ${chapter}:${nextV.verse} — ${nextV.text}`
+                : null,
+            });
+          }}
+          onOpenServiceItem={handleOpenServiceItem}
+          onProjectNotice={handleProjectFullNotice}
+          onProjectOutline={(outline, blockIndex = 0) =>
+            handleProjectOutlineBlock(outline, blockIndex)
+          }
+          onRunAction={(action: QuickCommandAction) => {
+            if (action === 'blackout') {
+              commitLiveState((prev) => ({ ...prev, blackout: !prev.blackout }));
+            } else if (action === 'clear') {
+              commitLiveState((prev) => ({ ...prev, clearText: !prev.clearText }));
+            } else if (action === 'logo') {
+              setCarouselActive(false);
+              commitLiveState((prev) => ({
+                ...prev,
+                logoMode: !prev.logoMode,
+                blackout: false,
+                clearText: false,
+                countdown: { ...prev.countdown, active: false },
+              }));
+            } else if (action === 'pix') {
+              handleProjectPix();
+            } else if (action === 'lower_third_modal') {
+              setShowQuickLowerThird(true);
+            } else if (action === 'shortcuts') {
+              setShowShortcutsHelp(true);
+            }
+          }}
+        />
+      )}
+
+      {/* Quick Lower Third Modal (Nursery / Vehicle Plate / Custom, Advanced Mode) */}
+      {!isBasicMode && (
+        <QuickLowerThirdModal
+          open={showQuickLowerThird}
+          liveState={liveState}
+          notices={notices}
+          onClose={() => setShowQuickLowerThird(false)}
+          onActivateLowerThird={(payload) => handleToggleLowerThird(payload)}
+          onClearLowerThird={() => handleToggleLowerThird(null)}
+        />
+      )}
+
+      {/* Keyboard Shortcuts Help Modal (?, Advanced Mode) */}
+      {!isBasicMode && (
+        <ShortcutsHelpModal
+          open={showShortcutsHelp}
+          onClose={() => setShowShortcutsHelp(false)}
+        />
+      )}
+
+      {/* Mandatory Emet Remote Connection Authorization Modal (shown in Basic & Advanced modes) */}
+      {emetPendingRequests.length > 0 &&
+        (() => {
+          const activeReq = emetPendingRequests[0];
+          const isBusy = emetAuthBusyId === activeReq.requestId;
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-xl border border-[#2A3441] bg-[#11161E] p-5 shadow-2xl">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-500/35 bg-blue-600/15 text-blue-400">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display-sans text-base font-bold text-white">
+                        Solicitação de Conexão do Emet
+                      </h3>
+                      {emetPendingRequests.length > 1 && (
+                        <span className="font-mono text-xs text-blue-300 tabular-nums">
+                          1 de {emetPendingRequests.length}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">
+                      Um dispositivo na rede local está pedindo permissão para enviar esboços e
+                      controlar a projeção do Lumina Worship.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 rounded-lg border border-[#222B36] bg-[#0B0F14] px-3.5 py-3">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                    <Wifi className="h-4 w-4 shrink-0 text-blue-400" />
+                    <span className="truncate">{activeReq.deviceName}</span>
+                  </div>
+                  <p className="mt-1 font-mono text-xs text-[#7D8A9C]">
+                    IP: {activeReq.ip} · ID: {activeReq.clientId}
+                  </p>
+                </div>
+
+                <div className="mt-5 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleAuthorizeEmet(activeReq.requestId, false)}
+                    className="h-9 rounded-lg border border-[#2A3441] bg-[#161D27] px-4 text-xs font-semibold text-[#CBD5E1] transition-colors hover:border-red-500/50 hover:text-red-300 disabled:opacity-50"
+                  >
+                    Recusar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleAuthorizeEmet(activeReq.requestId, true)}
+                    className="h-9 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
+                  >
+                    {isBusy ? 'Autorizando...' : 'Autorizar Conexão'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
       {/* Inline Fullscreen Preview Overlay (for single-monitor testing) */}
       {inlineFullscreen && (
@@ -1701,7 +3952,7 @@ function OperatorStudio() {
               type="button"
               onClick={() => handleStepSlide(1)}
               disabled={!canNextSlide}
-              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
+              className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-40"
             >
               Próximo (↓)
             </button>

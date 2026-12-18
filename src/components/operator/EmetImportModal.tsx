@@ -1,0 +1,435 @@
+import { useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Check,
+  FileText,
+  Play,
+  Quote,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  EXTRA_BIBLE_TRANSLATIONS,
+  PRIMARY_BIBLE_TRANSLATIONS,
+} from '../../data/bibleTranslations';
+import type {
+  BibleTranslation,
+  EmetOutline,
+  EmetOutlineBlock,
+  EmetOutlineBlockKind,
+} from '../../types/worship';
+
+interface EmetImportModalProps {
+  draft: EmetOutline;
+  onClose: () => void;
+  onConfirm: (outline: EmetOutline, options: { addToService: boolean; projectCoverNow: boolean }) => void;
+}
+
+function getBlockTypeLabel(kind: EmetOutlineBlockKind): string {
+  switch (kind) {
+    case 'cover':
+      return 'Capa';
+    case 'point':
+      return 'Ponto';
+    case 'quote':
+      return 'Citação';
+    case 'scripture':
+      return 'Versículo';
+  }
+}
+
+export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalProps) {
+  const [title, setTitle] = useState(draft.title);
+  const [preacher, setPreacher] = useState(draft.preacher ?? '');
+  const [baseScripture, setBaseScripture] = useState(draft.baseScripture ?? '');
+  const [translation, setTranslation] = useState<BibleTranslation>(draft.translation);
+  const [addToService, setAddToService] = useState(true);
+  const [blocks, setBlocks] = useState<EmetOutlineBlock[]>(draft.blocks);
+  const [includedIds, setIncludedIds] = useState<Record<string, boolean>>(() => {
+    const map: Record<string, boolean> = {};
+    for (const b of draft.blocks) map[b.id] = true;
+    return map;
+  });
+
+  const includedCount = blocks.filter((b) => includedIds[b.id]).length;
+  const scriptureCount = draft.references.length;
+
+  const toggleBlock = (id: string) => {
+    setIncludedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const updateBlock = (id: string, patch: Partial<EmetOutlineBlock>) => {
+    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  };
+
+  const moveBlock = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= blocks.length) return;
+    setBlocks((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
+  const removeBlock = (id: string) => {
+    setBlocks((prev) => prev.filter((b) => b.id !== id));
+  };
+
+  const buildFinalOutline = (): EmetOutline => {
+    const finalTitle = title.trim() || draft.title || 'Esboço do Emet';
+    const finalPreacher = preacher.trim() || undefined;
+    const finalBase = baseScripture.trim() || undefined;
+
+    const selectedBlocks = blocks
+      .filter((b) => includedIds[b.id])
+      .map((b) => {
+        if (b.kind === 'cover') {
+          const coverBody =
+            b.body.trim() ||
+            [finalBase, finalPreacher, draft.dateLabel].filter(Boolean).join(' · ');
+          return {
+            ...b,
+            headline: b.headline.trim() || finalTitle,
+            body: coverBody,
+          };
+        }
+        if (b.kind === 'scripture' && b.bibleRef) {
+          return {
+            ...b,
+            body: `Projetar ${b.bibleRef.label} (${translation})`,
+          };
+        }
+        return b;
+      });
+
+    return {
+      ...draft,
+      title: finalTitle,
+      preacher: finalPreacher,
+      baseScripture: finalBase,
+      translation,
+      blocks:
+        selectedBlocks.length > 0
+          ? selectedBlocks
+          : [
+              {
+                id: `${draft.id}-cover-fallback`,
+                kind: 'cover',
+                label: 'Capa da Mensagem',
+                headline: finalTitle,
+                body: [finalBase, finalPreacher].filter(Boolean).join(' · '),
+              },
+            ],
+      updatedAt: Date.now(),
+    };
+  };
+
+  const handleSave = (projectCoverNow: boolean) => {
+    const finalOutline = buildFinalOutline();
+    onConfirm(finalOutline, { addToService, projectCoverNow });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#0D1219] text-[#F3F6FA] shadow-2xl">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between gap-4 border-b border-[#222B36] px-6 py-4">
+          <div className="min-w-0">
+            <h2 className="font-display-sans text-base font-bold text-white truncate">
+              Revisar Esboço Importado do Emet
+            </h2>
+            <p className="mt-0.5 text-xs text-[#8A96A6] tabular-nums">
+              {draft.fileName} · {includedCount} blocos selecionados · {scriptureCount}{' '}
+              {scriptureCount === 1 ? 'versículo detectado' : 'versículos detectados'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar revisão"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#131A23] text-[#94A3B8] transition-colors hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Metadata & Translation Controls */}
+        <div className="grid grid-cols-1 gap-4 border-b border-[#222B36] bg-[#0A0E14] px-6 py-4 md:grid-cols-3">
+          <label className="block space-y-1.5 md:col-span-2">
+            <span className="text-xs font-medium text-[#94A3B8]">Título da Pregação</span>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => {
+                const val = e.target.value;
+                setTitle(val);
+                setBlocks((prev) =>
+                  prev.map((b, idx) => (idx === 0 && b.kind === 'cover' ? { ...b, headline: val } : b))
+                );
+              }}
+              placeholder="Ex: A Firmeza da Verdade"
+              className="w-full rounded-lg border border-[#222B36] bg-[#121821] px-3 py-2 text-sm font-medium text-white outline-none focus:border-blue-500"
+            />
+          </label>
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-[#94A3B8]">Pregador / Subtítulo</span>
+            <input
+              type="text"
+              value={preacher}
+              onChange={(e) => setPreacher(e.target.value)}
+              placeholder="Opcional"
+              className="w-full rounded-lg border border-[#222B36] bg-[#121821] px-3 py-2 text-sm text-white outline-none focus:border-blue-500"
+            />
+          </label>
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-[#94A3B8]">Texto-Base</span>
+            <input
+              type="text"
+              value={baseScripture}
+              onChange={(e) => setBaseScripture(e.target.value)}
+              placeholder="Ex: Salmos 23:1-6"
+              className="w-full rounded-lg border border-[#222B36] bg-[#121821] px-3 py-2 text-sm text-white outline-none focus:border-blue-500"
+            />
+          </label>
+
+          <div className="space-y-1.5 md:col-span-2">
+            <span className="block text-xs font-medium text-[#94A3B8]">
+              Tradução Bíblica para os Versículos do Esboço
+            </span>
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#222B36] bg-[#121821] p-1">
+              {PRIMARY_BIBLE_TRANSLATIONS.map((tr) => (
+                <button
+                  key={tr.id}
+                  type="button"
+                  title={tr.full}
+                  onClick={() => setTranslation(tr.id)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    translation === tr.id
+                      ? 'bg-blue-600 text-white'
+                      : 'text-[#8A96A6] hover:bg-[#1A222D] hover:text-white'
+                  }`}
+                >
+                  {tr.label}
+                </button>
+              ))}
+              <select
+                value={EXTRA_BIBLE_TRANSLATIONS.some((t) => t.id === translation) ? translation : ''}
+                onChange={(e) => {
+                  if (e.target.value) setTranslation(e.target.value as BibleTranslation);
+                }}
+                aria-label="Mais traduções bíblicas"
+                className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors focus:outline-none ${
+                  EXTRA_BIBLE_TRANSLATIONS.some((t) => t.id === translation)
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-transparent text-[#8A96A6] hover:text-white'
+                }`}
+              >
+                <option value="" className="bg-[#0D1117] text-[#94A3B8]">
+                  + Versões
+                </option>
+                {EXTRA_BIBLE_TRANSLATIONS.map((tr) => (
+                  <option key={tr.id} value={tr.id} className="bg-[#0D1117] text-white">
+                    {tr.label} · {tr.full}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Extracted Blocks Review List */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-xs font-medium text-[#94A3B8]">
+              Sequência de projeção extraída — desmarque ou edite o que preferir antes de salvar
+            </p>
+            <div className="flex items-center gap-3 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  const all: Record<string, boolean> = {};
+                  for (const b of blocks) all[b.id] = true;
+                  setIncludedIds(all);
+                }}
+                className="text-blue-400 hover:text-blue-300"
+              >
+                Marcar todos
+              </button>
+              <span className="text-[#334155]">·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const onlyCover: Record<string, boolean> = {};
+                  blocks.forEach((b, idx) => {
+                    onlyCover[b.id] = idx === 0;
+                  });
+                  setIncludedIds(onlyCover);
+                }}
+                className="text-[#8A96A6] hover:text-white"
+              >
+                Só capa
+              </button>
+            </div>
+          </div>
+
+          <div className="divide-y divide-[#1E2632] rounded-lg border border-[#222B36] bg-[#10151C]">
+            {blocks.map((block, index) => {
+              const checked = Boolean(includedIds[block.id]);
+              return (
+                <div
+                  key={block.id}
+                  className={`flex items-start gap-3 p-3.5 transition-colors ${
+                    checked ? 'opacity-100' : 'opacity-45'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleBlock(block.id)}
+                    aria-label={checked ? 'Remover da importação' : 'Incluir na importação'}
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
+                      checked
+                        ? 'border-blue-500 bg-blue-600 text-white'
+                        : 'border-[#334155] bg-[#0B0F14] text-transparent hover:border-[#64748B]'
+                    }`}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                  </button>
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs text-[#8A96A6]">
+                      <span className="font-mono font-semibold text-[#CBD5E1] tabular-nums">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1 font-medium text-blue-400">
+                        {block.kind === 'scripture' ? (
+                          <BookOpen className="h-3.5 w-3.5" />
+                        ) : block.kind === 'quote' ? (
+                          <Quote className="h-3.5 w-3.5" />
+                        ) : block.kind === 'cover' ? (
+                          <Sparkles className="h-3.5 w-3.5" />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5" />
+                        )}
+                        {getBlockTypeLabel(block.kind)}
+                      </span>
+                      <span>·</span>
+                      <span className="truncate text-[#94A3B8]">{block.label}</span>
+                    </div>
+
+                    {block.kind === 'scripture' ? (
+                      <div className="flex items-center justify-between gap-2 rounded-md border border-[#1E2632] bg-[#0B0F14] px-3 py-2">
+                        <span className="text-sm font-semibold text-white">{block.headline}</span>
+                        <span className="text-xs text-[#8A96A6]">
+                          Será projetado na tradução {translation}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          value={block.headline}
+                          onChange={(e) => updateBlock(block.id, { headline: e.target.value })}
+                          className="w-full rounded-md border border-[#1E2632] bg-[#0B0F14] px-2.5 py-1.5 text-sm font-semibold text-white outline-none focus:border-blue-500"
+                        />
+                        <textarea
+                          rows={block.body.length > 90 ? 2 : 1}
+                          value={block.body}
+                          onChange={(e) => updateBlock(block.id, { body: e.target.value })}
+                          placeholder="Subtexto opcional para exibir no telão..."
+                          className="w-full resize-none rounded-md border border-[#1E2632] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#CBD5E1] outline-none focus:border-blue-500"
+                        />
+                        {block.stageNotes && (
+                          <p className="text-[11px] text-[#7D8A9C]">
+                            Notas de apoio no palco: {block.stageNotes.slice(0, 140)}
+                            {block.stageNotes.length > 140 ? '…' : ''}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => moveBlock(index, -1)}
+                      disabled={index === 0}
+                      title="Mover para cima"
+                      className="flex h-7 w-7 items-center justify-center rounded border border-[#222B36] bg-[#131A23] text-[#8A96A6] hover:text-white disabled:opacity-30"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveBlock(index, 1)}
+                      disabled={index === blocks.length - 1}
+                      title="Mover para baixo"
+                      className="flex h-7 w-7 items-center justify-center rounded border border-[#222B36] bg-[#131A23] text-[#8A96A6] hover:text-white disabled:opacity-30"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeBlock(block.id)}
+                      title="Remover bloco"
+                      className="flex h-7 w-7 items-center justify-center rounded border border-[#222B36] bg-[#131A23] text-[#8A96A6] hover:border-red-500/40 hover:text-red-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#222B36] bg-[#0A0E14] px-6 py-4">
+          <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#CBD5E1]">
+            <input
+              type="checkbox"
+              checked={addToService}
+              onChange={(e) => setAddToService(e.target.checked)}
+              className="h-4 w-4 rounded border-[#334155] bg-[#121821] accent-blue-600"
+            />
+            Adicionar automaticamente na Ordem do Culto ativa
+          </label>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-[#222B36] bg-[#131A23] px-4 py-2 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[#1A222D] hover:text-white whitespace-nowrap"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSave(false)}
+              disabled={includedCount === 0}
+              className="rounded-lg border border-blue-500/40 bg-blue-500/12 px-4 py-2 text-xs font-semibold text-blue-300 transition-colors hover:bg-blue-500/20 disabled:opacity-40 whitespace-nowrap"
+            >
+              Salvar Esboço
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSave(true)}
+              disabled={includedCount === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-40 whitespace-nowrap"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Salvar e Projetar Capa
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

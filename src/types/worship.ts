@@ -1,14 +1,42 @@
 export type SlideAlignment = 'auto' | 'center' | 'left';
 export type TransitionStyle = 'cinematic' | 'dissolve' | 'slide' | 'instant';
-export type TypographyStyle = 'editorial' | 'minimal' | 'cinema' | 'bold';
-export type BibleTranslation = 'NVI' | 'ARA' | 'NTLH';
+export type TypographyStyle =
+  | 'editorial'
+  | 'editorial-pulse'
+  | 'minimal'
+  | 'cinema'
+  | 'bold'
+  | 'script'
+  | 'outline'
+  | 'classic'
+  | 'highlight';
+export type BackgroundEffect = 'fog' | 'rays' | 'particles' | 'aurora' | 'starfield' | 'geometric';
+export type BibleTranslation =
+  | 'NVI'
+  | 'ARA'
+  | 'NTLH'
+  | 'ACF'
+  | 'ARC'
+  | 'NVT'
+  | 'NAA'
+  | 'KJA'
+  | 'A21'
+  | 'NBV'
+  | 'VFL'
+  | 'MSG'
+  | 'TB'
+  | 'OL'
+  | 'CNBB';
 export type NoticeCategory = 'geral' | 'estacionamento' | 'oferta' | 'agenda';
 export type MediaFitMode = 'contain' | 'cover';
+export type LyricVerticalPosition = 'top' | 'center' | 'bottom';
+export type StageTheme = 'obsidian' | 'high-contrast' | 'midnight-blue';
 
 export interface SongSlide {
   id: string;
   text: string;
   section?: string;
+  chords?: string;
   /** Manual word index override (0-based). Undefined = automatic smart emphasis. -1 = no italic emphasis */
   emphasisIndex?: number;
   alignment?: SlideAlignment;
@@ -24,6 +52,8 @@ export interface Song {
   themeId?: string;
   customMediaId?: string | null;
   typographyStyle?: TypographyStyle;
+  /** Optional linked DMX lighting scene applied automatically when projecting (Advanced Mode) */
+  dmxSceneId?: string;
   slides: SongSlide[];
   updatedAt: number;
 }
@@ -54,6 +84,7 @@ export interface ThemePreset {
   id: string;
   name: string;
   description: string;
+  effect: BackgroundEffect;
   baseColor: string;
   midColor: string;
   glowColor: string;
@@ -78,6 +109,21 @@ export interface PresentationMediaItem {
   mimeType: string;
   fit: MediaFitMode;
   includeInCarousel: boolean;
+  createdAt: number;
+}
+
+export interface SermonSlide {
+  id: string;
+  mediaId: string;
+  label: string;
+}
+
+export interface SermonDeck {
+  id: string;
+  name: string;
+  source: 'pdf' | 'images';
+  fit: MediaFitMode;
+  slides: SermonSlide[];
   createdAt: number;
 }
 
@@ -120,12 +166,83 @@ export interface StageAlert {
   sentAt: number;
 }
 
+export interface StageDisplaySettings {
+  fontScale: number; // 0.75 to 1.4
+  showClock: boolean;
+  showNextSlide: boolean;
+  showPreacherTimer: boolean;
+  showChords?: boolean;
+  theme: StageTheme;
+}
+
+export type RecentHistoryItem =
+  | {
+      id: string;
+      kind: 'song';
+      songId: string;
+      label: string;
+      subtitle: string;
+      projectedAt: number;
+    }
+  | {
+      id: string;
+      kind: 'bible';
+      translation: BibleTranslation;
+      bookId: number;
+      bookName: string;
+      chapter: number;
+      startVerse: number;
+      endVerse: number;
+      label: string;
+      subtitle: string;
+      projectedAt: number;
+    };
+
+export interface EmetBibleRef {
+  id: string;
+  bookId: number;
+  bookName: string;
+  abbrev: string;
+  chapter: number;
+  startVerse: number;
+  endVerse: number;
+  label: string;
+}
+
+export type EmetOutlineBlockKind = 'cover' | 'point' | 'quote' | 'scripture';
+
+export interface EmetOutlineBlock {
+  id: string;
+  kind: EmetOutlineBlockKind;
+  label: string;
+  headline: string;
+  body: string;
+  stageNotes?: string;
+  bibleRef?: EmetBibleRef;
+}
+
+export interface EmetOutline {
+  id: string;
+  title: string;
+  preacher?: string;
+  dateLabel?: string;
+  baseScripture?: string;
+  translation: BibleTranslation;
+  fileName: string;
+  blocks: EmetOutlineBlock[];
+  references: EmetBibleRef[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 export type LiveContent =
   | {
       kind: 'song';
       songId: string;
       songTitle: string;
       artist: string;
+      musicalKey?: string;
+      bpm?: number;
       slideIndex: number;
       totalSlides: number;
       slide: SongSlide;
@@ -140,9 +257,34 @@ export type LiveContent =
       startVerse: number;
       endVerse: number;
       text: string;
+      fullText?: string;
+      partIndex?: number;
+      totalParts?: number;
       nextPreview?: string | null;
       secondaryTranslation?: BibleTranslation;
       secondaryText?: string;
+      secondaryFullText?: string;
+      emetContext?: {
+        outlineId: string;
+        outlineTitle: string;
+        blockIndex: number;
+        totalBlocks: number;
+        label: string;
+      };
+    }
+  | {
+      kind: 'outline';
+      outlineId: string;
+      outlineTitle: string;
+      preacher?: string;
+      blockIndex: number;
+      totalBlocks: number;
+      blockKind: 'cover' | 'point' | 'quote';
+      label: string;
+      headline: string;
+      body?: string;
+      stageNotes?: string;
+      nextPreview?: string | null;
     }
   | {
       kind: 'notice';
@@ -163,6 +305,16 @@ export type LiveContent =
       restartNonce?: number;
     }
   | {
+      kind: 'sermon';
+      deckId: string;
+      deckName: string;
+      slideIndex: number;
+      totalSlides: number;
+      mediaId: string;
+      nextMediaId?: string | null;
+      fit: MediaFitMode;
+    }
+  | {
       kind: 'pix';
       config: PixOfferConfig;
     }
@@ -176,10 +328,16 @@ export interface ProjectionSettings {
   motionSpeed: number; // 0.25 to 2.0
   scrimOpacity: number; // 0.1 to 0.85
   fontScale: number; // 0.8 to 1.3
+  verticalPosition: LyricVerticalPosition;
+  textShadowStrength: number; // 0.2 to 1.0
+  autoSplitLongVerses: boolean;
   transition: TransitionStyle;
   typographyStyle: TypographyStyle;
   churchName: string;
   churchSubtitle: string;
+  churchLogoId: string | null;
+  showChurchNameWithLogo: boolean;
+  logoWatermark: boolean;
 }
 
 export interface LiveOutputState {
@@ -193,10 +351,13 @@ export interface LiveOutputState {
     title: string;
     body: string;
     category: NoticeCategory;
+    expiresAt?: number | null;
+    durationSeconds?: number;
   };
   countdown: CountdownState;
   preacherTimer: PreacherTimerState;
   stageAlert: StageAlert | null;
+  stageSettings: StageDisplaySettings;
   settings: ProjectionSettings;
 }
 
@@ -207,11 +368,53 @@ export interface RemoteSlideCue {
   section?: string;
 }
 
+export interface RemoteServiceSummary {
+  id: string;
+  name: string;
+  date: string;
+  itemCount: number;
+}
+
+export interface RemoteSongSummary {
+  id: string;
+  title: string;
+  artist: string;
+  slideCount: number;
+}
+
+export interface RemoteOutlineSummary {
+  id: string;
+  title: string;
+  preacher?: string;
+  blockCount: number;
+  translation: BibleTranslation;
+}
+
+export interface RemoteSermonDeckSummary {
+  id: string;
+  name: string;
+  slideCount: number;
+}
+
+export interface RemoteMediaSummary {
+  id: string;
+  name: string;
+  kind: 'image' | 'video';
+}
+
+export interface RemoteNoticeSummary {
+  id: string;
+  title: string;
+  body: string;
+  category: NoticeCategory;
+}
+
 export interface RemoteSnapshot {
   updatedAt: number;
   modeLabel: string;
   title: string;
   subtitle: string;
+  contentKind: LiveContent['kind'];
   activeIndex: number;
   currentText: string;
   nextText: string;
@@ -221,6 +424,73 @@ export interface RemoteSnapshot {
   logoMode: boolean;
   canPrev: boolean;
   canNext: boolean;
+  carouselActive: boolean;
+  activeIds?: {
+    songId?: string;
+    outlineId?: string;
+    deckId?: string;
+    mediaId?: string;
+    noticeId?: string;
+  };
+  mediaControl?: {
+    playing: boolean;
+    muted: boolean;
+    loop: boolean;
+  } | null;
+  lowerThird: {
+    active: boolean;
+    title: string;
+    body: string;
+  };
+  countdown: {
+    active: boolean;
+    running: boolean;
+    headline: string;
+    durationSeconds: number;
+    remainingSeconds: number;
+    targetTimestamp: number | null;
+  };
+  preacherTimer: {
+    active: boolean;
+    running: boolean;
+    durationSeconds: number;
+    remainingSeconds: number;
+    targetTimestamp: number | null;
+  };
+  stageAlert: string | null;
+  bible: {
+    translation: BibleTranslation;
+    bookId: number;
+    bookName: string;
+    chapter: number;
+    startVerse?: number;
+    autoSplit: boolean;
+  };
+  activeServiceId: string;
+  services: RemoteServiceSummary[];
+  activeServiceItems: ServiceItem[];
+  songs: RemoteSongSummary[];
+  outlines: RemoteOutlineSummary[];
+  sermonDecks: RemoteSermonDeckSummary[];
+  mediaItems: RemoteMediaSummary[];
+  notices: RemoteNoticeSummary[];
+  pix: {
+    configured: boolean;
+    headline: string;
+  };
+  settings: {
+    themeId: string;
+    fontScale: number;
+    verticalPosition: LyricVerticalPosition;
+    typographyStyle: TypographyStyle;
+    scrimOpacity: number;
+    logoWatermark: boolean;
+  };
+  dmx?: {
+    blackout: boolean;
+    activeSceneId: string | null;
+    scenes: Array<{ id: string; name: string; accentHex: string }>;
+  };
 }
 
 export type RemoteCommand =
@@ -229,11 +499,69 @@ export type RemoteCommand =
   | { action: 'JUMP'; index: number }
   | { action: 'TOGGLE_BLACKOUT' }
   | { action: 'TOGGLE_CLEAR' }
-  | { action: 'TOGGLE_LOGO' };
+  | { action: 'TOGGLE_LOGO' }
+  | { action: 'CLEAR_LIVE' }
+  | { action: 'SELECT_SERVICE'; serviceId: string }
+  | { action: 'ACTIVATE_SERVICE_ITEM'; itemId: string }
+  | { action: 'PROJECT_SONG'; songId: string; slideIndex?: number }
+  | {
+      action: 'IMPORT_AND_PROJECT_SONG';
+      title: string;
+      artist: string;
+      lyrics: string;
+    }
+  | {
+      action: 'PROJECT_BIBLE';
+      translation: BibleTranslation;
+      bookId: number;
+      chapter: number;
+      startVerse: number;
+      endVerse?: number;
+    }
+  | { action: 'TOGGLE_AUTO_SPLIT' }
+  | { action: 'PROJECT_OUTLINE'; outlineId: string; blockIndex?: number }
+  | { action: 'PROJECT_SERMON_SLIDE'; deckId: string; slideIndex?: number }
+  | { action: 'PROJECT_MEDIA'; mediaId: string }
+  | {
+      action: 'MEDIA_CONTROL';
+      patch: Partial<{ playing: boolean; muted: boolean; loop: boolean; restart: boolean }>;
+    }
+  | { action: 'PROJECT_PIX' }
+  | { action: 'PROJECT_NOTICE'; noticeId: string }
+  | {
+      action: 'SET_LOWER_THIRD';
+      notice: { title: string; body: string; category?: NoticeCategory } | null;
+    }
+  | { action: 'TOGGLE_CAROUSEL' }
+  | {
+      action: 'SET_COUNTDOWN';
+      active: boolean;
+      minutes?: number;
+      label?: string;
+    }
+  | {
+      action: 'PREACHER_TIMER';
+      op: 'start' | 'pause' | 'reset' | 'set_minutes' | 'toggle_visible';
+      minutes?: number;
+    }
+  | { action: 'SEND_STAGE_ALERT'; message: string | null }
+  | {
+      action: 'UPDATE_SETTINGS';
+      patch: Partial<{
+        themeId: string;
+        fontScale: number;
+        verticalPosition: LyricVerticalPosition;
+        typographyStyle: TypographyStyle;
+        scrimOpacity: number;
+        logoWatermark: boolean;
+      }>;
+    }
+  | { action: 'DMX_TRIGGER_SCENE'; sceneId: string }
+  | { action: 'DMX_TOGGLE_BLACKOUT' };
 
 export interface ServiceItem {
   id: string;
-  type: 'song' | 'bible' | 'notice' | 'media' | 'pix';
+  type: 'song' | 'bible' | 'notice' | 'media' | 'pix' | 'sermon' | 'outline';
   refId: string;
   label: string;
   subtitle?: string;
@@ -256,3 +584,82 @@ export interface WorshipService {
   items: ServiceItem[];
   updatedAt: number;
 }
+
+export interface EmetPairRequest {
+  requestId: string;
+  clientId: string;
+  deviceName: string;
+  ip: string;
+  createdAt: number;
+}
+
+export interface EmetAuthorizedDevice {
+  clientId: string;
+  deviceName: string;
+  ip: string;
+  approvedAt: number;
+  lastSeenAt: number;
+}
+
+export type DmxDriverMode = 'simulation' | 'open-dmx-ftdi' | 'enttec-pro';
+export type DmxFixtureProfile = 'rgbw-4ch' | 'dimmer-rgbw-5ch' | 'par-7ch';
+
+export interface DmxRgbwValues {
+  dimmer: number; // 0..255
+  r: number; // 0..255
+  g: number; // 0..255
+  b: number; // 0..255
+  w: number; // 0..255
+}
+
+export interface DmxZone {
+  id: string;
+  name: string;
+  startAddress: number; // 1..512
+  profile: DmxFixtureProfile;
+  enabled: boolean;
+}
+
+export interface DmxScene {
+  id: string;
+  name: string;
+  description?: string;
+  accentHex: string;
+  fadeSeconds: number;
+  masterDimmer: number; // 0..255
+  zones: Record<string, DmxRgbwValues>;
+  builtin?: boolean;
+}
+
+export interface DmxChase {
+  id: string;
+  name: string;
+  speedBpm: number;
+  effect: 'rainbow' | 'pulse' | 'wave' | 'strobe-sweep';
+  active: boolean;
+}
+
+export interface DmxLightingConfig {
+  driverMode: DmxDriverMode;
+  blackout: boolean;
+  masterDimmer: number; // 0..255
+  activeSceneId: string | null;
+  fadeSeconds: number;
+  syncWithBlackout: boolean;
+  logoSceneId: string | null;
+  zones: DmxZone[];
+  scenes: DmxScene[];
+  liveValues: Record<string, DmxRgbwValues>;
+  chases: DmxChase[];
+  activeChaseId: string | null;
+  rgbCalibration: {
+    r: number; // 0..255
+    g: number; // 0..255
+    b: number; // 0..255
+    w: number; // 0..255
+  };
+  midiEnabled: boolean;
+  midiMappings: Record<string, { type: 'cc' | 'note'; number: number }>;
+}
+
+

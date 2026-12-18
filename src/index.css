@@ -4,6 +4,8 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-serif: "Playfair Display", Georgia, serif;
+  --font-script: "Dancing Script", "Playfair Display", cursive;
+  --font-classic: "Cinzel", "Playfair Display", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-studio-bg: #090C10;
@@ -89,12 +91,32 @@
   }
 }
 
+@keyframes emphasis-worship-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.22));
+  }
+  50% {
+    opacity: 0.64;
+    transform: scale(1.045);
+    filter: drop-shadow(0 0 34px rgba(255, 255, 255, 0.78));
+  }
+}
+
 .anim-cinematic-line {
   animation: kinetic-line-in 680ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .anim-cinematic-serif {
   animation: kinetic-serif-bloom 820ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+
+.anim-emphasis-pulse {
+  display: inline-block;
+  animation: emphasis-worship-pulse 1.85s ease-in-out infinite;
+  will-change: transform, opacity, filter;
 }
 
 .anim-dissolve {
@@ -112,6 +134,7 @@
 @media (prefers-reduced-motion: reduce) {
   .anim-cinematic-line,
   .anim-cinematic-serif,
+  .anim-emphasis-pulse,
   .anim-dissolve,
   .anim-slide,
   .anim-lower-third {
@@ -126,6 +149,20 @@
 
 .font-display-sans {
   font-family: var(--font-sans);
+}
+
+.font-worship-script {
+  font-family: var(--font-script);
+}
+
+.font-classic-serif {
+  font-family: var(--font-classic);
+}
+
+.text-outline-worship {
+  color: transparent;
+  -webkit-text-stroke: 0.032em rgba(255, 255, 255, 0.92);
+  paint-order: stroke fill;
 }
 
 .tabular-nums {

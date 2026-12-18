@@ -1,9 +1,13 @@
+import { createDefaultDmxConfig } from '../data/defaultDmx';
 import { DEFAULT_NOTICES } from '../data/defaultNotices';
 import { DEFAULT_SONGS } from '../data/defaultSongs';
 import type {
+  DmxLightingConfig,
+  EmetOutline,
   LiveOutputState,
   NoticeItem,
   PixOfferConfig,
+  RecentHistoryItem,
   ServiceItem,
   Song,
   WorshipService,
@@ -16,6 +20,9 @@ export const NOTICES_STORAGE_KEY = 'lumina_notices_v1';
 export const SERVICE_STORAGE_KEY = 'lumina_service_order_v1';
 export const SERVICES_STORAGE_KEY = 'lumina_services_v2';
 export const PIX_CONFIG_STORAGE_KEY = 'lumina_pix_config_v1';
+export const RECENT_HISTORY_STORAGE_KEY = 'lumina_recent_history_v1';
+export const EMET_OUTLINES_STORAGE_KEY = 'lumina_emet_outlines_v1';
+export const DMX_CONFIG_STORAGE_KEY = 'lumina_dmx_config_v1';
 
 export const DEFAULT_PIX_CONFIG: PixOfferConfig = {
   headline: 'Dízimos e Ofertas',
@@ -49,6 +56,8 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
             songId: firstSong.id,
             songTitle: firstSong.title,
             artist: firstSong.artist,
+            musicalKey: firstSong.musicalKey,
+            bpm: firstSong.bpm,
             slideIndex: 0,
             totalSlides: firstSong.slides.length,
             slide: firstSlide,
@@ -63,6 +72,7 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
       title: 'Dízimos e Ofertas',
       body: 'Chave PIX (CNPJ): 00.000.000/0001-00',
       category: 'oferta',
+      expiresAt: null,
     },
     countdown: {
       active: false,
@@ -83,16 +93,30 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
       allowOvertime: true,
     },
     stageAlert: null,
+    stageSettings: {
+      fontScale: 1.0,
+      showClock: true,
+      showNextSlide: true,
+      showPreacherTimer: true,
+      showChords: true,
+      theme: 'obsidian',
+    },
     settings: {
-      themeId: 'esmeralda-sagrada',
+      themeId: 'gloria-royal',
       customMediaId: null,
       motionSpeed: 1.0,
       scrimOpacity: 0.32,
       fontScale: 1.0,
+      verticalPosition: 'center',
+      textShadowStrength: 0.6,
+      autoSplitLongVerses: true,
       transition: 'cinematic',
       typographyStyle: 'editorial',
       churchName: 'Lumina Worship',
       churchSubtitle: 'BEM-VINDOS',
+      churchLogoId: null,
+      showChurchNameWithLogo: true,
+      logoWatermark: false,
     },
   };
 }
@@ -217,6 +241,74 @@ export function savePixConfig(config: PixOfferConfig) {
   }
 }
 
+export function loadRecentHistory(): RecentHistoryItem[] {
+  try {
+    const raw = localStorage.getItem(RECENT_HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RecentHistoryItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentHistory(items: RecentHistoryItem[]) {
+  try {
+    localStorage.setItem(RECENT_HISTORY_STORAGE_KEY, JSON.stringify(items.slice(0, 12)));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadEmetOutlines(): EmetOutline[] {
+  try {
+    const raw = localStorage.getItem(EMET_OUTLINES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as EmetOutline[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveEmetOutlines(outlines: EmetOutline[]) {
+  try {
+    localStorage.setItem(EMET_OUTLINES_STORAGE_KEY, JSON.stringify(outlines));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadDmxConfig(): DmxLightingConfig {
+  const defaults = createDefaultDmxConfig();
+  try {
+    const raw = localStorage.getItem(DMX_CONFIG_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<DmxLightingConfig>;
+    return {
+      ...defaults,
+      ...parsed,
+      zones: Array.isArray(parsed.zones) && parsed.zones.length > 0 ? parsed.zones : defaults.zones,
+      scenes:
+        Array.isArray(parsed.scenes) && parsed.scenes.length > 0 ? parsed.scenes : defaults.scenes,
+      liveValues:
+        parsed.liveValues && typeof parsed.liveValues === 'object'
+          ? parsed.liveValues
+          : defaults.liveValues,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveDmxConfig(config: DmxLightingConfig) {
+  try {
+    localStorage.setItem(DMX_CONFIG_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // ignore
+  }
+}
+
 export interface ChurchBackupPayload {
   format: 'lumina-worship-backup';
   version: 3;
@@ -289,6 +381,10 @@ export function loadLiveState(fallbackSongs: Song[] = DEFAULT_SONGS): LiveOutput
         lowerThird: {
           ...defaults.lowerThird,
           ...(parsed.lowerThird ?? {}),
+        },
+        stageSettings: {
+          ...defaults.stageSettings,
+          ...(parsed.stageSettings ?? {}),
         },
         settings: {
           ...defaults.settings,

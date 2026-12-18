@@ -3,6 +3,7 @@ import {
   Bell,
   Clock,
   Megaphone,
+  Monitor,
   Pause,
   Play,
   Plus,
@@ -19,6 +20,8 @@ import type {
   NoticeCategory,
   NoticeItem,
   PreacherTimerState,
+  StageDisplaySettings,
+  StageTheme,
 } from '../../types/worship';
 
 interface NoticesWorkspaceProps {
@@ -47,6 +50,7 @@ interface NoticesWorkspaceProps {
     targetTimestamp?: number | null;
   }) => void;
   onUpdatePreacherTimer: (patch: Partial<PreacherTimerState>) => void;
+  onUpdateStageSettings: (patch: Partial<StageDisplaySettings>) => void;
   onSendStageAlert: (message: string | null) => void;
 }
 
@@ -90,6 +94,12 @@ function formatPreacherReadout(seconds: number): string {
   return `${isOver ? '+' : ''}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+const STAGE_THEMES: { id: StageTheme; label: string; desc: string }[] = [
+  { id: 'obsidian', label: 'Preto Puro', desc: 'Fundo preto com texto branco nítido' },
+  { id: 'high-contrast', label: 'Alto Contraste', desc: 'Letras amarelas de máxima leitura' },
+  { id: 'midnight-blue', label: 'Azul Noturno', desc: 'Fundo azul escuro suave aos olhos' },
+];
+
 export function NoticesWorkspace({
   notices,
   liveState,
@@ -108,6 +118,7 @@ export function NoticesWorkspace({
   onProjectFullNotice,
   onUpdateCountdown,
   onUpdatePreacherTimer,
+  onUpdateStageSettings,
   onSendStageAlert,
 }: NoticesWorkspaceProps) {
   const [title, setTitle] = useState('');
@@ -235,7 +246,7 @@ export function NoticesWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <Repeat className="h-4 w-4 text-emerald-400" />
+                  <Repeat className="h-4 w-4 text-blue-400" />
                   <h2 className="text-base font-semibold text-white">Carrossel Automático Pré-Culto</h2>
                 </div>
                 <p className="mt-0.5 text-xs text-[#8A96A6]">
@@ -249,7 +260,7 @@ export function NoticesWorkspace({
                 className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-xs font-semibold transition-colors disabled:opacity-40 ${
                   carouselActive
                     ? 'bg-amber-600 text-white hover:bg-amber-500'
-                    : 'bg-emerald-600 text-white hover:bg-emerald-500'
+                    : 'bg-blue-600 text-white hover:bg-blue-500'
                 }`}
               >
                 {carouselActive ? (
@@ -276,7 +287,7 @@ export function NoticesWorkspace({
                     onClick={() => onSetCarouselInterval(sec)}
                     className={`h-7 rounded-md px-2 font-mono text-xs tabular-nums transition-colors ${
                       carouselIntervalSec === sec
-                        ? 'border border-emerald-500/50 bg-emerald-600/20 font-semibold text-emerald-300'
+                        ? 'border border-blue-500/50 bg-blue-600/20 font-semibold text-blue-300'
                         : 'border border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:text-white'
                     }`}
                   >
@@ -322,12 +333,12 @@ export function NoticesWorkspace({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Título curto (ex: Estacionamento / Chave PIX)"
-                  className="h-9 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none sm:col-span-7"
+                  className="h-9 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none sm:col-span-7"
                 />
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as NoticeCategory)}
-                  className="h-9 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-emerald-500 focus:outline-none sm:col-span-5"
+                  className="h-9 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none sm:col-span-5"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -342,11 +353,11 @@ export function NoticesWorkspace({
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   placeholder="Mensagem do aviso (ex: Placa ABC-1234 favor comparecer ao pátio)"
-                  className="h-9 flex-1 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-emerald-500 focus:outline-none"
+                  className="h-9 flex-1 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-500"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Salvar
@@ -421,7 +432,7 @@ export function NoticesWorkspace({
                         onClick={() => onProjectFullNotice(notice)}
                         className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors ${
                           isFullActive
-                            ? 'bg-emerald-600 text-white'
+                            ? 'bg-blue-600 text-white'
                             : 'border border-[#222B36] bg-[#171E27] text-[#E2E8F0] hover:bg-[#1F2937]'
                         }`}
                       >
@@ -434,7 +445,7 @@ export function NoticesWorkspace({
                         onClick={() => onToggleCarouselNotice(notice.id)}
                         className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs transition-colors ${
                           inCarousel
-                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                            ? 'border-blue-500/50 bg-blue-500/15 text-blue-300'
                             : 'border-[#222B36] bg-[#090C10] text-[#8A96A6] hover:text-white'
                         }`}
                       >
@@ -455,7 +466,7 @@ export function NoticesWorkspace({
           <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Timer className="h-4 w-4 text-emerald-400" />
+                <Timer className="h-4 w-4 text-blue-400" />
                 <h2 className="text-base font-semibold text-white">Cronômetro de Pregação</h2>
               </div>
               <button
@@ -463,7 +474,7 @@ export function NoticesWorkspace({
                 onClick={() => onUpdatePreacherTimer({ active: !preacher.active })}
                 className={`h-8 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
                   preacher.active
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                    ? 'bg-blue-600 text-white hover:bg-blue-500'
                     : 'border border-[#222B36] bg-[#171E27] text-[#CBD5E1] hover:text-white'
                 }`}
               >
@@ -509,7 +520,7 @@ export function NoticesWorkspace({
                 <button
                   type="button"
                   onClick={() => handleAdjustPreacher(300)}
-                  className="h-8 rounded-md border border-[#222B36] bg-[#171E27] px-2.5 font-mono text-xs font-semibold text-emerald-300 hover:bg-[#1F2937]"
+                  className="h-8 rounded-md border border-[#222B36] bg-[#171E27] px-2.5 font-mono text-xs font-semibold text-blue-300 hover:bg-[#1F2937]"
                 >
                   +5m
                 </button>
@@ -524,7 +535,7 @@ export function NoticesWorkspace({
                   onClick={() => handleSetPreacherSeconds(p.seconds)}
                   className={`h-8 rounded-lg font-mono text-xs tabular-nums transition-colors ${
                     preacher.durationSeconds === p.seconds
-                      ? 'border border-emerald-500/50 bg-[#1F2A38] font-semibold text-emerald-300'
+                      ? 'border border-blue-500/50 bg-[#1F2A38] font-semibold text-blue-300'
                       : 'border border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:bg-[#171E27]'
                   }`}
                 >
@@ -540,7 +551,7 @@ export function NoticesWorkspace({
                 max={180}
                 value={customPreacherMin}
                 onChange={(e) => setCustomPreacherMin(e.target.value)}
-                className="h-8 w-20 rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-xs text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+                className="h-8 w-20 rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-xs text-white tabular-nums focus:border-blue-500 focus:outline-none"
               />
               <button
                 type="button"
@@ -568,7 +579,7 @@ export function NoticesWorkspace({
                 <button
                   type="button"
                   onClick={handleStartPreacher}
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-500"
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 text-xs font-semibold text-white hover:bg-blue-500"
                 >
                   <Play className="h-3.5 w-3.5" />
                   Iniciar no Palco
@@ -589,7 +600,7 @@ export function NoticesWorkspace({
           <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-emerald-400" />
+                <Clock className="h-4 w-4 text-blue-400" />
                 <h2 className="text-base font-semibold text-white">Contagem Regressiva (Telão)</h2>
               </div>
               <button
@@ -597,7 +608,7 @@ export function NoticesWorkspace({
                 onClick={() => onUpdateCountdown({ active: !liveState.countdown.active })}
                 className={`h-8 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
                   liveState.countdown.active
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                    ? 'bg-blue-600 text-white hover:bg-blue-500'
                     : 'border border-[#222B36] bg-[#171E27] text-[#CBD5E1] hover:text-white'
                 }`}
               >
@@ -612,7 +623,7 @@ export function NoticesWorkspace({
                   type="text"
                   value={liveState.countdown.headline}
                   onChange={(e) => onUpdateCountdown({ headline: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
                 />
               </div>
               <div>
@@ -621,7 +632,7 @@ export function NoticesWorkspace({
                   type="text"
                   value={liveState.countdown.subtext}
                   onChange={(e) => onUpdateCountdown({ subtext: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
@@ -635,7 +646,7 @@ export function NoticesWorkspace({
                       onClick={() => handleSetCountdownSeconds(p.seconds)}
                       className={`h-8 rounded-lg font-mono text-xs tabular-nums transition-colors ${
                         liveState.countdown.durationSeconds === p.seconds
-                          ? 'bg-[#1F2A38] font-semibold text-emerald-300 border border-emerald-500/40'
+                          ? 'bg-[#1F2A38] font-semibold text-blue-300 border border-blue-500/40'
                           : 'border border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:bg-[#171E27]'
                       }`}
                     >
@@ -652,7 +663,7 @@ export function NoticesWorkspace({
                   max={180}
                   value={customMinutes}
                   onChange={(e) => setCustomMinutes(e.target.value)}
-                  className="h-9 w-24 rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white tabular-nums focus:border-emerald-500 focus:outline-none"
+                  className="h-9 w-24 rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white tabular-nums focus:border-blue-500 focus:outline-none"
                 />
                 <button
                   type="button"
@@ -680,7 +691,7 @@ export function NoticesWorkspace({
                   <button
                     type="button"
                     onClick={handleStartCountdown}
-                    className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-500"
+                    className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 text-xs font-semibold text-white hover:bg-blue-500"
                   >
                     <Play className="h-3.5 w-3.5" />
                     Iniciar e Projetar
@@ -762,6 +773,100 @@ export function NoticesWorkspace({
                 <span className="font-semibold">Ativo no palco:</span> {liveState.stageAlert.message}
               </div>
             )}
+          </div>
+
+          {/* Stage Return Layout & Size Customizer */}
+          <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
+            <div className="flex items-center gap-2">
+              <Monitor className="h-4 w-4 text-blue-400" />
+              <h2 className="text-base font-semibold text-white">Layout da Tela de Palco</h2>
+            </div>
+            <p className="mt-1 text-xs text-[#8A96A6]">
+              Ajusta ao vivo o tamanho do texto, tema de contraste e elementos visíveis no monitor de retorno.
+            </p>
+
+            <div className="mt-4 space-y-4">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="text-[#CBD5E1]">Tamanho da Letra no Palco</span>
+                  <span className="font-mono text-[#8A96A6] tabular-nums">
+                    {Math.round((liveState.stageSettings?.fontScale ?? 1) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.75}
+                  max={1.4}
+                  step={0.05}
+                  value={liveState.stageSettings?.fontScale ?? 1}
+                  onChange={(e) => onUpdateStageSettings({ fontScale: Number(e.target.value) })}
+                  className="w-full accent-blue-500"
+                />
+              </div>
+
+              <div>
+                <div className="mb-1.5 text-xs text-[#CBD5E1]">Esquema de Cores do Palco</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {STAGE_THEMES.map((st) => {
+                    const active = (liveState.stageSettings?.theme ?? 'obsidian') === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => onUpdateStageSettings({ theme: st.id })}
+                        title={st.desc}
+                        className={`h-8 rounded-lg border px-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                          active
+                            ? 'border-blue-500 bg-blue-600/20 text-white'
+                            : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:bg-[#171E27]'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 border-t border-[#1E2733] pt-3 text-xs text-[#CBD5E1] sm:grid-cols-4">
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={liveState.stageSettings?.showClock ?? true}
+                    onChange={(e) => onUpdateStageSettings({ showClock: e.target.checked })}
+                    className="h-3.5 w-3.5 rounded accent-blue-500"
+                  />
+                  Relógio
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={liveState.stageSettings?.showNextSlide ?? true}
+                    onChange={(e) => onUpdateStageSettings({ showNextSlide: e.target.checked })}
+                    className="h-3.5 w-3.5 rounded accent-blue-500"
+                  />
+                  Próximo slide
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={liveState.stageSettings?.showPreacherTimer ?? true}
+                    onChange={(e) => onUpdateStageSettings({ showPreacherTimer: e.target.checked })}
+                    className="h-3.5 w-3.5 rounded accent-blue-500"
+                  />
+                  Cronômetro
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={liveState.stageSettings?.showChords ?? true}
+                    onChange={(e) => onUpdateStageSettings({ showChords: e.target.checked })}
+                    className="h-3.5 w-3.5 rounded accent-blue-500"
+                  />
+                  Tom, BPM e Cifras
+                </label>
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import type { SlideAlignment, SongSlide } from '../types/worship';
+import type { SlideAlignment, Song, SongSlide } from '../types/worship';
 
 const PORTUGUESE_STOPWORDS = new Set([
   'o', 'a', 'os', 'as', 'um', 'uma', 'uns', 'umas',
@@ -172,13 +172,15 @@ export function parseKineticSlide(slide: SongSlide, slideIndex: number): Kinetic
 const CHORD_TOKEN_REGEX =
   /^[A-G](#|b)?(m|maj|min|dim|aug|sus|add)?\d*(?:(?:\/|\()[A-G](#|b)?\d*[+-]?\d*\)?)*$/i;
 
+const INLINE_CHORD_TAG_REGEX = /\[([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b)?)?(?:\([^)]+\))?)\]/g;
+
 /**
  * Returns true if a line looks purely like guitar chords (e.g. from Cifra Club).
  */
 export function isChordLine(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return false;
-  if (/^\[?(intro|solo|riff|tab|tom|capo|bpm|afinação)/i.test(trimmed)) return false;
+  if (/^\[?(intro|solo|riff|tab|tom|capo|bpm|tempo|andamento|afinação)/i.test(trimmed)) return false;
 
   const parts = trimmed.split(/[\s|,–-]+/).filter(Boolean);
   if (parts.length === 0) return false;
@@ -196,6 +198,34 @@ export function isChordLine(line: string): boolean {
 
 const SECTION_HEADER_REGEX =
   /^\[?\s*(verso|estrofe|refrão|refrao|coro|pré-refrão|pre-refrao|ponte|bridge|chorus|verse|intro|introdução|introducao|final|outro|declaração|declaracao|espontâneo|espontaneo|interlúdio|interludio|tag|parte)\s*[\dA-Za-z]*\s*\]?:?$/i;
+
+export function extractMusicMetadataFromRaw(rawText: string): {
+  musicalKey?: string;
+  bpm?: number;
+} {
+  let musicalKey: string | undefined;
+  let bpm: number | undefined;
+
+  const keyMatch = rawText.match(
+    /(?:^|\n)\s*(?:tom|key|tonalidade)\s*[:=-]\s*([A-Ga-g](?:#|b)?(?:m|maj7|m7|dim|sus\d?)?)/i
+  );
+  if (keyMatch?.[1]) {
+    const rawKey = keyMatch[1].trim();
+    musicalKey = rawKey.charAt(0).toUpperCase() + rawKey.slice(1);
+  }
+
+  const bpmMatch =
+    rawText.match(/(?:^|\n)\s*(?:bpm|andamento|tempo)\s*[:=-]\s*(\d{2,3})\b/i) ??
+    rawText.match(/\b(\d{2,3})\s*bpm\b/i);
+  if (bpmMatch?.[1]) {
+    const parsedBpm = Number(bpmMatch[1]);
+    if (parsedBpm >= 35 && parsedBpm <= 240) {
+      bpm = parsedBpm;
+    }
+  }
+
+  return { musicalKey, bpm };
+}
 
 function splitLongLine(line: string): string[] {
   const words = line.trim().split(/\s+/).filter(Boolean);
@@ -225,7 +255,8 @@ function splitLongLine(line: string): string[] {
 
 /**
  * Converts pasted or imported raw lyrics into punchy, short slides optimized for
- * the kinetic editorial typography engine.
+ * the kinetic editorial typography engine, while preserving detected chords on each slide
+ * for the Band Stage Return screen.
  */
 export function parseRawLyricsToSlides(
   rawText: string,
@@ -239,6 +270,7 @@ export function parseRawLyricsToSlides(
 
   const slides: SongSlide[] = [];
   let currentSection: string | undefined;
+  let pendingChords: string | undefined;
   let slideCounter = 0;
 
   for (const rawLine of lines) {
@@ -246,29 +278,167 @@ export function parseRawLyricsToSlides(
     if (!trimmed) continue;
 
     // Skip Cifra Club / web metadata noise
-    if (/^(tom:|capotraste|cifra club|composição:|composicao:)/i.test(trimmed)) continue;
+    if (/^(tom:|key:|tonalidade:|bpm:|tempo:|andamento:|capotraste|cifra club|composição:|composicao:)/i.test(trimmed)) {
+      continue;
+    }
 
     if (SECTION_HEADER_REGEX.test(trimmed)) {
       currentSection = trimmed.replace(/^\[|\]$|:$/g, '').trim();
+      pendingChords = undefined;
       continue;
     }
 
     if (stripChords && isChordLine(trimmed)) {
+      const compact = trimmed.replace(/\s+/g, ' ').trim();
+      pendingChords = pendingChords ? `${pendingChords}  ${compact}` : compact;
       continue;
     }
 
-    const segments = splitLongLines ? splitLongLine(trimmed) : [trimmed];
-    for (const seg of segments) {
-      if (!seg) continue;
+    // Extract inline ChordPro tags such as [G]Ele entrou em [D/F#]casa
+    let cleanLine = trimmed;
+    let inlineChords: string[] = [];
+    if (stripChords) {
+      cleanLine = trimmed
+        .replace(INLINE_CHORD_TAG_REGEX, (_, chordToken: string) => {
+          inlineChords.push(chordToken.trim());
+          return '';
+        })
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!cleanLine && inlineChords.length > 0) {
+        const compactInline = inlineChords.join('  ');
+        pendingChords = pendingChords ? `${pendingChords}  ${compactInline}` : compactInline;
+        continue;
+      }
+    }
+
+    const slideChords = [pendingChords, inlineChords.length > 0 ? inlineChords.join('  ') : undefined]
+      .filter(Boolean)
+      .join('  ')
+      .trim();
+    pendingChords = undefined;
+
+    const segments = splitLongLines ? splitLongLine(cleanLine) : [cleanLine];
+    segments.forEach((seg, segIdx) => {
+      if (!seg) return;
       slideCounter++;
       slides.push({
         id: `sl-${Date.now().toString(36)}-${slideCounter}-${Math.random().toString(36).slice(2, 6)}`,
         text: seg,
         section: currentSection,
+        chords: segIdx === 0 && slideChords ? slideChords : undefined,
         alignment: 'auto',
       });
-    }
+    });
   }
 
   return slides;
+}
+
+const SHARP_SCALE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLAT_SCALE = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const NOTE_TO_INDEX: Record<string, number> = {
+  C: 0,
+  'B#': 0,
+  'C#': 1,
+  Db: 1,
+  D: 2,
+  'D#': 3,
+  Eb: 3,
+  E: 4,
+  Fb: 4,
+  F: 5,
+  'E#': 5,
+  'F#': 6,
+  Gb: 6,
+  G: 7,
+  'G#': 8,
+  Ab: 8,
+  A: 9,
+  'A#': 10,
+  Bb: 10,
+  B: 11,
+  Cb: 11,
+};
+
+function transposeNoteRoot(noteRaw: string, semitones: number, preferFlats: boolean): string {
+  const normalized = noteRaw.charAt(0).toUpperCase() + noteRaw.slice(1);
+  const idx = NOTE_TO_INDEX[normalized];
+  if (idx === undefined) return noteRaw;
+  const targetIdx = (((idx + semitones) % 12) + 12) % 12;
+  return preferFlats ? FLAT_SCALE[targetIdx] : SHARP_SCALE[targetIdx];
+}
+
+export function transposeSingleChord(
+  chord: string,
+  semitones: number,
+  preferFlats = false
+): string {
+  if (!chord || semitones === 0) return chord;
+  const slashParts = chord.split('/');
+  const mainMatch = slashParts[0].match(/^([A-Ga-g](?:#|b)?)(.*)$/);
+  if (!mainMatch) return chord;
+
+  const useFlats = preferFlats || mainMatch[1].includes('b');
+  const nextRoot = transposeNoteRoot(mainMatch[1], semitones, useFlats);
+  const mainTransposed = `${nextRoot}${mainMatch[2]}`;
+
+  if (slashParts.length > 1) {
+    const bassMatch = slashParts[1].match(/^([A-Ga-g](?:#|b)?)(.*)$/);
+    if (bassMatch) {
+      const nextBass = transposeNoteRoot(bassMatch[1], semitones, useFlats || bassMatch[1].includes('b'));
+      return `${mainTransposed}/${nextBass}${bassMatch[2]}`;
+    }
+  }
+  return mainTransposed;
+}
+
+export function transposeMusicalKey(key: string, semitones: number): string {
+  const trimmed = key.trim();
+  if (!trimmed || semitones === 0) return trimmed;
+  return transposeSingleChord(trimmed, semitones, trimmed.includes('b'));
+}
+
+export function transposeChordLine(
+  chordLine: string,
+  semitones: number,
+  preferFlats = false
+): string {
+  if (!chordLine || semitones === 0) return chordLine;
+  return chordLine.replace(/[A-Ga-g](?:#|b)?[^\s|,–-]*/g, (token) => {
+    const cleaned = token.replace(/[()[\]]/g, '');
+    if (!CHORD_TOKEN_REGEX.test(cleaned)) return token;
+    return token.replace(cleaned, transposeSingleChord(cleaned, semitones, preferFlats));
+  });
+}
+
+export function transposeRawLyricsChords(rawText: string, semitones: number): string {
+  if (!rawText || semitones === 0) return rawText;
+  const preferFlats = /\b[A-G]b/.test(rawText);
+  return rawText
+    .split('\n')
+    .map((line) => {
+      if (isChordLine(line)) {
+        return transposeChordLine(line, semitones, preferFlats);
+      }
+      return line.replace(INLINE_CHORD_TAG_REGEX, (_m, chordToken: string) => {
+        return `[${transposeSingleChord(chordToken, semitones, preferFlats)}]`;
+      });
+    })
+    .join('\n');
+}
+
+export function transposeSongChords(song: Song, semitones: number): Song {
+  if (semitones === 0) return song;
+  const preferFlats = Boolean(song.musicalKey?.includes('b'));
+  return {
+    ...song,
+    musicalKey: song.musicalKey ? transposeMusicalKey(song.musicalKey, semitones) : song.musicalKey,
+    slides: song.slides.map((sl) =>
+      sl.chords
+        ? { ...sl, chords: transposeChordLine(sl.chords, semitones, preferFlats) }
+        : sl
+    ),
+    updatedAt: Date.now(),
+  };
 }

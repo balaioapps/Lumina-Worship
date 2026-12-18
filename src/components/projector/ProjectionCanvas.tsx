@@ -43,9 +43,15 @@ export function ProjectionCanvas({
   const [pixQrDataUrl, setPixQrDataUrl] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Resolve full-screen presentation media directly from IndexedDB so Operator Preview & Projector stay synced
-  const activeMediaId = state.content.kind === 'media' ? state.content.mediaId : null;
+  // Resolve full-screen presentation media, sermon slides & church logo directly from IndexedDB
+  const activeMediaId =
+    state.content.kind === 'media'
+      ? state.content.mediaId
+      : state.content.kind === 'sermon'
+        ? state.content.mediaId
+        : null;
   const presentationMedia = useCustomMediaUrl(activeMediaId);
+  const churchLogo = useCustomMediaUrl(state.settings.churchLogoId);
 
   // Countdown tick
   useEffect(() => {
@@ -123,6 +129,16 @@ export function ProjectionCanvas({
 
   const fontScale = state.settings.fontScale || 1;
   const transition = state.settings.transition;
+  const verticalPos = state.settings.verticalPosition || 'center';
+  const verticalAlignClass =
+    verticalPos === 'top'
+      ? 'justify-start pt-[9cqw]'
+      : verticalPos === 'bottom'
+        ? 'justify-end pb-[9cqw]'
+        : 'justify-center';
+
+  const shadowStrength = Math.max(0.2, Math.min(1, state.settings.textShadowStrength ?? 0.6));
+  const lyricTextShadow = `0 ${(0.35 + shadowStrength * 0.45).toFixed(2)}cqw ${(1.2 + shadowStrength * 2.1).toFixed(2)}cqw rgba(0,0,0,${(0.28 + shadowStrength * 0.62).toFixed(2)}), 0 0 ${(0.6 + shadowStrength * 1.1).toFixed(2)}cqw rgba(0,0,0,${(0.18 + shadowStrength * 0.48).toFixed(2)})`;
 
   const lineAnimClass =
     transition === 'cinematic'
@@ -147,20 +163,24 @@ export function ProjectionCanvas({
     state.content.kind === 'song'
       ? `song-${state.content.songId}-${state.content.slide.id}-${state.content.slide.text}-${state.content.slide.emphasisIndex ?? 'auto'}-${state.content.slide.alignment ?? 'auto'}`
       : state.content.kind === 'bible'
-        ? `bible-${state.content.translation}-${state.content.secondaryTranslation ?? 'single'}-${state.content.bookId}-${state.content.chapter}-${state.content.startVerse}-${state.content.endVerse}`
-        : state.content.kind === 'notice'
-          ? `notice-${state.content.noticeId}-${state.content.title}-${state.content.body}`
-          : state.content.kind === 'media'
-            ? `media-${state.content.mediaId}-${state.content.fit}`
-            : state.content.kind === 'pix'
-              ? `pix-${state.content.config.pixKey}-${state.content.config.headline}`
-              : 'idle';
+        ? `bible-${state.content.translation}-${state.content.secondaryTranslation ?? 'single'}-${state.content.bookId}-${state.content.chapter}-${state.content.startVerse}-${state.content.endVerse}-${state.content.partIndex ?? 0}`
+        : state.content.kind === 'outline'
+          ? `outline-${state.content.outlineId}-${state.content.blockIndex}-${state.content.headline}-${state.content.body ?? ''}`
+          : state.content.kind === 'notice'
+            ? `notice-${state.content.noticeId}-${state.content.title}-${state.content.body}`
+            : state.content.kind === 'media'
+              ? `media-${state.content.mediaId}-${state.content.fit}`
+              : state.content.kind === 'sermon'
+                ? `sermon-${state.content.deckId}-${state.content.slideIndex}-${state.content.fit}`
+                : state.content.kind === 'pix'
+                  ? `pix-${state.content.config.pixKey}-${state.content.config.headline}`
+                  : 'idle';
 
   const isFullscreenMediaStage =
     !state.clearText &&
     !state.countdown.active &&
     !state.logoMode &&
-    state.content.kind === 'media';
+    (state.content.kind === 'media' || state.content.kind === 'sermon');
 
   const renderPrimaryStage = () => {
     if (state.clearText) {
@@ -204,29 +224,94 @@ export function ProjectionCanvas({
       );
     }
 
-    // Logo / standby screen
+    // Logo / standby screen (with optional uploaded Church Logo image)
     if (state.logoMode || state.content.kind === 'idle') {
+      const showNameWithLogo = state.settings.showChurchNameWithLogo ?? true;
       return (
         <div
           key="logo-standby"
           className={`flex h-full w-full flex-col items-center justify-center px-[10cqw] text-center ${lineAnimClass}`}
         >
-          <span
-            className="font-display-sans font-extrabold uppercase tracking-[0.26em] text-white/75"
-            style={{ fontSize: `${(1.8 * fontScale).toFixed(2)}cqw` }}
-          >
-            {state.settings.churchSubtitle || 'BEM-VINDOS'}
-          </span>
-          <h1
-            className="font-editorial-serif italic font-bold text-white drop-shadow-[0_8px_36px_rgba(0,0,0,0.5)]"
-            style={{
-              fontSize: `${(8.6 * fontScale).toFixed(2)}cqw`,
-              lineHeight: 1.08,
-              marginTop: '1.2cqw',
-            }}
-          >
-            {state.settings.churchName || 'Lumina Worship'}
-          </h1>
+          {churchLogo.url ? (
+            <>
+              {state.settings.churchSubtitle && (
+                <span
+                  className="font-display-sans font-extrabold uppercase tracking-[0.26em] text-white/75"
+                  style={{
+                    fontSize: `${(1.65 * fontScale).toFixed(2)}cqw`,
+                    marginBottom: '2cqw',
+                  }}
+                >
+                  {state.settings.churchSubtitle}
+                </span>
+              )}
+              <img
+                src={churchLogo.url}
+                alt={state.settings.churchName || 'Logo da igreja'}
+                className="object-contain drop-shadow-[0_12px_40px_rgba(0,0,0,0.58)]"
+                style={{
+                  maxHeight: showNameWithLogo ? '26cqw' : '36cqw',
+                  maxWidth: '56cqw',
+                }}
+              />
+              {showNameWithLogo && state.settings.churchName && (
+                <h1
+                  className="font-editorial-serif italic font-bold text-white"
+                  style={{
+                    fontSize: `${(4.8 * fontScale).toFixed(2)}cqw`,
+                    lineHeight: 1.1,
+                    marginTop: '2.2cqw',
+                    textShadow: lyricTextShadow,
+                  }}
+                >
+                  {state.settings.churchName}
+                </h1>
+              )}
+            </>
+          ) : (
+            <>
+              <span
+                className="font-display-sans font-extrabold uppercase tracking-[0.26em] text-white/75"
+                style={{ fontSize: `${(1.8 * fontScale).toFixed(2)}cqw` }}
+              >
+                {state.settings.churchSubtitle || 'BEM-VINDOS'}
+              </span>
+              <h1
+                className="font-editorial-serif italic font-bold text-white"
+                style={{
+                  fontSize: `${(8.6 * fontScale).toFixed(2)}cqw`,
+                  lineHeight: 1.08,
+                  marginTop: '1.2cqw',
+                  textShadow: lyricTextShadow,
+                }}
+              >
+                {state.settings.churchName || 'Lumina Worship'}
+              </h1>
+            </>
+          )}
+        </div>
+      );
+    }
+
+    // Full-screen Sermon Slide (PDF page or Image slide)
+    if (state.content.kind === 'sermon') {
+      const fitClass = state.content.fit === 'cover' ? 'object-cover' : 'object-contain';
+      return (
+        <div
+          key={contentKey}
+          className={`flex h-full w-full items-center justify-center bg-black ${lineAnimClass}`}
+        >
+          {presentationMedia.url ? (
+            <img
+              src={presentationMedia.url}
+              alt={`${state.content.deckName} — Slide ${state.content.slideIndex + 1}`}
+              className={`h-full w-full ${fitClass}`}
+            />
+          ) : (
+            <div className="text-center text-white/60" style={{ fontSize: '2cqw' }}>
+              Carregando slide da pregação...
+            </div>
+          )}
         </div>
       );
     }
@@ -276,7 +361,7 @@ export function ProjectionCanvas({
         >
           <div className="flex min-w-0 flex-1 flex-col items-start text-left">
             <span
-              className="font-display-sans font-extrabold uppercase tracking-[0.24em] text-emerald-300"
+              className="font-display-sans font-extrabold uppercase tracking-[0.24em] text-blue-300"
               style={{ fontSize: `${(1.55 * fontScale).toFixed(2)}cqw` }}
             >
               CONTRIBUIÇÃO VIA PIX
@@ -310,7 +395,7 @@ export function ProjectionCanvas({
               style={{ maxWidth: '50cqw' }}
             >
               <div
-                className="font-display-sans font-bold uppercase tracking-[0.18em] text-emerald-300/90"
+                className="font-display-sans font-bold uppercase tracking-[0.18em] text-blue-300/90"
                 style={{ fontSize: `${(1.25 * fontScale).toFixed(2)}cqw` }}
               >
                 CHAVE PIX
@@ -387,7 +472,9 @@ export function ProjectionCanvas({
     if (state.content.kind === 'song') {
       const kinetic = parseKineticSlide(state.content.slide, state.content.slideIndex);
       const typoStyle = state.settings.typographyStyle || 'editorial';
-      const isLeft = typoStyle === 'editorial' && kinetic.resolvedAlignment === 'left';
+      const isLeft =
+        (typoStyle === 'editorial' || typoStyle === 'editorial-pulse') &&
+        kinetic.resolvedAlignment === 'left';
       const plainLine = kinetic.tokens.join(' ');
 
       const charCount = state.content.slide.text.length;
@@ -399,14 +486,15 @@ export function ProjectionCanvas({
         return (
           <div
             key={`${contentKey}-minimal`}
-            className="flex h-full w-full flex-col items-center justify-center px-[9cqw] text-center"
+            className={`flex h-full w-full flex-col items-center px-[9cqw] text-center ${verticalAlignClass}`}
           >
             <p
-              className={`max-w-[82cqw] font-display-sans font-medium tracking-[-0.015em] text-white/95 drop-shadow-[0_4px_24px_rgba(0,0,0,0.45)] ${lineAnimClass}`}
+              className={`max-w-[82cqw] font-display-sans font-medium tracking-[-0.015em] text-white/95 ${lineAnimClass}`}
               style={{
                 fontSize: `${mainSize.toFixed(2)}cqw`,
                 lineHeight: 1.24,
                 textWrap: 'balance',
+                textShadow: lyricTextShadow,
               }}
             >
               {kinetic.tokens.map((tok, idx) => {
@@ -432,7 +520,7 @@ export function ProjectionCanvas({
         return (
           <div
             key={`${contentKey}-cinema`}
-            className="flex h-full w-full flex-col items-center justify-center px-[9cqw] text-center"
+            className={`flex h-full w-full flex-col items-center px-[9cqw] text-center ${verticalAlignClass}`}
           >
             {state.content.slide.section && (
               <span
@@ -443,11 +531,12 @@ export function ProjectionCanvas({
               </span>
             )}
             <p
-              className={`max-w-[82cqw] font-editorial-serif font-semibold text-white drop-shadow-[0_8px_32px_rgba(0,0,0,0.52)] ${serifAnimClass}`}
+              className={`max-w-[82cqw] font-editorial-serif font-semibold text-white ${serifAnimClass}`}
               style={{
                 fontSize: `${serifMain.toFixed(2)}cqw`,
                 lineHeight: 1.15,
                 textWrap: 'balance',
+                textShadow: lyricTextShadow,
               }}
             >
               {kinetic.tokens.map((tok, idx) => {
@@ -470,14 +559,15 @@ export function ProjectionCanvas({
         return (
           <div
             key={`${contentKey}-bold`}
-            className="flex h-full w-full flex-col items-center justify-center px-[8cqw] text-center"
+            className={`flex h-full w-full flex-col items-center px-[8cqw] text-center ${verticalAlignClass}`}
           >
             <p
-              className={`max-w-[86cqw] font-display-sans font-extrabold uppercase tracking-[0.04em] text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.68)] ${lineAnimClass}`}
+              className={`max-w-[86cqw] font-display-sans font-extrabold uppercase tracking-[0.04em] text-white ${lineAnimClass}`}
               style={{
                 fontSize: `${boldSize.toFixed(2)}cqw`,
                 lineHeight: 1.14,
                 textWrap: 'balance',
+                textShadow: lyricTextShadow,
               }}
             >
               {plainLine}
@@ -486,25 +576,251 @@ export function ProjectionCanvas({
         );
       }
 
-      // Style 1 (Default): Editorial Cinético — exact video style
+      // Style 5: Manuscrito / Caligrafia de Adoração
+      if (typoStyle === 'script') {
+        const ctxSize = 2.75 * fontScale * lengthFactor;
+        const scriptSize = 10.4 * fontScale * lengthFactor;
+        const fullScriptSize = 7.4 * fontScale * lengthFactor;
+
+        return (
+          <div
+            key={`${contentKey}-script`}
+            className={`flex h-full w-full flex-col items-center px-[8cqw] text-center ${verticalAlignClass}`}
+          >
+            {kinetic.emphasisWord ? (
+              <div className="flex max-w-[86cqw] flex-col items-center">
+                {kinetic.prefix && (
+                  <div
+                    className={`font-display-sans font-semibold uppercase tracking-[0.16em] text-white/85 ${lineAnimClass}`}
+                    style={{
+                      fontSize: `${ctxSize.toFixed(2)}cqw`,
+                      lineHeight: 1.25,
+                      textWrap: 'balance',
+                      textShadow: lyricTextShadow,
+                    }}
+                  >
+                    {kinetic.prefix}
+                  </div>
+                )}
+                <div
+                  className={`font-worship-script font-bold text-white ${serifAnimClass}`}
+                  style={{
+                    fontSize: `${scriptSize.toFixed(2)}cqw`,
+                    lineHeight: 1.08,
+                    marginTop: kinetic.prefix ? `${(0.02 * scriptSize).toFixed(2)}cqw` : '0',
+                    marginBottom: kinetic.suffix ? `${(0.14 * scriptSize).toFixed(2)}cqw` : '0',
+                    paddingLeft: '0.12em',
+                    paddingRight: '0.18em',
+                    textShadow: lyricTextShadow,
+                  }}
+                >
+                  {kinetic.emphasisWord}
+                </div>
+                {kinetic.suffix && (
+                  <div
+                    className={`font-display-sans font-semibold uppercase tracking-[0.16em] text-white/85 ${lineAnimClass}`}
+                    style={{
+                      fontSize: `${ctxSize.toFixed(2)}cqw`,
+                      lineHeight: 1.25,
+                      textWrap: 'balance',
+                      textShadow: lyricTextShadow,
+                    }}
+                  >
+                    {kinetic.suffix}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p
+                className={`max-w-[86cqw] font-worship-script font-bold text-white ${serifAnimClass}`}
+                style={{
+                  fontSize: `${fullScriptSize.toFixed(2)}cqw`,
+                  lineHeight: 1.16,
+                  textWrap: 'balance',
+                  textShadow: lyricTextShadow,
+                }}
+              >
+                {plainLine}
+              </p>
+            )}
+          </div>
+        );
+      }
+
+      // Style 6: Moderno com Contorno (Outline + Sólido)
+      if (typoStyle === 'outline') {
+        const outlineSize = 5.65 * fontScale * lengthFactor;
+        const focusIdx =
+          kinetic.emphasisIndex >= 0
+            ? kinetic.emphasisIndex
+            : Math.floor(kinetic.tokens.length / 2);
+        return (
+          <div
+            key={`${contentKey}-outline`}
+            className={`flex h-full w-full flex-col items-center px-[7.5cqw] text-center ${verticalAlignClass}`}
+          >
+            <p
+              className={`max-w-[88cqw] font-display-sans font-extrabold uppercase tracking-[0.03em] ${lineAnimClass}`}
+              style={{
+                fontSize: `${outlineSize.toFixed(2)}cqw`,
+                lineHeight: 1.14,
+                textWrap: 'balance',
+              }}
+            >
+              {kinetic.tokens.map((tok, idx) => {
+                const isSolid = idx === focusIdx;
+                return (
+                  <span
+                    key={idx}
+                    className={isSolid ? 'text-white' : 'text-outline-worship'}
+                    style={{ textShadow: lyricTextShadow }}
+                  >
+                    {idx > 0 ? ' ' : ''}
+                    {tok}
+                  </span>
+                );
+              })}
+            </p>
+          </div>
+        );
+      }
+
+      // Style 7: Clássico Solene com Versalete Elegante
+      if (typoStyle === 'classic') {
+        const classicSize = 4.65 * fontScale * lengthFactor;
+        return (
+          <div
+            key={`${contentKey}-classic`}
+            className={`flex h-full w-full flex-col items-center px-[9cqw] text-center ${verticalAlignClass}`}
+          >
+            <div
+              className={`mb-[2cqw] h-[0.14cqw] w-[11cqw] bg-white/45 ${lineAnimClass}`}
+              aria-hidden="true"
+            />
+            <p
+              className={`max-w-[82cqw] font-classic-serif font-semibold uppercase tracking-[0.09em] text-white ${serifAnimClass}`}
+              style={{
+                fontSize: `${classicSize.toFixed(2)}cqw`,
+                lineHeight: 1.28,
+                textWrap: 'balance',
+                textShadow: lyricTextShadow,
+              }}
+            >
+              {kinetic.tokens.map((tok, idx) => {
+                const isEmph = idx === kinetic.emphasisIndex;
+                return (
+                  <span
+                    key={idx}
+                    className={isEmph ? 'font-bold text-white' : 'text-white/86'}
+                  >
+                    {idx > 0 ? ' ' : ''}
+                    {tok}
+                  </span>
+                );
+              })}
+            </p>
+            <div
+              className={`mt-[2cqw] h-[0.14cqw] w-[11cqw] bg-white/45 ${lineAnimClass}`}
+              aria-hidden="true"
+            />
+          </div>
+        );
+      }
+
+      // Style 8: Destaque com Faixa Luminosa por Trás
+      if (typoStyle === 'highlight') {
+        const hlSize = 4.85 * fontScale * lengthFactor;
+        const focusIdx = kinetic.emphasisIndex;
+        const ribbonBg = `${theme.glowColor}cc`;
+        const ribbonBorder = `${theme.accentColor}88`;
+
+        return (
+          <div
+            key={`${contentKey}-highlight`}
+            className={`flex h-full w-full flex-col items-center px-[8cqw] text-center ${verticalAlignClass}`}
+          >
+            {focusIdx >= 0 ? (
+              <p
+                className={`max-w-[84cqw] font-display-sans font-extrabold tracking-[-0.01em] text-white/92 ${lineAnimClass}`}
+                style={{
+                  fontSize: `${hlSize.toFixed(2)}cqw`,
+                  lineHeight: 1.38,
+                  textWrap: 'balance',
+                  textShadow: lyricTextShadow,
+                }}
+              >
+                {kinetic.tokens.map((tok, idx) => {
+                  const isEmph = idx === focusIdx;
+                  if (!isEmph) {
+                    return (
+                      <span key={idx}>
+                        {idx > 0 ? ' ' : ''}
+                        {tok}
+                      </span>
+                    );
+                  }
+                  return (
+                    <span key={idx}>
+                      {idx > 0 ? ' ' : ''}
+                      <span
+                        className="inline-block rounded-[0.7cqw] px-[1.35cqw] py-[0.12cqw] text-white shadow-[0_8px_30px_rgba(0,0,0,0.45)]"
+                        style={{
+                          backgroundColor: ribbonBg,
+                          border: `1px solid ${ribbonBorder}`,
+                        }}
+                      >
+                        {tok}
+                      </span>
+                    </span>
+                  );
+                })}
+              </p>
+            ) : (
+              <div
+                className={`max-w-[84cqw] rounded-[1cqw] px-[2.6cqw] py-[1.2cqw] shadow-[0_12px_36px_rgba(0,0,0,0.48)] ${lineAnimClass}`}
+                style={{
+                  backgroundColor: ribbonBg,
+                  border: `1px solid ${ribbonBorder}`,
+                }}
+              >
+                <p
+                  className="font-display-sans font-extrabold tracking-[-0.01em] text-white"
+                  style={{
+                    fontSize: `${hlSize.toFixed(2)}cqw`,
+                    lineHeight: 1.24,
+                    textWrap: 'balance',
+                    textShadow: lyricTextShadow,
+                  }}
+                >
+                  {plainLine}
+                </p>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      // Style 1 & 9: Editorial Cinético & Editorial Pulsante
       const sansSize = 3.25 * fontScale * lengthFactor;
       const serifSize = 10.6 * fontScale * lengthFactor;
+      const isPulseEditorial = typoStyle === 'editorial-pulse';
 
       return (
         <div
-          key={`${contentKey}-editorial`}
-          className={`flex h-full w-full flex-col justify-center ${
+          key={`${contentKey}-${typoStyle}`}
+          className={`flex h-full w-full flex-col ${verticalAlignClass} ${
             isLeft ? 'items-start px-[9.5cqw] text-left' : 'items-center px-[8cqw] text-center'
           }`}
         >
           <div className={`flex flex-col ${isLeft ? 'items-start max-w-[82cqw]' : 'items-center max-w-[86cqw]'}`}>
             {kinetic.prefix && (
               <div
-                className={`font-display-sans font-extrabold uppercase tracking-[0.04em] text-white/95 drop-shadow-[0_3px_18px_rgba(0,0,0,0.5)] ${lineAnimClass}`}
+                className={`font-display-sans font-extrabold uppercase tracking-[0.04em] text-white/95 ${lineAnimClass}`}
                 style={{
                   fontSize: `${sansSize.toFixed(2)}cqw`,
                   lineHeight: 1.18,
                   textWrap: 'balance',
+                  textShadow: lyricTextShadow,
                 }}
               >
                 {kinetic.prefix}
@@ -513,27 +829,33 @@ export function ProjectionCanvas({
 
             {kinetic.emphasisWord && (
               <div
-                className={`font-editorial-serif italic font-bold text-white drop-shadow-[0_8px_30px_rgba(0,0,0,0.48)] ${serifAnimClass}`}
+                className={`font-editorial-serif italic font-bold text-white ${serifAnimClass}`}
                 style={{
                   fontSize: `${serifSize.toFixed(2)}cqw`,
-                  lineHeight: 0.96,
+                  lineHeight: 1.04,
                   letterSpacing: '-0.015em',
-                  marginTop: kinetic.prefix ? '0.25cqw' : '0',
-                  marginBottom: kinetic.suffix ? '0.65cqw' : '0',
+                  marginTop: kinetic.prefix ? `${(0.02 * serifSize).toFixed(2)}cqw` : '0',
+                  marginBottom: kinetic.suffix ? `${(0.16 * serifSize).toFixed(2)}cqw` : '0',
                   paddingRight: '0.18em',
+                  textShadow: lyricTextShadow,
                 }}
               >
-                {kinetic.emphasisWord}
+                {isPulseEditorial ? (
+                  <span className="anim-emphasis-pulse">{kinetic.emphasisWord}</span>
+                ) : (
+                  kinetic.emphasisWord
+                )}
               </div>
             )}
 
             {kinetic.suffix && (
               <div
-                className={`font-display-sans font-extrabold uppercase tracking-[0.04em] text-white/95 drop-shadow-[0_3px_18px_rgba(0,0,0,0.5)] ${lineAnimClass}`}
+                className={`font-display-sans font-extrabold uppercase tracking-[0.04em] text-white/95 ${lineAnimClass}`}
                 style={{
                   fontSize: `${sansSize.toFixed(2)}cqw`,
                   lineHeight: 1.18,
                   textWrap: 'balance',
+                  textShadow: lyricTextShadow,
                 }}
               >
                 {kinetic.suffix}
@@ -551,6 +873,11 @@ export function ProjectionCanvas({
           ? `${state.content.bookName} ${state.content.chapter}:${state.content.startVerse}–${state.content.endVerse}`
           : `${state.content.bookName} ${state.content.chapter}:${state.content.startVerse}`;
 
+      const partSuffix =
+        state.content.totalParts && state.content.totalParts > 1
+          ? ` · Parte ${(state.content.partIndex ?? 0) + 1}/${state.content.totalParts}`
+          : '';
+
       const hasDual = Boolean(state.content.secondaryTranslation && state.content.secondaryText);
 
       if (hasDual) {
@@ -564,21 +891,22 @@ export function ProjectionCanvas({
         return (
           <div
             key={contentKey}
-            className={`flex h-full w-full flex-col justify-center px-[6.5cqw] py-[5cqw] text-left ${lineAnimClass}`}
+            className={`flex h-full w-full flex-col px-[6.5cqw] py-[5cqw] text-left ${verticalAlignClass} ${lineAnimClass}`}
           >
             <div className="grid grid-cols-2 items-start gap-[4cqw]">
               <div className="min-w-0 pr-[1cqw]">
                 <div
-                  className="mb-[1.2cqw] font-mono font-bold uppercase tracking-[0.22em] text-emerald-300"
+                  className="mb-[1.2cqw] font-mono font-bold uppercase tracking-[0.22em] text-blue-300"
                   style={{ fontSize: `${(1.45 * fontScale).toFixed(2)}cqw` }}
                 >
                   {state.content.translation}
                 </div>
                 <p
-                  className="font-display-sans font-semibold text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.55)]"
+                  className="font-display-sans font-semibold text-white"
                   style={{
                     fontSize: `${dualSize.toFixed(2)}cqw`,
                     lineHeight: 1.38,
+                    textShadow: lyricTextShadow,
                   }}
                 >
                   “{state.content.text}”
@@ -593,10 +921,11 @@ export function ProjectionCanvas({
                   {state.content.secondaryTranslation}
                 </div>
                 <p
-                  className="font-display-sans font-medium text-white/92 drop-shadow-[0_4px_24px_rgba(0,0,0,0.55)]"
+                  className="font-display-sans font-medium text-white/92"
                   style={{
                     fontSize: `${dualSize.toFixed(2)}cqw`,
                     lineHeight: 1.38,
+                    textShadow: lyricTextShadow,
                   }}
                 >
                   “{state.content.secondaryText}”
@@ -607,15 +936,16 @@ export function ProjectionCanvas({
             <div className={`mt-[3.2cqw] flex items-center gap-[1.4cqw] ${serifAnimClass}`}>
               <span
                 className="font-editorial-serif italic font-bold text-white/95"
-                style={{ fontSize: `${(2.85 * fontScale).toFixed(2)}cqw` }}
+                style={{ fontSize: `${(2.85 * fontScale).toFixed(2)}cqw`, textShadow: lyricTextShadow }}
               >
                 {refText}
               </span>
               <span
-                className="font-mono uppercase tracking-[0.18em] text-white/65"
+                className="font-mono uppercase tracking-[0.18em] text-white/65 tabular-nums"
                 style={{ fontSize: `${(1.4 * fontScale).toFixed(2)}cqw` }}
               >
                 · {state.content.translation} / {state.content.secondaryTranslation}
+                {partSuffix}
               </span>
             </div>
           </div>
@@ -629,14 +959,15 @@ export function ProjectionCanvas({
       return (
         <div
           key={contentKey}
-          className={`flex h-full w-full flex-col items-start justify-center px-[9cqw] text-left ${lineAnimClass}`}
+          className={`flex h-full w-full flex-col items-start px-[9cqw] text-left ${verticalAlignClass} ${lineAnimClass}`}
         >
           <p
-            className="font-display-sans font-semibold text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.55)]"
+            className="font-display-sans font-semibold text-white"
             style={{
               fontSize: `${verseSize.toFixed(2)}cqw`,
               lineHeight: 1.38,
               maxWidth: '82cqw',
+              textShadow: lyricTextShadow,
             }}
           >
             “{state.content.text}”
@@ -644,17 +975,142 @@ export function ProjectionCanvas({
           <div className={`mt-[2.8cqw] flex items-center gap-[1.4cqw] ${serifAnimClass}`}>
             <span
               className="font-editorial-serif italic font-bold text-white/95"
-              style={{ fontSize: `${(3.1 * fontScale).toFixed(2)}cqw` }}
+              style={{ fontSize: `${(3.1 * fontScale).toFixed(2)}cqw`, textShadow: lyricTextShadow }}
             >
               {refText}
             </span>
             <span
-              className="font-mono uppercase tracking-[0.18em] text-white/65"
+              className="font-mono uppercase tracking-[0.18em] text-white/65 tabular-nums"
               style={{ fontSize: `${(1.55 * fontScale).toFixed(2)}cqw` }}
             >
               · {state.content.translation}
+              {partSuffix}
             </span>
           </div>
+        </div>
+      );
+    }
+
+    // Structured Emet Sermon Outline slide (cover, point, quote)
+    if (state.content.kind === 'outline') {
+      const { blockKind, outlineTitle, label, headline, body, preacher } = state.content;
+
+      if (blockKind === 'cover') {
+        const titleLen = headline.length;
+        const coverSize = (titleLen > 60 ? 4.8 : titleLen > 34 ? 5.8 : 7.0) * fontScale;
+        return (
+          <div
+            key={contentKey}
+            className={`flex h-full w-full flex-col items-center px-[9cqw] text-center ${verticalAlignClass} ${lineAnimClass}`}
+          >
+            <span
+              className="font-display-sans font-bold uppercase tracking-[0.26em] text-blue-300/90"
+              style={{ fontSize: `${(1.65 * fontScale).toFixed(2)}cqw`, textShadow: lyricTextShadow }}
+            >
+              {preacher || 'MENSAGEM'}
+            </span>
+            <h1
+              className={`mt-[1.6cqw] max-w-[82cqw] font-editorial-serif italic font-bold text-white ${serifAnimClass}`}
+              style={{
+                fontSize: `${coverSize.toFixed(2)}cqw`,
+                lineHeight: 1.08,
+                textWrap: 'balance',
+                textShadow: lyricTextShadow,
+              }}
+            >
+              {headline}
+            </h1>
+            {body && (
+              <p
+                className="mt-[2.4cqw] max-w-[74cqw] font-display-sans font-medium tracking-[0.04em] text-white/85"
+                style={{
+                  fontSize: `${(2.35 * fontScale).toFixed(2)}cqw`,
+                  lineHeight: 1.35,
+                  textShadow: lyricTextShadow,
+                }}
+              >
+                {body}
+              </p>
+            )}
+          </div>
+        );
+      }
+
+      if (blockKind === 'quote') {
+        const qLen = headline.length;
+        const quoteSize = (qLen > 140 ? 3.2 : qLen > 85 ? 4.0 : 4.9) * fontScale;
+        return (
+          <div
+            key={contentKey}
+            className={`flex h-full w-full flex-col items-center px-[10cqw] text-center ${verticalAlignClass} ${lineAnimClass}`}
+          >
+            <p
+              className={`max-w-[80cqw] font-editorial-serif italic font-semibold text-white ${serifAnimClass}`}
+              style={{
+                fontSize: `${quoteSize.toFixed(2)}cqw`,
+                lineHeight: 1.24,
+                textWrap: 'balance',
+                textShadow: lyricTextShadow,
+              }}
+            >
+              “{headline}”
+            </p>
+            {(body || outlineTitle) && (
+              <span
+                className="mt-[2.4cqw] font-display-sans font-semibold uppercase tracking-[0.2em] text-white/75"
+                style={{ fontSize: `${(1.65 * fontScale).toFixed(2)}cqw`, textShadow: lyricTextShadow }}
+              >
+                {body || outlineTitle}
+              </span>
+            )}
+          </div>
+        );
+      }
+
+      // Default sermon point layout
+      const headLen = headline.length;
+      const pointSize = (headLen > 95 ? 3.55 : headLen > 55 ? 4.35 : 5.25) * fontScale;
+      const bodyLen = (body ?? '').length;
+      const bodySize = (bodyLen > 140 ? 2.2 : 2.65) * fontScale;
+
+      return (
+        <div
+          key={contentKey}
+          className={`flex h-full w-full flex-col items-start px-[9cqw] text-left ${verticalAlignClass} ${lineAnimClass}`}
+        >
+          <div
+            className="flex items-center gap-[1.2cqw] font-display-sans font-bold uppercase tracking-[0.22em] text-blue-300/90"
+            style={{ fontSize: `${(1.55 * fontScale).toFixed(2)}cqw`, textShadow: lyricTextShadow }}
+          >
+            <span>{label}</span>
+            <span className="text-white/40">·</span>
+            <span className="text-white/70">{outlineTitle}</span>
+          </div>
+
+          <h2
+            className={`mt-[1.6cqw] max-w-[82cqw] font-display-sans font-extrabold text-white ${serifAnimClass}`}
+            style={{
+              fontSize: `${pointSize.toFixed(2)}cqw`,
+              lineHeight: 1.14,
+              textWrap: 'balance',
+              textShadow: lyricTextShadow,
+            }}
+          >
+            {headline}
+          </h2>
+
+          {body && (
+            <p
+              className="mt-[2.2cqw] max-w-[78cqw] font-display-sans font-medium text-white/88"
+              style={{
+                fontSize: `${bodySize.toFixed(2)}cqw`,
+                lineHeight: 1.4,
+                textShadow: lyricTextShadow,
+              }}
+            >
+              {body}
+            </p>
+          )}
         </div>
       );
     }
@@ -667,7 +1123,7 @@ export function ProjectionCanvas({
           className={`flex h-full w-full flex-col items-center justify-center px-[10cqw] text-center ${lineAnimClass}`}
         >
           <span
-            className="font-display-sans font-bold uppercase tracking-[0.26em] text-emerald-300/90"
+            className="font-display-sans font-bold uppercase tracking-[0.26em] text-blue-300/90"
             style={{ fontSize: `${(1.7 * fontScale).toFixed(2)}cqw` }}
           >
             {CATEGORY_LABELS[state.content.category]}
@@ -719,8 +1175,27 @@ export function ProjectionCanvas({
         />
       )}
 
-      {/* Primary lyric / Bible / Notice / Media / PIX / Countdown layer */}
+      {/* Primary lyric / Bible / Notice / Media / Sermon / PIX / Countdown layer */}
       <div className="relative z-10 h-full w-full">{renderPrimaryStage()}</div>
+
+      {/* Optional discreet corner watermark during Song & Bible projection */}
+      {state.settings.logoWatermark &&
+        churchLogo.url &&
+        !state.blackout &&
+        !state.logoMode &&
+        !state.countdown.active &&
+        !state.clearText &&
+        (state.content.kind === 'song' ||
+          state.content.kind === 'bible' ||
+          state.content.kind === 'outline') && (
+          <img
+            src={churchLogo.url}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-[2.6cqw] right-[3cqw] z-15 object-contain opacity-55 drop-shadow-[0_4px_14px_rgba(0,0,0,0.65)]"
+            style={{ maxHeight: '5.6cqw', maxWidth: '14cqw' }}
+          />
+        )}
 
       {/* Real-time Lower-Third broadcast overlay (renders cleanly over lyrics/Bible) */}
       {state.lowerThird.active && !state.blackout && (
@@ -731,7 +1206,7 @@ export function ProjectionCanvas({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-[1cqw]">
               <span
-                className="font-display-sans font-extrabold uppercase tracking-[0.2em] text-emerald-400"
+                className="font-display-sans font-extrabold uppercase tracking-[0.2em] text-blue-400"
                 style={{ fontSize: '1.35cqw' }}
               >
                 {CATEGORY_LABELS[state.lowerThird.category]}
