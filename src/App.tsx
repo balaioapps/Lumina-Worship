@@ -520,6 +520,51 @@ function OperatorStudio() {
   );
   const [pixConfig, setPixConfig] = useState<PixOfferConfig>(() => loadPixConfig());
 
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
+    try {
+      const saved = localStorage.getItem('lumina_team_members');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [scheduleRosters, setScheduleRosters] = useState<ScheduleRoster[]>(() => {
+    try {
+      const saved = localStorage.getItem('lumina_schedule_rosters');
+      return saved ? JSON.parse(saved) : [
+        {
+          id: 'roster-default',
+          title: 'Escalas de Dezembro',
+          days: [
+            {
+              id: 'day-1',
+              date: new Date().toISOString().slice(0, 10),
+              serviceName: 'Culto de Domingo (Noite)',
+              assignments: {},
+            },
+          ],
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+      ];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lumina_team_members', JSON.stringify(teamMembers));
+    } catch {}
+  }, [teamMembers]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lumina_schedule_rosters', JSON.stringify(scheduleRosters));
+    } catch {}
+  }, [scheduleRosters]);
+
   // Pre-Service Automatic Carousel state
   const [carouselActive, setCarouselActive] = useState(false);
   const [carouselIntervalSec, setCarouselIntervalSec] = useState(8);
@@ -3599,6 +3644,41 @@ function OperatorStudio() {
             onUpdatePixConfig={handleUpdatePixConfig}
             onProjectPix={() => handleProjectPix()}
             onAddPixToService={handleAddPixToService}
+          />
+        )}
+
+        {activeTab === 'escalas' && (
+          <EscalasWorkspace
+            members={teamMembers}
+            rosters={scheduleRosters}
+            onSaveMember={(member) => {
+              setTeamMembers((prev) => {
+                const idx = prev.findIndex((m) => m.id === member.id);
+                if (idx >= 0) {
+                  const next = [...prev];
+                  next[idx] = member;
+                  return next;
+                }
+                return [...prev, member];
+              });
+            }}
+            onDeleteMember={(id) => {
+              setTeamMembers((prev) => prev.filter((m) => m.id !== id));
+            }}
+            onSaveRoster={(roster) => {
+              setScheduleRosters((prev) => {
+                const idx = prev.findIndex((r) => r.id === roster.id);
+                if (idx >= 0) {
+                  const next = [...prev];
+                  next[idx] = roster;
+                  return next;
+                }
+                return [...prev, roster];
+              });
+            }}
+            onDeleteRoster={(id) => {
+              setScheduleRosters((prev) => prev.filter((r) => r.id !== id));
+            }}
           />
         )}
 

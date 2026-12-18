@@ -79,7 +79,6 @@ export function EscalasWorkspace({
 
   const handleCreateRoster = () => {
     const today = new Date().toISOString().slice(0, 10);
-    const newR.id = `roster-${Date.now()}`;
     const newRoster: ScheduleRoster = {
       id: `roster-${Date.now()}`,
       title: `Escala de Cultos — ${new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`,
