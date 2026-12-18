@@ -9,6 +9,8 @@ files:
   - electron/**/*
   - build/icon.png
   - package.json
+  - node_modules/**/*
+npmPrune: false
 asar: true
 publish:
   - provider: github

@@ -1,7 +1,7 @@
 {
   "name": "lumina-worship",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.5.0",
   "description": "Software de projeção para igrejas em tempo real com tipografia cinética, busca automática de letras, Bíblia (NVI, ARA e NTLH) e suporte nativo a múltiplos monitores.",
   "main": "electron/main.cjs",
   "type": "module",
