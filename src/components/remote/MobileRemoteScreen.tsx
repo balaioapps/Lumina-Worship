@@ -779,33 +779,149 @@ export function MobileRemoteScreen() {
   );
 
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
+  const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState<string>('');
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
 
-  const startCamera = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: true,
-      });
-      setCameraStream(stream);
-      setCameraActive(true);
-      if (cameraVideoRef.current) {
-        cameraVideoRef.current.srcObject = stream;
-      }
-    } catch {
-      alert('Não foi possível acessar a câmera traseira. Verifique as permissões do navegador.');
-    }
-  };
-
-  const stopCamera = () => {
-    if (cameraStream) {
-      cameraStream.getTracks().forEach((t) => t.stop());
-      setCameraStream(null);
-    }
+  const stopCamera = useCallback(() => {
+    setCameraStream((prev) => {
+      if (prev) prev.getTracks().forEach((t) => t.stop());
+      return null;
+    });
     setCameraActive(false);
-  };
+    setCameraNotice(null);
+  }, []);
 
+  const startCamera = useCallback(
+    async (opts?: { facing?: 'environment' | 'user'; deviceId?: string }) => {
+      setCameraError(null);
+      setCameraNotice(null);
+
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== 'function'
+      ) {
+        const isInsecure =
+          typeof window !== 'undefined' &&
+          !window.isSecureContext &&
+          window.location.hostname !== 'localhost' &&
+          window.location.hostname !== '127.0.0.1';
+        setCameraError(
+          isInsecure
+            ? 'O navegador exige conexão segura (HTTPS) para abrir a câmera no celular. Acesse pelo link HTTPS do aplicativo.'
+            : 'Este navegador não disponibilizou acesso à câmera (mediaDevices indisponível).'
+        );
+        return;
+      }
+
+      const targetFacing = opts?.facing ?? cameraFacing;
+      const targetDeviceId = opts?.deviceId;
+
+      setCameraStarting(true);
+      try {
+        // Release any active tracks first so switching cameras never hits NotReadableError
+        if (cameraStream) {
+          cameraStream.getTracks().forEach((t) => t.stop());
+        }
+
+        const primaryVideoConstraints: MediaTrackConstraints = targetDeviceId
+          ? { deviceId: { exact: targetDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+          : {
+              facingMode: { ideal: targetFacing },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            };
+
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: primaryVideoConstraints,
+            audio: false,
+          });
+        } catch (primaryErr) {
+          const errName = primaryErr instanceof DOMException ? primaryErr.name : '';
+          if (
+            errName === 'OverconstrainedError' ||
+            errName === 'ConstraintNotSatisfiedError' ||
+            errName === 'NotFoundError' ||
+            errName === 'AbortError'
+          ) {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          } else {
+            throw primaryErr;
+          }
+        }
+
+        const activeTrack = stream.getVideoTracks()[0];
+        const activeDeviceId = activeTrack?.getSettings?.().deviceId ?? '';
+
+        setCameraStream(stream);
+        setCameraActive(true);
+        if (opts?.facing) setCameraFacing(opts.facing);
+        if (activeDeviceId) setSelectedCameraId(activeDeviceId);
+
+        if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            setCameraDevices(devices.filter((d) => d.kind === 'videoinput'));
+          } catch {
+            // Device list is optional
+          }
+        }
+      } catch (err) {
+        setCameraActive(false);
+        setCameraStream(null);
+        const name = err instanceof DOMException ? err.name : '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+          setCameraError(
+            inIframe
+              ? 'Esta prévia embutida não libera a câmera automaticamente. Abra o Controle Remoto em uma aba própria (ou pelo QR Code no celular) para autorizar a câmera ao tocar em Ligar.'
+              : 'Permissão da câmera bloqueada pelo navegador. Clique no ícone de câmera/cadeado na barra de endereço para permitir o acesso e tente novamente.'
+          );
+        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          setCameraError('Nenhuma câmera foi detectada neste dispositivo.');
+        } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+          setCameraError(
+            'A câmera já está em uso por outro aplicativo ou outra aba. Feche o outro uso e tente novamente.'
+          );
+        } else if (name === 'SecurityError') {
+          setCameraError(
+            'O navegador bloqueou a câmera por política de segurança. Abra o aplicativo em uma página HTTPS.'
+          );
+        } else {
+          setCameraError(
+            `Não foi possível iniciar a câmera${err instanceof Error && err.message ? `: ${err.message}` : '.'}`
+          );
+        }
+      } finally {
+        setCameraStarting(false);
+      }
+    },
+    [cameraFacing, cameraStream]
+  );
+
+  // Bind stream to <video> AFTER it mounts when cameraActive flips to true
+  useEffect(() => {
+    const videoEl = cameraVideoRef.current;
+    if (!videoEl) return;
+    if (cameraStream && cameraActive) {
+      videoEl.srcObject = cameraStream;
+      void videoEl.play().catch(() => {
+        // Muted playsInline playback starts automatically on supported browsers
+      });
+    } else {
+      videoEl.srcObject = null;
+    }
+  }, [cameraStream, cameraActive]);
+
+  // Clean up tracks when stream changes or component unmounts
   useEffect(() => {
     return () => {
       if (cameraStream) {
@@ -814,16 +930,49 @@ export function MobileRemoteScreen() {
     };
   }, [cameraStream]);
 
+  const handleFlipCamera = () => {
+    const nextFacing = cameraFacing === 'environment' ? 'user' : 'environment';
+    void startCamera({ facing: nextFacing });
+  };
+
   const cameraTabContent = (
-    <div className="flex h-full flex-col bg-[#090C10] p-4 text-[#F3F6FA] overflow-y-auto">
-      <div className="mb-4">
-        <h2 className="text-base font-bold text-white">Câmera ao Vivo (Salinha / Palco)</h2>
-        <p className="text-xs text-[#8A96A6]">
-          Transmita vídeo em alta resolução do celular para o operador decidir quando apresentar.
-        </p>
+    <div className="flex h-full flex-col overflow-y-auto bg-[#090C10] p-4 text-[#F3F6FA]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-bold text-white">Câmera ao Vivo (Salinha / Palco)</h2>
+          <p className="text-xs text-[#8A96A6]">
+            Visualize e envie o aviso de câmera ao vivo do celular ou computador para o operador.
+          </p>
+        </div>
+        {cameraActive && cameraDevices.length > 1 && (
+          <select
+            value={selectedCameraId}
+            onChange={(e) => void startCamera({ deviceId: e.target.value })}
+            aria-label="Selecionar câmera"
+            className="h-9 max-w-[220px] rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+          >
+            {cameraDevices.map((dev, idx) => (
+              <option key={dev.deviceId || idx} value={dev.deviceId}>
+                {dev.label || `Câmera ${idx + 1}`}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
-      <div className="relative flex flex-1 flex-col items-center justify-center rounded-2xl border border-[#222B36] bg-[#0D1117] overflow-hidden min-h-[300px]">
+      {cameraError && (
+        <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+          {cameraError}
+        </div>
+      )}
+
+      {cameraNotice && (
+        <div className="mb-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+          {cameraNotice}
+        </div>
+      )}
+
+      <div className="relative flex min-h-[320px] flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#222B36] bg-[#0D1117]">
         {cameraActive ? (
           <>
             <video
@@ -833,27 +982,38 @@ export function MobileRemoteScreen() {
               muted
               className="h-full w-full object-cover"
             />
-            <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-red-600/90 px-3 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
-              <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
-              TRANSMITINDO AO VIVO
+            <div className="absolute top-3 left-3 flex items-center gap-2 rounded-lg bg-red-600/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md">
+              AO VIVO · {cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}
             </div>
-            <div className="absolute bottom-4 flex items-center gap-3">
+            <div className="absolute bottom-4 flex flex-wrap items-center justify-center gap-2 px-3">
+              <button
+                type="button"
+                disabled={cameraStarting}
+                onClick={handleFlipCamera}
+                className="flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/65 px-3.5 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/80 disabled:opacity-60"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Alternar Câmera
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  void sendCommand({ action: 'SEND_STAGE_ALERT', message: 'Câmera ao vivo iniciada no celular' });
-                  alert('Sinal de transmissão enviado ao operador!');
+                  void sendCommand({
+                    action: 'SEND_STAGE_ALERT',
+                    message: 'Câmera ao vivo iniciada no controle remoto',
+                  });
+                  setCameraNotice('Aviso de câmera ao vivo enviado ao operador!');
                 }}
-                className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-blue-500"
+                className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-blue-500"
               >
                 Notificar Operador
               </button>
               <button
                 type="button"
                 onClick={stopCamera}
-                className="rounded-xl bg-red-600/95 px-5 py-2.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-red-500"
+                className="rounded-xl bg-red-600/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-red-500"
               >
-                Encerrar Câmera
+                Encerrar
               </button>
             </div>
           </>
@@ -862,14 +1022,16 @@ export function MobileRemoteScreen() {
             <Camera className="mb-3 h-12 w-12 text-[#64748B]" />
             <h3 className="text-sm font-semibold text-white">Câmera Desativada</h3>
             <p className="mt-1 max-w-xs text-xs text-[#8A96A6]">
-              Toque no botão abaixo para ligar a câmera traseira em alta resolução.
+              Toque abaixo para ligar a câmera do celular ou webcam do computador.
             </p>
             <button
               type="button"
-              onClick={startCamera}
-              className="mt-5 rounded-xl bg-blue-600 px-6 py-3 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-blue-500"
+              disabled={cameraStarting}
+              onClick={() => void startCamera()}
+              className="mt-5 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-blue-500 disabled:opacity-60"
             >
-              Ligar Câmera ao Vivo
+              {cameraStarting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {cameraStarting ? 'Conectando câmera...' : 'Ligar Câmera ao Vivo'}
             </button>
           </div>
         )}

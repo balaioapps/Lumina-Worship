@@ -1,12 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
   Columns2,
+  Grid3X3,
   HardDriveDownload,
   ListPlus,
   Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   SplitSquareHorizontal,
+  X,
 } from 'lucide-react';
 import { BIBLE_BOOKS, getBibleBookById, parseBibleReference } from '../../data/bibleBooks';
 import {
@@ -71,12 +78,32 @@ interface KeywordSearchResult {
   text: string;
 }
 
+interface RecentPassage {
+  bookId: number;
+  chapter: number;
+  verse?: number;
+}
+
+interface PendingVerseAction {
+  startVerse: number;
+  endVerse: number;
+  project: boolean;
+}
+
 const TRANSLATIONS = BIBLE_TRANSLATIONS;
 
 function getDefaultSecondary(primary: BibleTranslation): BibleTranslation {
   if (primary === 'NVI') return 'NVT';
   if (primary === 'ACF' || primary === 'ARC' || primary === 'NAA') return 'NTLH';
   return 'NVI';
+}
+
+function normalizeSearch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
 }
 
 export function BibleWorkspace({
@@ -101,23 +128,52 @@ export function BibleWorkspace({
   );
   const [bookId, setBookId] = useState<number>(initialSelection?.bookId ?? 19); // Salmos
   const [chapter, setChapter] = useState<number>(initialSelection?.chapter ?? 23);
+  const [navTab, setNavTab] = useState<'books' | 'chapters'>('books');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [verseGridExpanded, setVerseGridExpanded] = useState(false);
   const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'AT' | 'NT'>('ALL');
   const [bookFilter, setBookFilter] = useState('');
   const [quickQuery, setQuickQuery] = useState('');
+  const [chapterFilter, setChapterFilter] = useState('');
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [secondaryVerses, setSecondaryVerses] = useState<BibleVerse[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedRangeStart, setSelectedRangeStart] = useState<number | null>(null);
+  const [focusedVerse, setFocusedVerse] = useState<number | null>(null);
   const [keywordResults, setKeywordResults] = useState<KeywordSearchResult[] | null>(null);
   const [searchingKeywords, setSearchingKeywords] = useState(false);
   const [offlineModalOpen, setOfflineModalOpen] = useState(false);
   const [offlineReadyCount, setOfflineReadyCount] = useState(0);
-  const [pendingHighlightVerse, setPendingHighlightVerse] = useState<number | null>(
-    initialSelection?.verse ?? null
+  const [recentPassages, setRecentPassages] = useState<RecentPassage[]>([]);
+  const [pendingVerseAction, setPendingVerseAction] = useState<PendingVerseAction | null>(
+    initialSelection?.verse
+      ? { startVerse: initialSelection.verse, endVerse: initialSelection.verse, project: true }
+      : null
   );
 
+  const verseRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const quickInputRef = useRef<HTMLInputElement | null>(null);
+
   const activeBook = useMemo(() => getBibleBookById(bookId), [bookId]);
+  const liveParsedRef = useMemo(() => parseBibleReference(quickQuery), [quickQuery]);
+
+  const recordRecent = useCallback((bId: number, ch: number, verse?: number) => {
+    setRecentPassages((prev) => {
+      const filtered = prev.filter((p) => !(p.bookId === bId && p.chapter === ch && p.verse === verse));
+      return [{ bookId: bId, chapter: ch, verse }, ...filtered].slice(0, 5);
+    });
+  }, []);
+
+  const scrollToVerse = useCallback((verseNum: number) => {
+    setFocusedVerse(verseNum);
+    window.requestAnimationFrame(() => {
+      const el = verseRefs.current.get(verseNum);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }, []);
 
   useEffect(() => {
     void getOfflineBibleStatusMap().then((map) => {
@@ -130,7 +186,13 @@ export function BibleWorkspace({
       if (initialSelection.translation) setTranslation(initialSelection.translation);
       setBookId(initialSelection.bookId);
       setChapter(initialSelection.chapter);
-      if (initialSelection.verse) setPendingHighlightVerse(initialSelection.verse);
+      if (initialSelection.verse) {
+        setPendingVerseAction({
+          startVerse: initialSelection.verse,
+          endVerse: initialSelection.verse,
+          project: true,
+        });
+      }
     }
   }, [initialSelection]);
 
@@ -169,7 +231,6 @@ export function BibleWorkspace({
           secondaryVerses: dualEnabled && secList.length > 0 ? secList : undefined,
         });
 
-        // If the live projector is currently displaying this same chapter, seamlessly update its translation(s)!
         if (
           autoUpdateLive &&
           liveState.content.kind === 'bible' &&
@@ -215,46 +276,66 @@ export function BibleWorkspace({
   );
 
   useEffect(() => {
+    setChapterFilter('');
+    setFocusedVerse(null);
+    verseRefs.current.clear();
     void loadChapter(translation, bookId, chapter, compareMode, secondaryTranslation, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookId, chapter, translation, compareMode, secondaryTranslation]);
 
-  // If user searched a direct reference with a verse number, project it once chapter loads
+  const projectRange = useCallback(
+    (start: number, end: number) => {
+      const slice = verses.filter((v) => v.verse >= start && v.verse <= end);
+      if (slice.length === 0) return;
+      const combinedText = slice.map((v) => v.text).join(' ');
+      const nextV = verses.find((v) => v.verse === end + 1);
+      const secSlice =
+        compareMode && secondaryVerses.length > 0
+          ? secondaryVerses.filter((v) => v.verse >= start && v.verse <= end)
+          : [];
+
+      onProjectBible({
+        translation,
+        bookId,
+        bookName: activeBook.name,
+        chapter,
+        startVerse: start,
+        endVerse: end,
+        text: combinedText,
+        nextPreview: nextV ? `${activeBook.abbrev} ${chapter}:${nextV.verse} — ${nextV.text}` : null,
+        secondaryTranslation: secSlice.length > 0 ? secondaryTranslation : undefined,
+        secondaryText: secSlice.length > 0 ? secSlice.map((v) => v.text).join(' ') : undefined,
+      });
+      recordRecent(bookId, chapter, start);
+    },
+    [
+      verses,
+      compareMode,
+      secondaryVerses,
+      onProjectBible,
+      translation,
+      bookId,
+      activeBook,
+      chapter,
+      secondaryTranslation,
+      recordRecent,
+    ]
+  );
+
+  // Execute pending scroll/projection once chapter verses arrive
   useEffect(() => {
-    if (pendingHighlightVerse && verses.length > 0) {
-      const target = verses.find((v) => v.verse === pendingHighlightVerse);
-      if (target) {
-        const nextV = verses.find((v) => v.verse === target.verse + 1);
-        const secTarget = compareMode
-          ? secondaryVerses.find((v) => v.verse === target.verse)
-          : undefined;
-        onProjectBible({
-          translation,
-          bookId,
-          bookName: activeBook.name,
-          chapter,
-          startVerse: target.verse,
-          endVerse: target.verse,
-          text: target.text,
-          nextPreview: nextV ? `${activeBook.abbrev} ${chapter}:${nextV.verse} — ${nextV.text}` : null,
-          secondaryTranslation: secTarget ? secondaryTranslation : undefined,
-          secondaryText: secTarget ? secTarget.text : undefined,
-        });
-      }
-      setPendingHighlightVerse(null);
+    if (!pendingVerseAction || verses.length === 0) return;
+    const clampedStart = Math.max(1, Math.min(pendingVerseAction.startVerse, verses[verses.length - 1].verse));
+    const clampedEnd = Math.max(
+      clampedStart,
+      Math.min(pendingVerseAction.endVerse, verses[verses.length - 1].verse)
+    );
+    scrollToVerse(clampedStart);
+    if (pendingVerseAction.project) {
+      projectRange(clampedStart, clampedEnd);
     }
-  }, [
-    pendingHighlightVerse,
-    verses,
-    secondaryVerses,
-    compareMode,
-    secondaryTranslation,
-    translation,
-    bookId,
-    activeBook,
-    chapter,
-    onProjectBible,
-  ]);
+    setPendingVerseAction(null);
+  }, [pendingVerseAction, verses, scrollToVerse, projectRange]);
 
   const handleTranslationSwitch = (nextTr: BibleTranslation) => {
     setTranslation(nextTr);
@@ -279,6 +360,35 @@ export function BibleWorkspace({
     void loadChapter(translation, bookId, chapter, true, nextSec, true);
   };
 
+  const jumpToParsedRef = useCallback(
+    (parsed: NonNullable<ReturnType<typeof parseBibleReference>>, projectImmediately: boolean) => {
+      setKeywordResults(null);
+      setChapterFilter('');
+      const sameChapter = parsed.book.id === bookId && parsed.chapter === chapter;
+      recordRecent(parsed.book.id, parsed.chapter, parsed.startVerse);
+
+      if (sameChapter && parsed.startVerse) {
+        const endV = parsed.endVerse ?? parsed.startVerse;
+        scrollToVerse(parsed.startVerse);
+        if (projectImmediately) {
+          projectRange(parsed.startVerse, endV);
+        }
+        return;
+      }
+
+      setBookId(parsed.book.id);
+      setChapter(parsed.chapter);
+      if (parsed.startVerse) {
+        setPendingVerseAction({
+          startVerse: parsed.startVerse,
+          endVerse: parsed.endVerse ?? parsed.startVerse,
+          project: projectImmediately,
+        });
+      }
+    },
+    [bookId, chapter, projectRange, recordRecent, scrollToVerse]
+  );
+
   const handleQuickSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = quickQuery.trim();
@@ -287,21 +397,27 @@ export function BibleWorkspace({
       return;
     }
 
-    // 1. Try instant reference parsing (e.g. "Jo 3 16", "Sl 23:1-3")
+    // 1. Instant reference parsing (e.g. "Jo 3 16", "Sl 23:1-3", "Rm 8:28")
     const parsedRef = parseBibleReference(trimmed);
     if (parsedRef) {
-      setKeywordResults(null);
-      setBookId(parsedRef.book.id);
-      setChapter(parsedRef.chapter);
-      if (parsedRef.startVerse) {
-        setPendingHighlightVerse(parsedRef.startVerse);
-      }
+      jumpToParsedRef(parsedRef, true);
       return;
     }
 
-    // 2. Otherwise perform keyword search across the active translation
+    // 2. If user typed just a verse number while reading a chapter (e.g. "16")
+    if (/^\d+$/.test(trimmed) && verses.length > 0) {
+      const vNum = Number(trimmed);
+      if (vNum >= 1 && vNum <= verses[verses.length - 1].verse) {
+        setKeywordResults(null);
+        scrollToVerse(vNum);
+        projectRange(vNum, vNum);
+        return;
+      }
+    }
+
+    // 3. Otherwise perform keyword search across the active translation
     if (trimmed.length < 3) {
-      setError('Digite uma referência (ex: Jo 3 16) ou palavra com 3+ letras.');
+      setError('Digite uma referência (ex: Jo 3 16, Sl 23) ou palavra com 3+ letras.');
       return;
     }
 
@@ -350,41 +466,46 @@ export function BibleWorkspace({
       setSelectedRangeStart(verse.verse);
     }
 
-    const slice = verses.filter((v) => v.verse >= start && v.verse <= end);
-    const combinedText = slice.map((v) => v.text).join(' ');
-    const nextV = verses.find((v) => v.verse === end + 1);
+    setFocusedVerse(verse.verse);
+    projectRange(start, end);
+  };
 
-    const secSlice =
-      compareMode && secondaryVerses.length > 0
-        ? secondaryVerses.filter((v) => v.verse >= start && v.verse <= end)
-        : [];
-
-    onProjectBible({
-      translation,
-      bookId,
-      bookName: activeBook.name,
-      chapter,
-      startVerse: start,
-      endVerse: end,
-      text: combinedText,
-      nextPreview: nextV ? `${activeBook.abbrev} ${chapter}:${nextV.verse} — ${nextV.text}` : null,
-      secondaryTranslation: secSlice.length > 0 ? secondaryTranslation : undefined,
-      secondaryText: secSlice.length > 0 ? secSlice.map((v) => v.text).join(' ') : undefined,
-    });
+  const handleChapterFilterKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    const cleaned = chapterFilter.trim();
+    if (/^\d+$/.test(cleaned)) {
+      e.preventDefault();
+      const vNum = Number(cleaned);
+      const found = verses.find((v) => v.verse === vNum);
+      if (found) {
+        setChapterFilter('');
+        scrollToVerse(vNum);
+        projectRange(vNum, vNum);
+      }
+    }
   };
 
   const filteredBooks = useMemo(() => {
-    const q = bookFilter.trim().toLowerCase();
+    const q = normalizeSearch(bookFilter);
     return BIBLE_BOOKS.filter((b) => {
       if (testamentFilter !== 'ALL' && b.testament !== testamentFilter) return false;
       if (!q) return true;
       return (
-        b.name.toLowerCase().includes(q) ||
-        b.abbrev.toLowerCase().includes(q) ||
-        b.aliases.some((a) => a.includes(q))
+        normalizeSearch(b.name).includes(q) ||
+        normalizeSearch(b.abbrev).includes(q) ||
+        b.aliases.some((a) => normalizeSearch(a).includes(q))
       );
     });
   }, [testamentFilter, bookFilter]);
+
+  const displayedVerses = useMemo(() => {
+    const q = normalizeSearch(chapterFilter);
+    if (!q) return verses;
+    if (/^\d+$/.test(q)) {
+      return verses.filter((v) => String(v.verse) === q || String(v.verse).startsWith(q));
+    }
+    return verses.filter((v) => normalizeSearch(v.text).includes(q));
+  }, [verses, chapterFilter]);
 
   const secondaryMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -400,24 +521,60 @@ export function BibleWorkspace({
     <div className="flex h-full min-h-0 flex-1 flex-col bg-[#090C10]">
       {/* Top Bible Command Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117] px-5 py-3">
-        <form onSubmit={handleQuickSearchSubmit} className="flex min-w-[240px] flex-1 items-center gap-2">
-          <div className="relative flex-1 max-w-md">
+        <form
+          onSubmit={handleQuickSearchSubmit}
+          className="flex min-w-[260px] flex-1 items-center gap-2"
+        >
+          <div className="relative flex-1 max-w-lg">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
             <input
+              ref={quickInputRef}
               type="text"
               value={quickQuery}
               onChange={(e) => setQuickQuery(e.target.value)}
-              placeholder="Ir direto (ex: Jo 3 16, Sl 23, Rm 8:28) ou buscar palavra..."
-              className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-9 pr-3 text-xs text-[#F3F6FA] placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+              placeholder="Ir direto (ex: Jo 3 16, Sl 119 105, Rm 8:28-30) ou buscar palavra..."
+              className="h-10 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-9 pr-8 text-sm text-[#F3F6FA] placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
             />
+            {quickQuery && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => {
+                  setQuickQuery('');
+                  setKeywordResults(null);
+                  setError(null);
+                  quickInputRef.current?.focus();
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
-          <button
-            type="submit"
-            disabled={searchingKeywords}
-            className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
-          >
-            {searchingKeywords ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Buscar'}
-          </button>
+
+          {liveParsedRef ? (
+            <button
+              type="submit"
+              className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+            >
+              Ir: {liveParsedRef.book.abbrev} {liveParsedRef.chapter}
+              {liveParsedRef.startVerse
+                ? `:${liveParsedRef.startVerse}${
+                    liveParsedRef.endVerse ? `-${liveParsedRef.endVerse}` : ''
+                  }`
+                : ''}{' '}
+              ↵
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={searchingKeywords}
+              className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
+            >
+              {searchingKeywords ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Buscar'}
+            </button>
+          )}
+
           {keywordResults !== null && (
             <button
               type="button"
@@ -425,14 +582,14 @@ export function BibleWorkspace({
                 setKeywordResults(null);
                 setQuickQuery('');
               }}
-              className="h-9 whitespace-nowrap rounded-lg border border-[#222B36] px-3 text-xs text-[#CBD5E1] hover:bg-[#171E27]"
+              className="h-10 whitespace-nowrap rounded-lg border border-[#222B36] px-3 text-xs text-[#CBD5E1] hover:bg-[#171E27]"
             >
               Voltar ao capítulo
             </button>
           )}
         </form>
 
-        {/* Live Translation Switcher + Dual Side-by-Side Comparison + Auto-Split */}
+        {/* Live Translation Switcher + Tools */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-[#090C10] p-1">
             {PRIMARY_BIBLE_TRANSLATIONS.map((tr) => {
@@ -528,10 +685,10 @@ export function BibleWorkspace({
                 className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-blue-500/50 hover:bg-[#171E27] hover:text-white"
               >
                 <HardDriveDownload className="h-3.5 w-3.5 text-blue-400" />
-                Bíblias Offline
+                Offline
                 {offlineReadyCount > 0 && (
-                  <span className="rounded bg-blue-600/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-300 tabular-nums">
-                    {offlineReadyCount}
+                  <span className="font-mono text-[11px] font-bold text-blue-300 tabular-nums">
+                    ({offlineReadyCount})
                   </span>
                 )}
               </button>
@@ -540,176 +697,342 @@ export function BibleWorkspace({
         </div>
       </div>
 
-      {/* Main 3-Column Bible Navigator */}
-      <div className="grid min-h-0 flex-1 grid-cols-12 overflow-hidden">
-        {/* Books Column */}
-        <div className="col-span-3 flex min-h-0 flex-col border-r border-[#222B36] bg-[#0D1117]">
-          <div className="border-b border-[#222B36] p-2.5">
-            <div className="grid grid-cols-3 gap-1 rounded-md bg-[#090C10] p-0.5 text-[11px]">
-              {(['ALL', 'AT', 'NT'] as const).map((t) => (
+      {/* Main Spacious 2-Zone Bible Workspace */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Collapsible Left Book & Chapter Navigator */}
+        {sidebarOpen && (
+          <aside className="flex w-[268px] shrink-0 flex-col border-r border-[#222B36] bg-[#0D1117] xl:w-[292px]">
+            {/* Navigator Mode Switch: Livros vs Capítulos */}
+            <div className="border-b border-[#222B36] p-3">
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#090C10] p-1 text-xs">
                 <button
-                  key={t}
                   type="button"
-                  onClick={() => setTestamentFilter(t)}
-                  className={`h-6 rounded font-medium transition-colors ${
-                    testamentFilter === t ? 'bg-[#171E27] text-white' : 'text-[#8A96A6] hover:text-white'
+                  onClick={() => setNavTab('books')}
+                  className={`h-8 rounded-md font-semibold transition-colors ${
+                    navTab === 'books'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-[#8A96A6] hover:text-white'
                   }`}
                 >
-                  {t === 'ALL' ? 'Todos' : t}
+                  Livros (66)
                 </button>
-              ))}
-            </div>
-            <input
-              type="text"
-              value={bookFilter}
-              onChange={(e) => setBookFilter(e.target.value)}
-              placeholder="Filtrar livro..."
-              className="mt-2 h-8 w-full rounded-md border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
-            />
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-[#18202B]">
-            {filteredBooks.map((book) => {
-              const active = book.id === bookId;
-              return (
                 <button
-                  key={book.id}
                   type="button"
-                  onClick={() => {
-                    setKeywordResults(null);
-                    setBookId(book.id);
-                    setChapter(1);
-                    setSelectedRangeStart(null);
-                  }}
-                  className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs transition-colors ${
-                    active
-                      ? 'bg-[#171E27] font-semibold text-blue-300'
-                      : 'text-[#CBD5E1] hover:bg-[#131922]'
+                  onClick={() => setNavTab('chapters')}
+                  className={`h-8 rounded-md font-semibold transition-colors ${
+                    navTab === 'chapters'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-[#8A96A6] hover:text-white'
                   }`}
                 >
-                  <span className="truncate">{book.name}</span>
-                  <span className="ml-2 shrink-0 font-mono text-[11px] text-[#64748B] tabular-nums">
-                    {book.chapters}
-                  </span>
+                  Capítulos ({activeBook.chapters})
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Chapters Column */}
-        <div className="col-span-2 flex min-h-0 flex-col border-r border-[#222B36] bg-[#0B0F14]">
-          <div className="border-b border-[#222B36] px-3 py-2.5 text-xs font-medium text-[#8A96A6]">
-            Capítulos
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            <div className="grid grid-cols-3 gap-1">
-              {Array.from({ length: activeBook.chapters }, (_, i) => i + 1).map((ch) => {
-                const active = ch === chapter;
-                return (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => {
-                      setKeywordResults(null);
-                      setChapter(ch);
-                      setSelectedRangeStart(null);
-                    }}
-                    className={`flex h-8 items-center justify-center rounded-md font-mono text-xs tabular-nums transition-colors ${
-                      active
-                        ? 'bg-blue-600 font-semibold text-white'
-                        : 'bg-[#11161D] text-[#CBD5E1] hover:bg-[#1B2430] hover:text-white'
-                    }`}
-                  >
-                    {ch}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Verses / Keyword Search Results Column */}
-        <div className="col-span-7 flex min-h-0 flex-col bg-[#090C10]">
-          <div className="flex items-center justify-between border-b border-[#222B36] bg-[#0D1117] px-5 py-2.5">
-            <div className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-blue-400" />
-              <span className="text-sm font-semibold text-white">
-                {keywordResults !== null
-                  ? `Resultados para "${quickQuery}" (${keywordResults.length})`
-                  : `${activeBook.name} ${chapter}`}
-              </span>
-              <span className="text-xs text-[#8A96A6]">
-                · {compareMode ? `${translation} + ${secondaryTranslation}` : translation}
-              </span>
-            </div>
-            {keywordResults === null && (
-              <span className="text-[11px] text-[#8A96A6]">
-                Clique para projetar · Setas ↑/↓ navegam · Shift + Clique para intervalo
-              </span>
-            )}
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {loading && (
-              <div className="space-y-2.5">
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <div key={n} className="h-14 animate-pulse rounded-lg bg-[#11161D]" />
-                ))}
               </div>
-            )}
 
-            {!loading && error && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-                {error}
-              </div>
-            )}
-
-            {!loading && keywordResults !== null && (
-              <div className="space-y-2">
-                {keywordResults.length === 0 ? (
-                  <div className="p-8 text-center text-sm text-[#64748B]">
-                    Nenhum versículo encontrado para essa palavra.
+              {navTab === 'books' ? (
+                <div className="mt-2.5 space-y-2">
+                  <div className="grid grid-cols-3 gap-1 rounded-md bg-[#090C10] p-0.5 text-[11px]">
+                    {(['ALL', 'AT', 'NT'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTestamentFilter(t)}
+                        className={`h-7 rounded font-medium transition-colors ${
+                          testamentFilter === t
+                            ? 'bg-[#1B2430] text-white'
+                            : 'text-[#8A96A6] hover:text-white'
+                        }`}
+                      >
+                        {t === 'ALL' ? 'Todos' : t === 'AT' ? 'Antigo' : 'Novo'}
+                      </button>
+                    ))}
                   </div>
-                ) : (
-                  keywordResults.map((res, idx) => {
-                    const b = getBibleBookById(res.bookId);
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={bookFilter}
+                      onChange={(e) => setBookFilter(e.target.value)}
+                      placeholder="Filtrar livro (ex: Salmos, Jo)..."
+                      className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 pr-7 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                    />
+                    {bookFilter && (
+                      <button
+                        type="button"
+                        aria-label="Limpar filtro de livros"
+                        onClick={() => setBookFilter('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2.5 flex items-center justify-between rounded-lg border border-[#222B36] bg-[#090C10] px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-bold text-white">{activeBook.name}</div>
+                    <div className="text-[11px] text-[#8A96A6]">
+                      Capítulo {chapter} de {activeBook.chapters}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setNavTab('books')}
+                    className="shrink-0 text-xs font-medium text-blue-400 hover:text-blue-300"
+                  >
+                    Trocar livro
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Book List or Chapter Grid */}
+            {navTab === 'books' ? (
+              <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                <div className="space-y-0.5">
+                  {filteredBooks.map((book) => {
+                    const active = book.id === bookId;
                     return (
                       <button
-                        key={`${res.bookId}-${res.chapter}-${res.verse}-${idx}`}
+                        key={book.id}
                         type="button"
                         onClick={() => {
-                          onProjectBible({
-                            translation,
-                            bookId: res.bookId,
-                            bookName: b.name,
-                            chapter: res.chapter,
-                            startVerse: res.verse,
-                            endVerse: res.verse,
-                            text: res.text,
-                            nextPreview: null,
-                          });
+                          setKeywordResults(null);
+                          setBookId(book.id);
+                          setChapter(1);
+                          setSelectedRangeStart(null);
+                          if (book.chapters > 1) {
+                            setNavTab('chapters');
+                          }
                         }}
-                        className="w-full rounded-lg border border-[#1B222D] bg-[#11161D] px-4 py-3 text-left transition-colors hover:border-blue-500/50 hover:bg-[#151C26]"
+                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-[13px] transition-colors ${
+                          active
+                            ? 'bg-blue-600/20 font-semibold text-blue-200 ring-1 ring-inset ring-blue-500/40'
+                            : 'text-[#CBD5E1] hover:bg-[#151C26] hover:text-white'
+                        }`}
                       >
-                        <div className="flex items-center justify-between text-xs font-semibold text-blue-400">
-                          <span>
-                            {b.name} {res.chapter}:{res.verse} · {translation}
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span className="w-8 shrink-0 font-mono text-[11px] font-semibold text-[#64748B]">
+                            {book.abbrev}
                           </span>
-                          <span className="text-[11px] font-normal text-[#8A96A6]">
-                            Clique para projetar
-                          </span>
-                        </div>
-                        <p className="mt-1 text-sm leading-relaxed text-[#E2E8F0]">{res.text}</p>
+                          <span className="truncate">{book.name}</span>
+                        </span>
+                        <span className="ml-2 shrink-0 font-mono text-[11px] text-[#64748B] tabular-nums">
+                          {book.chapters}
+                        </span>
                       </button>
                     );
-                  })
-                )}
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                <div className="grid grid-cols-5 gap-1.5">
+                  {Array.from({ length: activeBook.chapters }, (_, i) => i + 1).map((ch) => {
+                    const active = ch === chapter;
+                    return (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => {
+                          setKeywordResults(null);
+                          setChapter(ch);
+                          setSelectedRangeStart(null);
+                          recordRecent(bookId, ch);
+                        }}
+                        className={`flex h-10 items-center justify-center rounded-lg font-mono text-sm tabular-nums transition-colors ${
+                          active
+                            ? 'bg-blue-600 font-bold text-white shadow'
+                            : 'bg-[#131922] text-[#CBD5E1] hover:bg-[#1D2735] hover:text-white'
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
-            {!loading && !error && keywordResults === null && (
-              <div className="space-y-1.5">
+            {/* Recent Passages Quick Return */}
+            {recentPassages.length > 0 && (
+              <div className="border-t border-[#222B36] bg-[#0B0F14] p-2.5">
+                <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-medium text-[#8A96A6]">
+                  <Clock className="h-3 w-3" />
+                  Recentes
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {recentPassages.map((rec, idx) => {
+                    const b = getBibleBookById(rec.bookId);
+                    return (
+                      <button
+                        key={`${rec.bookId}-${rec.chapter}-${rec.verse ?? 0}-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          setKeywordResults(null);
+                          setBookId(rec.bookId);
+                          setChapter(rec.chapter);
+                          if (rec.verse) {
+                            setPendingVerseAction({
+                              startVerse: rec.verse,
+                              endVerse: rec.verse,
+                              project: false,
+                            });
+                          }
+                        }}
+                        className="rounded-md border border-[#222B36] bg-[#11161D] px-2 py-1 font-mono text-[11px] text-[#CBD5E1] transition-colors hover:border-blue-500/50 hover:text-white"
+                      >
+                        {b.abbrev} {rec.chapter}
+                        {rec.verse ? `:${rec.verse}` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* Wide, Spacious Verse Stage */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#090C10]">
+          {/* Chapter Header + Prev/Next + In-Chapter Quick Filter */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117] px-5 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen((v) => !v)}
+                title={sidebarOpen ? 'Recolher menu de livros para ampliar os versículos' : 'Mostrar livros e capítulos'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#CBD5E1] transition-colors hover:border-[#364457] hover:text-white"
+              >
+                {sidebarOpen ? (
+                  <PanelLeftClose className="h-4 w-4" />
+                ) : (
+                  <PanelLeftOpen className="h-4 w-4" />
+                )}
+              </button>
+
+              <BookOpen className="h-4 w-4 shrink-0 text-blue-400" />
+
+              {keywordResults !== null ? (
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-white">
+                    Resultados para “{quickQuery}” ({keywordResults.length})
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSidebarOpen(true);
+                      setNavTab('books');
+                    }}
+                    className="rounded-md px-1.5 py-0.5 text-base font-bold text-white transition-colors hover:bg-[#171E27]"
+                  >
+                    {activeBook.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSidebarOpen(true);
+                      setNavTab('chapters');
+                    }}
+                    className="rounded-md bg-[#171E27] px-2 py-0.5 font-mono text-sm font-bold text-blue-300 transition-colors hover:bg-blue-600 hover:text-white tabular-nums"
+                  >
+                    {chapter}
+                  </button>
+                  <span className="text-xs text-[#8A96A6]">
+                    · {compareMode ? `${translation} + ${secondaryTranslation}` : translation}
+                    {verses.length > 0 ? ` · ${verses.length} vers.` : ''}
+                  </span>
+
+                  {/* Prev / Next Chapter */}
+                  <div className="ml-1 flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={chapter <= 1}
+                      onClick={() => {
+                        setChapter((c) => Math.max(1, c - 1));
+                        setSelectedRangeStart(null);
+                      }}
+                      title="Capítulo anterior"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27] hover:text-white disabled:opacity-35"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={chapter >= activeBook.chapters}
+                      onClick={() => {
+                        setChapter((c) => Math.min(activeBook.chapters, c + 1));
+                        setSelectedRangeStart(null);
+                      }}
+                      title="Próximo capítulo"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27] hover:text-white disabled:opacity-35"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {keywordResults === null && verses.length > 0 && (
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={chapterFilter}
+                    onChange={(e) => setChapterFilter(e.target.value)}
+                    onKeyDown={handleChapterFilterKeyDown}
+                    placeholder="Ir ao nº ou filtrar texto..."
+                    className="h-8 w-48 rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 pr-7 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                  />
+                  {chapterFilter && (
+                    <button
+                      type="button"
+                      aria-label="Limpar filtro do capítulo"
+                      onClick={() => setChapterFilter('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setVerseGridExpanded((v) => !v)}
+                  title="Expandir ou recolher grade completa de versículos"
+                  className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                    verseGridExpanded
+                      ? 'border-blue-500/60 bg-blue-600/20 text-blue-200'
+                      : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:text-white'
+                  }`}
+                >
+                  <Grid3X3 className="h-3.5 w-3.5" />
+                  Versículos
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Fast Verse-Number Quick Jump Strip / Expandable Grid */}
+          {!loading && !error && keywordResults === null && verses.length > 0 && (
+            <div className="border-b border-[#1A222D] bg-[#0B0F14] px-5 py-2.5">
+              <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#8A96A6]">
+                <span>
+                  Pulo rápido de versículo — clique para localizar · duplo clique para projetar direto
+                </span>
+                <span>Shift + Clique nos versículos seleciona intervalo</span>
+              </div>
+              <div
+                className={
+                  verseGridExpanded
+                    ? 'grid max-h-40 grid-cols-10 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-12 xl:grid-cols-16'
+                    : 'flex items-center gap-1.5 overflow-x-auto pb-1'
+                }
+              >
                 {verses.map((v) => {
                   const isLive =
                     liveBible !== null &&
@@ -719,83 +1042,223 @@ export function BibleWorkspace({
                     v.verse <= liveBible.endVerse &&
                     !liveState.logoMode &&
                     !liveState.countdown.active;
-                  const secText = compareMode ? secondaryMap.get(v.verse) : undefined;
-                  const splitCount = liveState.settings.autoSplitLongVerses
-                    ? splitBibleTextIntoParts(v.text).length
-                    : 1;
-                  const livePartLabel =
-                    isLive && liveBible?.totalParts && liveBible.totalParts > 1
-                      ? `Ao Vivo · ${(liveBible.partIndex ?? 0) + 1}/${liveBible.totalParts}`
-                      : 'Ao Vivo';
+                  const isFocused = focusedVerse === v.verse;
 
                   return (
-                    <div
+                    <button
                       key={v.verse}
-                      onClick={(e) => handleVerseClick(v, e.shiftKey)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleVerseClick(v, e.shiftKey);
-                        }
+                      type="button"
+                      onClick={() => {
+                        setChapterFilter('');
+                        scrollToVerse(v.verse);
                       }}
-                      className={`group flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 text-left transition-all ${
+                      onDoubleClick={() => {
+                        setChapterFilter('');
+                        scrollToVerse(v.verse);
+                        projectRange(v.verse, v.verse);
+                      }}
+                      className={`flex h-8 min-w-[2.25rem] shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums transition-colors ${
                         isLive
-                          ? 'border-blue-500/70 bg-blue-600/20 text-white'
-                          : 'border-[#1B222D] bg-[#11161D] text-[#D8E1EC] hover:border-[#2C3747] hover:bg-[#151C26]'
+                          ? 'bg-blue-600 text-white shadow'
+                          : isFocused
+                            ? 'border border-blue-400 bg-blue-500/20 text-blue-200'
+                            : 'bg-[#131922] text-[#CBD5E1] hover:bg-[#1E2937] hover:text-white'
                       }`}
                     >
-                      <span
-                        className={`mt-0.5 w-6 shrink-0 font-mono text-xs font-semibold tabular-nums ${
-                          isLive ? 'text-blue-300' : 'text-[#64748B]'
-                        }`}
-                      >
-                        {v.verse}
-                      </span>
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <p className="text-sm leading-relaxed">{v.text}</p>
-                        {secText && (
-                          <p className="border-t border-white/8 pt-1.5 text-xs leading-relaxed text-[#94A3B8]">
-                            <span className="mr-1.5 font-mono text-[10px] font-bold uppercase text-blue-400/90">
-                              {secondaryTranslation}
-                            </span>
-                            {secText}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        {!isLive && splitCount > 1 && (
-                          <span className="font-mono text-[10px] text-[#8A96A6] tabular-nums whitespace-nowrap">
-                            {splitCount} slides
-                          </span>
-                        )}
-                        {isLive && (
-                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300 tabular-nums whitespace-nowrap">
-                            {livePartLabel}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onAddBibleToService({
-                              bookId,
-                              bookName: activeBook.name,
-                              chapter,
-                              verse: v.verse,
-                              translation,
-                            });
-                          }}
-                          title="Fixar passagem no roteiro do culto"
-                          className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] opacity-0 transition-opacity hover:bg-[#222B36] hover:text-blue-400 group-hover:opacity-100"
-                        >
-                          <ListPlus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
+                      {v.verse}
+                    </button>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {/* Scrollable Generous Verses List */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {loading && (
+              <div className="space-y-3">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div key={n} className="h-16 animate-pulse rounded-xl bg-[#11161D]" />
+                ))}
+              </div>
+            )}
+
+            {!loading && error && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+                {error}
+              </div>
+            )}
+
+            {!loading && keywordResults !== null && (
+              <div className="space-y-2.5">
+                {keywordResults.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-[#64748B]">
+                    Nenhum versículo encontrado para essa palavra.
+                  </div>
+                ) : (
+                  keywordResults.map((res, idx) => {
+                    const b = getBibleBookById(res.bookId);
+                    return (
+                      <div
+                        key={`${res.bookId}-${res.chapter}-${res.verse}-${idx}`}
+                        className="group flex flex-col gap-2 rounded-xl border border-[#1B222D] bg-[#11161D] p-4 transition-colors hover:border-blue-500/50 hover:bg-[#151C26]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-blue-400">
+                            {b.name} {res.chapter}:{res.verse} · {translation}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKeywordResults(null);
+                                setBookId(res.bookId);
+                                setChapter(res.chapter);
+                                setPendingVerseAction({
+                                  startVerse: res.verse,
+                                  endVerse: res.verse,
+                                  project: false,
+                                });
+                              }}
+                              className="rounded-md border border-[#263140] bg-[#0D1117] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] hover:text-white"
+                            >
+                              Abrir capítulo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onProjectBible({
+                                  translation,
+                                  bookId: res.bookId,
+                                  bookName: b.name,
+                                  chapter: res.chapter,
+                                  startVerse: res.verse,
+                                  endVerse: res.verse,
+                                  text: res.text,
+                                  nextPreview: null,
+                                });
+                              }}
+                              className="rounded-md bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-500"
+                            >
+                              Projetar
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-[15px] leading-relaxed text-[#E2E8F0]">{res.text}</p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {!loading && !error && keywordResults === null && (
+              <div className="space-y-2.5">
+                {displayedVerses.length === 0 ? (
+                  <div className="rounded-xl border border-[#1B222D] bg-[#11161D] p-8 text-center text-sm text-[#8A96A6]">
+                    Nenhum versículo corresponde a “{chapterFilter}” neste capítulo.
+                  </div>
+                ) : (
+                  displayedVerses.map((v) => {
+                    const isLive =
+                      liveBible !== null &&
+                      liveBible.bookId === bookId &&
+                      liveBible.chapter === chapter &&
+                      v.verse >= liveBible.startVerse &&
+                      v.verse <= liveBible.endVerse &&
+                      !liveState.logoMode &&
+                      !liveState.countdown.active;
+                    const isFocused = focusedVerse === v.verse && !isLive;
+                    const secText = compareMode ? secondaryMap.get(v.verse) : undefined;
+                    const splitCount = liveState.settings.autoSplitLongVerses
+                      ? splitBibleTextIntoParts(v.text).length
+                      : 1;
+                    const livePartLabel =
+                      isLive && liveBible?.totalParts && liveBible.totalParts > 1
+                        ? `No Ar · ${(liveBible.partIndex ?? 0) + 1}/${liveBible.totalParts}`
+                        : 'No Ar';
+
+                    return (
+                      <div
+                        key={v.verse}
+                        ref={(el) => {
+                          if (el) verseRefs.current.set(v.verse, el);
+                          else verseRefs.current.delete(v.verse);
+                        }}
+                        onClick={(e) => handleVerseClick(v, e.shiftKey)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleVerseClick(v, e.shiftKey);
+                          }
+                        }}
+                        className={`group flex cursor-pointer items-start gap-4 rounded-xl border px-4 py-3.5 text-left transition-all ${
+                          isLive
+                            ? 'border-blue-500 bg-blue-600/20 text-white shadow-sm shadow-blue-950/50'
+                            : isFocused
+                              ? 'border-blue-400/70 bg-[#152030] text-white'
+                              : 'border-[#1B222D] bg-[#11161D] text-[#E2E8F0] hover:border-[#2F3D50] hover:bg-[#151C26]'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 flex h-8 min-w-[2.25rem] shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold tabular-nums ${
+                            isLive
+                              ? 'bg-blue-600 text-white'
+                              : isFocused
+                                ? 'bg-blue-500/25 text-blue-200'
+                                : 'bg-[#0B0F14] text-[#8A96A6] group-hover:text-white'
+                          }`}
+                        >
+                          {v.verse}
+                        </span>
+
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <p className="text-[15px] leading-relaxed">{v.text}</p>
+                          {secText && (
+                            <p className="border-t border-white/10 pt-2 text-[13px] leading-relaxed text-[#94A3B8]">
+                              <span className="mr-1.5 font-mono text-[11px] font-bold uppercase text-blue-400">
+                                {secondaryTranslation}
+                              </span>
+                              {secText}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2 pt-0.5">
+                          {!isLive && splitCount > 1 && (
+                            <span className="font-mono text-[11px] text-[#8A96A6] tabular-nums whitespace-nowrap">
+                              {splitCount} slides
+                            </span>
+                          )}
+                          {isLive && (
+                            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-blue-300 tabular-nums whitespace-nowrap">
+                              {livePartLabel}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onAddBibleToService({
+                                bookId,
+                                bookName: activeBook.name,
+                                chapter,
+                                verse: v.verse,
+                                translation,
+                              });
+                            }}
+                            title="Fixar passagem no roteiro do culto"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8A96A6] opacity-60 transition-opacity hover:bg-[#222B36] hover:text-blue-400 group-hover:opacity-100"
+                          >
+                            <ListPlus className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             )}
           </div>
