@@ -13,6 +13,30 @@ export const BACKGROUND_EFFECT_LABELS: { id: 'all' | BackgroundEffect; label: st
 export const THEME_PRESETS: ThemePreset[] = [
   // Raios de luz e feixes de palco
   {
+    id: 'santuario-de-luz',
+    name: 'Santuário de Luz',
+    description: 'Raios de luz âmbar dourados e partículas flutuantes para adoração profunda.',
+    effect: 'rays',
+    baseColor: '#100a02',
+    midColor: '#4a2606',
+    glowColor: '#f59e0b',
+    accentColor: '#fde68a',
+    cloudOpacity: 0.65,
+    vignetteStrength: 0.68,
+  },
+  {
+    id: 'ceia-veludo',
+    name: 'Ceia de Veludo Dourado',
+    description: 'Vinho profundo aveludado e luz dourada solene para a Santa Ceia.',
+    effect: 'fog',
+    baseColor: '#120406',
+    midColor: '#4a0f1d',
+    glowColor: '#e11d48',
+    accentColor: '#fcd34d',
+    cloudOpacity: 0.72,
+    vignetteStrength: 0.74,
+  },
+  {
     id: 'gloria-royal',
     name: 'Glória Azul Royal',
     description: 'Feixes de palco azul royal e safira para abertura e adoração.',

@@ -662,4 +662,45 @@ export interface DmxLightingConfig {
   midiMappings: Record<string, { type: 'cc' | 'note'; number: number }>;
 }
 
+export type TeamRole =
+  | 'Ministro de Louvor'
+  | 'Vocal'
+  | 'Violão'
+  | 'Teclado'
+  | 'Guitarra'
+  | 'Baixo'
+  | 'Bateria'
+  | 'Sonoplastia'
+  | 'Projeção'
+  | 'Transmissão'
+  | 'Câmera'
+  | 'Recepção'
+  | 'Liderança';
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  phone: string;
+  roles: TeamRole[];
+  notes?: string;
+}
+
+export interface ScheduleDay {
+  id: string;
+  date: string; // YYYY-MM-DD
+  serviceName: string;
+  assignments: Record<string, string[]>; // role -> memberIds[]
+  notes?: string;
+}
+
+export interface ScheduleRoster {
+  id: string;
+  title: string;
+  days: ScheduleDay[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+
+
 

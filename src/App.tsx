@@ -10,6 +10,7 @@ import {
   Palette,
   ShieldCheck,
   Smartphone,
+  Users,
   Wifi,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import { DesktopOutputsControl } from './components/operator/DesktopOutputsContr
 import { DmxWorkspace } from './components/operator/DmxWorkspace';
 import { EmetImportModal } from './components/operator/EmetImportModal';
 import { EmetOutlineWorkspace } from './components/operator/EmetOutlineWorkspace';
+import { EscalasWorkspace } from './components/operator/EscalasWorkspace';
 import { LiveDirectorPanel } from './components/operator/LiveDirectorPanel';
 import { MediaPixWorkspace } from './components/operator/MediaPixWorkspace';
 import { NoticesWorkspace } from './components/operator/NoticesWorkspace';
@@ -111,9 +113,11 @@ import type {
   StageDisplaySettings,
   TypographyStyle,
   WorshipService,
+  TeamMember,
+  ScheduleRoster,
 } from './types/worship';
 
-type OperatorTab = 'songs' | 'bible' | 'emet' | 'notices' | 'media' | 'themes' | 'dmx';
+type OperatorTab = 'songs' | 'bible' | 'emet' | 'notices' | 'media' | 'themes' | 'escalas' | 'dmx';
 type OperatorMode = 'basic' | 'advanced';
 
 interface ActiveBibleChapter {
@@ -3289,6 +3293,7 @@ function OperatorStudio() {
     { id: 'notices', label: 'Avisos & Palco', icon: Megaphone },
     { id: 'media', label: 'Mídia & PIX', icon: ImageIcon },
     { id: 'themes', label: 'Temas & Fundos', icon: Palette },
+    { id: 'escalas', label: 'Escalas & Equipe', icon: Users },
     { id: 'dmx', label: 'Iluminação DMX', icon: Lightbulb },
   ];
 
