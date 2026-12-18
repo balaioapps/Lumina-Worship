@@ -9,11 +9,14 @@ const NAVIGATION_SHORTCUTS = [
   { keys: ['↓', '→', 'PgDn'], label: 'Avançar para o próximo slide' },
   { keys: ['↑', '←', 'PgUp'], label: 'Voltar para o slide anterior' },
   { keys: ['1', '–', '9'], label: 'Saltar direto para o slide 1 a 9 da projeção ativa' },
-  { keys: ['Esc'], label: 'Fechar janelas ou sair da prévia expandida' },
+  { keys: ['Alt + 1', '–', '9'], label: 'Saltar direto para a seção da música (Verso, Refrão, Ponte)' },
+  { keys: ['Esc'], label: 'Fechar janelas, sair do palco ou da prévia expandida' },
 ];
 
 const OUTPUT_SHORTCUTS = [
+  { keys: ['F5'], label: 'Abrir ou fechar a tela do Projetor no 2º monitor' },
   { keys: ['Ctrl + K'], label: 'Abrir Busca Rápida Global (músicas, Bíblia e comandos)' },
+  { keys: ['P'], label: 'Projetar tela de Ofertas / PIX em 1 toque' },
   { keys: ['B'], label: 'Tela Preta (Blackout) no projetor' },
   { keys: ['C'], label: 'Limpar Texto (manter somente o fundo visual)' },
   { keys: ['L'], label: 'Tela de Espera / Logo da igreja' },

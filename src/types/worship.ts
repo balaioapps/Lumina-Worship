@@ -513,6 +513,7 @@ export type RemoteCommand =
   | { action: 'NEXT' }
   | { action: 'PREV' }
   | { action: 'JUMP'; index: number }
+  | { action: 'NEXT_SERVICE_ITEM' }
   | { action: 'TOGGLE_BLACKOUT' }
   | { action: 'TOGGLE_CLEAR' }
   | { action: 'TOGGLE_LOGO' }

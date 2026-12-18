@@ -84,7 +84,27 @@ export function StageReturnScreen() {
   const [now, setNow] = useState(() => new Date());
   const [showHud, setShowHud] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [localScaleOffset, setLocalScaleOffset] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('lumina_stage_local_scale') ?? '0');
+      return Number.isFinite(saved) ? Math.max(-0.25, Math.min(0.35, saved)) : 0;
+    } catch {
+      return 0;
+    }
+  });
   const hideTimerRef = useRef<number | null>(null);
+
+  const adjustLocalScale = (delta: number) => {
+    setLocalScaleOffset((prev) => {
+      const next = delta === 0 ? 0 : Math.max(-0.25, Math.min(0.35, Number((prev + delta).toFixed(2))));
+      try {
+        localStorage.setItem('lumina_stage_local_scale', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const currentSermonMediaId =
     liveState.content.kind === 'sermon' ? liveState.content.mediaId : null;
@@ -189,7 +209,10 @@ export function StageReturnScreen() {
   };
   const showChords = stageSettings.showChords !== false;
   const palette = STAGE_THEME_CLASSES[stageSettings.theme] ?? STAGE_THEME_CLASSES.obsidian;
-  const stageScale = Math.max(0.75, Math.min(1.4, stageSettings.fontScale || 1));
+  const stageScale = Math.max(
+    0.65,
+    Math.min(1.65, (stageSettings.fontScale || 1) + localScaleOffset)
+  );
 
   const remainingCountdown =
     liveState.countdown.running && liveState.countdown.targetTimestamp
@@ -219,11 +242,18 @@ export function StageReturnScreen() {
   let nextChords = '';
   let songMusicalKey = '';
   let songBpm: number | undefined;
+  let currentSection = '';
+  let nextSection = '';
+  let progressPct: number | null = null;
 
   if (liveState.content.kind === 'song') {
-    currentLabel = `${liveState.content.songTitle} · Slide ${liveState.content.slideIndex + 1}/${liveState.content.totalSlides}${
-      liveState.content.slide.section ? ` · ${liveState.content.slide.section}` : ''
-    }`;
+    currentLabel = `${liveState.content.songTitle} · Slide ${liveState.content.slideIndex + 1}/${liveState.content.totalSlides}`;
+    currentSection = liveState.content.slide.section?.trim() || '';
+    nextSection = liveState.content.nextSlide?.section?.trim() || '';
+    progressPct =
+      liveState.content.totalSlides > 0
+        ? Math.min(100, Math.round(((liveState.content.slideIndex + 1) / liveState.content.totalSlides) * 100))
+        : null;
     songMusicalKey = liveState.content.musicalKey ?? '';
     songBpm = liveState.content.bpm;
     currentChords = showChords ? (liveState.content.slide.chords ?? '') : '';
@@ -251,6 +281,10 @@ export function StageReturnScreen() {
     nextText = liveState.content.nextPreview || '';
   } else if (liveState.content.kind === 'outline') {
     currentLabel = `${liveState.content.outlineTitle} · ${liveState.content.label} (${liveState.content.blockIndex + 1}/${liveState.content.totalBlocks})`;
+    progressPct =
+      liveState.content.totalBlocks > 0
+        ? Math.min(100, Math.round(((liveState.content.blockIndex + 1) / liveState.content.totalBlocks) * 100))
+        : null;
     currentText = liveState.content.headline;
     currentSubtext = liveState.content.body ?? '';
     stageNotes = liveState.content.stageNotes ?? '';
@@ -269,6 +303,10 @@ export function StageReturnScreen() {
         : 'Arte de aviso no telão';
   } else if (liveState.content.kind === 'sermon') {
     currentLabel = `${liveState.content.deckName} · Slide ${liveState.content.slideIndex + 1}/${liveState.content.totalSlides}`;
+    progressPct =
+      liveState.content.totalSlides > 0
+        ? Math.min(100, Math.round(((liveState.content.slideIndex + 1) / liveState.content.totalSlides) * 100))
+        : null;
     currentText = `Slide ${liveState.content.slideIndex + 1} de ${liveState.content.totalSlides}`;
     nextText =
       liveState.content.slideIndex + 1 < liveState.content.totalSlides
@@ -292,6 +330,17 @@ export function StageReturnScreen() {
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <span className="truncate text-xl font-semibold text-[#CBD5E1]">{currentLabel}</span>
+            {currentSection && (
+              <span className="flex shrink-0 items-center gap-1.5 font-mono text-sm font-bold uppercase tracking-wider text-blue-300">
+                <span>{currentSection}</span>
+                {nextSection && nextSection !== currentSection && (
+                  <>
+                    <span className="text-white/40">→</span>
+                    <span className="text-amber-300/90">{nextSection}</span>
+                  </>
+                )}
+              </span>
+            )}
             {showChords && (songMusicalKey || songBpm) && (
               <div className="flex shrink-0 items-center gap-2 font-mono text-sm font-bold tabular-nums">
                 {songMusicalKey && (
@@ -374,6 +423,16 @@ export function StageReturnScreen() {
           )}
         </div>
       </header>
+
+      {/* Subtle Slide Progress Indicator */}
+      {progressPct !== null && (
+        <div className="h-[3px] w-full shrink-0 overflow-hidden bg-white/[0.08]">
+          <div
+            className="h-full bg-blue-500/80 transition-[width] duration-200"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      )}
 
       {/* Private Operator Alert Banner (Band Only) */}
       {liveState.stageAlert?.active && (
@@ -510,12 +569,38 @@ export function StageReturnScreen() {
         </footer>
       )}
 
-      {/* Auto-hiding Fullscreen + Exit / Close (Esc) controls */}
+      {/* Auto-hiding Local Font Scale + Fullscreen + Exit / Close (Esc) controls */}
       <div
         className={`fixed bottom-5 right-5 z-40 flex items-center gap-2 transition-opacity duration-300 ${
           showHud ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
+        <div className="flex items-center gap-1 rounded-lg border border-[#2A3544] bg-[#11161D]/90 p-1 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => adjustLocalScale(-0.1)}
+            title="Diminuir tamanho da letra neste retorno"
+            className="flex h-7 items-center justify-center rounded px-2 font-mono text-xs font-semibold text-[#CBD5E1] hover:bg-[#171E27] hover:text-white"
+          >
+            A-
+          </button>
+          <button
+            type="button"
+            onClick={() => adjustLocalScale(0)}
+            title="Resetar escala local da letra"
+            className="px-1.5 font-mono text-[11px] text-[#8A96A6] tabular-nums hover:text-white"
+          >
+            {Math.round(stageScale * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => adjustLocalScale(0.1)}
+            title="Aumentar tamanho da letra neste retorno"
+            className="flex h-7 items-center justify-center rounded px-2 font-mono text-xs font-semibold text-[#CBD5E1] hover:bg-[#171E27] hover:text-white"
+          >
+            A+
+          </button>
+        </div>
         <button
           type="button"
           onClick={() => void toggleFullscreen()}

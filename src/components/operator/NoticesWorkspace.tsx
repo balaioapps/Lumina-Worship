@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   Clock,
@@ -10,11 +10,13 @@ import {
   Repeat,
   RotateCcw,
   Send,
+  Star,
   Timer,
   Trash2,
   Tv,
   X,
 } from 'lucide-react';
+import { useFavorites } from '../../hooks/useFavorites';
 import type {
   LiveOutputState,
   NoticeCategory,
@@ -38,7 +40,14 @@ interface NoticesWorkspaceProps {
   onToggleCarousel: () => void;
   onSaveNotice: (notice: NoticeItem) => void;
   onDeleteNotice: (id: string) => void;
-  onToggleLowerThird: (notice: { title: string; body: string; category: NoticeCategory } | null) => void;
+  onToggleLowerThird: (
+    notice: {
+      title: string;
+      body: string;
+      category: NoticeCategory;
+      durationSeconds?: number;
+    } | null
+  ) => void;
   onProjectFullNotice: (notice: NoticeItem) => void;
   onUpdateCountdown: (patch: {
     active?: boolean;
@@ -86,6 +95,13 @@ const PREACHER_PRESETS = [
 
 const CAROUSEL_INTERVALS = [5, 8, 12, 15, 20];
 
+const LOWER_THIRD_DURATIONS = [
+  { label: '15s', seconds: 15 },
+  { label: '30s', seconds: 30 },
+  { label: '60s', seconds: 60 },
+  { label: 'Fixo', seconds: 0 },
+];
+
 function formatPreacherReadout(seconds: number): string {
   const isOver = seconds < 0;
   const abs = Math.abs(Math.trunc(seconds));
@@ -124,11 +140,30 @@ export function NoticesWorkspace({
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [category, setCategory] = useState<NoticeCategory>('geral');
+  const [lowerThirdDurationSec, setLowerThirdDurationSec] = useState<number>(30);
+  const [onlyFavoriteNotices, setOnlyFavoriteNotices] = useState(false);
 
   const [customMinutes, setCustomMinutes] = useState('10');
   const [customPreacherMin, setCustomPreacherMin] = useState('40');
   const [stageMessage, setStageMessage] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const { favorites, toggleNoticeFavorite } = useFavorites();
+  const favoriteNoticeSet = useMemo(() => new Set(favorites.notices), [favorites.notices]);
+  const favoriteNoticeCount = useMemo(
+    () => notices.filter((n) => favoriteNoticeSet.has(n.id)).length,
+    [notices, favoriteNoticeSet]
+  );
+  const displayedNotices = useMemo(() => {
+    const list = onlyFavoriteNotices
+      ? notices.filter((n) => favoriteNoticeSet.has(n.id))
+      : notices;
+    return [...list].sort((a, b) => {
+      const aFav = favoriteNoticeSet.has(a.id) ? 1 : 0;
+      const bFav = favoriteNoticeSet.has(b.id) ? 1 : 0;
+      return bFav - aFav;
+    });
+  }, [notices, onlyFavoriteNotices, favoriteNoticeSet]);
 
   const preacher = liveState.preacherTimer;
 
@@ -306,23 +341,66 @@ export function NoticesWorkspace({
 
           {/* Saved Notices & Lower-Third */}
           <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-white">Avisos ao Vivo</h2>
                 <p className="mt-0.5 text-xs text-[#8A96A6]">
                   Dispare em faixa inferior (Lower-Third), em tela cheia ou marque para o carrossel pré-culto.
                 </p>
               </div>
-              {liveState.lowerThird.active && (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onToggleLowerThird(null)}
-                  className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-500"
+                  onClick={() => setOnlyFavoriteNotices((v) => !v)}
+                  className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                    onlyFavoriteNotices
+                      ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                      : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:text-white'
+                  }`}
                 >
-                  <X className="h-3.5 w-3.5" />
-                  Ocultar Faixa
+                  <Star
+                    className={`h-3.5 w-3.5 ${
+                      onlyFavoriteNotices || favoriteNoticeCount > 0
+                        ? 'fill-amber-400 text-amber-400'
+                        : 'text-[#8A96A6]'
+                    }`}
+                  />
+                  Favoritos{favoriteNoticeCount > 0 ? ` (${favoriteNoticeCount})` : ''}
                 </button>
-              )}
+                {liveState.lowerThird.active && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleLowerThird(null)}
+                    className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-500"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Ocultar Faixa
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Auto-hide duration selector for lower-third notices */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#1E2733] bg-[#0B0F14] px-3 py-2">
+              <span className="text-[11px] font-medium text-[#8A96A6]">
+                Tempo automático da Faixa Inferior:
+              </span>
+              <div className="flex items-center gap-1">
+                {LOWER_THIRD_DURATIONS.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setLowerThirdDurationSec(opt.seconds)}
+                    className={`h-6 rounded-md px-2 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                      lowerThirdDurationSec === opt.seconds
+                        ? 'border border-amber-500/60 bg-amber-600/20 text-amber-200'
+                        : 'border border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* New Notice Form */}
@@ -367,41 +445,62 @@ export function NoticesWorkspace({
 
             {/* Saved Notices List */}
             <div className="mt-4 divide-y divide-[#1D2530] border-t border-[#1E2733]">
-              {notices.map((notice) => {
-                const isLowerActive =
-                  liveState.lowerThird.active &&
-                  liveState.lowerThird.title === notice.title &&
-                  liveState.lowerThird.body === notice.body;
-                const isFullActive =
-                  liveState.content.kind === 'notice' &&
-                  liveState.content.noticeId === notice.id &&
-                  !liveState.logoMode &&
-                  !liveState.countdown.active;
-                const inCarousel = carouselNoticeIds.includes(notice.id);
+              {displayedNotices.length === 0 ? (
+                <div className="py-8 text-center text-xs text-[#8A96A6]">
+                  {onlyFavoriteNotices
+                    ? 'Nenhum aviso favoritado ainda. Clique na estrela (★) em qualquer aviso para fixá-lo no topo.'
+                    : 'Nenhum aviso salvo ainda.'}
+                </div>
+              ) : (
+                displayedNotices.map((notice) => {
+                  const isLowerActive =
+                    liveState.lowerThird.active &&
+                    liveState.lowerThird.title === notice.title &&
+                    liveState.lowerThird.body === notice.body;
+                  const isFullActive =
+                    liveState.content.kind === 'notice' &&
+                    liveState.content.noticeId === notice.id &&
+                    !liveState.logoMode &&
+                    !liveState.countdown.active;
+                  const inCarousel = carouselNoticeIds.includes(notice.id);
+                  const isFav = favoriteNoticeSet.has(notice.id);
 
-                return (
-                  <div key={notice.id} className="py-3.5 first:pt-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                          <span className="truncate">{notice.title}</span>
-                          <span className="text-xs font-normal text-[#8A96A6]">
-                            · {CATEGORIES.find((c) => c.id === notice.category)?.label}
-                          </span>
+                  return (
+                    <div key={notice.id} className="py-3.5 first:pt-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                            <span className="truncate">{notice.title}</span>
+                            <span className="text-xs font-normal text-[#8A96A6]">
+                              · {CATEGORIES.find((c) => c.id === notice.category)?.label}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs leading-relaxed text-[#A3B1C2]">
+                            {notice.body}
+                          </p>
                         </div>
-                        <p className="mt-1 text-xs leading-relaxed text-[#A3B1C2]">
-                          {notice.body}
-                        </p>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleNoticeFavorite(notice.id)}
+                            title={isFav ? 'Remover dos favoritos' : 'Favoritar aviso'}
+                            aria-pressed={isFav}
+                            className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[#171E27] ${
+                              isFav ? 'text-amber-400' : 'text-[#64748B] hover:text-amber-300'
+                            }`}
+                          >
+                            <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteNotice(notice.id)}
+                            title="Excluir aviso"
+                            className="flex h-7 w-7 items-center justify-center rounded text-[#64748B] hover:bg-[#171E27] hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteNotice(notice.id)}
-                        title="Excluir aviso"
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-[#64748B] hover:bg-[#171E27] hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
                       <button
@@ -414,6 +513,8 @@ export function NoticesWorkspace({
                                   title: notice.title,
                                   body: notice.body,
                                   category: notice.category,
+                                  durationSeconds:
+                                    lowerThirdDurationSec > 0 ? lowerThirdDurationSec : undefined,
                                 }
                           )
                         }
@@ -453,9 +554,10 @@ export function NoticesWorkspace({
                         {inCarousel ? 'No Carrossel' : '+ Carrossel'}
                       </button>
                     </div>
-                  </div>
-                );
-              })}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

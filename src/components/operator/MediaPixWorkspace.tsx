@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  ChevronLeft,
+  ChevronRight,
   FileText,
   Film,
   Image as ImageIcon,
@@ -12,6 +14,8 @@ import {
   QrCode,
   Repeat,
   RotateCcw,
+  Search,
+  Star,
   Trash2,
   Tv,
   Upload,
@@ -19,6 +23,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
+import { useFavorites } from '../../hooks/useFavorites';
 import {
   importImageSermonDeck,
   importPdfSermonDeck,
@@ -42,6 +47,7 @@ interface MediaPixWorkspaceProps {
   onSelectDeck: (deckId: string) => void;
   onSermonDeckImported: (deck: SermonDeck) => void;
   onUpdateSermonDeckFit: (deckId: string, fit: MediaFitMode) => void;
+  onReorderSermonSlides?: (deckId: string, fromIndex: number, toIndex: number) => void;
   onDeleteSermonDeck: (deckId: string) => Promise<void>;
   onProjectSermonSlide: (deck: SermonDeck, slideIndex: number) => void;
   onAddSermonDeckToService: (deck: SermonDeck) => void;
@@ -64,24 +70,37 @@ interface MediaPixWorkspaceProps {
 function SermonSlideThumb({
   mediaId,
   index,
+  total,
   label,
   fit,
   isLive,
   onClick,
+  onMoveLeft,
+  onMoveRight,
 }: {
   mediaId: string;
   index: number;
+  total: number;
   label: string;
   fit: MediaFitMode;
   isLive: boolean;
   onClick: () => void;
+  onMoveLeft?: () => void;
+  onMoveRight?: () => void;
 }) {
   const { url } = useCustomMediaUrl(mediaId);
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
-      className={`group overflow-hidden rounded-lg border text-left transition-all ${
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      className={`group relative cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
         isLive
           ? 'border-blue-500 ring-1 ring-blue-500/45 bg-blue-600/15'
           : 'border-[#222B36] bg-[#0D1117] hover:border-[#364457]'
@@ -99,6 +118,36 @@ function SermonSlideThumb({
             <Presentation className="h-5 w-5" />
           </div>
         )}
+        {(onMoveLeft || onMoveRight) && total > 1 && (
+          <div className="absolute right-1.5 top-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            {index > 0 && onMoveLeft && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMoveLeft();
+                }}
+                title="Mover slide para a esquerda"
+                className="flex h-6 w-6 items-center justify-center rounded bg-black/75 text-white/90 hover:bg-blue-600 hover:text-white"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {index < total - 1 && onMoveRight && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMoveRight();
+                }}
+                title="Mover slide para a direita"
+                className="flex h-6 w-6 items-center justify-center rounded bg-black/75 text-white/90 hover:bg-blue-600 hover:text-white"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2.5 pb-1.5 pt-5 text-[11px]">
           <span className="font-mono font-semibold text-white tabular-nums">
             {String(index + 1).padStart(2, '0')}
@@ -108,13 +157,15 @@ function SermonSlideThumb({
           )}
         </div>
       </div>
-    </button>
+    </div>
   );
 }
 
 function MediaThumbnailCard({
   item,
   isLive,
+  isFavorite,
+  onToggleFavorite,
   onProject,
   onToggleFit,
   onToggleCarousel,
@@ -123,6 +174,8 @@ function MediaThumbnailCard({
 }: {
   item: PresentationMediaItem;
   isLive: boolean;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
   onProject: () => void;
   onToggleFit: () => void;
   onToggleCarousel: () => void;
@@ -133,7 +186,7 @@ function MediaThumbnailCard({
 
   return (
     <div
-      className={`overflow-hidden rounded-xl border transition-all ${
+      className={`group overflow-hidden rounded-xl border transition-all ${
         isLive
           ? 'border-blue-500/80 bg-blue-600/12 ring-1 ring-blue-500/30'
           : 'border-[#222B36] bg-[#0D1117] hover:border-[#334155]'
@@ -151,6 +204,23 @@ function MediaThumbnailCard({
         }}
         className="relative aspect-video w-full cursor-pointer overflow-hidden bg-black"
       >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite();
+          }}
+          title={isFavorite ? 'Remover mídia dos favoritos' : 'Favoritar mídia'}
+          aria-label={isFavorite ? 'Remover mídia dos favoritos' : 'Favoritar mídia'}
+          aria-pressed={isFavorite}
+          className={`absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+            isFavorite
+              ? 'bg-black/75 text-amber-400 opacity-100'
+              : 'bg-black/55 text-white/80 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+          }`}
+        >
+          <Star className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
+        </button>
         {url ? (
           item.kind === 'video' ? (
             <video
@@ -264,6 +334,7 @@ export function MediaPixWorkspace({
   onSelectDeck,
   onSermonDeckImported,
   onUpdateSermonDeckFit,
+  onReorderSermonSlides,
   onDeleteSermonDeck,
   onProjectSermonSlide,
   onAddSermonDeckToService,
@@ -282,12 +353,51 @@ export function MediaPixWorkspace({
   const sermonImagesInputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [draggingDeck, setDraggingDeck] = useState(false);
+  const [mediaSearch, setMediaSearch] = useState('');
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'favorites' | 'image' | 'video' | 'carousel'>('all');
   const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
   const [deckImportProgress, setDeckImportProgress] = useState<ImportProgress | null>(null);
   const [deckError, setDeckError] = useState<string | null>(null);
 
+  const { favorites, toggleMediaItemFavorite, toggleSermonDeckFavorite } = useFavorites();
+  const favoriteMediaSet = useMemo(() => new Set(favorites.mediaItems), [favorites.mediaItems]);
+  const favoriteDeckSet = useMemo(() => new Set(favorites.sermonDecks), [favorites.sermonDecks]);
+
+  const sortedSermonDecks = useMemo(() => {
+    return [...sermonDecks].sort((a, b) => {
+      const aFav = favoriteDeckSet.has(a.id) ? 1 : 0;
+      const bFav = favoriteDeckSet.has(b.id) ? 1 : 0;
+      return bFav - aFav;
+    });
+  }, [sermonDecks, favoriteDeckSet]);
+
+  const favoriteMediaCount = useMemo(
+    () => mediaItems.filter((item) => favoriteMediaSet.has(item.id)).length,
+    [mediaItems, favoriteMediaSet]
+  );
+
+  const filteredMediaItems = useMemo(() => {
+    const q = mediaSearch.trim().toLowerCase();
+    const list = mediaItems.filter((item) => {
+      if (mediaFilter === 'favorites' && !favoriteMediaSet.has(item.id)) return false;
+      if (mediaFilter === 'image' && item.kind !== 'image') return false;
+      if (mediaFilter === 'video' && item.kind !== 'video') return false;
+      if (mediaFilter === 'carousel' && !(item.kind === 'image' && item.includeInCarousel)) {
+        return false;
+      }
+      if (q && !item.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    return [...list].sort((a, b) => {
+      const aFav = favoriteMediaSet.has(a.id) ? 1 : 0;
+      const bFav = favoriteMediaSet.has(b.id) ? 1 : 0;
+      return bFav - aFav;
+    });
+  }, [mediaItems, mediaSearch, mediaFilter, favoriteMediaSet]);
+
   const activeDeck =
-    sermonDecks.find((d) => d.id === selectedDeckId) ?? sermonDecks[0] ?? null;
+    sortedSermonDecks.find((d) => d.id === selectedDeckId) ?? sortedSermonDecks[0] ?? null;
 
   const brCode = buildPixBrCode(pixConfig);
 
@@ -367,7 +477,33 @@ export function MediaPixWorkspace({
     <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[#090C10] p-6">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Top Full-Width Section: Sermon Slides (PDF or Multi-Image Decks) */}
-        <section className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
+        <section
+          className={`rounded-xl border p-5 transition-colors ${
+            draggingDeck ? 'border-blue-500 bg-blue-950/20' : 'border-[#222B36] bg-[#11161D]'
+          }`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDraggingDeck(true);
+          }}
+          onDragLeave={() => setDraggingDeck(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDraggingDeck(false);
+            const dropped = Array.from(e.dataTransfer.files);
+            if (dropped.length === 0) return;
+            const pdfFile = dropped.find(
+              (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+            );
+            if (pdfFile) {
+              void handleImportPdf(pdfFile);
+              return;
+            }
+            const imgFiles = dropped.filter((f) => f.type.startsWith('image/'));
+            if (imgFiles.length > 0) {
+              void handleImportSermonImages(imgFiles);
+            }
+          }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -377,7 +513,7 @@ export function MediaPixWorkspace({
                 </h2>
               </div>
               <p className="mt-0.5 text-xs text-[#8A96A6]">
-                Importe a pregação em PDF ou selecione várias imagens. Navegue pelas setas ↑/↓ ou pelo Controle Remoto Wi-Fi.
+                Arraste um PDF ou sequência de imagens para cá. Navegue pelas setas ↑/↓ ou pelo Controle Remoto Wi-Fi.
               </p>
             </div>
 
@@ -468,8 +604,9 @@ export function MediaPixWorkspace({
             <div className="mt-4 space-y-4">
               {/* Saved Decks Strip */}
               <div className="flex flex-wrap items-center gap-2">
-                {sermonDecks.map((deck) => {
+                {sortedSermonDecks.map((deck) => {
                   const selected = activeDeck?.id === deck.id;
+                  const isDeckFav = favoriteDeckSet.has(deck.id);
                   const isDeckLive =
                     liveState.content.kind === 'sermon' &&
                     liveState.content.deckId === deck.id &&
@@ -486,6 +623,9 @@ export function MediaPixWorkspace({
                           : 'border-[#222B36] bg-[#0D1117] text-[#CBD5E1] hover:bg-[#171E27]'
                       }`}
                     >
+                      {isDeckFav && (
+                        <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
+                      )}
                       <span className="max-w-[200px] truncate">{deck.name}</span>
                       <span className="font-mono text-[11px] text-[#8A96A6] tabular-nums">
                         {deck.slides.length}
@@ -516,6 +656,27 @@ export function MediaPixWorkspace({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleSermonDeckFavorite(activeDeck.id)}
+                        title={
+                          favoriteDeckSet.has(activeDeck.id)
+                            ? 'Remover apresentação dos favoritos'
+                            : 'Favoritar esta apresentação'
+                        }
+                        aria-pressed={favoriteDeckSet.has(activeDeck.id)}
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                          favoriteDeckSet.has(activeDeck.id)
+                            ? 'border-amber-500/50 bg-amber-500/15 text-amber-400'
+                            : 'border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-amber-300'
+                        }`}
+                      >
+                        <Star
+                          className={`h-3.5 w-3.5 ${
+                            favoriteDeckSet.has(activeDeck.id) ? 'fill-amber-400' : ''
+                          }`}
+                        />
+                      </button>
                       <button
                         type="button"
                         onClick={() => onProjectSermonSlide(activeDeck, 0)}
@@ -569,10 +730,21 @@ export function MediaPixWorkspace({
                           key={sl.id}
                           mediaId={sl.mediaId}
                           index={idx}
+                          total={activeDeck.slides.length}
                           label={sl.label}
                           fit={activeDeck.fit}
                           isLive={isLive}
                           onClick={() => onProjectSermonSlide(activeDeck, idx)}
+                          onMoveLeft={
+                            onReorderSermonSlides
+                              ? () => onReorderSermonSlides(activeDeck.id, idx, idx - 1)
+                              : undefined
+                          }
+                          onMoveRight={
+                            onReorderSermonSlides
+                              ? () => onReorderSermonSlides(activeDeck.id, idx, idx + 1)
+                              : undefined
+                          }
                         />
                       );
                     })}
@@ -718,35 +890,103 @@ export function MediaPixWorkspace({
               </button>
             </div>
           ) : (
-            <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {mediaItems.map((item) => {
-                const isLive =
-                  liveState.content.kind === 'media' &&
-                  liveState.content.mediaId === item.id &&
-                  !liveState.logoMode &&
-                  !liveState.countdown.active;
-                return (
-                  <MediaThumbnailCard
-                    key={item.id}
-                    item={item}
-                    isLive={isLive}
-                    onProject={() => onProjectMedia(item)}
-                    onToggleFit={() =>
-                      onUpdatePresentationMedia(item.id, {
-                        fit: item.fit === 'cover' ? 'contain' : 'cover',
-                      })
-                    }
-                    onToggleCarousel={() =>
-                      onUpdatePresentationMedia(item.id, {
-                        includeInCarousel: !item.includeInCarousel,
-                      })
-                    }
-                    onAddToService={() => onAddMediaToService(item)}
-                    onDelete={() => void onDeletePresentationMedia(item.id)}
+            <>
+              {/* Quick Search & Media Type Filters */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="relative min-w-[180px] flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
+                  <input
+                    type="text"
+                    value={mediaSearch}
+                    onChange={(e) => setMediaSearch(e.target.value)}
+                    placeholder="Filtrar mídias pelo nome..."
+                    className="h-8 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-8 pr-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
                   />
-                );
-              })}
-            </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#222B36] bg-[#090C10] p-0.5">
+                  {(
+                    [
+                      { id: 'all', label: 'Todos' },
+                      {
+                        id: 'favorites',
+                        label: `Favoritos${favoriteMediaCount > 0 ? ` (${favoriteMediaCount})` : ''}`,
+                      },
+                      { id: 'image', label: 'Imagens' },
+                      { id: 'video', label: 'Vídeos' },
+                      { id: 'carousel', label: 'Carrossel' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setMediaFilter(f.id)}
+                      className={`flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        mediaFilter === f.id
+                          ? f.id === 'favorites'
+                            ? 'bg-amber-500 text-slate-950 font-semibold'
+                            : 'bg-[#171E27] text-white'
+                          : f.id === 'favorites'
+                            ? 'text-amber-300/90 hover:text-amber-200'
+                            : 'text-[#8A96A6] hover:text-white'
+                      }`}
+                    >
+                      {f.id === 'favorites' && (
+                        <Star
+                          className={`h-3 w-3 ${
+                            mediaFilter === 'favorites'
+                              ? 'fill-slate-950 text-slate-950'
+                              : favoriteMediaCount > 0
+                                ? 'fill-amber-400 text-amber-400'
+                                : ''
+                          }`}
+                        />
+                      )}
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredMediaItems.length === 0 ? (
+                <div className="mt-4 rounded-xl border border-dashed border-[#222B36] bg-[#090C10] px-4 py-8 text-center text-xs text-[#8A96A6]">
+                  {mediaFilter === 'favorites'
+                    ? 'Nenhuma mídia favoritada ainda. Clique na estrela (★) no canto de qualquer imagem ou vídeo.'
+                    : 'Nenhuma mídia encontrada para este filtro.'}
+                </div>
+              ) : (
+                <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  {filteredMediaItems.map((item) => {
+                    const isLive =
+                      liveState.content.kind === 'media' &&
+                      liveState.content.mediaId === item.id &&
+                      !liveState.logoMode &&
+                      !liveState.countdown.active;
+                    return (
+                      <MediaThumbnailCard
+                        key={item.id}
+                        item={item}
+                        isLive={isLive}
+                        isFavorite={favoriteMediaSet.has(item.id)}
+                        onToggleFavorite={() => toggleMediaItemFavorite(item.id)}
+                        onProject={() => onProjectMedia(item)}
+                        onToggleFit={() =>
+                          onUpdatePresentationMedia(item.id, {
+                            fit: item.fit === 'cover' ? 'contain' : 'cover',
+                          })
+                        }
+                        onToggleCarousel={() =>
+                          onUpdatePresentationMedia(item.id, {
+                            includeInCarousel: !item.includeInCarousel,
+                          })
+                        }
+                        onAddToService={() => onAddMediaToService(item)}
+                        onDelete={() => void onDeletePresentationMedia(item.id)}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </section>
 

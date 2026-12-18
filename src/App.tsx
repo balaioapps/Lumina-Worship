@@ -15,6 +15,10 @@ import {
   X,
   Maximize2,
   Minimize2,
+  Monitor,
+  MonitorOff,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
@@ -78,6 +82,7 @@ import {
   loadCustomMediaMeta,
   loadPresentationMediaMeta,
   loadSermonDecks,
+  reorderSermonDeckSlides,
   saveChurchLogoFile,
   saveCustomMediaFile,
   savePresentationMediaFile,
@@ -118,6 +123,7 @@ import type {
   TeamMember,
   ScheduleRoster,
 } from './types/worship';
+import type { DesktopDisplay, DesktopOutputStatus } from './types/desktop';
 
 type OperatorTab = 'songs' | 'bible' | 'emet' | 'notices' | 'media' | 'themes' | 'escalas' | 'dmx';
 type OperatorMode = 'basic' | 'advanced';
@@ -489,6 +495,67 @@ function OperatorStudio() {
   const [operatorMode, setOperatorMode] = useState<OperatorMode>('basic');
   const [activeTab, setActiveTab] = useState<OperatorTab>('songs');
   const isBasicMode = operatorMode === 'basic';
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('lumina_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('lumina_sidebar_collapsed', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const [desktopDisplays, setDesktopDisplays] = useState<DesktopDisplay[]>([]);
+  const [desktopOutputs, setDesktopOutputs] = useState<DesktopOutputStatus>({
+    projectorOpen: false,
+    stageOpen: false,
+    projectorDisplayId: null,
+    stageDisplayId: null,
+  });
+
+  useEffect(() => {
+    const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
+    if (!desktop?.isDesktop) return;
+    void desktop.getDisplays().then(setDesktopDisplays);
+    void desktop.getOutputs().then(setDesktopOutputs);
+    const unsubD = desktop.onDisplaysChanged(setDesktopDisplays);
+    const unsubO = desktop.onOutputsChanged(setDesktopOutputs);
+    return () => {
+      unsubD();
+      unsubO();
+    };
+  }, []);
+
+  const isDesktopApp = Boolean(
+    typeof window !== 'undefined' && window.luminaDesktop?.isDesktop
+  );
+  const preferredExternalDisplay = useMemo(
+    () => desktopDisplays.find((d) => !d.isPrimary) ?? desktopDisplays[0] ?? null,
+    [desktopDisplays]
+  );
+
+  const handleToggleQuickProjector = useCallback(() => {
+    const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
+    if (desktop?.isDesktop) {
+      void (desktopOutputs.projectorOpen
+        ? desktop.closeOutput('projector')
+        : desktop.openOutput('projector', preferredExternalDisplay?.id)
+      ).then(setDesktopOutputs);
+      return;
+    }
+    setInlineFullscreen((prev) => !prev);
+  }, [desktopOutputs.projectorOpen, preferredExternalDisplay]);
 
   const [isFullscreen, setIsFullscreen] = useState<boolean>(Boolean(document.fullscreenElement));
   useEffect(() => {
@@ -1672,6 +1739,9 @@ function OperatorStudio() {
       case 'JUMP':
         handleJumpCue(cmd.index);
         break;
+      case 'NEXT_SERVICE_ITEM':
+        handleAdvanceNextServiceItem();
+        break;
       case 'TOGGLE_BLACKOUT':
         commitLiveState((prev) => ({ ...prev, blackout: !prev.blackout }));
         break;
@@ -2139,15 +2209,58 @@ function OperatorStudio() {
         return;
       }
 
+      if (e.key === 'F5') {
+        e.preventDefault();
+        handleToggleQuickProjector();
+        return;
+      }
+
       if (!isBasicMode && e.key === '?') {
         e.preventDefault();
         setShowShortcutsHelp((v) => !v);
         return;
       }
 
+      if (e.altKey && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey) {
+        const current = liveStateRef.current.content;
+        if (current.kind === 'song') {
+          const song = songs.find((s) => s.id === current.songId);
+          if (song) {
+            const sectionFirstIndices: number[] = [];
+            const seenSections = new Set<string>();
+            song.slides.forEach((sl, idx) => {
+              const key = (sl.section?.trim() || `Slide ${idx + 1}`).toLowerCase();
+              if (!seenSections.has(key)) {
+                seenSections.add(key);
+                sectionFirstIndices.push(idx);
+              }
+            });
+            const targetSlideIdx = sectionFirstIndices[Number(e.key) - 1];
+            if (targetSlideIdx !== undefined) {
+              e.preventDefault();
+              handleProjectSlide(song, targetSlideIdx);
+              return;
+            }
+          }
+        }
+      }
+
       if (!isBasicMode && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         handleJumpCue(Number(e.key) - 1);
+        return;
+      }
+
+      if (
+        !isBasicMode &&
+        e.key.toLowerCase() === 'p' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        pixConfig.pixKey.trim()
+      ) {
+        e.preventDefault();
+        remoteCommandHandlerRef.current({ action: 'PROJECT_PIX' });
         return;
       }
 
@@ -2181,6 +2294,10 @@ function OperatorStudio() {
   }, [
     handleStepSlide,
     handleJumpCue,
+    handleProjectSlide,
+    handleToggleQuickProjector,
+    songs,
+    pixConfig.pixKey,
     commitLiveState,
     isBasicMode,
     showOnlineModal,
@@ -2473,6 +2590,28 @@ function OperatorStudio() {
     );
   };
 
+  const handleAddSlide = (songId: string, section = 'Estrofe') => {
+    const newId = `sl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    setSongs((prev) =>
+      prev.map((song) => {
+        if (song.id !== songId) return song;
+        return {
+          ...song,
+          updatedAt: Date.now(),
+          slides: [
+            ...song.slides,
+            {
+              id: newId,
+              section: section.trim() || `Slide ${song.slides.length + 1}`,
+              text: 'Digite a letra deste slide...',
+            },
+          ],
+        };
+      })
+    );
+    return newId;
+  };
+
   // Multiple Worship Services management
   const handleCreateService = (name: string, date: string) => {
     const created: WorshipService = {
@@ -2684,6 +2823,17 @@ function OperatorStudio() {
           ? { ...prev, content: { ...prev.content, fit } }
           : prev
       );
+    }
+  };
+
+  const handleReorderSermonSlides = (deckId: string, fromIndex: number, toIndex: number) => {
+    const updated = reorderSermonDeckSlides(deckId, fromIndex, toIndex);
+    setSermonDecks(updated);
+    const deck = updated.find((d) => d.id === deckId);
+    if (deck && liveState.content.kind === 'sermon' && liveState.content.deckId === deckId) {
+      const liveMediaId = liveState.content.mediaId;
+      const newIdx = Math.max(0, deck.slides.findIndex((s) => s.mediaId === liveMediaId));
+      handleProjectSermonSlide(deck, newIdx);
     }
   };
 
@@ -3225,6 +3375,78 @@ function OperatorStudio() {
     }
   };
 
+  const activeService = useMemo(
+    () => services.find((s) => s.id === activeServiceId) ?? services[0] ?? null,
+    [services, activeServiceId]
+  );
+
+  const nextServiceItem = useMemo<ServiceItem | null>(() => {
+    const items = activeService?.items ?? [];
+    if (items.length === 0) return null;
+    const c = liveState.content;
+    const currentIdx = items.findIndex((item) => {
+      if (item.type === 'song' && c.kind === 'song') return item.refId === c.songId;
+      if (item.type === 'bible' && c.kind === 'bible' && item.bibleMeta) {
+        return item.bibleMeta.bookId === c.bookId && item.bibleMeta.chapter === c.chapter;
+      }
+      if (item.type === 'outline' && c.kind === 'outline') return item.refId === c.outlineId;
+      if (item.type === 'sermon' && c.kind === 'sermon') return item.refId === c.deckId;
+      if (item.type === 'media' && c.kind === 'media') {
+        return (item.mediaId ?? item.refId) === c.mediaId;
+      }
+      if (item.type === 'pix' && c.kind === 'pix') return true;
+      return false;
+    });
+    if (currentIdx < 0) return items[0];
+    return items[currentIdx + 1] ?? null;
+  }, [activeService, liveState.content]);
+
+  const handleAdvanceNextServiceItem = () => {
+    if (!nextServiceItem) return;
+    if (nextServiceItem.type === 'song') {
+      const song = songs.find((s) => s.id === nextServiceItem.refId);
+      if (song) {
+        setSelectedSongId(song.id);
+        handleProjectSlide(song, 0);
+        setActiveTab('songs');
+      }
+      return;
+    }
+    if (nextServiceItem.type === 'bible' && nextServiceItem.bibleMeta) {
+      const m = nextServiceItem.bibleMeta;
+      setBibleJump({
+        bookId: m.bookId,
+        chapter: m.chapter,
+        verse: m.verse,
+        translation: m.translation,
+      });
+      setActiveTab('bible');
+      void fetchBibleChapter(m.translation, m.bookId, m.chapter)
+        .then((res) => {
+          const target = res.verses.find((v) => v.verse === m.verse) ?? res.verses[0];
+          if (!target) return;
+          const book = getBibleBookById(m.bookId);
+          const idx = res.verses.findIndex((v) => v.verse === target.verse);
+          const nextV = idx >= 0 ? res.verses[idx + 1] : undefined;
+          handleProjectBible({
+            translation: m.translation,
+            bookId: m.bookId,
+            bookName: book.name,
+            chapter: m.chapter,
+            startVerse: target.verse,
+            endVerse: target.verse,
+            text: target.text,
+            nextPreview: nextV
+              ? `${book.abbrev} ${m.chapter}:${nextV.verse} — ${nextV.text}`
+              : null,
+          });
+        })
+        .catch(() => {});
+      return;
+    }
+    handleOpenServiceItem(nextServiceItem);
+  };
+
   const handleRecallRecent = (item: RecentHistoryItem) => {
     if (item.kind === 'song') {
       const song = songs.find((s) => s.id === item.songId);
@@ -3452,20 +3674,43 @@ function OperatorStudio() {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#090C10] text-[#F3F6FA]">
       {/* Left Navigation Rail (pinned brand header + scrollable nav & outputs) */}
-      <nav className="flex min-h-0 w-[228px] shrink-0 flex-col border-r border-[#222B36] bg-[#0B0F14]">
-        {/* Single-element Brand Wordmark */}
-        <div className="flex h-14 shrink-0 items-center border-b border-[#222B36] px-5">
-          <span className="font-display-sans text-base font-bold tracking-tight text-white whitespace-nowrap">
-            Lumina{' '}
-            <span className="font-editorial-serif italic font-semibold text-blue-400">
-              Worship
+      <nav
+        className={`flex min-h-0 shrink-0 flex-col border-r border-[#222B36] bg-[#0B0F14] transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[228px]'
+        }`}
+      >
+        {/* Single-element Brand Wordmark + Collapse Toggle */}
+        <div
+          className={`flex h-14 shrink-0 items-center border-b border-[#222B36] ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
+          {!sidebarCollapsed && (
+            <span className="font-display-sans text-base font-bold tracking-tight text-white whitespace-nowrap">
+              Lumina{' '}
+              <span className="font-editorial-serif italic font-semibold text-blue-400">
+                Worship
+              </span>
             </span>
-          </span>
+          )}
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            title={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+            aria-label={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8A96A6] transition-colors hover:bg-[#171E27] hover:text-white"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4 text-blue-400" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto">
           {/* Primary Workspaces */}
-          <div className="space-y-1 p-3">
+          <div className={`space-y-1 ${sidebarCollapsed ? 'p-2' : 'p-3'}`}>
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -3474,7 +3719,10 @@ function OperatorStudio() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors whitespace-nowrap ${
+                  title={item.label}
+                  className={`flex h-10 w-full items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                    sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
+                  } ${
                     active
                       ? 'bg-[#171E27] text-white'
                       : 'text-[#8A96A6] hover:bg-[#121821] hover:text-[#E2E8F0]'
@@ -3483,7 +3731,7 @@ function OperatorStudio() {
                   <Icon
                     className={`h-4 w-4 shrink-0 ${active ? 'text-blue-400' : 'text-[#64748B]'}`}
                   />
-                  {item.label}
+                  {!sidebarCollapsed && item.label}
                 </button>
               );
             })}
@@ -3495,32 +3743,47 @@ function OperatorStudio() {
                   setOnlineSearchQuery('');
                   setShowOnlineModal(true);
                 }}
-                className="flex h-10 w-full items-center gap-3 rounded-lg border border-blue-500/40 bg-blue-500/12 px-3 text-sm font-semibold text-blue-300 transition-colors hover:bg-blue-500/20 whitespace-nowrap"
+                title="Buscar Letras Online"
+                className={`flex h-10 w-full items-center rounded-lg border border-blue-500/40 bg-blue-500/12 text-sm font-semibold text-blue-300 transition-colors hover:bg-blue-500/20 whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
+                }`}
               >
                 <Globe className="h-4 w-4 shrink-0 text-blue-400" />
-                Buscar Letras Online
+                {!sidebarCollapsed && 'Buscar Letras Online'}
               </button>
 
               {!isBasicMode && (
                 <button
                   type="button"
                   onClick={() => setShowRemoteModal(true)}
-                  className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap"
+                  title={
+                    connectedRemotes > 0
+                      ? `Controle Remoto (${connectedRemotes} conectado)`
+                      : 'Controle Remoto'
+                  }
+                  className={`relative flex h-10 w-full items-center rounded-lg border border-[#222B36] bg-[#11161D] text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap ${
+                    sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-2 px-3'
+                  }`}
                 >
-                  <span className="flex items-center gap-3">
+                  <span className={`flex items-center ${sidebarCollapsed ? '' : 'gap-3'}`}>
                     <Smartphone className="h-4 w-4 shrink-0 text-blue-400" />
-                    Controle Remoto
+                    {!sidebarCollapsed && 'Controle Remoto'}
                   </span>
-                  {connectedRemotes > 0 && (
-                    <span className="font-mono text-xs font-semibold text-blue-400 tabular-nums">
-                      {connectedRemotes}
-                    </span>
-                  )}
+                  {connectedRemotes > 0 &&
+                    (sidebarCollapsed ? (
+                      <span className="absolute right-1.5 top-1.5 font-mono text-[10px] font-bold text-blue-400 tabular-nums">
+                        {connectedRemotes}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-xs font-semibold text-blue-400 tabular-nums">
+                        {connectedRemotes}
+                      </span>
+                    ))}
                 </button>
               )}
 
               {/* In-app PWA Offline Install Button (visible on supported browsers when not installed) */}
-              <PWAInstallButton />
+              {!sidebarCollapsed && <PWAInstallButton />}
             </div>
           </div>
 
@@ -3530,6 +3793,7 @@ function OperatorStudio() {
               projectorUrl={projectorUrl}
               stageUrl={stageUrl}
               isBasicMode={isBasicMode}
+              collapsed={sidebarCollapsed}
             />
           </div>
         </div>
@@ -3537,37 +3801,79 @@ function OperatorStudio() {
 
       {/* Top Operator Header + Main Content & Live Director */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-6 border-b border-[#222B36] bg-[#0B0F14] px-6">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#222B36] bg-[#0B0F14] px-5">
           <div className="flex min-w-0 items-center gap-2.5 text-sm">
             <span className="truncate font-semibold text-white whitespace-nowrap">
               {activeTabMeta.label}
             </span>
-            <span className="text-[#475569]" aria-hidden="true">
+            <span className="hidden text-[#475569] lg:inline" aria-hidden="true">
               ·
             </span>
-            <span className="hidden truncate text-xs text-[#8A96A6] sm:inline">
+            <span className="hidden truncate text-xs text-[#8A96A6] lg:inline">
               {isBasicMode
                 ? 'Modo essencial: Louvor, Bíblia, Ordem do Culto e Telão'
                 : 'Estúdio completo: Palco, Emet, Mídias, PIX e Controle Remoto'}
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2.5">
+            {/* 1-Click Projector Output Trigger (Extended Monitor in Desktop App / Fullscreen Preview in Web) */}
+            <button
+              type="button"
+              onClick={handleToggleQuickProjector}
+              title={
+                isDesktopApp
+                  ? desktopOutputs.projectorOpen
+                    ? 'Fechar tela do Projetor (F5)'
+                    : preferredExternalDisplay
+                      ? `Abrir Projetor no Monitor ${preferredExternalDisplay.index} (${preferredExternalDisplay.isPrimary ? 'Principal' : 'Externo'}) · F5`
+                      : 'Abrir Projetor (F5)'
+                  : 'Expandir saída do Projetor em tela cheia (F5)'
+              }
+              className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                isDesktopApp && desktopOutputs.projectorOpen
+                  ? 'border-rose-500/60 bg-rose-600/20 text-rose-200 hover:bg-rose-600/30'
+                  : 'border-blue-500/50 bg-blue-600 text-white hover:bg-blue-500'
+              }`}
+            >
+              {isDesktopApp && desktopOutputs.projectorOpen ? (
+                <>
+                  <MonitorOff className="h-3.5 w-3.5 shrink-0" />
+                  <span>Fechar Projetor</span>
+                  <kbd className="hidden rounded bg-black/30 px-1 py-0.5 font-mono text-[10px] text-rose-100 sm:inline">
+                    F5
+                  </kbd>
+                </>
+              ) : (
+                <>
+                  <Monitor className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {isDesktopApp && preferredExternalDisplay && !preferredExternalDisplay.isPrimary
+                      ? `Projetor · Monitor ${preferredExternalDisplay.index}`
+                      : 'Projetar Telão'}
+                  </span>
+                  <kbd className="hidden rounded bg-black/25 px-1 py-0.5 font-mono text-[10px] text-blue-100 sm:inline">
+                    F5
+                  </kbd>
+                </>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={toggleFullscreen}
               title={isFullscreen ? 'Sair da tela cheia (F11)' : 'Colocar em tela cheia (F11)'}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs font-medium text-[#8A96A6] transition-colors hover:border-[#334155] hover:text-white"
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs font-medium text-[#8A96A6] transition-colors hover:border-[#334155] hover:text-white whitespace-nowrap"
             >
               {isFullscreen ? (
                 <>
                   <Minimize2 className="h-4 w-4 text-blue-400" />
-                  <span className="hidden md:inline">Restaurar</span>
+                  <span className="hidden xl:inline">Restaurar</span>
                 </>
               ) : (
                 <>
                   <Maximize2 className="h-4 w-4 text-blue-400" />
-                  <span className="hidden md:inline">Tela Cheia</span>
+                  <span className="hidden xl:inline">Tela Cheia</span>
                 </>
               )}
             </button>
@@ -3651,6 +3957,7 @@ function OperatorStudio() {
                 onReorderSlides={handleReorderSlides}
                 onDuplicateSlide={handleDuplicateSlide}
                 onDeleteSlide={handleDeleteSlide}
+                onAddSlide={handleAddSlide}
                 isBasicMode={isBasicMode}
               />
             )}
@@ -3753,6 +4060,7 @@ function OperatorStudio() {
             onSelectDeck={setSelectedDeckId}
             onSermonDeckImported={handleSermonDeckImported}
             onUpdateSermonDeckFit={handleUpdateSermonDeckFit}
+            onReorderSermonSlides={handleReorderSermonSlides}
             onDeleteSermonDeck={handleDeleteSermonDeck}
             onProjectSermonSlide={handleProjectSermonSlide}
             onAddSermonDeckToService={handleAddSermonDeckToService}
@@ -3909,6 +4217,18 @@ function OperatorStudio() {
               }));
             }}
             onClearStageAlert={() => commitLiveState((prev) => ({ ...prev, stageAlert: null }))}
+            onSendStageAlert={(message) =>
+              commitLiveState((prev) => ({
+                ...prev,
+                stageAlert: message
+                  ? { id: `alt-${Date.now()}`, message, active: true, sentAt: Date.now() }
+                  : null,
+              }))
+            }
+            nextServiceItemLabel={nextServiceItem?.label ?? null}
+            onNextServiceItem={handleAdvanceNextServiceItem}
+            onProjectPix={() => handleProjectPix()}
+            pixConfigured={Boolean(pixConfig.pixKey.trim())}
             onOpenInlineFullscreen={() => setInlineFullscreen(true)}
             onOpenQuickSearch={() => setShowQuickCommand(true)}
             onOpenQuickLowerThird={() => setShowQuickLowerThird(true)}

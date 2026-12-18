@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -22,12 +22,14 @@ import {
   Search,
   Share2,
   Sparkles,
+  Star,
   Trash2,
   Type,
   Upload,
   X,
 } from 'lucide-react';
 import { getThemeById } from '../../data/themes';
+import { useFavorites } from '../../hooks/useFavorites';
 import { importSongFiles } from '../../lib/songImporter';
 import { getFreeEditorialSlot, parseKineticSlide } from '../../lib/typographyEngine';
 import {
@@ -92,6 +94,7 @@ interface SongsWorkspaceProps {
   onReorderSlides?: (songId: string, fromIndex: number, toIndex: number) => void;
   onDuplicateSlide?: (songId: string, slideId: string) => void;
   onDeleteSlide?: (songId: string, slideId: string) => void;
+  onAddSlide?: (songId: string, section?: string) => string;
   isBasicMode?: boolean;
 }
 
@@ -148,11 +151,13 @@ export function SongsWorkspace({
   onReorderSlides,
   onDuplicateSlide,
   onDeleteSlide,
+  onAddSlide,
   isBasicMode = false,
 }: SongsWorkspaceProps) {
   const [listMode, setListMode] = useState<'songs' | 'service'>('songs');
   const [deckView, setDeckView] = useState<'list' | 'grid'>('list');
   const [search, setSearch] = useState('');
+  const [onlyFavoriteSongs, setOnlyFavoriteSongs] = useState(false);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragSlideIndex, setDragSlideIndex] = useState<number | null>(null);
@@ -166,6 +171,10 @@ export function SongsWorkspace({
   const [editServiceName, setEditServiceName] = useState('');
   const [editServiceDate, setEditServiceDate] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const slideElementRefs = useRef<Map<string, HTMLElement>>(new Map());
+
+  const { favorites, toggleSongFavorite } = useFavorites();
+  const favoriteSongSet = useMemo(() => new Set(favorites.songs), [favorites.songs]);
 
   const activeService = useMemo(
     () => services.find((s) => s.id === activeServiceId) ?? services[0],
@@ -178,21 +187,60 @@ export function SongsWorkspace({
     [songs, selectedSongId]
   );
 
+  const favoriteSongCount = useMemo(
+    () => songs.filter((s) => favoriteSongSet.has(s.id)).length,
+    [songs, favoriteSongSet]
+  );
+
   const filteredSongs = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return songs;
-    return songs.filter(
-      (s) =>
+    const list = songs.filter((s) => {
+      if (onlyFavoriteSongs && !favoriteSongSet.has(s.id)) return false;
+      if (!q) return true;
+      return (
         s.title.toLowerCase().includes(q) ||
         s.artist.toLowerCase().includes(q) ||
         s.slides.some((sl) => sl.text.toLowerCase().includes(q))
-    );
-  }, [songs, search]);
+      );
+    });
+    return [...list].sort((a, b) => {
+      const aFav = favoriteSongSet.has(a.id) ? 1 : 0;
+      const bFav = favoriteSongSet.has(b.id) ? 1 : 0;
+      return bFav - aFav;
+    });
+  }, [songs, search, onlyFavoriteSongs, favoriteSongSet]);
 
   const liveSlideId =
     liveState.content.kind === 'song' && liveState.content.songId === selectedSong?.id
       ? liveState.content.slide.id
       : null;
+
+  const songSections = useMemo(() => {
+    if (!selectedSong) return [];
+    const result: Array<{ label: string; firstIndex: number; slideIds: Set<string> }> = [];
+    const byKey = new Map<string, { label: string; firstIndex: number; slideIds: Set<string> }>();
+    selectedSong.slides.forEach((sl, idx) => {
+      const label = sl.section?.trim() || `Slide ${idx + 1}`;
+      const key = label.toLowerCase();
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.slideIds.add(sl.id);
+      } else {
+        const entry = { label, firstIndex: idx, slideIds: new Set([sl.id]) };
+        byKey.set(key, entry);
+        result.push(entry);
+      }
+    });
+    return result;
+  }, [selectedSong]);
+
+  useEffect(() => {
+    if (!liveSlideId) return;
+    const node = slideElementRefs.current.get(liveSlideId);
+    if (node) {
+      node.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [liveSlideId, deckView]);
 
   const activeInspectIndex = useMemo(() => {
     if (!selectedSong) return 0;
@@ -401,22 +449,46 @@ export function SongsWorkspace({
 
           {listMode === 'songs' ? (
             <>
-              {/* Search */}
-              <div className="relative mt-2.5">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && search.trim().length >= 2 && filteredSongs.length === 0) {
-                      e.preventDefault();
-                      onOpenOnlineSearch(search.trim());
-                    }
-                  }}
-                  placeholder="Filtrar ou buscar música online..."
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-8 pr-3 text-xs text-[#F3F6FA] placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
-                />
+              {/* Search + Favorites Filter */}
+              <div className="mt-2.5 flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && search.trim().length >= 2 && filteredSongs.length === 0) {
+                        e.preventDefault();
+                        onOpenOnlineSearch(search.trim());
+                      }
+                    }}
+                    placeholder="Filtrar ou buscar música online..."
+                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-8 pr-3 text-xs text-[#F3F6FA] placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOnlyFavoriteSongs((v) => !v)}
+                  title={onlyFavoriteSongs ? 'Mostrar todas as músicas' : 'Filtrar só músicas favoritas'}
+                  aria-pressed={onlyFavoriteSongs}
+                  className={`flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                    onlyFavoriteSongs
+                      ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                      : 'border-[#222B36] bg-[#090C10] text-[#8A96A6] hover:text-amber-300'
+                  }`}
+                >
+                  <Star
+                    className={`h-3.5 w-3.5 ${
+                      onlyFavoriteSongs || favoriteSongCount > 0
+                        ? 'fill-amber-400 text-amber-400'
+                        : ''
+                    }`}
+                  />
+                  {favoriteSongCount > 0 && (
+                    <span className="font-mono text-[11px] tabular-nums">{favoriteSongCount}</span>
+                  )}
+                </button>
               </div>
 
               {/* Primary Acquisition Bar */}
@@ -648,17 +720,35 @@ export function SongsWorkspace({
           {listMode === 'songs' ? (
             filteredSongs.length === 0 ? (
               <div className="p-5 text-center">
-                <p className="text-xs text-[#8A96A6]">
-                  Nenhuma música local encontrada para “{search}”.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onOpenOnlineSearch(search.trim() || undefined)}
-                  className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
-                >
-                  <Globe className="h-3.5 w-3.5" />
-                  Buscar “{search.trim() || 'letras'}” online
-                </button>
+                {onlyFavoriteSongs && !search.trim() ? (
+                  <>
+                    <Star className="mx-auto h-6 w-6 text-amber-400/70" />
+                    <p className="mt-2 text-xs text-[#8A96A6]">
+                      Nenhuma música favoritada ainda. Clique na estrela (★) ao lado de uma música.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setOnlyFavoriteSongs(false)}
+                      className="mt-3 rounded-lg border border-[#222B36] bg-[#171E27] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1F2937]"
+                    >
+                      Ver todo o acervo
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs text-[#8A96A6]">
+                      Nenhuma música local encontrada para “{search}”.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onOpenOnlineSearch(search.trim() || undefined)}
+                      className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+                    >
+                      <Globe className="h-3.5 w-3.5" />
+                      Buscar “{search.trim() || 'letras'}” online
+                    </button>
+                  </>
+                )}
               </div>
             ) : (
               <div className="divide-y divide-[#1A212C]">
@@ -666,6 +756,7 @@ export function SongsWorkspace({
                   const isSelected = song.id === selectedSong?.id;
                   const isLive =
                     liveState.content.kind === 'song' && liveState.content.songId === song.id;
+                  const isFav = favoriteSongSet.has(song.id);
                   const linkedTheme = song.themeId ? getThemeById(song.themeId) : null;
                   return (
                     <div
@@ -689,6 +780,24 @@ export function SongsWorkspace({
                           : 'text-[#CBD5E1] hover:bg-[#131922]'
                       }`}
                     >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSongFavorite(song.id);
+                        }}
+                        title={isFav ? 'Remover dos favoritos' : 'Favoritar música'}
+                        aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar música'}
+                        aria-pressed={isFav}
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-all ${
+                          isFav
+                            ? 'text-amber-400 opacity-100'
+                            : 'text-[#64748B] opacity-40 hover:text-amber-300 group-hover:opacity-100'
+                        }`}
+                      >
+                        <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                      </button>
+
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-sm font-medium">{song.title}</span>
@@ -838,9 +947,32 @@ export function SongsWorkspace({
             {/* Song Title Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117] px-6 py-3.5">
               <div className="min-w-0">
-                <h1 className="truncate text-lg font-semibold tracking-tight text-white">
-                  {selectedSong.title}
-                </h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="truncate text-lg font-semibold tracking-tight text-white">
+                    {selectedSong.title}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => toggleSongFavorite(selectedSong.id)}
+                    title={
+                      favoriteSongSet.has(selectedSong.id)
+                        ? 'Remover música dos favoritos'
+                        : 'Favoritar esta música'
+                    }
+                    aria-pressed={favoriteSongSet.has(selectedSong.id)}
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                      favoriteSongSet.has(selectedSong.id)
+                        ? 'border-amber-500/50 bg-amber-500/15 text-amber-400'
+                        : 'border-[#222B36] bg-[#11161D] text-[#64748B] hover:text-amber-300'
+                    }`}
+                  >
+                    <Star
+                      className={`h-3.5 w-3.5 ${
+                        favoriteSongSet.has(selectedSong.id) ? 'fill-amber-400' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#8A96A6]">
                   <span>{selectedSong.artist}</span>
                   {selectedSong.musicalKey && (
@@ -893,6 +1025,23 @@ export function SongsWorkspace({
                   </button>
                 </div>
 
+                {onAddSlide && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lastSection =
+                        selectedSong.slides[selectedSong.slides.length - 1]?.section || 'Estrofe';
+                      const createdId = onAddSlide(selectedSong.id, lastSection);
+                      setEditingSlideId(createdId);
+                      setDraftSlideText('');
+                    }}
+                    title="Adicionar um novo slide no final desta música"
+                    className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-blue-500/50 hover:bg-[#171E27]"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-blue-400" />
+                    Novo Slide
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onEditSong(selectedSong)}
@@ -910,6 +1059,42 @@ export function SongsWorkspace({
                 </button>
               </div>
             </div>
+
+            {/* Instant Song Section Jump Bar (Verso, Refrão, Ponte · Alt+1..9) */}
+            {songSections.length >= 2 && (
+              <div className="flex items-center gap-2 overflow-x-auto border-b border-[#1A222E] bg-[#0B0F14] px-6 py-2">
+                <span className="shrink-0 text-[11px] font-medium text-[#64748B]">Seções:</span>
+                <div className="flex items-center gap-1.5">
+                  {songSections.map((sec, secIdx) => {
+                    const isSecLive = Boolean(liveSlideId && sec.slideIds.has(liveSlideId));
+                    return (
+                      <button
+                        key={`${sec.label}-${sec.firstIndex}`}
+                        type="button"
+                        onClick={() => onProjectSlide(selectedSong, sec.firstIndex)}
+                        title={
+                          secIdx < 9
+                            ? `Pular para ${sec.label} (Atalho: Alt+${secIdx + 1})`
+                            : `Pular para ${sec.label}`
+                        }
+                        className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                          isSecLive
+                            ? 'border-blue-500/70 bg-blue-600/22 text-white'
+                            : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:border-[#334155] hover:bg-[#171E27] hover:text-white'
+                        }`}
+                      >
+                        <span>{sec.label}</span>
+                        {secIdx < 9 && (
+                          <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
+                            Alt+{secIdx + 1}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Per-Song Automatic Theme & Typography Link Bar (Advanced Mode) */}
             {!isBasicMode && (
@@ -1121,6 +1306,10 @@ export function SongsWorkspace({
                           </div>
                         )}
                         <div
+                          ref={(el) => {
+                            if (el) slideElementRefs.current.set(slide.id, el);
+                            else slideElementRefs.current.delete(slide.id);
+                          }}
                           role="button"
                           tabIndex={0}
                           draggable={!isBasicMode && Boolean(onReorderSlides) && !isEditing}
@@ -1327,6 +1516,10 @@ export function SongsWorkspace({
                     return (
                       <div
                         key={slide.id}
+                        ref={(el) => {
+                          if (el) slideElementRefs.current.set(slide.id, el);
+                          else slideElementRefs.current.delete(slide.id);
+                        }}
                         role="button"
                         tabIndex={0}
                         draggable={!isBasicMode && Boolean(onReorderSlides) && !isEditing}

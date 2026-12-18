@@ -1048,8 +1048,19 @@ export function AtmosphericCanvas({
     };
 
     let rafRunning = true;
+    let lastDrawTime = 0;
     const renderFrame = (now: number) => {
       if (!rafRunning) return;
+      if (isPreview && typeof document !== 'undefined' && document.hidden) {
+        lastTime = now;
+        rafId = requestAnimationFrame(renderFrame);
+        return;
+      }
+      if (isPreview && now - lastDrawTime < 42) {
+        rafId = requestAnimationFrame(renderFrame);
+        return;
+      }
+      lastDrawTime = now;
       const dt = Math.min((now - lastTime) / 1000, 0.08);
       lastTime = now;
       const target = targetRef.current;

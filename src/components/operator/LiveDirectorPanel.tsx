@@ -15,7 +15,10 @@ import {
   Music,
   Pause,
   Play,
+  QrCode,
   Search,
+  Send,
+  SkipForward,
   Sparkles,
   Volume2,
   VolumeX,
@@ -50,6 +53,11 @@ interface LiveDirectorPanelProps {
   onOpenQuickLowerThird?: () => void;
   onClearLowerThird?: () => void;
   onOpenShortcutsHelp?: () => void;
+  nextServiceItemLabel?: string | null;
+  onNextServiceItem?: () => void;
+  onProjectPix?: () => void;
+  pixConfigured?: boolean;
+  onSendStageAlert?: (message: string | null) => void;
   dmxControl?: {
     blackout: boolean;
     activeSceneId: string | null;
@@ -60,6 +68,8 @@ interface LiveDirectorPanelProps {
   };
   isBasicMode?: boolean;
 }
+
+const QUICK_STAGE_PRESETS = ['Repetir refrão', 'Baixar dinâmica', 'Pastor subindo'];
 
 export function LiveDirectorPanel({
   liveState,
@@ -87,10 +97,17 @@ export function LiveDirectorPanel({
   onOpenQuickLowerThird,
   onClearLowerThird,
   onOpenShortcutsHelp,
+  nextServiceItemLabel,
+  onNextServiceItem,
+  onProjectPix,
+  pixConfigured = false,
+  onSendStageAlert,
   dmxControl,
   isBasicMode = false,
 }: LiveDirectorPanelProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [stageAlertOpen, setStageAlertOpen] = useState(false);
+  const [quickStageDraft, setQuickStageDraft] = useState('');
   const clock = new Date(nowMs).toLocaleTimeString('pt-BR', {
     hour: '2-digit',
     minute: '2-digit',
@@ -262,6 +279,24 @@ export function LiveDirectorPanel({
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
+
+        {/* 1-Click Next Service Order Item */}
+        {nextServiceItemLabel && onNextServiceItem && (
+          <button
+            type="button"
+            onClick={onNextServiceItem}
+            title={`Avançar para o próximo item do culto: ${nextServiceItemLabel}`}
+            className="mt-2 flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-left text-xs transition-colors hover:border-blue-500/50 hover:bg-[#171E27]"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <SkipForward className="h-3.5 w-3.5 shrink-0 text-blue-400" />
+              <span className="truncate font-medium text-[#E2E8F0]">{nextServiceItemLabel}</span>
+            </span>
+            <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-blue-400">
+              Próx. Culto
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Next Slide Cue */}
@@ -385,6 +420,92 @@ export function LiveDirectorPanel({
                 Contagem
               </button>
             </div>
+
+            {(onProjectPix || onSendStageAlert) && (
+              <div className="grid grid-cols-2 gap-2">
+                {onProjectPix && (
+                  <button
+                    type="button"
+                    disabled={!pixConfigured}
+                    onClick={onProjectPix}
+                    title={
+                      pixConfigured
+                        ? 'Projetar tela de Ofertas / PIX (Atalho: P)'
+                        : 'Configure sua chave PIX na aba Mídia & PIX'
+                    }
+                    className={`flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors disabled:opacity-40 ${
+                      liveState.content.kind === 'pix'
+                        ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
+                        : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                    }`}
+                  >
+                    <QrCode className="h-3.5 w-3.5 text-blue-400" />
+                    PIX (P)
+                  </button>
+                )}
+
+                {onSendStageAlert && (
+                  <button
+                    type="button"
+                    onClick={() => setStageAlertOpen((v) => !v)}
+                    className={`flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                      stageAlertOpen || liveState.stageAlert?.active
+                        ? 'border-amber-500/60 bg-amber-600/15 text-amber-200'
+                        : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                    }`}
+                  >
+                    <Bell className="h-3.5 w-3.5 text-amber-400" />
+                    Alerta Palco
+                  </button>
+                )}
+              </div>
+            )}
+
+            {stageAlertOpen && onSendStageAlert && (
+              <div className="rounded-lg border border-amber-500/35 bg-[#0B0F14] p-2.5 space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_STAGE_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        onSendStageAlert(preset);
+                        setStageAlertOpen(false);
+                      }}
+                      className="rounded-md border border-[#222B36] bg-[#11161D] px-2 py-1 text-[11px] font-medium text-[#CBD5E1] transition-colors hover:border-amber-500/50 hover:text-amber-200"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = quickStageDraft.trim();
+                    if (!trimmed) return;
+                    onSendStageAlert(trimmed);
+                    setQuickStageDraft('');
+                    setStageAlertOpen(false);
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={quickStageDraft}
+                    onChange={(e) => setQuickStageDraft(e.target.value)}
+                    placeholder="Mensagem rápida ao palco..."
+                    className="h-8 min-w-0 flex-1 rounded-md border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-white placeholder-[#64748B] focus:border-amber-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Enviar alerta ao palco"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-amber-500 text-[#090C10] transition-colors hover:bg-amber-400"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+              </div>
+            )}
 
             {dmxControl && (
               <div className="rounded-lg border border-[#1E2632] bg-[#0B0F14] p-2.5 space-y-2">

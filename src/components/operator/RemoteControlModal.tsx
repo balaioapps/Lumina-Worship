@@ -1,11 +1,23 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, ExternalLink, RefreshCw, Smartphone, Wifi, X } from 'lucide-react';
+import {
+  Camera,
+  Check,
+  Copy,
+  ExternalLink,
+  Lock,
+  RefreshCw,
+  Smartphone,
+  Wifi,
+  X,
+} from 'lucide-react';
 
 interface RemoteInfoPayload {
   pin: string;
   port: number;
   lanUrls: string[];
+  httpsPort?: number | null;
+  httpsLanUrls?: string[];
   connectedRemotes: number;
 }
 
@@ -16,6 +28,7 @@ interface RemoteControlModalProps {
 
 export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlModalProps) {
   const [info, setInfo] = useState<RemoteInfoPayload | null>(null);
+  const [useHttps, setUseHttps] = useState(false);
   const [selectedBaseUrl, setSelectedBaseUrl] = useState<string>('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
@@ -43,8 +56,47 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
     void loadInfo();
   }, []);
 
+  const hasHttpsLan = Boolean(info?.httpsLanUrls && info.httpsLanUrls.length > 0);
+
+  const handleToggleHttps = () => {
+    if (!info || !hasHttpsLan) return;
+    const nextHttps = !useHttps;
+    setUseHttps(nextHttps);
+
+    // Try to preserve the same LAN IP when switching between http:// and https://
+    let currentHost = '';
+    try {
+      currentHost = new URL(selectedBaseUrl).hostname;
+    } catch {
+      currentHost = '';
+    }
+
+    const targetList = nextHttps ? info.httpsLanUrls || [] : info.lanUrls;
+    const matching = currentHost
+      ? targetList.find((u) => {
+          try {
+            return new URL(u).hostname === currentHost;
+          } catch {
+            return false;
+          }
+        })
+      : undefined;
+
+    setSelectedBaseUrl(matching || targetList[0] || window.location.origin);
+  };
+
+  const urlOptions = info
+    ? useHttps && hasHttpsLan
+      ? Array.from(new Set(info.httpsLanUrls || []))
+      : Array.from(new Set([...info.lanUrls, window.location.origin]))
+    : [window.location.origin];
+
+  const effectiveBaseUrl = urlOptions.includes(selectedBaseUrl)
+    ? selectedBaseUrl
+    : urlOptions[0] || window.location.origin;
+
   const fullRemoteUrl = info
-    ? `${selectedBaseUrl || window.location.origin}/?mode=remote&pin=${encodeURIComponent(info.pin)}`
+    ? `${effectiveBaseUrl}/?mode=remote&pin=${encodeURIComponent(info.pin)}`
     : '';
 
   useEffect(() => {
@@ -84,10 +136,6 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
       // ignore
     }
   };
-
-  const urlOptions = info
-    ? Array.from(new Set([...info.lanUrls, window.location.origin]))
-    : [window.location.origin];
 
   return (
     <div
@@ -170,6 +218,49 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
                 </span>
               </div>
 
+              {/* HTTPS Mode Toggle for Mobile Camera */}
+              {hasHttpsLan && (
+                <button
+                  type="button"
+                  onClick={handleToggleHttps}
+                  aria-pressed={useHttps}
+                  className={`flex w-full items-center justify-between gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors ${
+                    useHttps
+                      ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-100'
+                      : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:border-[#334155]'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    {useHttps ? (
+                      <Lock className="h-4 w-4 shrink-0 text-emerald-400" />
+                    ) : (
+                      <Camera className="h-4 w-4 shrink-0 text-[#8A96A6]" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold">
+                        Modo HTTPS (Câmera no Celular)
+                      </div>
+                      <div className="truncate text-[10px] text-[#8A96A6]">
+                        {useHttps
+                          ? 'Ativo — QR Code aponta para HTTPS local'
+                          : 'Ative para usar a câmera no Android/iPhone'}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                      useHttps ? 'bg-emerald-500' : 'bg-[#222B36]'
+                    }`}
+                  >
+                    <span
+                      className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                        useHttps ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </span>
+                </button>
+              )}
+
               {/* Network Interface Picker */}
               {urlOptions.length > 1 && (
                 <div>
@@ -177,7 +268,7 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
                     Endereço de rede para o QR Code
                   </label>
                   <select
-                    value={selectedBaseUrl}
+                    value={effectiveBaseUrl}
                     onChange={(e) => setSelectedBaseUrl(e.target.value)}
                     className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-xs text-[#E2E8F0] focus:border-blue-500 focus:outline-none"
                   >
@@ -211,7 +302,11 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
                 </button>
                 {fullRemoteUrl && (
                   <a
-                    href={`/?mode=remote&pin=${encodeURIComponent(info?.pin || '')}`}
+                    href={
+                      useHttps
+                        ? fullRemoteUrl
+                        : `/?mode=remote&pin=${encodeURIComponent(info?.pin || '')}`
+                    }
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-500"
@@ -224,11 +319,23 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
             </div>
           </div>
 
+          {useHttps && hasHttpsLan && (
+            <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-100">
+              <strong className="font-semibold text-emerald-300">
+                Aviso de certificado local (apenas na 1ª vez):
+              </strong>{' '}
+              ao abrir o link HTTPS no celular, o navegador avisa que o certificado é local da rede da igreja. Toque em{' '}
+              <strong className="text-white">Avançado → Continuar</strong> (Chrome/Android) ou{' '}
+              <strong className="text-white">Mostrar Detalhes → Visitar este site</strong> (Safari/iPhone) para liberar a câmera.
+            </div>
+          )}
+
           <p className="mt-5 border-t border-[#1E2733] pt-3.5 text-[11px] leading-relaxed text-[#8A96A6]">
-            No computador da igreja (Windows .exe ou servidor local), certifique-se de que o computador e o celular estejam na mesma rede Wi-Fi. Pelo celular você controla cultos, louvores, Bíblia, esboços, avisos, cronômetro do palco, mídia, PIX e temas em tempo real.
+            No computador da igreja (Windows .exe ou servidor local), certifique-se de que o computador e o celular estejam na mesma rede Wi-Fi. Pelo celular você controla cultos, louvores, Bíblia, esboços, avisos, cronômetro do palco, mídia, PIX, câmera ao vivo e temas em tempo real.
           </p>
         </div>
       </div>
     </div>
   );
 }
+

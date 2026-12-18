@@ -19,12 +19,14 @@ interface DesktopOutputsControlProps {
   projectorUrl: string;
   stageUrl: string;
   isBasicMode?: boolean;
+  collapsed?: boolean;
 }
 
 export function DesktopOutputsControl({
   projectorUrl,
   stageUrl,
   isBasicMode = false,
+  collapsed = false,
 }: DesktopOutputsControlProps) {
   const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
   const isDesktop = Boolean(desktop?.isDesktop);
@@ -95,6 +97,83 @@ export function DesktopOutputsControl({
   if (isDesktop && desktop) {
     const hasUpdateReady =
       updateState.status === 'available' || updateState.status === 'downloaded';
+
+    if (collapsed) {
+      return (
+        <>
+          <div className="flex flex-col items-center gap-2 border-t border-[#222B36] p-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                void (status.projectorOpen
+                  ? desktop.closeOutput('projector')
+                  : desktop.openOutput('projector', selectedProjectorId)
+                ).then(setStatus)
+              }
+              title={
+                status.projectorOpen
+                  ? 'Fechar Projetor (F5)'
+                  : 'Projetar no 2º Monitor (F5)'
+              }
+              className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                status.projectorOpen
+                  ? 'border border-rose-500/60 bg-rose-600/20 text-rose-200 hover:bg-rose-600/30'
+                  : 'bg-blue-600 text-white hover:bg-blue-500'
+              }`}
+            >
+              {status.projectorOpen ? (
+                <MonitorOff className="h-4 w-4" />
+              ) : (
+                <Monitor className="h-4 w-4" />
+              )}
+            </button>
+
+            {!isBasicMode && (
+              <button
+                type="button"
+                onClick={() =>
+                  void (status.stageOpen
+                    ? desktop.closeOutput('stage')
+                    : desktop.openOutput('stage', selectedStageId)
+                  ).then(setStatus)
+                }
+                title={status.stageOpen ? 'Fechar Retorno Palco' : 'Abrir Retorno de Palco'}
+                className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
+                  status.stageOpen
+                    ? 'border-amber-500/60 bg-amber-600/20 text-amber-200 hover:bg-amber-600/30'
+                    : 'border-[#222B36] bg-[#11161D] text-amber-400 hover:bg-[#171E27]'
+                }`}
+              >
+                <Radio className="h-4 w-4" />
+              </button>
+            )}
+
+            {(!isBasicMode || hasUpdateReady) && (
+              <button
+                type="button"
+                onClick={() => setShowUpdaterModal(true)}
+                title={`Atualizações (v${updateState.currentVersion})`}
+                className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
+                  hasUpdateReady
+                    ? 'border-blue-500/60 bg-blue-500/15 text-blue-300 hover:bg-blue-500/25'
+                    : 'border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:bg-[#171E27] hover:text-white'
+                }`}
+              >
+                <DownloadCloud className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          {showUpdaterModal && (
+            <DesktopUpdaterModal
+              updateState={updateState}
+              onUpdateState={setUpdateState}
+              onClose={() => setShowUpdaterModal(false)}
+            />
+          )}
+        </>
+      );
+    }
 
     return (
       <>
@@ -227,6 +306,33 @@ export function DesktopOutputsControl({
   }
 
   // Standard Web Browser mode (2nd monitor via dedicated clean tab/window)
+  if (collapsed) {
+    return (
+      <div className="flex flex-col items-center gap-2 border-t border-[#222B36] p-2.5">
+        <a
+          href={projectorUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Abrir Projetor em nova aba (2º Monitor)"
+          className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white transition-colors hover:bg-blue-500"
+        >
+          <Monitor className="h-4 w-4" />
+        </a>
+        {!isBasicMode && (
+          <a
+            href={stageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Abrir Retorno de Palco em nova aba"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-amber-400 transition-colors hover:bg-[#171E27]"
+          >
+            <Radio className="h-4 w-4" />
+          </a>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="border-t border-[#222B36] p-3.5 space-y-2.5">
       <div className="text-[11px] font-medium text-[#8A96A6]">Telas de Saída (2º Monitor)</div>

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Check, Film, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
+import { Check, Film, Image as ImageIcon, Star, Trash2, Upload } from 'lucide-react';
 import {
   BACKGROUND_EFFECT_LABELS,
   THEME_PRESETS,
@@ -7,6 +7,7 @@ import {
   type BackgroundFilterKey,
 } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
+import { useFavorites } from '../../hooks/useFavorites';
 import { AtmosphericCanvas } from '../projector/AtmosphericCanvas';
 import {
   CustomMediaThumbnail,
@@ -110,7 +111,9 @@ export function ThemesWorkspace({
 }: ThemesWorkspaceProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
-  const [effectFilter, setEffectFilter] = useState<BackgroundFilterKey>('all');
+  const [effectFilter, setEffectFilter] = useState<BackgroundFilterKey | 'favorites'>('all');
+  const [onlyFavoriteTypography, setOnlyFavoriteTypography] = useState(false);
+  const [onlyFavoriteCustomBg, setOnlyFavoriteCustomBg] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -118,6 +121,23 @@ export function ThemesWorkspace({
 
   const [hoveredPresetId, setHoveredPresetId] = useState<string | null>(null);
   const [hoveredMediaId, setHoveredMediaId] = useState<string | null>(null);
+
+  const {
+    favorites,
+    toggleThemeFavorite,
+    toggleCustomMediaBgFavorite,
+    toggleTypographyFavorite,
+  } = useFavorites();
+
+  const favoriteThemeSet = useMemo(() => new Set(favorites.themes), [favorites.themes]);
+  const favoriteCustomBgSet = useMemo(
+    () => new Set(favorites.customMediaBg),
+    [favorites.customMediaBg]
+  );
+  const favoriteTypographySet = useMemo(
+    () => new Set(favorites.typography),
+    [favorites.typography]
+  );
 
   const churchLogoResolved = useCustomMediaUrl(settings.churchLogoId);
 
@@ -135,11 +155,40 @@ export function ThemesWorkspace({
     return `${previewTheme.name} · ${EFFECT_SHORT_NAME[previewTheme.effect]}`;
   }, [previewMediaId, customMedia, previewTheme]);
 
+  const favoritePresetCount = useMemo(
+    () => THEME_PRESETS.filter((p) => favoriteThemeSet.has(p.id)).length,
+    [favoriteThemeSet]
+  );
+
   const visiblePresets = useMemo(() => {
+    if (effectFilter === 'favorites') {
+      return THEME_PRESETS.filter((preset) => favoriteThemeSet.has(preset.id));
+    }
     if (effectFilter === 'all') return THEME_PRESETS;
     if (effectFilter === 'cmg') return THEME_PRESETS.filter((preset) => preset.collection === 'cmg');
     return THEME_PRESETS.filter((preset) => preset.effect === effectFilter);
-  }, [effectFilter]);
+  }, [effectFilter, favoriteThemeSet]);
+
+  const visibleTypography = useMemo(() => {
+    if (!onlyFavoriteTypography) return TYPOGRAPHY_STYLES;
+    return TYPOGRAPHY_STYLES.filter((st) => favoriteTypographySet.has(st.id));
+  }, [onlyFavoriteTypography, favoriteTypographySet]);
+
+  const favoriteCustomBgCount = useMemo(
+    () => customMedia.filter((m) => favoriteCustomBgSet.has(m.id)).length,
+    [customMedia, favoriteCustomBgSet]
+  );
+
+  const visibleCustomMedia = useMemo(() => {
+    const list = onlyFavoriteCustomBg
+      ? customMedia.filter((m) => favoriteCustomBgSet.has(m.id))
+      : customMedia;
+    return [...list].sort((a, b) => {
+      const aFav = favoriteCustomBgSet.has(a.id) ? 1 : 0;
+      const bFav = favoriteCustomBgSet.has(b.id) ? 1 : 0;
+      return bFav - aFav;
+    });
+  }, [customMedia, onlyFavoriteCustomBg, favoriteCustomBgSet]);
 
   const handleFileChange = async (file: File) => {
     if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
@@ -192,6 +241,26 @@ export function ThemesWorkspace({
               role="group"
               aria-label="Filtrar fundos por estilo de animação"
             >
+              <button
+                type="button"
+                onClick={() => setEffectFilter('favorites')}
+                className={`flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  effectFilter === 'favorites'
+                    ? 'bg-amber-500 text-slate-950 font-semibold'
+                    : 'text-amber-300/90 hover:bg-[#171E27] hover:text-amber-200'
+                }`}
+              >
+                <Star
+                  className={`h-3 w-3 ${
+                    effectFilter === 'favorites'
+                      ? 'fill-slate-950 text-slate-950'
+                      : favoritePresetCount > 0
+                        ? 'fill-amber-400 text-amber-400'
+                        : ''
+                  }`}
+                />
+                Favoritos{favoritePresetCount > 0 ? ` (${favoritePresetCount})` : ''}
+              </button>
               {BACKGROUND_EFFECT_LABELS.map((item) => {
                 const active = effectFilter === item.id;
                 return (
@@ -248,178 +317,277 @@ export function ThemesWorkspace({
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {visiblePresets.map((preset) => {
-              const active = settings.themeId === preset.id && !settings.customMediaId;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onMouseEnter={() => {
-                    setHoveredMediaId(null);
-                    setHoveredPresetId(preset.id);
-                  }}
-                  onMouseLeave={() => setHoveredPresetId(null)}
-                  onClick={() => onUpdateSettings({ themeId: preset.id, customMediaId: null })}
-                  className={`group overflow-hidden rounded-lg border text-left transition-all ${
-                    active
-                      ? 'border-blue-500 ring-1 ring-blue-500/45'
-                      : 'border-[#222B36] hover:border-[#364457]'
-                  }`}
-                >
+          {visiblePresets.length === 0 ? (
+            <div className="mt-4 rounded-xl border border-dashed border-[#2A3544] bg-[#090C10] px-5 py-8 text-center">
+              <Star className="mx-auto h-6 w-6 text-amber-400/70" />
+              <p className="mt-2 text-xs font-semibold text-white">
+                Nenhum fundo animado favoritado ainda
+              </p>
+              <p className="mt-1 text-[11px] text-[#8A96A6]">
+                Clique na estrela (★) no canto de qualquer fundo para encontrá-lo rapidamente durante o culto.
+              </p>
+              <button
+                type="button"
+                onClick={() => setEffectFilter('all')}
+                className="mt-3 rounded-lg border border-[#222B36] bg-[#171E27] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1F2937]"
+              >
+                Ver todos os fundos
+              </button>
+            </div>
+          ) : (
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {visiblePresets.map((preset) => {
+                const active = settings.themeId === preset.id && !settings.customMediaId;
+                const isFav = favoriteThemeSet.has(preset.id);
+                return (
                   <div
-                    className="relative flex h-24 items-center justify-center overflow-hidden p-3"
-                    style={{
-                      background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
+                    key={preset.id}
+                    role="button"
+                    tabIndex={0}
+                    onMouseEnter={() => {
+                      setHoveredMediaId(null);
+                      setHoveredPresetId(preset.id);
                     }}
+                    onMouseLeave={() => setHoveredPresetId(null)}
+                    onClick={() => onUpdateSettings({ themeId: preset.id, customMediaId: null })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onUpdateSettings({ themeId: preset.id, customMediaId: null });
+                      }
+                    }}
+                    className={`group cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
+                      active
+                        ? 'border-blue-500 ring-1 ring-blue-500/45'
+                        : 'border-[#222B36] hover:border-[#364457]'
+                    }`}
                   >
-                    <ThemePresetArtwork preset={preset} idSuffix="themes" />
-                    <div className="relative z-10 text-center leading-tight">
-                      <div className="font-display-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/90">
-                        ELE ENTROU
+                    <div
+                      className="relative flex h-24 items-center justify-center overflow-hidden p-3"
+                      style={{
+                        background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
+                      }}
+                    >
+                      <ThemePresetArtwork preset={preset} idSuffix="themes" />
+                      <div className="relative z-10 text-center leading-tight">
+                        <div className="font-display-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+                          ELE ENTROU
+                        </div>
+                        <div className="font-editorial-serif text-xl italic font-bold text-white drop-shadow">
+                          em casa
+                        </div>
                       </div>
-                      <div className="font-editorial-serif text-xl italic font-bold text-white drop-shadow">
-                        em casa
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleThemeFavorite(preset.id);
+                        }}
+                        title={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
+                        aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
+                        aria-pressed={isFav}
+                        className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+                          isFav
+                            ? 'bg-black/75 text-amber-400 opacity-100'
+                            : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                        }`}
+                      >
+                        <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                      </button>
+                      {active && (
+                        <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white">
+                          <Check className="h-3 w-3" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="bg-[#0D1117] px-3 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold text-white">
+                          {preset.name}
+                        </span>
+                        <span className="shrink-0 text-[10px] font-medium text-[#8A96A6]">
+                          {EFFECT_SHORT_NAME[preset.effect]}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 line-clamp-1 text-[11px] text-[#8A96A6]">
+                        {preset.description}
                       </div>
                     </div>
-                    {active && (
-                      <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white">
-                        <Check className="h-3 w-3" />
-                      </div>
-                    )}
                   </div>
-                  <div className="bg-[#0D1117] px-3 py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-white">{preset.name}</span>
-                      <span className="shrink-0 text-[10px] font-medium text-[#8A96A6]">
-                        {EFFECT_SHORT_NAME[preset.effect]}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 line-clamp-1 text-[11px] text-[#8A96A6]">
-                      {preset.description}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
-        {/* Typography Styles Gallery (8 Writing Styles) */}
+        {/* Typography Styles Gallery (10 Writing Styles) */}
         <section className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
-          <div>
-            <h2 className="text-base font-semibold text-white">Formas de Escrita das Letras</h2>
-            <p className="mt-0.5 text-xs text-[#8A96A6]">
-              Escolha o estilo global do projetor. Você também pode vincular uma forma de escrita diferente para cada música na aba Músicas.
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-white">Formas de Escrita das Letras</h2>
+              <p className="mt-0.5 text-xs text-[#8A96A6]">
+                Escolha o estilo global do projetor ou favorite os estilos preferidos da igreja.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOnlyFavoriteTypography((v) => !v)}
+              className={`flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors ${
+                onlyFavoriteTypography
+                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                  : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:text-white'
+              }`}
+            >
+              <Star
+                className={`h-3.5 w-3.5 ${
+                  onlyFavoriteTypography || favorites.typography.length > 0
+                    ? 'fill-amber-400 text-amber-400'
+                    : 'text-[#8A96A6]'
+                }`}
+              />
+              Só Favoritos{favorites.typography.length > 0 ? ` (${favorites.typography.length})` : ''}
+            </button>
           </div>
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {TYPOGRAPHY_STYLES.map((st) => {
-              const active = (settings.typographyStyle || 'editorial') === st.id;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => onUpdateSettings({ typographyStyle: st.id })}
-                  className={`flex flex-col justify-between rounded-lg border p-3.5 text-left transition-all ${
-                    active
-                      ? 'border-blue-500 bg-blue-500/14 text-white'
-                      : 'border-[#222B36] bg-[#0D1117] text-[#CBD5E1] hover:border-[#364457]'
-                  }`}
-                >
-                  <div className="flex h-16 items-center justify-center rounded-md bg-[#070A0F] px-2 text-center">
-                    {st.id === 'editorial' && (
-                      <div className="leading-tight">
-                        <div className="text-[9px] font-extrabold uppercase tracking-wider text-white/85">
-                          ELE ESTÁ NA
-                        </div>
-                        <div className="my-0.5 font-editorial-serif text-lg italic font-bold leading-none text-white">
-                          mesa
-                        </div>
-                      </div>
-                    )}
-                    {st.id === 'editorial-pulse' && (
-                      <div className="leading-tight">
-                        <div className="text-[9px] font-extrabold uppercase tracking-wider text-white/85">
-                          ELE ESTÁ NA
-                        </div>
-                        <div className="my-0.5 font-editorial-serif text-lg italic font-bold leading-none text-white">
-                          <span className="anim-emphasis-pulse">mesa</span>
-                        </div>
-                      </div>
-                    )}
-                    {st.id === 'editorial-pulse-free' && (
-                      <div className="relative h-full w-full">
-                        <span className="absolute top-1.5 left-2 h-1 w-1 rounded-full bg-blue-400/50" />
-                        <span className="absolute bottom-1.5 left-2.5 h-1 w-1 rounded-full bg-blue-400/40" />
-                        <span className="absolute top-2 right-2.5 h-1 w-1 rounded-full bg-blue-400/40" />
-                        <div className="absolute right-2.5 bottom-1.5 text-right leading-tight">
-                          <div className="text-[8px] font-extrabold uppercase tracking-wider text-white/85">
+          {visibleTypography.length === 0 ? (
+            <div className="mt-4 rounded-lg border border-dashed border-[#2A3544] bg-[#090C10] p-6 text-center text-xs text-[#8A96A6]">
+              Nenhum estilo de letra favoritado ainda. Clique na estrela (★) em qualquer estilo para salvar aqui.
+            </div>
+          ) : (
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {visibleTypography.map((st) => {
+                const active = (settings.typographyStyle || 'editorial') === st.id;
+                const isFav = favoriteTypographySet.has(st.id);
+                return (
+                  <div
+                    key={st.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onUpdateSettings({ typographyStyle: st.id })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onUpdateSettings({ typographyStyle: st.id });
+                      }
+                    }}
+                    className={`group relative flex cursor-pointer flex-col justify-between rounded-lg border p-3.5 text-left transition-all ${
+                      active
+                        ? 'border-blue-500 bg-blue-500/14 text-white'
+                        : 'border-[#222B36] bg-[#0D1117] text-[#CBD5E1] hover:border-[#364457]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTypographyFavorite(st.id);
+                      }}
+                      title={isFav ? 'Remover estilo dos favoritos' : 'Favoritar estilo de escrita'}
+                      aria-label={
+                        isFav ? 'Remover estilo dos favoritos' : 'Favoritar estilo de escrita'
+                      }
+                      aria-pressed={isFav}
+                      className={`absolute right-2.5 top-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-md transition-all ${
+                        isFav
+                          ? 'bg-amber-500/15 text-amber-400 opacity-100'
+                          : 'bg-black/40 text-white/60 opacity-0 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                      }`}
+                    >
+                      <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                    </button>
+                    <div className="flex h-16 items-center justify-center rounded-md bg-[#070A0F] px-2 text-center">
+                      {st.id === 'editorial' && (
+                        <div className="leading-tight">
+                          <div className="text-[9px] font-extrabold uppercase tracking-wider text-white/85">
                             ELE ESTÁ NA
                           </div>
-                          <div className="font-editorial-serif text-base italic font-bold leading-none text-white">
+                          <div className="my-0.5 font-editorial-serif text-lg italic font-bold leading-none text-white">
+                            mesa
+                          </div>
+                        </div>
+                      )}
+                      {st.id === 'editorial-pulse' && (
+                        <div className="leading-tight">
+                          <div className="text-[9px] font-extrabold uppercase tracking-wider text-white/85">
+                            ELE ESTÁ NA
+                          </div>
+                          <div className="my-0.5 font-editorial-serif text-lg italic font-bold leading-none text-white">
                             <span className="anim-emphasis-pulse">mesa</span>
                           </div>
                         </div>
-                      </div>
-                    )}
-                    {st.id === 'minimal' && (
-                      <div className="text-xs text-white/80">
-                        Ele está na <span className="font-extrabold text-white">mesa</span>
-                      </div>
-                    )}
-                    {st.id === 'cinema' && (
-                      <div className="font-editorial-serif text-sm font-semibold text-white/90">
-                        Ele está na <span className="italic font-bold text-white">mesa</span>
-                      </div>
-                    )}
-                    {st.id === 'bold' && (
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-white">
-                        ELE ESTÁ NA MESA
-                      </div>
-                    )}
-                    {st.id === 'script' && (
-                      <div className="leading-tight">
-                        <div className="text-[8px] font-semibold uppercase tracking-[0.18em] text-white/80">
-                          ELE ESTÁ NA
+                      )}
+                      {st.id === 'editorial-pulse-free' && (
+                        <div className="relative h-full w-full">
+                          <span className="absolute top-1.5 left-2 h-1 w-1 rounded-full bg-blue-400/50" />
+                          <span className="absolute bottom-1.5 left-2.5 h-1 w-1 rounded-full bg-blue-400/40" />
+                          <span className="absolute top-2 right-2.5 h-1 w-1 rounded-full bg-blue-400/40" />
+                          <div className="absolute right-2.5 bottom-1.5 text-right leading-tight">
+                            <div className="text-[8px] font-extrabold uppercase tracking-wider text-white/85">
+                              ELE ESTÁ NA
+                            </div>
+                            <div className="font-editorial-serif text-base italic font-bold leading-none text-white">
+                              <span className="anim-emphasis-pulse">mesa</span>
+                            </div>
+                          </div>
                         </div>
-                        <div className="font-worship-script text-2xl font-bold leading-none text-white">
-                          mesa
+                      )}
+                      {st.id === 'minimal' && (
+                        <div className="text-xs text-white/80">
+                          Ele está na <span className="font-extrabold text-white">mesa</span>
                         </div>
-                      </div>
-                    )}
-                    {st.id === 'outline' && (
-                      <div className="text-xs font-extrabold uppercase tracking-wide">
-                        <span className="text-outline-worship">ELE ESTÁ </span>
-                        <span className="text-white">NA MESA</span>
-                      </div>
-                    )}
-                    {st.id === 'classic' && (
-                      <div className="flex flex-col items-center gap-1">
-                        <span className="h-px w-8 bg-white/40" aria-hidden="true" />
-                        <span className="font-classic-serif text-[11px] font-semibold uppercase tracking-[0.12em] text-white">
+                      )}
+                      {st.id === 'cinema' && (
+                        <div className="font-editorial-serif text-sm font-semibold text-white/90">
+                          Ele está na <span className="italic font-bold text-white">mesa</span>
+                        </div>
+                      )}
+                      {st.id === 'bold' && (
+                        <div className="text-xs font-extrabold uppercase tracking-wider text-white">
                           ELE ESTÁ NA MESA
-                        </span>
-                        <span className="h-px w-8 bg-white/40" aria-hidden="true" />
-                      </div>
-                    )}
-                    {st.id === 'highlight' && (
-                      <div className="text-xs font-extrabold text-white/90">
-                        Ele está na{' '}
-                        <span className="rounded bg-blue-600/85 px-1.5 py-0.5 text-white">
-                          mesa
-                        </span>
-                      </div>
-                    )}
+                        </div>
+                      )}
+                      {st.id === 'script' && (
+                        <div className="leading-tight">
+                          <div className="text-[8px] font-semibold uppercase tracking-[0.18em] text-white/80">
+                            ELE ESTÁ NA
+                          </div>
+                          <div className="font-worship-script text-2xl font-bold leading-none text-white">
+                            mesa
+                          </div>
+                        </div>
+                      )}
+                      {st.id === 'outline' && (
+                        <div className="text-xs font-extrabold uppercase tracking-wide">
+                          <span className="text-outline-worship">ELE ESTÁ </span>
+                          <span className="text-white">NA MESA</span>
+                        </div>
+                      )}
+                      {st.id === 'classic' && (
+                        <div className="flex flex-col items-center gap-1">
+                          <span className="h-px w-8 bg-white/40" aria-hidden="true" />
+                          <span className="font-classic-serif text-[11px] font-semibold uppercase tracking-[0.12em] text-white">
+                            ELE ESTÁ NA MESA
+                          </span>
+                          <span className="h-px w-8 bg-white/40" aria-hidden="true" />
+                        </div>
+                      )}
+                      {st.id === 'highlight' && (
+                        <div className="text-xs font-extrabold text-white/90">
+                          Ele está na{' '}
+                          <span className="rounded bg-blue-600/85 px-1.5 py-0.5 text-white">
+                            mesa
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-3">
+                      <div className="text-xs font-semibold text-white">{st.label}</div>
+                      <div className="mt-0.5 text-[11px] leading-snug text-[#8A96A6]">{st.desc}</div>
+                    </div>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-xs font-semibold text-white">{st.label}</div>
-                    <div className="mt-0.5 text-[11px] leading-snug text-[#8A96A6]">{st.desc}</div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {/* Custom Local Media Upload (IndexedDB) */}
@@ -431,15 +599,37 @@ export function ThemesWorkspace({
                 Envie loops de vídeo (.mp4, .webm) ou imagens (.jpg, .png). Ficam salvos localmente no navegador.
               </p>
             </div>
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => inputRef.current?.click()}
-              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              {uploading ? 'Salvando...' : 'Enviar Fundo Local'}
-            </button>
+            <div className="flex items-center gap-2">
+              {customMedia.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyFavoriteCustomBg((v) => !v)}
+                  className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    onlyFavoriteCustomBg
+                      ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                      : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:text-white'
+                  }`}
+                >
+                  <Star
+                    className={`h-3.5 w-3.5 ${
+                      onlyFavoriteCustomBg || favoriteCustomBgCount > 0
+                        ? 'fill-amber-400 text-amber-400'
+                        : 'text-[#8A96A6]'
+                    }`}
+                  />
+                  Favoritos{favoriteCustomBgCount > 0 ? ` (${favoriteCustomBgCount})` : ''}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => inputRef.current?.click()}
+                className="flex h-9 items-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {uploading ? 'Salvando...' : 'Enviar Fundo Local'}
+              </button>
+            </div>
             <input
               ref={inputRef}
               type="file"
@@ -461,10 +651,15 @@ export function ThemesWorkspace({
             <div className="mt-4 rounded-lg border border-dashed border-[#2A3544] bg-[#090C10] p-6 text-center text-xs text-[#64748B]">
               Nenhum vídeo ou imagem enviado ainda. Clique em “Enviar Fundo Local” para usar seus próprios motion backgrounds.
             </div>
+          ) : visibleCustomMedia.length === 0 ? (
+            <div className="mt-4 rounded-lg border border-dashed border-[#2A3544] bg-[#090C10] p-6 text-center text-xs text-[#8A96A6]">
+              Nenhum fundo local favoritado ainda. Clique na estrela (★) sobre uma imagem ou vídeo enviado.
+            </div>
           ) : (
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {customMedia.map((item) => {
+              {visibleCustomMedia.map((item) => {
                 const active = settings.customMediaId === item.id;
+                const isFav = favoriteCustomBgSet.has(item.id);
                 return (
                   <div
                     key={item.id}
@@ -490,6 +685,23 @@ export function ThemesWorkspace({
                   >
                     <div className="relative">
                       <CustomMediaThumbnail item={item} className="aspect-video w-full" />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleCustomMediaBgFavorite(item.id);
+                        }}
+                        title={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
+                        aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
+                        aria-pressed={isFav}
+                        className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+                          isFav
+                            ? 'bg-black/75 text-amber-400 opacity-100'
+                            : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                        }`}
+                      >
+                        <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                      </button>
                       {active && (
                         <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
                           <Check className="h-3 w-3" />

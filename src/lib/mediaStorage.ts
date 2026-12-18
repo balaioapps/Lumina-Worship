@@ -227,6 +227,31 @@ export function updateSermonDeckMeta(
   return updated;
 }
 
+export function reorderSermonDeckSlides(
+  deckId: string,
+  fromIndex: number,
+  toIndex: number
+): SermonDeck[] {
+  if (fromIndex === toIndex) return loadSermonDecks();
+  const updated = loadSermonDecks().map((deck) => {
+    if (deck.id !== deckId) return deck;
+    if (
+      fromIndex < 0 ||
+      fromIndex >= deck.slides.length ||
+      toIndex < 0 ||
+      toIndex >= deck.slides.length
+    ) {
+      return deck;
+    }
+    const copy = [...deck.slides];
+    const [moved] = copy.splice(fromIndex, 1);
+    copy.splice(toIndex, 0, moved);
+    return { ...deck, slides: copy };
+  });
+  saveSermonDecks(updated);
+  return updated;
+}
+
 export async function deleteSermonDeck(deckId: string): Promise<SermonDeck[]> {
   const all = loadSermonDecks();
   const target = all.find((d) => d.id === deckId);

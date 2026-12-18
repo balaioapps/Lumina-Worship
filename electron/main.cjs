@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const dgram = require('node:dgram');
 const fs = require('node:fs');
 const http = require('node:http');
+const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -14,6 +15,13 @@ try {
   ({ autoUpdater } = require('electron-updater'));
 } catch {
   autoUpdater = null;
+}
+
+let selfsigned = null;
+try {
+  selfsigned = require('selfsigned');
+} catch {
+  selfsigned = null;
 }
 
 const IS_DEV = process.env.ELECTRON_DEV === '1';
@@ -83,6 +91,7 @@ const lyricsSearchCache = new Map();
 const jsonBiblePromises = new Map();
 
 let localServer = null;
+let localHttpsServer = null;
 let appBaseUrl = DEV_URL;
 let mainWindow = null;
 let projectorWindow = null;
@@ -501,6 +510,7 @@ async function startEmbeddedServer() {
   let remotePin = String(Math.floor(1000 + Math.random() * 9000));
   let latestRemoteSnapshot = null;
   let boundPort = 3791;
+  let boundHttpsPort = null;
   const operatorStreams = new Set();
   const remoteStreams = new Set();
 
@@ -519,25 +529,30 @@ async function startEmbeddedServer() {
     }
   };
 
-  const getLanUrls = (port) => {
-    const urls = [];
+  const getLanIpv4Addresses = () => {
+    const ips = [];
     const nets = os.networkInterfaces();
     for (const ifaceList of Object.values(nets)) {
       if (!ifaceList) continue;
       for (const addr of ifaceList) {
-        if (addr.family === 'IPv4' && !addr.internal) {
-          urls.push(`http://${addr.address}:${port}`);
+        if (addr.family === 'IPv4' && !addr.internal && !ips.includes(addr.address)) {
+          ips.push(addr.address);
         }
       }
     }
-    return urls;
+    return ips;
   };
+
+  const getLanUrls = (port, protocol = 'http') =>
+    getLanIpv4Addresses().map((ip) => `${protocol}://${ip}:${port}`);
 
   serverApp.get('/api/remote/info', (_req, res) => {
     res.json({
       pin: remotePin,
       port: boundPort,
-      lanUrls: getLanUrls(boundPort),
+      lanUrls: getLanUrls(boundPort, 'http'),
+      httpsPort: boundHttpsPort,
+      httpsLanUrls: boundHttpsPort ? getLanUrls(boundHttpsPort, 'https') : [],
       connectedRemotes: remoteStreams.size,
     });
   });
@@ -619,6 +634,7 @@ async function startEmbeddedServer() {
       'CLEAR_LIVE',
       'SELECT_SERVICE',
       'ACTIVATE_SERVICE_ITEM',
+      'NEXT_SERVICE_ITEM',
       'PROJECT_SONG',
       'IMPORT_AND_PROJECT_SONG',
       'PROJECT_BIBLE',
@@ -1047,6 +1063,85 @@ async function startEmbeddedServer() {
     res.sendFile(path.join(distDir, 'index.html'));
   });
 
+  const getOrCreateLocalTlsCredentials = async () => {
+    if (!selfsigned || typeof selfsigned.generate !== 'function') return null;
+    const currentIps = getLanIpv4Addresses().sort();
+    const cacheFile = path.join(app.getPath('userData'), 'lumina-local-tls.json');
+    try {
+      if (fs.existsSync(cacheFile)) {
+        const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+        const cachedIps = Array.isArray(cached.ips) ? cached.ips : [];
+        const hasAllCurrentIps = currentIps.every((ip) => cachedIps.includes(ip));
+        const validForWeek =
+          typeof cached.expiresAt === 'number' && cached.expiresAt > Date.now() + 7 * 86400 * 1000;
+        if (cached.key && cached.cert && hasAllCurrentIps && validForWeek) {
+          return { key: cached.key, cert: cached.cert };
+        }
+      }
+    } catch {
+      // regenerate certificate if cache cannot be read
+    }
+
+    const altNames = [
+      { type: 2, value: 'localhost' },
+      { type: 7, ip: '127.0.0.1' },
+      ...currentIps.map((ip) => ({ type: 7, ip })),
+    ];
+    const pems = await Promise.resolve(
+      selfsigned.generate([{ name: 'commonName', value: 'Lumina Worship Local' }], {
+        notAfterDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+        keySize: 2048,
+        algorithm: 'sha256',
+        extensions: [
+          { name: 'basicConstraints', cA: false },
+          { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
+          { name: 'extKeyUsage', serverAuth: true },
+          { name: 'subjectAltName', altNames },
+        ],
+      })
+    );
+    if (!pems || !pems.private || !pems.cert) return null;
+
+    try {
+      fs.writeFileSync(
+        cacheFile,
+        JSON.stringify({
+          key: pems.private,
+          cert: pems.cert,
+          ips: currentIps,
+          expiresAt: Date.now() + 365 * 86400 * 1000,
+        }),
+        'utf8'
+      );
+    } catch {
+      // ignore cache write failure
+    }
+    return { key: pems.private, cert: pems.cert };
+  };
+
+  const startLocalHttpsCompanion = async (preferredPort) => {
+    try {
+      const creds = await getOrCreateLocalTlsCredentials();
+      if (!creds) return;
+      const httpsSrv = https.createServer({ key: creds.key, cert: creds.cert }, serverApp);
+      const tryListenHttps = (port) => {
+        httpsSrv.once('error', (err) => {
+          if (err && err.code === 'EADDRINUSE' && port !== 0) {
+            tryListenHttps(0);
+          }
+        });
+        httpsSrv.listen(port, '0.0.0.0', () => {
+          const addr = httpsSrv.address();
+          boundHttpsPort = typeof addr === 'object' && addr ? addr.port : port;
+          localHttpsServer = httpsSrv;
+        });
+      };
+      tryListenHttps(preferredPort);
+    } catch {
+      // Companion HTTPS is optional; keep HTTP running cleanly
+    }
+  };
+
   return new Promise((resolve, reject) => {
     const srv = http.createServer(serverApp);
     const tryListen = (preferredPort) => {
@@ -1061,6 +1156,7 @@ async function startEmbeddedServer() {
         const addr = srv.address();
         boundPort = typeof addr === 'object' && addr ? addr.port : 3791;
         localServer = srv;
+        void startLocalHttpsCompanion(boundPort + 1);
         resolve(`http://127.0.0.1:${boundPort}`);
       });
     };
@@ -1664,6 +1760,10 @@ app.on('window-all-closed', () => {
   if (localServer) {
     localServer.close();
     localServer = null;
+  }
+  if (localHttpsServer) {
+    localHttpsServer.close();
+    localHttpsServer = null;
   }
   if (process.platform !== 'darwin') {
     app.quit();

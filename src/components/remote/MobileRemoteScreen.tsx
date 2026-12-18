@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Camera,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Eraser,
+  ExternalLink,
   EyeOff,
   FileText,
   Globe,
@@ -13,6 +16,7 @@ import {
   Layers,
   ListMusic,
   Loader2,
+  Lock,
   Music,
   Pause,
   Play,
@@ -20,6 +24,8 @@ import {
   Radio,
   RefreshCw,
   Search,
+  ShieldAlert,
+  SkipForward,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -193,6 +199,219 @@ export function MobileRemoteScreen() {
     } finally {
       setOnlineLoading(false);
     }
+  };
+
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
+  const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState<string>('');
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraNotice, setCameraNotice] = useState<string | null>(null);
+  const [remoteHttpsUrl, setRemoteHttpsUrl] = useState<string | null>(null);
+  const [copiedHelper, setCopiedHelper] = useState<'flag' | 'origin' | null>(null);
+  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  const isInsecureLanContext =
+    typeof window !== 'undefined' &&
+    !window.isSecureContext &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1';
+
+  const isCameraTabOpen = activeTab === 'camera' || desktopRightTab === 'camera';
+
+  useEffect(() => {
+    if (!isInsecureLanContext || !isCameraTabOpen || !pin) return;
+    let cancelled = false;
+    void fetch('/api/remote/info')
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .then((data: { httpsPort?: number | null; httpsLanUrls?: string[] } | null) => {
+        if (cancelled || !data) return;
+        if (typeof data.httpsPort === 'number' && data.httpsPort > 0) {
+          setRemoteHttpsUrl(
+            `https://${window.location.hostname}:${data.httpsPort}/?mode=remote&pin=${encodeURIComponent(pin)}`
+          );
+        } else if (Array.isArray(data.httpsLanUrls) && data.httpsLanUrls.length > 0) {
+          setRemoteHttpsUrl(
+            `${data.httpsLanUrls[0]}/?mode=remote&pin=${encodeURIComponent(pin)}`
+          );
+        }
+      })
+      .catch(() => {
+        // ignore discovery error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isInsecureLanContext, isCameraTabOpen, pin]);
+
+  const copyTextHelper = async (text: string, kind: 'flag' | 'origin') => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        document.body.removeChild(area);
+      }
+      setCopiedHelper(kind);
+      window.setTimeout(() => setCopiedHelper(null), 2000);
+    } catch {
+      // ignore copy failure
+    }
+  };
+
+  const stopCamera = useCallback(() => {
+    setCameraStream((prev) => {
+      if (prev) prev.getTracks().forEach((t) => t.stop());
+      return null;
+    });
+    setCameraActive(false);
+    setCameraNotice(null);
+  }, []);
+
+  const startCamera = useCallback(
+    async (opts?: { facing?: 'environment' | 'user'; deviceId?: string }) => {
+      setCameraError(null);
+      setCameraNotice(null);
+
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== 'function'
+      ) {
+        const isInsecure =
+          typeof window !== 'undefined' &&
+          !window.isSecureContext &&
+          window.location.hostname !== 'localhost' &&
+          window.location.hostname !== '127.0.0.1';
+        setCameraError(
+          isInsecure
+            ? 'O navegador exige conexão segura (HTTPS) para abrir a câmera no celular. Acesse pelo link HTTPS do aplicativo.'
+            : 'Este navegador não disponibilizou acesso à câmera (mediaDevices indisponível).'
+        );
+        return;
+      }
+
+      const targetFacing = opts?.facing ?? cameraFacing;
+      const targetDeviceId = opts?.deviceId;
+
+      setCameraStarting(true);
+      try {
+        // Release any active tracks first so switching cameras never hits NotReadableError
+        if (cameraStream) {
+          cameraStream.getTracks().forEach((t) => t.stop());
+        }
+
+        const primaryVideoConstraints: MediaTrackConstraints = targetDeviceId
+          ? { deviceId: { exact: targetDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+          : {
+              facingMode: { ideal: targetFacing },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            };
+
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: primaryVideoConstraints,
+            audio: false,
+          });
+        } catch (primaryErr) {
+          const errName = primaryErr instanceof DOMException ? primaryErr.name : '';
+          if (
+            errName === 'OverconstrainedError' ||
+            errName === 'ConstraintNotSatisfiedError' ||
+            errName === 'NotFoundError' ||
+            errName === 'AbortError'
+          ) {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          } else {
+            throw primaryErr;
+          }
+        }
+
+        const activeTrack = stream.getVideoTracks()[0];
+        const activeDeviceId = activeTrack?.getSettings?.().deviceId ?? '';
+
+        setCameraStream(stream);
+        setCameraActive(true);
+        if (opts?.facing) setCameraFacing(opts.facing);
+        if (activeDeviceId) setSelectedCameraId(activeDeviceId);
+
+        if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            setCameraDevices(devices.filter((d) => d.kind === 'videoinput'));
+          } catch {
+            // Device list is optional
+          }
+        }
+      } catch (err) {
+        setCameraActive(false);
+        setCameraStream(null);
+        const name = err instanceof DOMException ? err.name : '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+          setCameraError(
+            inIframe
+              ? 'Esta prévia embutida não libera a câmera automaticamente. Abra o Controle Remoto em uma aba própria (ou pelo QR Code no celular) para autorizar a câmera ao tocar em Ligar.'
+              : 'Permissão da câmera bloqueada pelo navegador. Clique no ícone de câmera/cadeado na barra de endereço para permitir o acesso e tente novamente.'
+          );
+        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          setCameraError('Nenhuma câmera foi detectada neste dispositivo.');
+        } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+          setCameraError(
+            'A câmera já está em uso por outro aplicativo ou outra aba. Feche o outro uso e tente novamente.'
+          );
+        } else if (name === 'SecurityError') {
+          setCameraError(
+            'O navegador bloqueou a câmera por política de segurança. Abra o aplicativo em uma página HTTPS.'
+          );
+        } else {
+          setCameraError(
+            `Não foi possível iniciar a câmera${err instanceof Error && err.message ? `: ${err.message}` : '.'}`
+          );
+        }
+      } finally {
+        setCameraStarting(false);
+      }
+    },
+    [cameraFacing, cameraStream]
+  );
+
+  // Bind stream to <video> AFTER it mounts when cameraActive flips to true
+  useEffect(() => {
+    const videoEl = cameraVideoRef.current;
+    if (!videoEl) return;
+    if (cameraStream && cameraActive) {
+      videoEl.srcObject = cameraStream;
+      void videoEl.play().catch(() => {
+        // Muted playsInline playback starts automatically on supported browsers
+      });
+    } else {
+      videoEl.srcObject = null;
+    }
+  }, [cameraStream, cameraActive]);
+
+  // Clean up tracks when stream changes or component unmounts
+  useEffect(() => {
+    return () => {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, [cameraStream]);
+
+  const handleFlipCamera = () => {
+    const nextFacing = cameraFacing === 'environment' ? 'user' : 'environment';
+    void startCamera({ facing: nextFacing });
   };
 
   // PIN entry gate when opened manually without QR Code PIN
@@ -381,6 +600,49 @@ export function MobileRemoteScreen() {
         </button>
       </div>
 
+      {/* Song Section Quick-Jump Bar (when a song with multiple sections is live) */}
+      {snapshot?.contentKind === 'song' &&
+        (() => {
+          const sections: Array<{ label: string; firstIndex: number; active: boolean }> = [];
+          const seen = new Map<string, { label: string; firstIndex: number; active: boolean }>();
+          snapshot.cues.forEach((cue) => {
+            const label = cue.section?.trim();
+            if (!label) return;
+            const key = label.toLowerCase();
+            const existing = seen.get(key);
+            if (existing) {
+              if (cue.index === snapshot.activeIndex) existing.active = true;
+            } else {
+              const entry = {
+                label,
+                firstIndex: cue.index,
+                active: cue.index === snapshot.activeIndex,
+              };
+              seen.set(key, entry);
+              sections.push(entry);
+            }
+          });
+          if (sections.length < 2) return null;
+          return (
+            <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
+              {sections.map((sec) => (
+                <button
+                  key={`${sec.label}-${sec.firstIndex}`}
+                  type="button"
+                  onClick={() => void sendCommand({ action: 'JUMP', index: sec.firstIndex })}
+                  className={`flex min-h-[36px] shrink-0 items-center rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors active:scale-[0.98] ${
+                    sec.active
+                      ? 'border-blue-500 bg-blue-600/25 text-white'
+                      : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
+                  }`}
+                >
+                  {sec.label}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
+
       {/* Scrollable Quick-Jump Cue List */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#222B36] bg-[#11161D]">
         <div className="flex items-center justify-between border-b border-[#222B36] px-4 py-2 text-xs font-semibold text-[#8A96A6]">
@@ -434,6 +696,36 @@ export function MobileRemoteScreen() {
           )}
         </div>
       </div>
+
+      {/* 1-Tap Service Progression & PIX Row */}
+      {snapshot && (snapshot.activeServiceItems.length > 0 || snapshot.pix.configured) && (
+        <div className="flex shrink-0 items-center gap-2">
+          {snapshot.activeServiceItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void sendCommand({ action: 'NEXT_SERVICE_ITEM' })}
+              className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#222B36] bg-[#11161D] px-3 text-xs font-semibold text-[#E2E8F0] transition-colors active:scale-[0.98] active:bg-[#171E27]"
+            >
+              <SkipForward className="h-3.5 w-3.5 text-blue-400" />
+              Próx. do Roteiro
+            </button>
+          )}
+          {snapshot.pix.configured && (
+            <button
+              type="button"
+              onClick={() => void sendCommand({ action: 'PROJECT_PIX' })}
+              className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors active:scale-[0.98] ${
+                snapshot.contentKind === 'pix'
+                  ? 'border-blue-500 bg-blue-600/25 text-blue-200'
+                  : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0]'
+              }`}
+            >
+              <QrCode className="h-3.5 w-3.5 text-blue-400" />
+              PIX
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Primary Stepping Buttons (Thumb Zone inside Live View) */}
       <div className="grid shrink-0 grid-cols-2 gap-3">
@@ -778,163 +1070,6 @@ export function MobileRemoteScreen() {
     </div>
   );
 
-  const [cameraActive, setCameraActive] = useState(false);
-  const [cameraStarting, setCameraStarting] = useState(false);
-  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
-  const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
-  const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedCameraId, setSelectedCameraId] = useState<string>('');
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [cameraNotice, setCameraNotice] = useState<string | null>(null);
-  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
-
-  const stopCamera = useCallback(() => {
-    setCameraStream((prev) => {
-      if (prev) prev.getTracks().forEach((t) => t.stop());
-      return null;
-    });
-    setCameraActive(false);
-    setCameraNotice(null);
-  }, []);
-
-  const startCamera = useCallback(
-    async (opts?: { facing?: 'environment' | 'user'; deviceId?: string }) => {
-      setCameraError(null);
-      setCameraNotice(null);
-
-      if (
-        typeof navigator === 'undefined' ||
-        !navigator.mediaDevices ||
-        typeof navigator.mediaDevices.getUserMedia !== 'function'
-      ) {
-        const isInsecure =
-          typeof window !== 'undefined' &&
-          !window.isSecureContext &&
-          window.location.hostname !== 'localhost' &&
-          window.location.hostname !== '127.0.0.1';
-        setCameraError(
-          isInsecure
-            ? 'O navegador exige conexão segura (HTTPS) para abrir a câmera no celular. Acesse pelo link HTTPS do aplicativo.'
-            : 'Este navegador não disponibilizou acesso à câmera (mediaDevices indisponível).'
-        );
-        return;
-      }
-
-      const targetFacing = opts?.facing ?? cameraFacing;
-      const targetDeviceId = opts?.deviceId;
-
-      setCameraStarting(true);
-      try {
-        // Release any active tracks first so switching cameras never hits NotReadableError
-        if (cameraStream) {
-          cameraStream.getTracks().forEach((t) => t.stop());
-        }
-
-        const primaryVideoConstraints: MediaTrackConstraints = targetDeviceId
-          ? { deviceId: { exact: targetDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-          : {
-              facingMode: { ideal: targetFacing },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
-            };
-
-        let stream: MediaStream;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: primaryVideoConstraints,
-            audio: false,
-          });
-        } catch (primaryErr) {
-          const errName = primaryErr instanceof DOMException ? primaryErr.name : '';
-          if (
-            errName === 'OverconstrainedError' ||
-            errName === 'ConstraintNotSatisfiedError' ||
-            errName === 'NotFoundError' ||
-            errName === 'AbortError'
-          ) {
-            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-          } else {
-            throw primaryErr;
-          }
-        }
-
-        const activeTrack = stream.getVideoTracks()[0];
-        const activeDeviceId = activeTrack?.getSettings?.().deviceId ?? '';
-
-        setCameraStream(stream);
-        setCameraActive(true);
-        if (opts?.facing) setCameraFacing(opts.facing);
-        if (activeDeviceId) setSelectedCameraId(activeDeviceId);
-
-        if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
-          try {
-            const devices = await navigator.mediaDevices.enumerateDevices();
-            setCameraDevices(devices.filter((d) => d.kind === 'videoinput'));
-          } catch {
-            // Device list is optional
-          }
-        }
-      } catch (err) {
-        setCameraActive(false);
-        setCameraStream(null);
-        const name = err instanceof DOMException ? err.name : '';
-        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-          const inIframe = typeof window !== 'undefined' && window.self !== window.top;
-          setCameraError(
-            inIframe
-              ? 'Esta prévia embutida não libera a câmera automaticamente. Abra o Controle Remoto em uma aba própria (ou pelo QR Code no celular) para autorizar a câmera ao tocar em Ligar.'
-              : 'Permissão da câmera bloqueada pelo navegador. Clique no ícone de câmera/cadeado na barra de endereço para permitir o acesso e tente novamente.'
-          );
-        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-          setCameraError('Nenhuma câmera foi detectada neste dispositivo.');
-        } else if (name === 'NotReadableError' || name === 'TrackStartError') {
-          setCameraError(
-            'A câmera já está em uso por outro aplicativo ou outra aba. Feche o outro uso e tente novamente.'
-          );
-        } else if (name === 'SecurityError') {
-          setCameraError(
-            'O navegador bloqueou a câmera por política de segurança. Abra o aplicativo em uma página HTTPS.'
-          );
-        } else {
-          setCameraError(
-            `Não foi possível iniciar a câmera${err instanceof Error && err.message ? `: ${err.message}` : '.'}`
-          );
-        }
-      } finally {
-        setCameraStarting(false);
-      }
-    },
-    [cameraFacing, cameraStream]
-  );
-
-  // Bind stream to <video> AFTER it mounts when cameraActive flips to true
-  useEffect(() => {
-    const videoEl = cameraVideoRef.current;
-    if (!videoEl) return;
-    if (cameraStream && cameraActive) {
-      videoEl.srcObject = cameraStream;
-      void videoEl.play().catch(() => {
-        // Muted playsInline playback starts automatically on supported browsers
-      });
-    } else {
-      videoEl.srcObject = null;
-    }
-  }, [cameraStream, cameraActive]);
-
-  // Clean up tracks when stream changes or component unmounts
-  useEffect(() => {
-    return () => {
-      if (cameraStream) {
-        cameraStream.getTracks().forEach((t) => t.stop());
-      }
-    };
-  }, [cameraStream]);
-
-  const handleFlipCamera = () => {
-    const nextFacing = cameraFacing === 'environment' ? 'user' : 'environment';
-    void startCamera({ facing: nextFacing });
-  };
-
   const cameraTabContent = (
     <div className="flex h-full flex-col overflow-y-auto bg-[#090C10] p-4 text-[#F3F6FA]">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -972,7 +1107,118 @@ export function MobileRemoteScreen() {
         </div>
       )}
 
-      <div className="relative flex min-h-[320px] flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#222B36] bg-[#0D1117]">
+      {isInsecureLanContext && !cameraActive && (
+        <div className="mb-3 space-y-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+            <div>
+              <h3 className="text-xs font-bold text-amber-200">
+                Navegador bloqueou a câmera por estar em HTTP
+              </h3>
+              <p className="mt-1 text-[11px] leading-relaxed text-amber-100/85">
+                Celulares (Android e iPhone) exigem conexão segura (HTTPS) para abrir a câmera na rede Wi-Fi local. Use uma das duas opções abaixo para contornar:
+              </p>
+            </div>
+          </div>
+
+          {/* Option 1: Built-in Local HTTPS */}
+          <div className="rounded-xl border border-emerald-500/35 bg-[#0D1117]/90 p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
+              <Lock className="h-3.5 w-3.5" />
+              Opção 1 — Abrir em HTTPS Local (Android e iPhone)
+            </div>
+            {remoteHttpsUrl ? (
+              <>
+                <a
+                  href={remoteHttpsUrl}
+                  className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  Abrir Controle em HTTPS e Liberar Câmera
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <p className="mt-2 text-[10px] leading-relaxed text-[#94A3B8]">
+                  Na 1ª vez, o navegador mostra um aviso de certificado local da igreja. Toque em{' '}
+                  <strong className="text-white">Avançado → Continuar</strong> (Chrome) ou{' '}
+                  <strong className="text-white">Mostrar Detalhes → Visitar este site</strong> (Safari).
+                </p>
+              </>
+            ) : (
+              <p className="mt-1.5 text-[11px] leading-relaxed text-[#94A3B8]">
+                No computador do operador, abra <strong className="text-white">Controle Remoto</strong>, ative{' '}
+                <strong className="text-white">Modo HTTPS (Câmera no Celular)</strong> e escaneie o novo QR Code.
+              </p>
+            )}
+          </div>
+
+          {/* Option 2: Chrome Android Flag Bypass */}
+          <div className="rounded-xl border border-[#222B36] bg-[#0D1117]/90 p-3">
+            <div className="text-[11px] font-bold text-blue-300">
+              Opção 2 — Liberar HTTP no Chrome (Android, sem aviso)
+            </div>
+            <ol className="mt-1.5 list-decimal space-y-2 pl-4 text-[11px] leading-relaxed text-[#CBD5E1]">
+              <li>
+                Copie e cole na barra de endereço do Chrome:
+                <div className="mt-1 flex items-center gap-1.5">
+                  <code className="min-w-0 flex-1 truncate rounded bg-[#090C10] px-2 py-1 font-mono text-[10px] text-blue-300">
+                    chrome://flags/#unsafely-treat-insecure-origin-as-secure
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyTextHelper(
+                        'chrome://flags/#unsafely-treat-insecure-origin-as-secure',
+                        'flag'
+                      )
+                    }
+                    className="flex shrink-0 items-center gap-1 rounded-lg border border-[#222B36] bg-[#171E27] px-2 py-1 text-[10px] font-semibold text-white hover:bg-[#1F2937]"
+                  >
+                    {copiedHelper === 'flag' ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" />
+                        Copiado
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        Copiar
+                      </>
+                    )}
+                  </button>
+                </div>
+              </li>
+              <li>
+                Cole este endereço no campo da opção, mude para <strong className="text-white">Enabled</strong> e toque em{' '}
+                <strong className="text-white">Relaunch</strong>:
+                <div className="mt-1 flex items-center gap-1.5">
+                  <code className="min-w-0 flex-1 truncate rounded bg-[#090C10] px-2 py-1 font-mono text-[10px] text-amber-300">
+                    {window.location.origin}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void copyTextHelper(window.location.origin, 'origin')}
+                    className="flex shrink-0 items-center gap-1 rounded-lg border border-[#222B36] bg-[#171E27] px-2 py-1 text-[10px] font-semibold text-white hover:bg-[#1F2937]"
+                  >
+                    {copiedHelper === 'origin' ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" />
+                        Copiado
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        Copiar IP
+                      </>
+                    )}
+                  </button>
+                </div>
+              </li>
+            </ol>
+          </div>
+        </div>
+      )}
+
+      <div className="relative flex min-h-[260px] flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#222B36] bg-[#0D1117]">
         {cameraActive ? (
           <>
             <video

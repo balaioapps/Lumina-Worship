@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Film, Globe, Image as ImageIcon, Palette, X } from 'lucide-react';
+import { Check, Film, Globe, Image as ImageIcon, Palette, Star, X } from 'lucide-react';
 import {
   BACKGROUND_EFFECT_LABELS,
   THEME_PRESETS,
@@ -7,6 +7,7 @@ import {
   type BackgroundFilterKey,
 } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
+import { useFavorites } from '../../hooks/useFavorites';
 import type { BackgroundEffect, CustomMediaBg, ThemePreset } from '../../types/worship';
 import { AtmosphericCanvas } from '../projector/AtmosphericCanvas';
 
@@ -562,8 +563,14 @@ export function BackgroundPickerModal({
   onSelect,
   onClose,
 }: BackgroundPickerModalProps) {
-  const [effectFilter, setEffectFilter] = useState<BackgroundFilterKey>('all');
+  const [effectFilter, setEffectFilter] = useState<BackgroundFilterKey | 'favorites'>('all');
   const [hoveredBgValue, setHoveredBgValue] = useState<string | null>(null);
+  const { favorites, toggleThemeFavorite, toggleCustomMediaBgFavorite } = useFavorites();
+  const favoriteThemeSet = useMemo(() => new Set(favorites.themes), [favorites.themes]);
+  const favoriteCustomBgSet = useMemo(
+    () => new Set(favorites.customMediaBg),
+    [favorites.customMediaBg]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -613,11 +620,28 @@ export function BackgroundPickerModal({
 
   const resolvedPreviewMedia = useCustomMediaUrl(previewTarget.mediaId);
 
+  const totalFavoriteBgs = useMemo(
+    () =>
+      THEME_PRESETS.filter((p) => favoriteThemeSet.has(p.id)).length +
+      customMedia.filter((m) => favoriteCustomBgSet.has(m.id)).length,
+    [favoriteThemeSet, customMedia, favoriteCustomBgSet]
+  );
+
   const visiblePresets = useMemo(() => {
+    if (effectFilter === 'favorites') {
+      return THEME_PRESETS.filter((p) => favoriteThemeSet.has(p.id));
+    }
     if (effectFilter === 'all') return THEME_PRESETS;
     if (effectFilter === 'cmg') return THEME_PRESETS.filter((p) => p.collection === 'cmg');
     return THEME_PRESETS.filter((p) => p.effect === effectFilter);
-  }, [effectFilter]);
+  }, [effectFilter, favoriteThemeSet]);
+
+  const visibleCustomMedia = useMemo(() => {
+    if (effectFilter === 'favorites') {
+      return customMedia.filter((m) => favoriteCustomBgSet.has(m.id));
+    }
+    return customMedia;
+  }, [effectFilter, customMedia, favoriteCustomBgSet]);
 
   if (!open) return null;
 
@@ -734,6 +758,26 @@ export function BackgroundPickerModal({
 
               {/* Effect Filter Bar */}
               <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setEffectFilter('favorites')}
+                  className={`flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                    effectFilter === 'favorites'
+                      ? 'bg-amber-500 text-slate-950 font-semibold'
+                      : 'border border-amber-500/35 bg-[#11161D] text-amber-300 hover:text-amber-200'
+                  }`}
+                >
+                  <Star
+                    className={`h-3 w-3 ${
+                      effectFilter === 'favorites'
+                        ? 'fill-slate-950 text-slate-950'
+                        : totalFavoriteBgs > 0
+                          ? 'fill-amber-400 text-amber-400'
+                          : ''
+                    }`}
+                  />
+                  Favoritos{totalFavoriteBgs > 0 ? ` (${totalFavoriteBgs})` : ''}
+                </button>
                 {BACKGROUND_EFFECT_LABELS.map((item) => {
                   const active = effectFilter === item.id;
                   return (
@@ -758,91 +802,149 @@ export function BackgroundPickerModal({
 
         {/* Scrollable Visual Gallery */}
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-6">
-          {/* Atmospheric Theme Presets Grid */}
-          <div>
-            <div className="mb-3 flex items-center justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#8A96A6]">
-                Temas Atmosféricos ({visiblePresets.length})
-              </h4>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {visiblePresets.map((preset) => {
-                const value = `theme:${preset.id}`;
-                const active = currentBgValue === value;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onMouseEnter={() => setHoveredBgValue(value)}
-                    onMouseLeave={() => setHoveredBgValue(null)}
-                    onClick={() => {
-                      onSelect(value);
-                      onClose();
-                    }}
-                    className={`group overflow-hidden rounded-xl border text-left transition-all ${
-                      active
-                        ? 'border-blue-500 ring-2 ring-blue-500/40'
-                        : 'border-[#222B36] hover:border-[#3A4A60]'
-                    }`}
-                  >
-                    <div
-                      className="relative flex aspect-video items-center justify-center overflow-hidden p-2"
-                      style={{
-                        background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
-                      }}
-                    >
-                      <ThemePresetArtwork preset={preset} idSuffix="picker" />
-                      <div className="relative z-10 text-center leading-tight">
-                        <div className="font-display-sans text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/90">
-                          ELE ENTROU
-                        </div>
-                        <div className="font-editorial-serif text-base italic font-bold text-white drop-shadow">
-                          em casa
-                        </div>
-                      </div>
-                      {active && (
-                        <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
-                          <Check className="h-3 w-3" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="bg-[#11161D] px-2.5 py-2">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="truncate text-xs font-semibold text-white">
-                          {preset.name}
-                        </span>
-                        <span className="shrink-0 text-[10px] text-[#8A96A6]">
-                          {EFFECT_SHORT_NAME[preset.effect]}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {effectFilter === 'favorites' &&
+            visiblePresets.length === 0 &&
+            visibleCustomMedia.length === 0 && (
+              <div className="rounded-xl border border-dashed border-[#2A3544] bg-[#090C10] px-5 py-10 text-center">
+                <Star className="mx-auto h-6 w-6 text-amber-400/70" />
+                <p className="mt-2 text-xs font-semibold text-white">
+                  Nenhum fundo favoritado ainda
+                </p>
+                <p className="mt-1 text-[11px] text-[#8A96A6]">
+                  Clique na estrela (★) no canto de qualquer fundo para salvá-lo aqui.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setEffectFilter('all')}
+                  className="mt-3 rounded-lg border border-[#222B36] bg-[#171E27] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1F2937]"
+                >
+                  Ver todos os fundos
+                </button>
+              </div>
+            )}
 
-          {/* Custom Uploaded Church Media Grid */}
-          {customMedia.length > 0 && (
+          {/* Atmospheric Theme Presets Grid */}
+          {visiblePresets.length > 0 && (
             <div>
-              <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#8A96A6]">
-                Vídeos e Imagens Enviados ({customMedia.length})
-              </h4>
+              <div className="mb-3 flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#8A96A6]">
+                  Temas Atmosféricos ({visiblePresets.length})
+                </h4>
+              </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {customMedia.map((item) => {
-                  const value = `media:${item.id}`;
+                {visiblePresets.map((preset) => {
+                  const value = `theme:${preset.id}`;
                   const active = currentBgValue === value;
+                  const isFav = favoriteThemeSet.has(preset.id);
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
+                    <div
+                      key={preset.id}
+                      role="button"
+                      tabIndex={0}
                       onMouseEnter={() => setHoveredBgValue(value)}
                       onMouseLeave={() => setHoveredBgValue(null)}
                       onClick={() => {
                         onSelect(value);
                         onClose();
                       }}
-                      className={`group relative overflow-hidden rounded-xl border text-left transition-all ${
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelect(value);
+                          onClose();
+                        }
+                      }}
+                      className={`group cursor-pointer overflow-hidden rounded-xl border text-left transition-all ${
+                        active
+                          ? 'border-blue-500 ring-2 ring-blue-500/40'
+                          : 'border-[#222B36] hover:border-[#3A4A60]'
+                      }`}
+                    >
+                      <div
+                        className="relative flex aspect-video items-center justify-center overflow-hidden p-2"
+                        style={{
+                          background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
+                        }}
+                      >
+                        <ThemePresetArtwork preset={preset} idSuffix="picker" />
+                        <div className="relative z-10 text-center leading-tight">
+                          <div className="font-display-sans text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+                            ELE ENTROU
+                          </div>
+                          <div className="font-editorial-serif text-base italic font-bold text-white drop-shadow">
+                            em casa
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleThemeFavorite(preset.id);
+                          }}
+                          title={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+                          aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+                          aria-pressed={isFav}
+                          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+                            isFav
+                              ? 'bg-black/75 text-amber-400 opacity-100'
+                              : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                          }`}
+                        >
+                          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                        </button>
+                        {active && (
+                          <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
+                            <Check className="h-3 w-3" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="bg-[#11161D] px-2.5 py-2">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="truncate text-xs font-semibold text-white">
+                            {preset.name}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-[#8A96A6]">
+                            {EFFECT_SHORT_NAME[preset.effect]}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Custom Uploaded Church Media Grid */}
+          {visibleCustomMedia.length > 0 && (
+            <div>
+              <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#8A96A6]">
+                Vídeos e Imagens Enviados ({visibleCustomMedia.length})
+              </h4>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {visibleCustomMedia.map((item) => {
+                  const value = `media:${item.id}`;
+                  const active = currentBgValue === value;
+                  const isFav = favoriteCustomBgSet.has(item.id);
+                  return (
+                    <div
+                      key={item.id}
+                      role="button"
+                      tabIndex={0}
+                      onMouseEnter={() => setHoveredBgValue(value)}
+                      onMouseLeave={() => setHoveredBgValue(null)}
+                      onClick={() => {
+                        onSelect(value);
+                        onClose();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelect(value);
+                          onClose();
+                        }
+                      }}
+                      className={`group relative cursor-pointer overflow-hidden rounded-xl border text-left transition-all ${
                         active
                           ? 'border-blue-500 ring-2 ring-blue-500/40'
                           : 'border-[#222B36] hover:border-[#3A4A60]'
@@ -850,6 +952,23 @@ export function BackgroundPickerModal({
                     >
                       <div className="relative">
                         <CustomMediaThumbnail item={item} className="aspect-video w-full" />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleCustomMediaBgFavorite(item.id);
+                          }}
+                          title={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+                          aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+                          aria-pressed={isFav}
+                          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+                            isFav
+                              ? 'bg-black/75 text-amber-400 opacity-100'
+                              : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                          }`}
+                        >
+                          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                        </button>
                         {active && (
                           <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
                             <Check className="h-3 w-3" />
@@ -862,7 +981,7 @@ export function BackgroundPickerModal({
                           {item.kind === 'video' ? 'Vídeo em loop' : 'Imagem de fundo'}
                         </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>

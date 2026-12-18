@@ -3,9 +3,11 @@ import type { Request, Response } from 'express';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import http from 'node:http';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import selfsigned from 'selfsigned';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -525,6 +527,7 @@ async function startServer() {
   // ---------------------------------------------------------------------------
   let remotePin = String(Math.floor(1000 + Math.random() * 9000));
   let latestRemoteSnapshot: unknown = null;
+  let boundHttpsPort: number | null = null;
   const operatorStreams = new Set<Response>();
   const remoteStreams = new Set<Response>();
 
@@ -543,25 +546,30 @@ async function startServer() {
     }
   };
 
-  const getLanUrls = (port: number): string[] => {
-    const urls: string[] = [];
+  const getLanIpv4Addresses = (): string[] => {
+    const ips: string[] = [];
     const nets = os.networkInterfaces();
     for (const ifaceList of Object.values(nets)) {
       if (!ifaceList) continue;
       for (const addr of ifaceList) {
-        if (addr.family === 'IPv4' && !addr.internal) {
-          urls.push(`http://${addr.address}:${port}`);
+        if (addr.family === 'IPv4' && !addr.internal && !ips.includes(addr.address)) {
+          ips.push(addr.address);
         }
       }
     }
-    return urls;
+    return ips;
   };
+
+  const getLanUrls = (port: number, protocol: 'http' | 'https' = 'http'): string[] =>
+    getLanIpv4Addresses().map((ip) => `${protocol}://${ip}:${port}`);
 
   app.get('/api/remote/info', (_req: Request, res: Response) => {
     res.json({
       pin: remotePin,
       port: PORT,
-      lanUrls: getLanUrls(PORT),
+      lanUrls: getLanUrls(PORT, 'http'),
+      httpsPort: boundHttpsPort,
+      httpsLanUrls: boundHttpsPort ? getLanUrls(boundHttpsPort, 'https') : [],
       connectedRemotes: remoteStreams.size,
     });
   });
@@ -644,6 +652,7 @@ async function startServer() {
       'CLEAR_LIVE',
       'SELECT_SERVICE',
       'ACTIVATE_SERVICE_ITEM',
+      'NEXT_SERVICE_ITEM',
       'PROJECT_SONG',
       'IMPORT_AND_PROJECT_SONG',
       'PROJECT_BIBLE',
@@ -1129,6 +1138,53 @@ async function startServer() {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Lumina Worship server running at http://0.0.0.0:${PORT}`);
   });
+
+  // Companion local LAN HTTPS server (allows mobile camera access on local Wi-Fi without cloud hosting)
+  if (!process.env.K_SERVICE) {
+    void (async () => {
+      try {
+        const lanIps = getLanIpv4Addresses();
+        const altNames = [
+          { type: 2 as const, value: 'localhost' },
+          { type: 7 as const, ip: '127.0.0.1' },
+          ...lanIps.map((ip) => ({ type: 7 as const, ip })),
+        ];
+        const pems = await selfsigned.generate(
+          [{ name: 'commonName', value: 'Lumina Worship Local' }],
+          {
+            notAfterDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+            keySize: 2048,
+            algorithm: 'sha256',
+            extensions: [
+              { name: 'basicConstraints', cA: false },
+              { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
+              { name: 'extKeyUsage', serverAuth: true },
+              { name: 'subjectAltName', altNames },
+            ],
+          }
+        );
+        if (!pems?.private || !pems?.cert) return;
+
+        const httpsServer = https.createServer({ key: pems.private, cert: pems.cert }, app);
+        const preferredHttpsPort = PORT + 443;
+        const tryListenHttps = (targetPort: number) => {
+          httpsServer.once('error', (err: NodeJS.ErrnoException) => {
+            if (err?.code === 'EADDRINUSE' && targetPort !== 0) {
+              tryListenHttps(0);
+            }
+          });
+          httpsServer.listen(targetPort, '0.0.0.0', () => {
+            const addr = httpsServer.address();
+            boundHttpsPort = typeof addr === 'object' && addr ? addr.port : targetPort;
+            console.log(`Lumina Worship local HTTPS active at https://0.0.0.0:${boundHttpsPort}`);
+          });
+        };
+        tryListenHttps(preferredHttpsPort);
+      } catch {
+        // Optional companion HTTPS server — ignore errors in restricted environments
+      }
+    })();
+  }
 }
 
 startServer().catch((err) => {

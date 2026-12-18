@@ -13,6 +13,7 @@ import {
   PanelLeftOpen,
   Search,
   SplitSquareHorizontal,
+  Star,
   X,
 } from 'lucide-react';
 import { BIBLE_BOOKS, getBibleBookById, parseBibleReference } from '../../data/bibleBooks';
@@ -27,6 +28,7 @@ import {
   isTranslationOfflineReady,
   searchOfflineBible,
 } from '../../data/offlineBible';
+import { useFavorites } from '../../hooks/useFavorites';
 import { splitBibleTextIntoParts } from '../../lib/biblePagination';
 import { OfflineBibleManagerModal } from './OfflineBibleManagerModal';
 import type { BibleTranslation, BibleVerse, LiveOutputState } from '../../types/worship';
@@ -128,13 +130,20 @@ export function BibleWorkspace({
   );
   const [bookId, setBookId] = useState<number>(initialSelection?.bookId ?? 19); // Salmos
   const [chapter, setChapter] = useState<number>(initialSelection?.chapter ?? 23);
-  const [navTab, setNavTab] = useState<'books' | 'chapters'>('books');
+  const [navTab, setNavTab] = useState<'books' | 'chapters' | 'favorites'>('books');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [verseGridExpanded, setVerseGridExpanded] = useState(false);
-  const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'AT' | 'NT'>('ALL');
+  const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'AT' | 'NT' | 'FAV'>('ALL');
   const [bookFilter, setBookFilter] = useState('');
   const [quickQuery, setQuickQuery] = useState('');
   const [chapterFilter, setChapterFilter] = useState('');
+
+  const { favorites, toggleBibleBookFavorite, toggleBibleVerseFavorite } = useFavorites();
+  const favoriteBookSet = useMemo(() => new Set(favorites.bibleBooks), [favorites.bibleBooks]);
+  const favoriteVerseSet = useMemo(
+    () => new Set(favorites.bibleVerses.map((v) => v.id)),
+    [favorites.bibleVerses]
+  );
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [secondaryVerses, setSecondaryVerses] = useState<BibleVerse[]>([]);
   const [loading, setLoading] = useState(false);
@@ -487,8 +496,11 @@ export function BibleWorkspace({
 
   const filteredBooks = useMemo(() => {
     const q = normalizeSearch(bookFilter);
-    return BIBLE_BOOKS.filter((b) => {
-      if (testamentFilter !== 'ALL' && b.testament !== testamentFilter) return false;
+    const list = BIBLE_BOOKS.filter((b) => {
+      if (testamentFilter === 'FAV' && !favoriteBookSet.has(b.id)) return false;
+      if ((testamentFilter === 'AT' || testamentFilter === 'NT') && b.testament !== testamentFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         normalizeSearch(b.name).includes(q) ||
@@ -496,7 +508,12 @@ export function BibleWorkspace({
         b.aliases.some((a) => normalizeSearch(a).includes(q))
       );
     });
-  }, [testamentFilter, bookFilter]);
+    return [...list].sort((a, b) => {
+      const aFav = favoriteBookSet.has(a.id) ? 1 : 0;
+      const bFav = favoriteBookSet.has(b.id) ? 1 : 0;
+      return bFav - aFav;
+    });
+  }, [testamentFilter, bookFilter, favoriteBookSet]);
 
   const displayedVerses = useMemo(() => {
     const q = normalizeSearch(chapterFilter);
@@ -702,9 +719,9 @@ export function BibleWorkspace({
         {/* Collapsible Left Book & Chapter Navigator */}
         {sidebarOpen && (
           <aside className="flex w-[268px] shrink-0 flex-col border-r border-[#222B36] bg-[#0D1117] xl:w-[292px]">
-            {/* Navigator Mode Switch: Livros vs Capítulos */}
+            {/* Navigator Mode Switch: Livros vs Capítulos vs Favoritos */}
             <div className="border-b border-[#222B36] p-3">
-              <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#090C10] p-1 text-xs">
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#090C10] p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setNavTab('books')}
@@ -714,7 +731,7 @@ export function BibleWorkspace({
                       : 'text-[#8A96A6] hover:text-white'
                   }`}
                 >
-                  Livros (66)
+                  Livros
                 </button>
                 <button
                   type="button"
@@ -725,25 +742,57 @@ export function BibleWorkspace({
                       : 'text-[#8A96A6] hover:text-white'
                   }`}
                 >
-                  Capítulos ({activeBook.chapters})
+                  Cap. ({activeBook.chapters})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNavTab('favorites')}
+                  className={`flex h-8 items-center justify-center gap-1 rounded-md font-semibold transition-colors ${
+                    navTab === 'favorites'
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-amber-300/90 hover:text-amber-200'
+                  }`}
+                >
+                  <Star
+                    className={`h-3 w-3 ${
+                      navTab === 'favorites'
+                        ? 'fill-slate-950 text-slate-950'
+                        : favorites.bibleVerses.length > 0 || favorites.bibleBooks.length > 0
+                          ? 'fill-amber-400 text-amber-400'
+                          : ''
+                    }`}
+                  />
+                  {favorites.bibleVerses.length + favorites.bibleBooks.length > 0
+                    ? favorites.bibleVerses.length + favorites.bibleBooks.length
+                    : 'Fav'}
                 </button>
               </div>
 
               {navTab === 'books' ? (
                 <div className="mt-2.5 space-y-2">
-                  <div className="grid grid-cols-3 gap-1 rounded-md bg-[#090C10] p-0.5 text-[11px]">
-                    {(['ALL', 'AT', 'NT'] as const).map((t) => (
+                  <div className="grid grid-cols-4 gap-1 rounded-md bg-[#090C10] p-0.5 text-[11px]">
+                    {(['ALL', 'AT', 'NT', 'FAV'] as const).map((t) => (
                       <button
                         key={t}
                         type="button"
                         onClick={() => setTestamentFilter(t)}
-                        className={`h-7 rounded font-medium transition-colors ${
+                        className={`flex h-7 items-center justify-center gap-0.5 rounded font-medium transition-colors ${
                           testamentFilter === t
-                            ? 'bg-[#1B2430] text-white'
+                            ? t === 'FAV'
+                              ? 'bg-amber-500/25 text-amber-200'
+                              : 'bg-[#1B2430] text-white'
                             : 'text-[#8A96A6] hover:text-white'
                         }`}
                       >
-                        {t === 'ALL' ? 'Todos' : t === 'AT' ? 'Antigo' : 'Novo'}
+                        {t === 'FAV' ? (
+                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                        ) : t === 'ALL' ? (
+                          'Todos'
+                        ) : t === 'AT' ? (
+                          'Antigo'
+                        ) : (
+                          'Novo'
+                        )}
                       </button>
                     ))}
                   </div>
@@ -767,7 +816,7 @@ export function BibleWorkspace({
                     )}
                   </div>
                 </div>
-              ) : (
+              ) : navTab === 'chapters' ? (
                 <div className="mt-2.5 flex items-center justify-between rounded-lg border border-[#222B36] bg-[#090C10] px-3 py-2">
                   <div className="min-w-0">
                     <div className="truncate text-xs font-bold text-white">{activeBook.name}</div>
@@ -783,49 +832,92 @@ export function BibleWorkspace({
                     Trocar livro
                   </button>
                 </div>
+              ) : (
+                <div className="mt-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200/90">
+                  Livros e versículos favoritados para acesso imediato durante o culto.
+                </div>
               )}
             </div>
 
-            {/* Book List or Chapter Grid */}
+            {/* Book List, Chapter Grid, or Favorites */}
             {navTab === 'books' ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
-                <div className="space-y-0.5">
-                  {filteredBooks.map((book) => {
-                    const active = book.id === bookId;
-                    return (
-                      <button
-                        key={book.id}
-                        type="button"
-                        onClick={() => {
-                          setKeywordResults(null);
-                          setBookId(book.id);
-                          setChapter(1);
-                          setSelectedRangeStart(null);
-                          if (book.chapters > 1) {
-                            setNavTab('chapters');
-                          }
-                        }}
-                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-[13px] transition-colors ${
-                          active
-                            ? 'bg-blue-600/20 font-semibold text-blue-200 ring-1 ring-inset ring-blue-500/40'
-                            : 'text-[#CBD5E1] hover:bg-[#151C26] hover:text-white'
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <span className="w-8 shrink-0 font-mono text-[11px] font-semibold text-[#64748B]">
-                            {book.abbrev}
+                {filteredBooks.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-[#8A96A6]">
+                    {testamentFilter === 'FAV'
+                      ? 'Nenhum livro favoritado ainda. Clique na estrela ao lado de qualquer livro.'
+                      : 'Nenhum livro encontrado.'}
+                  </div>
+                ) : (
+                  <div className="space-y-0.5">
+                    {filteredBooks.map((book) => {
+                      const active = book.id === bookId;
+                      const isFav = favoriteBookSet.has(book.id);
+                      return (
+                        <div
+                          key={book.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setKeywordResults(null);
+                            setBookId(book.id);
+                            setChapter(1);
+                            setSelectedRangeStart(null);
+                            if (book.chapters > 1) {
+                              setNavTab('chapters');
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setKeywordResults(null);
+                              setBookId(book.id);
+                              setChapter(1);
+                              setSelectedRangeStart(null);
+                              if (book.chapters > 1) {
+                                setNavTab('chapters');
+                              }
+                            }
+                          }}
+                          className={`group flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
+                            active
+                              ? 'bg-blue-600/20 font-semibold text-blue-200 ring-1 ring-inset ring-blue-500/40'
+                              : 'text-[#CBD5E1] hover:bg-[#151C26] hover:text-white'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleBibleBookFavorite(book.id);
+                              }}
+                              title={isFav ? 'Remover livro dos favoritos' : 'Favoritar livro'}
+                              aria-label={isFav ? 'Remover livro dos favoritos' : 'Favoritar livro'}
+                              aria-pressed={isFav}
+                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-opacity ${
+                                isFav
+                                  ? 'text-amber-400 opacity-100'
+                                  : 'text-[#64748B] opacity-0 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                              }`}
+                            >
+                              <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                            </button>
+                            <span className="w-8 shrink-0 font-mono text-[11px] font-semibold text-[#64748B]">
+                              {book.abbrev}
+                            </span>
+                            <span className="truncate">{book.name}</span>
                           </span>
-                          <span className="truncate">{book.name}</span>
-                        </span>
-                        <span className="ml-2 shrink-0 font-mono text-[11px] text-[#64748B] tabular-nums">
-                          {book.chapters}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <span className="ml-2 shrink-0 font-mono text-[11px] text-[#64748B] tabular-nums">
+                            {book.chapters}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            ) : (
+            ) : navTab === 'chapters' ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-3">
                 <div className="grid grid-cols-5 gap-1.5">
                   {Array.from({ length: activeBook.chapters }, (_, i) => i + 1).map((ch) => {
@@ -850,6 +942,108 @@ export function BibleWorkspace({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+                {favorites.bibleBooks.length > 0 && (
+                  <div>
+                    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8A96A6]">
+                      Livros Favoritos
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {favorites.bibleBooks.map((bId) => {
+                        const b = getBibleBookById(bId);
+                        return (
+                          <button
+                            key={bId}
+                            type="button"
+                            onClick={() => {
+                              setKeywordResults(null);
+                              setBookId(b.id);
+                              setChapter(1);
+                              setNavTab('chapters');
+                            }}
+                            className="flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+                          >
+                            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                            {b.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8A96A6]">
+                    Versículos Favoritos ({favorites.bibleVerses.length})
+                  </div>
+                  {favorites.bibleVerses.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-[#222B36] bg-[#090C10] p-4 text-center text-xs text-[#8A96A6]">
+                      Clique na estrela (★) em qualquer versículo para salvá-lo aqui.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {favorites.bibleVerses.map((fav) => (
+                        <div
+                          key={fav.id}
+                          className="rounded-lg border border-[#222B36] bg-[#11161D] p-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-amber-300">
+                              {fav.bookName} {fav.chapter}:{fav.verse}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleBibleVerseFavorite(fav)}
+                              title="Remover dos favoritos"
+                              className="text-amber-400 hover:text-rose-400"
+                            >
+                              <Star className="h-3.5 w-3.5 fill-amber-400" />
+                            </button>
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#CBD5E1]">
+                            {fav.text}
+                          </p>
+                          <div className="mt-2 flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKeywordResults(null);
+                                setBookId(fav.bookId);
+                                setChapter(fav.chapter);
+                                setPendingVerseAction({
+                                  startVerse: fav.verse,
+                                  endVerse: fav.verse,
+                                  project: true,
+                                });
+                              }}
+                              className="flex-1 rounded-md bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-500"
+                            >
+                              Projetar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKeywordResults(null);
+                                setBookId(fav.bookId);
+                                setChapter(fav.chapter);
+                                setPendingVerseAction({
+                                  startVerse: fav.verse,
+                                  endVerse: fav.verse,
+                                  project: false,
+                                });
+                              }}
+                              className="rounded-md border border-[#222B36] bg-[#090C10] px-2 py-1 text-[11px] text-[#CBD5E1] hover:text-white"
+                            >
+                              Abrir
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1226,7 +1420,7 @@ export function BibleWorkspace({
                           )}
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-2 pt-0.5">
+                        <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
                           {!isLive && splitCount > 1 && (
                             <span className="font-mono text-[11px] text-[#8A96A6] tabular-nums whitespace-nowrap">
                               {splitCount} slides
@@ -1237,6 +1431,40 @@ export function BibleWorkspace({
                               {livePartLabel}
                             </span>
                           )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleBibleVerseFavorite({
+                                bookId,
+                                bookName: activeBook.name,
+                                abbrev: activeBook.abbrev,
+                                chapter,
+                                verse: v.verse,
+                                text: v.text,
+                                translation,
+                              });
+                            }}
+                            title={
+                              favoriteVerseSet.has(`${bookId}:${chapter}:${v.verse}`)
+                                ? 'Remover versículo dos favoritos'
+                                : 'Favoritar versículo'
+                            }
+                            aria-pressed={favoriteVerseSet.has(`${bookId}:${chapter}:${v.verse}`)}
+                            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-opacity hover:bg-[#222B36] ${
+                              favoriteVerseSet.has(`${bookId}:${chapter}:${v.verse}`)
+                                ? 'text-amber-400 opacity-100'
+                                : 'text-[#8A96A6] opacity-50 hover:text-amber-300 group-hover:opacity-100'
+                            }`}
+                          >
+                            <Star
+                              className={`h-4 w-4 ${
+                                favoriteVerseSet.has(`${bookId}:${chapter}:${v.verse}`)
+                                  ? 'fill-amber-400'
+                                  : ''
+                              }`}
+                            />
+                          </button>
                           <button
                             type="button"
                             onClick={(e) => {
