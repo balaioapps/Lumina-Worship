@@ -333,7 +333,7 @@ export function QuickCommandModal({
       case 'slide':
         return <Music className="h-4 w-4 shrink-0 text-blue-400" />;
       case 'service':
-        return <ListMusic className="h-4 w-4 shrink-0 text-blue-300" />;
+        return <ListMusic className="h-4 w-4 shrink-0 text-blue-700 dark:text-blue-300" />;
       case 'outline':
         return <FileText className="h-4 w-4 shrink-0 text-slate-300" />;
       case 'notice':
@@ -358,11 +358,11 @@ export function QuickCommandModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[74vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#0D1117] shadow-2xl"
+        className="flex max-h-[74vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-panel shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Header */}
-        <div className="flex items-center gap-3 border-b border-[#222B36] px-4 py-3.5">
+        <div className="flex items-center gap-3 border-b border-studio-border px-4 py-3.5">
           <Search className="h-4 w-4 shrink-0 text-blue-400" />
           <input
             ref={inputRef}
@@ -387,13 +387,13 @@ export function QuickCommandModal({
               }
             }}
             placeholder="Ir para música, trecho, referência (ex: Jo 3 16), culto ou ação..."
-            className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-[#64748B] focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm text-studio-text placeholder-studio-subtle focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar busca rápida"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[#8A96A6] hover:bg-[#171E27] hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
           >
             <X className="h-4 w-4" />
           </button>
@@ -402,7 +402,7 @@ export function QuickCommandModal({
         {/* Results */}
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-2">
           {results.length === 0 ? (
-            <div className="px-4 py-10 text-center text-xs text-[#64748B]">
+            <div className="px-4 py-10 text-center text-xs text-studio-subtle">
               Nenhum resultado para “{query}”. Tente digitar uma música, trecho ou referência como Jo 3 16.
             </div>
           ) : (
@@ -415,7 +415,7 @@ export function QuickCommandModal({
                 return (
                   <div key={item.id} data-idx={idx}>
                     {showGroupHeader && (
-                      <div className="px-3 pb-1 pt-2.5 text-[11px] font-semibold text-[#64748B] first:pt-1">
+                      <div className="px-3 pb-1 pt-2.5 text-[11px] font-semibold text-studio-subtle first:pt-1">
                         {item.group}
                       </div>
                     )}
@@ -426,16 +426,16 @@ export function QuickCommandModal({
                       className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${
                         selected
                           ? 'bg-blue-600/20 text-white'
-                          : 'text-[#CBD5E1] hover:bg-[#141A23]'
+                          : 'text-studio-body hover:bg-studio-hover'
                       }`}
                     >
                       {renderIcon(item)}
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium">{item.title}</div>
-                        <div className="truncate text-xs text-[#8A96A6]">{item.subtitle}</div>
+                        <div className="truncate text-xs text-studio-muted">{item.subtitle}</div>
                       </div>
                       {item.shortcut && (
-                        <kbd className="shrink-0 rounded border border-[#2C3747] bg-[#090C10] px-2 py-0.5 font-mono text-[11px] text-[#94A3B8] tabular-nums">
+                        <kbd className="shrink-0 rounded border border-studio-border bg-studio-bg px-2 py-0.5 font-mono text-[11px] text-studio-muted tabular-nums">
                           {item.shortcut}
                         </kbd>
                       )}
@@ -448,9 +448,9 @@ export function QuickCommandModal({
         </div>
 
         {/* Footer Hint */}
-        <div className="flex items-center justify-between border-t border-[#222B36] bg-[#090C10] px-4 py-2.5 text-[11px] text-[#64748B]">
+        <div className="flex items-center justify-between border-t border-studio-border bg-studio-bg px-4 py-2.5 text-[11px] text-studio-subtle">
           <span className="flex items-center gap-1.5">
-            <Command className="h-3.5 w-3.5 text-[#8A96A6]" />
+            <Command className="h-3.5 w-3.5 text-studio-muted" />
             Setas ↑/↓ selecionam · Enter projeta imediatamente · Esc fecha
           </span>
           <span className="font-mono tabular-nums">{results.length} itens</span>

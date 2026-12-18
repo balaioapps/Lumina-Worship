@@ -193,13 +193,13 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
       {/* Row 1: Instant Reference / Keyword Search Bar */}
       <form onSubmit={(e) => void handleQuickSubmit(e)} className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-subtle" />
           <input
             type="text"
             value={quickInput}
             onChange={(e) => setQuickInput(e.target.value)}
             placeholder="Ir direto (Jo 3 16, Sl 23) ou palavra..."
-            className="h-11 w-full rounded-xl border border-[#222B36] bg-[#11161D] pl-9 pr-8 text-sm text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+            className="h-11 w-full rounded-xl border border-studio-border bg-studio-surface pl-9 pr-8 text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
           />
           {quickInput && (
             <button
@@ -210,7 +210,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                 setSearchResults(null);
                 setSearchError(null);
               }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-studio-subtle hover:text-studio-text"
             >
               <X className="h-4 w-4" />
             </button>
@@ -244,7 +244,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
               setSearchResults(null);
               setChapter((c) => Math.max(1, c - 1));
             }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#222B36] bg-[#11161D] text-[#CBD5E1] active:bg-[#1C2533] disabled:opacity-35"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-body active:bg-studio-elevated disabled:opacity-35"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -255,7 +255,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
             className={`flex h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-3.5 text-left transition-colors ${
               pickerStep !== 'closed'
                 ? 'border-blue-500 bg-blue-600/20 text-white'
-                : 'border-[#222B36] bg-[#11161D] text-white'
+                : 'border-studio-border bg-studio-surface text-studio-text'
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">
@@ -265,8 +265,8 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
               </span>
             </span>
             <ChevronDown
-              className={`h-4 w-4 shrink-0 text-[#8A96A6] transition-transform ${
-                pickerStep !== 'closed' ? 'rotate-180 text-blue-300' : ''
+              className={`h-4 w-4 shrink-0 text-studio-muted transition-transform ${
+                pickerStep !== 'closed' ? 'rotate-180 text-blue-700 dark:text-blue-300' : ''
               }`}
             />
           </button>
@@ -279,7 +279,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
               setSearchResults(null);
               setChapter((c) => Math.min(selectedBook.chapters, c + 1));
             }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#222B36] bg-[#11161D] text-[#CBD5E1] active:bg-[#1C2533] disabled:opacity-35"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-body active:bg-studio-elevated disabled:opacity-35"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -289,7 +289,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
           aria-label="Versão da Bíblia"
           value={translation}
           onChange={(e) => setTranslation(e.target.value as BibleTranslation)}
-          className="h-11 rounded-xl border border-[#222B36] bg-[#11161D] px-3 text-xs font-bold text-white focus:border-blue-500 focus:outline-none"
+          className="h-11 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-bold text-studio-text focus:border-blue-500 focus:outline-none"
         >
           {BIBLE_TRANSLATIONS.map((t) => (
             <option key={t.id} value={t.id}>
@@ -304,8 +304,8 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
           title="Dividir versículos longos automaticamente"
           className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
             snapshot?.bible.autoSplit
-              ? 'border-blue-500/60 bg-blue-600/20 text-blue-200'
-              : 'border-[#222B36] bg-[#11161D] text-[#8A96A6]'
+              ? 'border-blue-500/60 bg-blue-600/20 text-blue-800 dark:text-blue-200'
+              : 'border-studio-border bg-studio-surface text-studio-muted'
           }`}
         >
           <Split className="h-3.5 w-3.5" />
@@ -315,14 +315,14 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
 
       {/* Expandable Thumb-Friendly Visual Book / Chapter / Verse Picker */}
       {pickerStep !== 'closed' && (
-        <div className="flex max-h-[58vh] flex-col overflow-hidden rounded-2xl border border-blue-500/40 bg-[#0D1117] shadow-xl">
-          <div className="flex items-center justify-between gap-2 border-b border-[#222B36] p-2.5">
-            <div className="grid flex-1 grid-cols-3 gap-1 rounded-lg bg-[#090C10] p-1 text-xs">
+        <div className="flex max-h-[58vh] flex-col overflow-hidden rounded-2xl border border-blue-500/40 bg-studio-panel shadow-xl">
+          <div className="flex items-center justify-between gap-2 border-b border-studio-border p-2.5">
+            <div className="grid flex-1 grid-cols-3 gap-1 rounded-lg bg-studio-bg p-1 text-xs">
               <button
                 type="button"
                 onClick={() => setPickerStep('book')}
                 className={`h-8 rounded-md font-semibold ${
-                  pickerStep === 'book' ? 'bg-blue-600 text-white' : 'text-[#8A96A6]'
+                  pickerStep === 'book' ? 'bg-blue-600 text-white' : 'text-studio-muted'
                 }`}
               >
                 Livro
@@ -331,7 +331,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                 type="button"
                 onClick={() => setPickerStep('chapter')}
                 className={`h-8 rounded-md font-semibold ${
-                  pickerStep === 'chapter' ? 'bg-blue-600 text-white' : 'text-[#8A96A6]'
+                  pickerStep === 'chapter' ? 'bg-blue-600 text-white' : 'text-studio-muted'
                 }`}
               >
                 Capítulo
@@ -340,7 +340,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                 type="button"
                 onClick={() => setPickerStep('verse')}
                 className={`h-8 rounded-md font-semibold ${
-                  pickerStep === 'verse' ? 'bg-blue-600 text-white' : 'text-[#8A96A6]'
+                  pickerStep === 'verse' ? 'bg-blue-600 text-white' : 'text-studio-muted'
                 }`}
               >
                 Versículo
@@ -350,7 +350,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
               type="button"
               onClick={() => setPickerStep('closed')}
               aria-label="Fechar seletor"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#8A96A6]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-muted"
             >
               <X className="h-4 w-4" />
             </button>
@@ -359,14 +359,14 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
           {pickerStep === 'book' && (
             <div className="flex min-h-0 flex-1 flex-col p-3">
               <div className="mb-2.5 flex items-center gap-2">
-                <div className="flex shrink-0 items-center gap-1 rounded-lg bg-[#090C10] p-1 text-xs">
+                <div className="flex shrink-0 items-center gap-1 rounded-lg bg-studio-bg p-1 text-xs">
                   {(['ALL', 'AT', 'NT'] as const).map((t) => (
                     <button
                       key={t}
                       type="button"
                       onClick={() => setTestament(t)}
                       className={`h-7 rounded px-2.5 font-semibold ${
-                        testament === t ? 'bg-[#1D2735] text-white' : 'text-[#8A96A6]'
+                        testament === t ? 'bg-studio-elevated text-studio-text' : 'text-studio-muted'
                       }`}
                     >
                       {t === 'ALL' ? 'Todos' : t}
@@ -378,7 +378,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                   value={bookSearch}
                   onChange={(e) => setBookSearch(e.target.value)}
                   placeholder="Filtrar livro..."
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                 />
               </div>
               <div className="grid min-h-0 flex-1 grid-cols-2 gap-1.5 overflow-y-auto">
@@ -397,7 +397,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                       className={`flex min-h-[42px] items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-blue-600 text-white'
-                          : 'bg-[#131922] text-[#CBD5E1] active:bg-[#1E2937]'
+                          : 'bg-studio-elevated text-studio-body active:bg-studio-elevated'
                       }`}
                     >
                       <span className="truncate">{b.name}</span>
@@ -426,7 +426,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                       className={`flex h-11 items-center justify-center rounded-xl font-mono text-sm font-bold tabular-nums ${
                         active
                           ? 'bg-blue-600 text-white'
-                          : 'bg-[#131922] text-[#CBD5E1] active:bg-[#1E2937]'
+                          : 'bg-studio-elevated text-studio-body active:bg-studio-elevated'
                       }`}
                     >
                       {ch}
@@ -440,7 +440,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
           {pickerStep === 'verse' && (
             <div className="min-h-0 flex-1 overflow-y-auto p-3">
               {verses.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[#8A96A6]">Carregando versículos...</div>
+                <div className="py-6 text-center text-xs text-studio-muted">Carregando versículos...</div>
               ) : (
                 <div className="grid grid-cols-6 gap-2">
                   {verses.map((v) => {
@@ -461,7 +461,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                         className={`flex h-11 items-center justify-center rounded-xl font-mono text-sm font-bold tabular-nums ${
                           isLive
                             ? 'bg-blue-600 text-white'
-                            : 'bg-[#131922] text-[#CBD5E1] active:bg-blue-600/30'
+                            : 'bg-studio-elevated text-studio-body active:bg-blue-600/30'
                         }`}
                       >
                         {v.verse}
@@ -492,7 +492,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                 className={`flex h-8 min-w-[2.25rem] shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold tabular-nums ${
                   isLive
                     ? 'bg-blue-600 text-white'
-                    : 'border border-[#222B36] bg-[#11161D] text-[#CBD5E1] active:bg-blue-600/25'
+                    : 'border border-studio-border bg-studio-surface text-studio-body active:bg-blue-600/25'
                 }`}
               >
                 {v.verse}
@@ -503,13 +503,13 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
       )}
 
       {/* Scrollable Spacious Verses / Search Results */}
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[#222B36] bg-[#11161D]">
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-studio-border bg-studio-surface">
         {searchResults !== null ? (
           searchError ? (
-            <div className="p-6 text-center text-xs text-[#8A96A6]">{searchError}</div>
+            <div className="p-6 text-center text-xs text-studio-muted">{searchError}</div>
           ) : (
-            <div className="divide-y divide-[#1A222D]">
-              <div className="flex items-center justify-between bg-[#0D1117] px-4 py-2.5 text-xs text-[#8A96A6]">
+            <div className="divide-y divide-studio-border-subtle">
+              <div className="flex items-center justify-between bg-studio-panel px-4 py-2.5 text-xs text-studio-muted">
                 <span>
                   {searchResults.length} resultado{searchResults.length === 1 ? '' : 's'} para “{quickInput}”
                 </span>
@@ -536,26 +536,26 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                       setSearchResults(null);
                       handleProjectVerse(r.verse, r.verse, r.bookId, r.chapter);
                     }}
-                    className="flex min-h-[60px] w-full flex-col gap-1.5 px-4 py-3.5 text-left text-[#CBD5E1] transition-colors hover:bg-[#171E27] active:bg-blue-600/25"
+                    className="flex min-h-[60px] w-full flex-col gap-1.5 px-4 py-3.5 text-left text-studio-body transition-colors hover:bg-studio-elevated active:bg-blue-600/25"
                   >
-                    <span className="text-xs font-bold text-blue-300">
+                    <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
                       {b.name} {r.chapter}:{r.verse} · {translation}
                     </span>
-                    <span className="text-[15px] leading-relaxed text-white">{r.text}</span>
+                    <span className="text-[15px] leading-relaxed text-studio-text">{r.text}</span>
                   </button>
                 );
               })}
             </div>
           )
         ) : loading ? (
-          <div className="flex h-48 items-center justify-center gap-2 text-xs text-[#8A96A6]">
+          <div className="flex h-48 items-center justify-center gap-2 text-xs text-studio-muted">
             <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
             Carregando {selectedBook.name} {chapter}...
           </div>
         ) : loadError ? (
-          <div className="p-6 text-center text-xs text-amber-300">{loadError}</div>
+          <div className="p-6 text-center text-xs text-amber-700 dark:text-amber-300">{loadError}</div>
         ) : (
-          <div className="divide-y divide-[#1A222D]">
+          <div className="divide-y divide-studio-border-subtle">
             {verses.map((v) => {
               const isLive =
                 liveBible &&
@@ -572,19 +572,19 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                   type="button"
                   onClick={() => handleProjectVerse(v.verse)}
                   className={`flex min-h-[60px] w-full items-start gap-3.5 px-4 py-3.5 text-left transition-colors active:bg-blue-600/25 ${
-                    isLive ? 'bg-blue-600/20 text-white' : 'text-[#E2E8F0] hover:bg-[#171E27]'
+                    isLive ? 'bg-blue-600/20 text-white' : 'text-studio-body hover:bg-studio-elevated'
                   }`}
                 >
                   <span
                     className={`mt-0.5 flex h-7 min-w-[2rem] shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold tabular-nums ${
-                      isLive ? 'bg-blue-600 text-white' : 'bg-[#090C10] text-[#8A96A6]'
+                      isLive ? 'bg-blue-600 text-white' : 'bg-studio-bg text-studio-muted'
                     }`}
                   >
                     {v.verse}
                   </span>
                   <span className="flex-1 text-[15px] leading-relaxed">{v.text}</span>
                   {isLive && (
-                    <span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-300">
+                    <span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                       No Ar
                     </span>
                   )}

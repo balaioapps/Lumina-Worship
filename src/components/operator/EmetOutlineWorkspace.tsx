@@ -248,7 +248,7 @@ export function EmetOutlineWorkspace({
   };
 
   return (
-    <div className="flex h-full min-w-0 flex-1 overflow-hidden bg-[#090C10]">
+    <div className="flex h-full min-w-0 flex-1 overflow-hidden bg-studio-bg">
       {/* Hidden File Input */}
       <input
         ref={fileInputRef}
@@ -259,13 +259,13 @@ export function EmetOutlineWorkspace({
       />
 
       {/* Left Column: Import Dropzone + Saved Emet Outlines + Cited Verses */}
-      <aside className="flex w-[348px] shrink-0 flex-col overflow-hidden border-r border-[#222B36] bg-[#0B0F14]">
+      <aside className="flex w-[348px] shrink-0 flex-col overflow-hidden border-r border-studio-border bg-studio-rail">
         {/* Header & Dropzone */}
-        <div className="border-b border-[#222B36] p-4">
+        <div className="border-b border-studio-border p-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-display-sans text-sm font-bold text-white">Esboços do Emet</h2>
-              <p className="text-xs text-[#8A96A6]">
+              <h2 className="font-display-sans text-sm font-bold text-studio-text">Esboços do Emet</h2>
+              <p className="text-xs text-studio-muted">
                 Importe PDFs da Bíblia e Esboço 100% offline
               </p>
             </div>
@@ -285,16 +285,16 @@ export function EmetOutlineWorkspace({
             className={`rounded-lg border border-dashed p-3.5 transition-colors ${
               dragging
                 ? 'border-blue-400 bg-blue-500/12'
-                : 'border-[#2B3645] bg-[#10151D] hover:border-blue-500/60'
+                : 'border-studio-border bg-studio-surface hover:border-blue-500/60'
             }`}
           >
             {parsing ? (
               <div className="space-y-2 py-1">
-                <div className="flex items-center gap-2 text-xs font-medium text-blue-300">
+                <div className="flex items-center gap-2 text-xs font-medium text-blue-700 dark:text-blue-300">
                   <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
                   <span className="truncate">{parsing.label}</span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1C2430]">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-studio-elevated">
                   <div
                     className="h-full bg-blue-500 transition-all duration-200"
                     style={{
@@ -305,7 +305,7 @@ export function EmetOutlineWorkspace({
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2.5 text-center">
-                <p className="text-xs text-[#94A3B8]">
+                <p className="text-xs text-studio-muted">
                   Arraste o PDF do Emet aqui ou clique para escolher
                 </p>
                 <button
@@ -321,7 +321,7 @@ export function EmetOutlineWorkspace({
           </div>
 
           {errorMsg && (
-            <div className="mt-3 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
+            <div className="mt-3 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
               <div className="flex items-start gap-2">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                 <div className="space-y-2">
@@ -343,16 +343,16 @@ export function EmetOutlineWorkspace({
 
         {/* Saved Outlines Library */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#1A222C] px-4 py-2.5">
-            <span className="text-xs font-semibold text-[#CBD5E1]">Biblioteca Salva</span>
-            <span className="font-mono text-xs text-[#64748B] tabular-nums">
+          <div className="flex items-center justify-between border-b border-studio-border-subtle px-4 py-2.5">
+            <span className="text-xs font-semibold text-studio-body">Biblioteca Salva</span>
+            <span className="font-mono text-xs text-studio-subtle tabular-nums">
               {outlines.length}
             </span>
           </div>
 
-          <div className="max-h-[42%] shrink-0 overflow-y-auto divide-y divide-[#18202B]">
+          <div className="max-h-[42%] shrink-0 overflow-y-auto divide-y divide-studio-border-subtle">
             {outlines.length === 0 ? (
-              <div className="px-4 py-6 text-xs text-[#64748B]">
+              <div className="px-4 py-6 text-xs text-studio-subtle">
                 Nenhum esboço importado ainda. Envie um PDF gerado no Emet para começar.
               </div>
             ) : (
@@ -371,18 +371,18 @@ export function EmetOutlineWorkspace({
                       }
                     }}
                     className={`flex cursor-pointer items-start justify-between gap-2 px-4 py-3 transition-colors ${
-                      selected ? 'bg-[#151D28]' : 'hover:bg-[#10161F]'
+                      selected ? 'bg-studio-elevated' : 'hover:bg-studio-hover'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <p
                         className={`truncate text-sm font-semibold ${
-                          selected ? 'text-white' : 'text-[#CBD5E1]'
+                          selected ? 'text-studio-text' : 'text-studio-body'
                         }`}
                       >
                         {outline.title}
                       </p>
-                      <p className="mt-0.5 truncate text-xs text-[#7D8A9C] tabular-nums">
+                      <p className="mt-0.5 truncate text-xs text-studio-muted tabular-nums">
                         {outline.blocks.length} blocos · {outline.references.length} versículos ·{' '}
                         {outline.translation}
                       </p>
@@ -394,7 +394,7 @@ export function EmetOutlineWorkspace({
                         onDeleteOutline(outline.id);
                       }}
                       title="Excluir esboço"
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#64748B] transition-colors hover:bg-[#1E2632] hover:text-red-400"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-studio-subtle transition-colors hover:bg-studio-hover hover:text-red-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -406,20 +406,20 @@ export function EmetOutlineWorkspace({
 
           {/* Detected Bible References Quick Strip */}
           {activeOutline && (
-            <div className="flex min-h-0 flex-1 flex-col border-t border-[#222B36]">
-              <div className="flex items-center justify-between border-b border-[#1A222C] px-4 py-2.5">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]">
+            <div className="flex min-h-0 flex-1 flex-col border-t border-studio-border">
+              <div className="flex items-center justify-between border-b border-studio-border-subtle px-4 py-2.5">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-studio-body">
                   <BookOpen className="h-3.5 w-3.5 text-blue-400" />
                   Versículos Citados
                 </span>
-                <span className="font-mono text-xs text-[#64748B] tabular-nums">
+                <span className="font-mono text-xs text-studio-subtle tabular-nums">
                   {activeOutline.references.length} · {activeOutline.translation}
                 </span>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-[#161D27]">
+              <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-studio-border-subtle">
                 {activeOutline.references.length === 0 ? (
-                  <p className="px-4 py-5 text-xs text-[#64748B]">
+                  <p className="px-4 py-5 text-xs text-studio-subtle">
                     Nenhuma referência bíblica automática encontrada neste PDF.
                   </p>
                 ) : (
@@ -433,13 +433,13 @@ export function EmetOutlineWorkspace({
                         className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors ${
                           live
                             ? 'bg-blue-600/18 text-white'
-                            : 'text-[#CBD5E1] hover:bg-[#121822] hover:text-white'
+                            : 'text-studio-body hover:bg-studio-hover hover:text-studio-text'
                         }`}
                       >
                         <span className="truncate text-xs font-semibold">{ref.label}</span>
                         <span
                           className={`shrink-0 text-[11px] font-medium ${
-                            live ? 'text-blue-300' : 'text-[#64748B]'
+                            live ? 'text-blue-700 dark:text-blue-300' : 'text-studio-subtle'
                           }`}
                         >
                           {live ? 'No Ar' : 'Projetar'}
@@ -454,23 +454,23 @@ export function EmetOutlineWorkspace({
         </div>
 
         {/* Same-Network Wi-Fi Bridge URL + Mandatory Authorization Status */}
-        <div className="shrink-0 space-y-2.5 border-t border-[#222B36] bg-[#0D1219] px-4 py-3">
+        <div className="shrink-0 space-y-2.5 border-t border-studio-border bg-studio-panel px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#CBD5E1]">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-studio-body">
               <Wifi className="h-3.5 w-3.5 text-blue-400" />
               Conexão Wi-Fi com o Emet
             </span>
-            <span className="text-[10px] text-blue-300">Auto-detecção UDP 37920</span>
+            <span className="text-[10px] text-blue-700 dark:text-blue-300">Auto-detecção UDP 37920</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <code className="min-w-0 flex-1 truncate rounded-md border border-[#1E2733] bg-[#090C10] px-2.5 py-1.5 font-mono text-[11px] text-blue-300">
+            <code className="min-w-0 flex-1 truncate rounded-md border border-studio-border-subtle bg-studio-bg px-2.5 py-1.5 font-mono text-[11px] text-blue-700 dark:text-blue-300">
               {lanUrl || 'Carregando endereço...'}
             </code>
             <button
               type="button"
               onClick={handleCopyLanUrl}
               disabled={!lanUrl}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#263140] bg-[#141B25] px-2.5 py-1.5 text-[11px] font-medium text-[#CBD5E1] transition-colors hover:border-blue-500/60 hover:text-white disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-studio-border bg-studio-elevated px-2.5 py-1.5 text-[11px] font-medium text-studio-body transition-colors hover:border-blue-500/60 hover:text-studio-text disabled:opacity-50"
             >
               {copiedLan ? (
                 <>
@@ -488,12 +488,12 @@ export function EmetOutlineWorkspace({
 
           {emetPendingRequests.length > 0 && onAuthorizeEmet && (
             <div className="space-y-1.5 rounded-md border border-blue-500/35 bg-blue-500/10 p-2">
-              <p className="text-[11px] font-semibold text-blue-200">
+              <p className="text-[11px] font-semibold text-blue-800 dark:text-blue-200">
                 Aguardando sua autorização ({emetPendingRequests.length})
               </p>
               {emetPendingRequests.map((req) => (
                 <div key={req.requestId} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="min-w-0 truncate text-white">{req.deviceName}</span>
+                  <span className="min-w-0 truncate text-studio-text">{req.deviceName}</span>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
@@ -506,7 +506,7 @@ export function EmetOutlineWorkspace({
                       type="button"
                       onClick={() => onAuthorizeEmet(req.requestId, false)}
                       title="Recusar"
-                      className="rounded border border-[#2A3441] bg-[#11161E] p-1 text-[#94A3B8] hover:text-red-300"
+                      className="rounded border border-studio-border bg-studio-surface p-1 text-studio-muted hover:text-red-700 dark:text-red-300"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -516,18 +516,18 @@ export function EmetOutlineWorkspace({
             </div>
           )}
 
-          <div className="border-t border-[#1A222C] pt-2">
+          <div className="border-t border-studio-border-subtle pt-2">
             <div className="mb-1 flex items-center justify-between text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#94A3B8]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-studio-muted">
                 <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />
                 Dispositivos Autorizados
               </span>
-              <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
+              <span className="font-mono text-[10px] text-studio-subtle tabular-nums">
                 {emetAuthorizedClients.length}
               </span>
             </div>
             {emetAuthorizedClients.length === 0 ? (
-              <p className="text-[11px] leading-snug text-[#64748B]">
+              <p className="text-[11px] leading-snug text-studio-subtle">
                 Qualquer nova tentativa do Emet pedirá sua aprovação na tela.
               </p>
             ) : (
@@ -535,19 +535,19 @@ export function EmetOutlineWorkspace({
                 {emetAuthorizedClients.map((client) => (
                   <div
                     key={client.clientId}
-                    className="flex items-center justify-between gap-2 rounded-md border border-[#1E2733] bg-[#090C10] px-2.5 py-1.5"
+                    className="flex items-center justify-between gap-2 rounded-md border border-studio-border-subtle bg-studio-bg px-2.5 py-1.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[11px] font-medium text-white">
+                      <p className="truncate text-[11px] font-medium text-studio-text">
                         {client.deviceName}
                       </p>
-                      <p className="truncate font-mono text-[10px] text-[#64748B]">{client.ip}</p>
+                      <p className="truncate font-mono text-[10px] text-studio-subtle">{client.ip}</p>
                     </div>
                     {onRevokeEmet && (
                       <button
                         type="button"
                         onClick={() => onRevokeEmet(client.clientId)}
-                        className="shrink-0 rounded border border-[#2A3441] px-2 py-0.5 text-[10px] font-medium text-[#CBD5E1] transition-colors hover:border-red-500/50 hover:text-red-300"
+                        className="shrink-0 rounded border border-studio-border px-2 py-0.5 text-[10px] font-medium text-studio-body transition-colors hover:border-red-500/50 hover:text-red-700 dark:text-red-300"
                       >
                         Revogar
                       </button>
@@ -565,14 +565,14 @@ export function EmetOutlineWorkspace({
         {!activeOutline ? (
           <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
             <div className="max-w-md space-y-4">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#222B36] bg-[#111720] text-blue-400">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-blue-400">
                 <FileText className="h-6 w-6" />
               </div>
               <div className="space-y-1.5">
-                <h3 className="font-display-sans text-lg font-bold text-white">
+                <h3 className="font-display-sans text-lg font-bold text-studio-text">
                   Traga seu esboço do Emet direto para o telão
                 </h3>
-                <p className="text-sm leading-relaxed text-[#8A96A6]">
+                <p className="text-sm leading-relaxed text-studio-muted">
                   Envie o PDF de esboço e estudos bíblicos do Emet. O Lumina separa
                   automaticamente a capa, cada ponto da pregação, frases de destaque e todos os
                   versículos citados — prontos para projetar no tema da igreja e avançar pelas setas
@@ -592,12 +592,12 @@ export function EmetOutlineWorkspace({
         ) : (
           <>
             {/* Active Outline Header Bar */}
-            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222B36] bg-[#0B0F14] px-6 py-4">
+            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-studio-border bg-studio-rail px-6 py-4">
               <div className="min-w-0 flex-1">
-                <h1 className="font-display-sans text-lg font-bold text-white truncate">
+                <h1 className="font-display-sans text-lg font-bold text-studio-text truncate">
                   {activeOutline.title}
                 </h1>
-                <p className="mt-0.5 text-xs text-[#8A96A6] truncate tabular-nums">
+                <p className="mt-0.5 text-xs text-studio-muted truncate tabular-nums">
                   {[
                     activeOutline.baseScripture,
                     activeOutline.preacher,
@@ -611,7 +611,7 @@ export function EmetOutlineWorkspace({
 
               <div className="flex flex-wrap items-center gap-2">
                 {/* Translation Segmented Selector */}
-                <div className="flex items-center gap-0.5 rounded-lg border border-[#222B36] bg-[#11161E] p-0.5">
+                <div className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-surface p-0.5">
                   {PRIMARY_BIBLE_TRANSLATIONS.map((tr) => (
                     <button
                       key={tr.id}
@@ -632,7 +632,7 @@ export function EmetOutlineWorkspace({
                       className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                         activeOutline.translation === tr.id
                           ? 'bg-blue-600 text-white'
-                          : 'text-[#8A96A6] hover:text-white'
+                          : 'text-studio-muted hover:text-studio-text'
                       }`}
                     >
                       {tr.label}
@@ -662,14 +662,14 @@ export function EmetOutlineWorkspace({
                     className={`rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors focus:outline-none ${
                       EXTRA_BIBLE_TRANSLATIONS.some((t) => t.id === activeOutline.translation)
                         ? 'bg-blue-600 text-white'
-                        : 'bg-transparent text-[#8A96A6] hover:text-white'
+                        : 'bg-transparent text-studio-muted hover:text-studio-text'
                     }`}
                   >
-                    <option value="" className="bg-[#0D1117] text-[#94A3B8]">
+                    <option value="" className="bg-studio-panel text-studio-muted">
                       + Versões
                     </option>
                     {EXTRA_BIBLE_TRANSLATIONS.map((tr) => (
-                      <option key={tr.id} value={tr.id} className="bg-[#0D1117] text-white">
+                      <option key={tr.id} value={tr.id} className="bg-studio-panel text-studio-text">
                         {tr.label} · {tr.full}
                       </option>
                     ))}
@@ -679,7 +679,7 @@ export function EmetOutlineWorkspace({
                 <button
                   type="button"
                   onClick={() => handleAddToServiceClick(activeOutline)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#121821] px-3 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[#19212E] hover:text-white whitespace-nowrap"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text whitespace-nowrap"
                 >
                   {addedServiceFeedback ? (
                     <>
@@ -697,7 +697,7 @@ export function EmetOutlineWorkspace({
                 <button
                   type="button"
                   onClick={() => setAddingPoint((v) => !v)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#121821] px-3 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[#19212E] hover:text-white whitespace-nowrap"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text whitespace-nowrap"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Novo Ponto
@@ -716,21 +716,21 @@ export function EmetOutlineWorkspace({
 
             {/* Quick Add Manual Point Drawer */}
             {addingPoint && (
-              <div className="border-b border-[#222B36] bg-[#0E141C] px-6 py-4">
+              <div className="border-b border-studio-border bg-studio-rail px-6 py-4">
                 <div className="flex flex-col gap-2.5 sm:flex-row">
                   <input
                     type="text"
                     value={newPointTitle}
                     onChange={(e) => setNewPointTitle(e.target.value)}
                     placeholder="Título do ponto (ex: A graça transforma o coração)"
-                    className="flex-1 rounded-lg border border-[#222B36] bg-[#121821] px-3 py-2 text-sm text-white outline-none focus:border-blue-500"
+                    className="flex-1 rounded-lg border border-studio-border bg-studio-elevated px-3 py-2 text-sm text-studio-text outline-none focus:border-blue-500"
                   />
                   <input
                     type="text"
                     value={newPointBody}
                     onChange={(e) => setNewPointBody(e.target.value)}
                     placeholder="Frase complementar opcional"
-                    className="flex-1 rounded-lg border border-[#222B36] bg-[#121821] px-3 py-2 text-sm text-[#CBD5E1] outline-none focus:border-blue-500"
+                    className="flex-1 rounded-lg border border-studio-border bg-studio-elevated px-3 py-2 text-sm text-studio-body outline-none focus:border-blue-500"
                   />
                   <div className="flex items-center gap-2">
                     <button
@@ -744,7 +744,7 @@ export function EmetOutlineWorkspace({
                     <button
                       type="button"
                       onClick={() => setAddingPoint(false)}
-                      className="h-9 rounded-lg border border-[#222B36] bg-[#131A23] px-3 text-xs text-[#94A3B8] hover:text-white whitespace-nowrap"
+                      className="h-9 rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs text-studio-muted hover:text-studio-text whitespace-nowrap"
                     >
                       Cancelar
                     </button>
@@ -755,7 +755,7 @@ export function EmetOutlineWorkspace({
 
             {/* Ordered Blocks List */}
             <div className="min-h-0 flex-1 overflow-y-auto p-6">
-              <div className="mb-3 flex items-center justify-between text-xs text-[#7D8A9C]">
+              <div className="mb-3 flex items-center justify-between text-xs text-studio-muted">
                 <span>
                   Clique em qualquer bloco para projetar ao vivo · Use as setas ↑/↓ ou o controle
                   remoto no celular para avançar pontos e versículos em sequência
@@ -784,7 +784,7 @@ export function EmetOutlineWorkspace({
                       className={`group rounded-lg border p-4 transition-colors ${
                         live
                           ? 'border-blue-500 bg-blue-600/14'
-                          : 'border-[#222B36] bg-[#10151D] hover:border-[#334155] hover:bg-[#141B25]'
+                          : 'border-studio-border bg-studio-surface hover:border-studio-border hover:bg-studio-elevated'
                       } ${isEditing ? 'cursor-default' : 'cursor-pointer'}`}
                     >
                       {isEditing ? (
@@ -796,27 +796,27 @@ export function EmetOutlineWorkspace({
                             type="text"
                             value={draftHeadline}
                             onChange={(e) => setDraftHeadline(e.target.value)}
-                            className="w-full rounded-md border border-[#2B3645] bg-[#0B0F14] px-3 py-2 text-sm font-semibold text-white outline-none focus:border-blue-500"
+                            className="w-full rounded-md border border-studio-border bg-studio-rail px-3 py-2 text-sm font-semibold text-studio-text outline-none focus:border-blue-500"
                           />
                           <textarea
                             rows={2}
                             value={draftBody}
                             onChange={(e) => setDraftBody(e.target.value)}
                             placeholder="Texto complementar para o telão (opcional)"
-                            className="w-full resize-none rounded-md border border-[#2B3645] bg-[#0B0F14] px-3 py-2 text-xs text-[#CBD5E1] outline-none focus:border-blue-500"
+                            className="w-full resize-none rounded-md border border-studio-border bg-studio-rail px-3 py-2 text-xs text-studio-body outline-none focus:border-blue-500"
                           />
                           <textarea
                             rows={2}
                             value={draftNotes}
                             onChange={(e) => setDraftNotes(e.target.value)}
                             placeholder="Notas exclusivas para a Tela de Palco (opcional)"
-                            className="w-full resize-none rounded-md border border-[#2B3645] bg-[#0B0F14] px-3 py-2 text-xs text-[#94A3B8] outline-none focus:border-blue-500"
+                            className="w-full resize-none rounded-md border border-studio-border bg-studio-rail px-3 py-2 text-xs text-studio-muted outline-none focus:border-blue-500"
                           />
                           <div className="flex items-center justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => setEditingBlockId(null)}
-                              className="rounded-md border border-[#222B36] bg-[#131A23] px-3 py-1.5 text-xs text-[#94A3B8] hover:text-white"
+                              className="rounded-md border border-studio-border bg-studio-elevated px-3 py-1.5 text-xs text-studio-muted hover:text-studio-text"
                             >
                               Cancelar
                             </button>
@@ -833,10 +833,10 @@ export function EmetOutlineWorkspace({
                         <div className="flex items-start justify-between gap-4">
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-center gap-2 text-xs">
-                              <span className="font-mono font-semibold text-[#94A3B8] tabular-nums">
+                              <span className="font-mono font-semibold text-studio-muted tabular-nums">
                                 {String(index + 1).padStart(2, '0')}
                               </span>
-                              <span className="text-[#334155]">·</span>
+                              <span className="text-studio-subtle">·</span>
                               <span className="inline-flex items-center gap-1 font-medium text-blue-400">
                                 {block.kind === 'scripture' ? (
                                   <BookOpen className="h-3.5 w-3.5" />
@@ -849,28 +849,28 @@ export function EmetOutlineWorkspace({
                                 )}
                                 {getBlockKindTitle(block.kind)}
                               </span>
-                              <span className="text-[#334155]">·</span>
-                              <span className="truncate text-[#8A96A6]">{block.label}</span>
+                              <span className="text-studio-subtle">·</span>
+                              <span className="truncate text-studio-muted">{block.label}</span>
                               {live && (
                                 <>
-                                  <span className="text-[#334155]">·</span>
-                                  <span className="font-semibold text-blue-300">No Ar</span>
+                                  <span className="text-studio-subtle">·</span>
+                                  <span className="font-semibold text-blue-700 dark:text-blue-300">No Ar</span>
                                 </>
                               )}
                             </div>
 
-                            <h3 className="text-[15px] font-semibold leading-snug text-white">
+                            <h3 className="text-[15px] font-semibold leading-snug text-studio-text">
                               {block.headline}
                             </h3>
 
                             {block.body && (
-                              <p className="text-xs leading-relaxed text-[#94A3B8]">
+                              <p className="text-xs leading-relaxed text-studio-muted">
                                 {block.body}
                               </p>
                             )}
 
                             {block.stageNotes && (
-                              <p className="pt-1 text-[11px] leading-relaxed text-[#64748B]">
+                              <p className="pt-1 text-[11px] leading-relaxed text-studio-subtle">
                                 Palco: {block.stageNotes}
                               </p>
                             )}
@@ -885,7 +885,7 @@ export function EmetOutlineWorkspace({
                                 type="button"
                                 onClick={() => startEditingBlock(block)}
                                 title="Editar texto"
-                                className="flex h-8 w-8 items-center justify-center rounded-md border border-[#222B36] bg-[#131A23] text-[#94A3B8] hover:text-white"
+                                className="flex h-8 w-8 items-center justify-center rounded-md border border-studio-border bg-studio-elevated text-studio-muted hover:text-studio-text"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
                               </button>
@@ -895,7 +895,7 @@ export function EmetOutlineWorkspace({
                                 type="button"
                                 onClick={() => handleRemoveBlock(block.id)}
                                 title="Remover bloco"
-                                className="flex h-8 w-8 items-center justify-center rounded-md border border-[#222B36] bg-[#131A23] text-[#94A3B8] hover:border-red-500/40 hover:text-red-400"
+                                className="flex h-8 w-8 items-center justify-center rounded-md border border-studio-border bg-studio-elevated text-studio-muted hover:border-red-500/40 hover:text-red-400"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>

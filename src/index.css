@@ -1,18 +1,59 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
+:root {
+  --studio-bg: #f4f6fa;
+  --studio-rail: #ffffff;
+  --studio-panel: #f8fafc;
+  --studio-surface: #ffffff;
+  --studio-elevated: #eef2f7;
+  --studio-hover: #e5ecf4;
+  --studio-border: #d7e0eb;
+  --studio-border-subtle: #e6ecf4;
+  --studio-text: #0f172a;
+  --studio-body: #334155;
+  --studio-muted: #5a677a;
+  --studio-subtle: #64748b;
+  --studio-scrollbar: #cbd5e1;
+  color-scheme: light;
+}
+
+.dark {
+  --studio-bg: #090c10;
+  --studio-rail: #0b0f14;
+  --studio-panel: #0d1117;
+  --studio-surface: #11161d;
+  --studio-elevated: #171e27;
+  --studio-hover: #1d2633;
+  --studio-border: #222b36;
+  --studio-border-subtle: #1b222d;
+  --studio-text: #f3f6fa;
+  --studio-body: #cbd5e1;
+  --studio-muted: #8a96a6;
+  --studio-subtle: #64748b;
+  --studio-scrollbar: #273240;
+  color-scheme: dark;
+}
+
+@theme inline {
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-serif: "Playfair Display", Georgia, serif;
   --font-script: "Dancing Script", "Playfair Display", cursive;
   --font-classic: "Cinzel", "Playfair Display", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-studio-bg: #090C10;
-  --color-studio-surface: #11161D;
-  --color-studio-elevated: #171E27;
-  --color-studio-border: #222B36;
-  --color-studio-muted: #8A96A6;
+  --color-studio-bg: var(--studio-bg);
+  --color-studio-rail: var(--studio-rail);
+  --color-studio-panel: var(--studio-panel);
+  --color-studio-surface: var(--studio-surface);
+  --color-studio-elevated: var(--studio-elevated);
+  --color-studio-hover: var(--studio-hover);
+  --color-studio-border: var(--studio-border);
+  --color-studio-border-subtle: var(--studio-border-subtle);
+  --color-studio-text: var(--studio-text);
+  --color-studio-body: var(--studio-body);
+  --color-studio-muted: var(--studio-muted);
+  --color-studio-subtle: var(--studio-subtle);
 }
 
 @layer base {
@@ -23,13 +64,13 @@
     margin: 0;
     padding: 0;
     font-family: var(--font-sans);
-    background-color: #090c10;
-    color: #f3f6fa;
+    background-color: var(--studio-bg);
+    color: var(--studio-text);
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #273240 transparent;
+    scrollbar-color: var(--studio-scrollbar) transparent;
   }
 }
 

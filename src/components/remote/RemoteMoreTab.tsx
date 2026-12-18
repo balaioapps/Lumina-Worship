@@ -83,12 +83,12 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       {/* Sub-section segmented bar */}
-      <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#222B36] bg-[#11161D] p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-xl border border-studio-border bg-studio-surface p-1">
         <button
           type="button"
           onClick={() => setSection('stage')}
           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-            section === 'stage' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+            section === 'stage' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
           }`}
         >
           <Megaphone className="h-3.5 w-3.5" />
@@ -98,7 +98,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
           type="button"
           onClick={() => setSection('media')}
           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-            section === 'media' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+            section === 'media' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
           }`}
         >
           <Film className="h-3.5 w-3.5" />
@@ -108,7 +108,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
           type="button"
           onClick={() => setSection('visual')}
           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-            section === 'visual' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+            section === 'visual' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
           }`}
         >
           <Palette className="h-3.5 w-3.5" />
@@ -121,11 +121,11 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
         {section === 'stage' && (
           <>
             {/* Pre-service Carousel + Countdown */}
-            <div className="space-y-3 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
+            <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">Pré-Culto & Contagem</h3>
-                  <p className="text-xs text-[#8A96A6]">Carrossel de avisos e timer no telão</p>
+                  <h3 className="text-sm font-semibold text-studio-text">Pré-Culto & Contagem</h3>
+                  <p className="text-xs text-studio-muted">Carrossel de avisos e timer no telão</p>
                 </div>
                 <button
                   type="button"
@@ -133,21 +133,21 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                   className={`min-h-[44px] rounded-xl border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     snapshot?.carouselActive
                       ? 'border-blue-500 bg-blue-600 text-white'
-                      : 'border-[#2A3544] bg-[#171E27] text-[#CBD5E1]'
+                      : 'border-studio-border bg-studio-elevated text-studio-body'
                   }`}
                 >
                   {snapshot?.carouselActive ? 'Pausar Carrossel' : 'Iniciar Carrossel'}
                 </button>
               </div>
 
-              <div className="border-t border-[#1C2430] pt-3">
+              <div className="border-t border-studio-border-subtle pt-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-studio-body">
                     <Clock className="h-3.5 w-3.5 text-blue-400" />
                     Contagem Regressiva
                   </span>
                   {cd?.active && (
-                    <span className="font-mono text-sm font-bold text-blue-300 tabular-nums">
+                    <span className="font-mono text-sm font-bold text-blue-700 dark:text-blue-300 tabular-nums">
                       {formatClock(liveCountdownSeconds)}
                     </span>
                   )}
@@ -158,7 +158,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                   value={countdownLabel}
                   onChange={(e) => setCountdownLabel(e.target.value)}
                   placeholder="Título da contagem..."
-                  className="mb-2 h-11 w-full rounded-xl border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="mb-2 h-11 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 />
 
                 <div className="grid grid-cols-4 gap-2">
@@ -174,7 +174,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                           label: countdownLabel,
                         })
                       }
-                      className="flex min-h-[44px] items-center justify-center rounded-xl border border-[#2A3544] bg-[#171E27] text-xs font-semibold text-white hover:border-blue-500/60"
+                      className="flex min-h-[44px] items-center justify-center rounded-xl border border-studio-border bg-studio-elevated text-xs font-semibold text-studio-text hover:border-blue-500/60"
                     >
                       {mins} min
                     </button>
@@ -183,7 +183,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                     <button
                       type="button"
                       onClick={() => void onSendCommand({ action: 'SET_COUNTDOWN', active: false })}
-                      className="flex min-h-[44px] items-center justify-center rounded-xl border border-rose-500/60 bg-rose-600/20 text-xs font-semibold text-rose-200"
+                      className="flex min-h-[44px] items-center justify-center rounded-xl border border-rose-500/60 bg-rose-600/20 text-xs font-semibold text-rose-800 dark:text-rose-200"
                     >
                       Parar
                     </button>
@@ -213,7 +213,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                     value={customMinutes}
                     onChange={(e) => setCustomMinutes(e.target.value)}
                     aria-label="Minutos personalizados"
-                    className="h-10 w-24 rounded-xl border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white focus:border-blue-500 focus:outline-none tabular-nums"
+                    className="h-10 w-24 rounded-xl border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text focus:border-blue-500 focus:outline-none tabular-nums"
                   />
                   <button
                     type="button"
@@ -225,7 +225,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                         label: countdownLabel,
                       })
                     }
-                    className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[#2A3544] bg-[#171E27] text-xs font-semibold text-[#CBD5E1] hover:text-white"
+                    className="flex h-10 flex-1 items-center justify-center rounded-xl border border-studio-border bg-studio-elevated text-xs font-semibold text-studio-body hover:text-studio-text"
                   >
                     Iniciar {Math.max(1, Number(customMinutes) || 10)} min personalizado
                   </button>
@@ -234,18 +234,18 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
             </div>
 
             {/* Preacher Timer */}
-            <div className="space-y-3 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
+            <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-studio-text">
                     <Timer className="h-4 w-4 text-blue-400" />
                     Cronômetro do Pregador
                   </h3>
-                  <p className="text-xs text-[#8A96A6]">Exibido no retorno de palco</p>
+                  <p className="text-xs text-studio-muted">Exibido no retorno de palco</p>
                 </div>
                 <span
                   className={`font-mono text-xl font-bold tabular-nums ${
-                    livePreacherSeconds < 0 ? 'text-rose-400' : 'text-white'
+                    livePreacherSeconds < 0 ? 'text-rose-400' : 'text-studio-text'
                   }`}
                 >
                   {formatClock(livePreacherSeconds)}
@@ -269,7 +269,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                 <button
                   type="button"
                   onClick={() => void onSendCommand({ action: 'PREACHER_TIMER', op: 'reset' })}
-                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#2A3544] bg-[#171E27] text-xs font-semibold text-[#CBD5E1]"
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-elevated text-xs font-semibold text-studio-body"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Zerar
@@ -281,8 +281,8 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                   }
                   className={`flex min-h-[44px] items-center justify-center rounded-xl border text-xs font-semibold ${
                     pt?.active
-                      ? 'border-blue-500/50 bg-blue-600/20 text-blue-200'
-                      : 'border-[#2A3544] bg-[#171E27] text-[#8A96A6]'
+                      ? 'border-blue-500/50 bg-blue-600/20 text-blue-800 dark:text-blue-200'
+                      : 'border-studio-border bg-studio-elevated text-studio-muted'
                   }`}
                 >
                   {pt?.active ? 'Visível Palco' : 'Oculto Palco'}
@@ -297,7 +297,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                     onClick={() =>
                       void onSendCommand({ action: 'PREACHER_TIMER', op: 'set_minutes', minutes: m })
                     }
-                    className="flex min-h-[40px] items-center justify-center rounded-lg border border-[#222B36] bg-[#090C10] font-mono text-xs font-semibold text-[#CBD5E1] hover:border-blue-500/60"
+                    className="flex min-h-[40px] items-center justify-center rounded-lg border border-studio-border bg-studio-bg font-mono text-xs font-semibold text-studio-body hover:border-blue-500/60"
                   >
                     {m}m
                   </button>
@@ -306,9 +306,9 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
             </div>
 
             {/* Stage Alert */}
-            <div className="space-y-3 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
+            <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-studio-text">
                   <BellRing className="h-4 w-4 text-blue-400" />
                   Recado no Retorno de Palco
                 </h3>
@@ -316,7 +316,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                   <button
                     type="button"
                     onClick={() => void onSendCommand({ action: 'SEND_STAGE_ALERT', message: null })}
-                    className="min-h-[36px] rounded-lg border border-rose-500/50 bg-rose-600/20 px-2.5 text-[11px] font-semibold text-rose-200"
+                    className="min-h-[36px] rounded-lg border border-rose-500/50 bg-rose-600/20 px-2.5 text-[11px] font-semibold text-rose-800 dark:text-rose-200"
                   >
                     Limpar Alerta
                   </button>
@@ -324,7 +324,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
               </div>
 
               {snapshot?.stageAlert && (
-                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
                   No palco agora: {snapshot.stageAlert}
                 </div>
               )}
@@ -346,7 +346,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                   value={stageAlertInput}
                   onChange={(e) => setStageAlertInput(e.target.value)}
                   placeholder="Escreva um recado para o púlpito..."
-                  className="h-11 min-w-0 flex-1 rounded-xl border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -363,7 +363,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                       key={msg}
                       type="button"
                       onClick={() => void onSendCommand({ action: 'SEND_STAGE_ALERT', message: msg })}
-                      className="min-h-[38px] rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-[#CBD5E1] hover:border-blue-500/60 hover:text-white"
+                      className="min-h-[38px] rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-body hover:border-blue-500/60 hover:text-studio-text"
                     >
                       {msg}
                     </button>
@@ -373,14 +373,14 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
             </div>
 
             {/* Lower-Third & Saved Notices */}
-            <div className="space-y-3 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
+            <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-white">Rodapé (Lower-Third) & Avisos</h3>
+                <h3 className="text-sm font-semibold text-studio-text">Rodapé (Lower-Third) & Avisos</h3>
                 {snapshot?.lowerThird.active && (
                   <button
                     type="button"
                     onClick={() => void onSendCommand({ action: 'SET_LOWER_THIRD', notice: null })}
-                    className="min-h-[36px] rounded-lg border border-amber-500/50 bg-amber-600/20 px-2.5 text-[11px] font-semibold text-amber-200"
+                    className="min-h-[36px] rounded-lg border border-amber-500/50 bg-amber-600/20 px-2.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200"
                   >
                     Ocultar Rodapé
                   </button>
@@ -407,7 +407,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                   value={lowerTitle}
                   onChange={(e) => setLowerTitle(e.target.value)}
                   placeholder="Título rápido no rodapé (ex: Estacionamento)"
-                  className="h-11 w-full rounded-xl border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                 />
                 <div className="flex gap-2">
                   <input
@@ -415,7 +415,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                     value={lowerBody}
                     onChange={(e) => setLowerBody(e.target.value)}
                     placeholder="Mensagem do rodapé (ex: Placa ABC-1234)"
-                    className="h-11 min-w-0 flex-1 rounded-xl border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                    className="h-11 min-w-0 flex-1 rounded-xl border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -427,12 +427,12 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
               </form>
 
               {snapshot && snapshot.notices.length > 0 && (
-                <div className="divide-y divide-[#1A222D] border-t border-[#1C2430] pt-1">
+                <div className="divide-y divide-studio-border-subtle border-t border-studio-border-subtle pt-1">
                   {snapshot.notices.map((n) => (
                     <div key={n.id} className="flex items-center justify-between gap-2 py-2.5">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-white">{n.title}</p>
-                        <p className="truncate text-[11px] text-[#8A96A6]">{n.body}</p>
+                        <p className="truncate text-xs font-semibold text-studio-text">{n.title}</p>
+                        <p className="truncate text-[11px] text-studio-muted">{n.body}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <button
@@ -443,7 +443,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                               notice: { title: n.title, body: n.body, category: n.category },
                             })
                           }
-                          className="min-h-[40px] rounded-lg border border-[#2A3544] bg-[#171E27] px-2.5 text-[11px] font-semibold text-[#CBD5E1]"
+                          className="min-h-[40px] rounded-lg border border-studio-border bg-studio-elevated px-2.5 text-[11px] font-semibold text-studio-body"
                         >
                           Rodapé
                         </button>
@@ -466,13 +466,13 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
         {section === 'media' && (
           <>
             {/* PIX Offering Card */}
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
               <div className="min-w-0 flex-1">
-                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-studio-text">
                   <QrCode className="h-4 w-4 text-blue-400" />
                   {snapshot?.pix.headline || 'Dízimos e Ofertas (PIX)'}
                 </h3>
-                <p className="mt-0.5 text-xs text-[#8A96A6]">
+                <p className="mt-0.5 text-xs text-studio-muted">
                   {snapshot?.pix.configured
                     ? 'Projetar tela com QR Code PIX da igreja'
                     : 'Configure a chave PIX no painel do computador'}
@@ -490,8 +490,8 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
 
             {/* Active Video Controls if video is live */}
             {snapshot?.mediaControl && (
-              <div className="space-y-2.5 rounded-2xl border border-blue-500/40 bg-[#11161D] p-4">
-                <p className="text-xs font-semibold text-blue-300">Vídeo no Telão Agora</p>
+              <div className="space-y-2.5 rounded-2xl border border-blue-500/40 bg-studio-surface p-4">
+                <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">Vídeo no Telão Agora</p>
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
@@ -521,7 +521,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                         patch: { muted: !snapshot.mediaControl?.muted },
                       })
                     }
-                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#2A3544] bg-[#171E27] text-xs font-semibold text-[#CBD5E1]"
+                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-elevated text-xs font-semibold text-studio-body"
                   >
                     {snapshot.mediaControl.muted ? (
                       <>
@@ -541,7 +541,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                         patch: { restart: true, playing: true },
                       })
                     }
-                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#2A3544] bg-[#171E27] text-xs font-semibold text-[#CBD5E1]"
+                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-elevated text-xs font-semibold text-studio-body"
                   >
                     <RotateCcw className="h-4 w-4" /> Reiniciar
                   </button>
@@ -550,16 +550,16 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
             )}
 
             {/* Saved Presentation Media */}
-            <div className="rounded-2xl border border-[#222B36] bg-[#11161D]">
-              <div className="border-b border-[#1C2430] px-4 py-3 text-xs font-semibold text-[#CBD5E1]">
+            <div className="rounded-2xl border border-studio-border bg-studio-surface">
+              <div className="border-b border-studio-border-subtle px-4 py-3 text-xs font-semibold text-studio-body">
                 Imagens & Vídeos Salvos ({snapshot?.mediaItems.length ?? 0})
               </div>
               {!snapshot || snapshot.mediaItems.length === 0 ? (
-                <div className="p-6 text-center text-xs text-[#64748B]">
+                <div className="p-6 text-center text-xs text-studio-subtle">
                   Nenhuma mídia adicionada ainda na aba Mídia & PIX do computador.
                 </div>
               ) : (
-                <div className="divide-y divide-[#1A222D]">
+                <div className="divide-y divide-studio-border-subtle">
                   {snapshot.mediaItems.map((m) => {
                     const isLive = snapshot.activeIds?.mediaId === m.id;
                     return (
@@ -568,7 +568,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                         type="button"
                         onClick={() => void onSendCommand({ action: 'PROJECT_MEDIA', mediaId: m.id })}
                         className={`flex min-h-[54px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
-                          isLive ? 'bg-blue-600/20 text-white' : 'text-[#CBD5E1] hover:bg-[#171E27]'
+                          isLive ? 'bg-blue-600/20 text-white' : 'text-studio-body hover:bg-studio-elevated'
                         }`}
                       >
                         {m.kind === 'video' ? (
@@ -578,11 +578,11 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                         )}
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-medium">{m.name}</div>
-                          <div className="text-[11px] text-[#8A96A6]">
+                          <div className="text-[11px] text-studio-muted">
                             {m.kind === 'video' ? 'Vídeo em tela cheia' : 'Imagem em tela cheia'}
                           </div>
                         </div>
-                        <span className="shrink-0 text-xs font-semibold text-blue-300">
+                        <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">
                           {isLive ? 'No Ar' : 'Projetar'}
                         </span>
                       </button>
@@ -597,11 +597,11 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
         {section === 'visual' && settings && (
           <>
             {/* Font Scale & Overlay Adjustments */}
-            <div className="space-y-4 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
+            <div className="space-y-4 rounded-2xl border border-studio-border bg-studio-surface p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">Tamanho da Letra</h3>
-                  <p className="font-mono text-xs text-[#8A96A6] tabular-nums">
+                  <h3 className="text-sm font-semibold text-studio-text">Tamanho da Letra</h3>
+                  <p className="font-mono text-xs text-studio-muted tabular-nums">
                     {Math.round(settings.fontScale * 100)}%
                   </p>
                 </div>
@@ -617,7 +617,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                         },
                       })
                     }
-                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#2A3544] bg-[#171E27] text-white"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-studio-border bg-studio-elevated text-studio-text"
                   >
                     <Minus className="h-4 w-4" />
                   </button>
@@ -632,7 +632,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                         },
                       })
                     }
-                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#2A3544] bg-[#171E27] text-white"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-studio-border bg-studio-elevated text-studio-text"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
@@ -641,7 +641,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
 
               {/* Position */}
               <div>
-                <div className="mb-1.5 text-xs font-medium text-[#CBD5E1]">Posição do Texto</div>
+                <div className="mb-1.5 text-xs font-medium text-studio-body">Posição do Texto</div>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
@@ -662,7 +662,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                       className={`min-h-[44px] rounded-xl border text-xs font-semibold ${
                         settings.verticalPosition === pos.id
                           ? 'border-blue-500 bg-blue-600 text-white'
-                          : 'border-[#2A3544] bg-[#171E27] text-[#CBD5E1]'
+                          : 'border-studio-border bg-studio-elevated text-studio-body'
                       }`}
                     >
                       {pos.label}
@@ -673,7 +673,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
 
               {/* Typography */}
               <div>
-                <div className="mb-1.5 text-xs font-medium text-[#CBD5E1]">Estilo Tipográfico</div>
+                <div className="mb-1.5 text-xs font-medium text-studio-body">Estilo Tipográfico</div>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
@@ -699,7 +699,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                       className={`min-h-[44px] rounded-xl border text-xs font-semibold ${
                         settings.typographyStyle === t.id
                           ? 'border-blue-500 bg-blue-600 text-white'
-                          : 'border-[#2A3544] bg-[#171E27] text-[#CBD5E1]'
+                          : 'border-studio-border bg-studio-elevated text-studio-body'
                       }`}
                     >
                       {t.label}
@@ -709,8 +709,8 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
               </div>
 
               {/* Logo Watermark Toggle */}
-              <div className="flex items-center justify-between border-t border-[#1C2430] pt-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1]">
+              <div className="flex items-center justify-between border-t border-studio-border-subtle pt-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-studio-body">
                   <Tv className="h-3.5 w-3.5 text-blue-400" />
                   Marca d&apos;Água do Logo
                 </span>
@@ -725,7 +725,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                   className={`min-h-[40px] rounded-xl border px-3.5 text-xs font-semibold ${
                     settings.logoWatermark
                       ? 'border-blue-500 bg-blue-600 text-white'
-                      : 'border-[#2A3544] bg-[#171E27] text-[#8A96A6]'
+                      : 'border-studio-border bg-studio-elevated text-studio-muted'
                   }`}
                 >
                   {settings.logoWatermark ? 'Ativada' : 'Desativada'}
@@ -734,10 +734,10 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
             </div>
 
             {/* Theme Presets — Visual Preview Gallery */}
-            <div className="space-y-3 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
+            <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-white">Temas de Fundo ao Vivo</h3>
-                <span className="text-[11px] text-[#8A96A6]">
+                <h3 className="text-sm font-semibold text-studio-text">Temas de Fundo ao Vivo</h3>
+                <span className="text-[11px] text-studio-muted">
                   {
                     THEME_PRESETS.filter((t) =>
                       themeFilter === 'all'
@@ -761,7 +761,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                       className={`h-8 shrink-0 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
                         active
                           ? 'bg-blue-600 text-white'
-                          : 'border border-[#222B36] bg-[#090C10] text-[#8A96A6]'
+                          : 'border border-studio-border bg-studio-bg text-studio-muted'
                       }`}
                     >
                       {item.label}
@@ -791,7 +791,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                       className={`group overflow-hidden rounded-xl border text-left transition-all ${
                         active
                           ? 'border-blue-500 ring-2 ring-blue-500/40'
-                          : 'border-[#222B36] bg-[#090C10] hover:border-blue-500/40'
+                          : 'border-studio-border bg-studio-bg hover:border-blue-500/40'
                       }`}
                     >
                       <div
@@ -815,11 +815,11 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center justify-between gap-1 bg-[#0D1117] px-2.5 py-2">
-                        <span className="min-w-0 truncate text-xs font-semibold text-white">
+                      <div className="flex items-center justify-between gap-1 bg-studio-panel px-2.5 py-2">
+                        <span className="min-w-0 truncate text-xs font-semibold text-studio-text">
                           {theme.name}
                         </span>
-                        <span className="shrink-0 text-[10px] text-[#8A96A6]">
+                        <span className="shrink-0 text-[10px] text-studio-muted">
                           {EFFECT_SHORT_NAME[theme.effect]}
                         </span>
                       </div>
@@ -830,9 +830,9 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
             </div>
             {/* DMX Stage Lighting (only exposed when Advanced Mode is active) */}
             {snapshot?.dmx && (
-              <div className="space-y-3 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
+              <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-studio-text">
                     <Lightbulb className="h-4 w-4 text-blue-400" />
                     Iluminação DMX do Palco
                   </h3>
@@ -842,7 +842,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                     className={`min-h-[38px] rounded-xl border px-3 text-xs font-semibold transition-colors ${
                       snapshot.dmx.blackout
                         ? 'border-rose-500 bg-rose-600 text-white'
-                        : 'border-[#2A3544] bg-[#171E27] text-[#CBD5E1]'
+                        : 'border-studio-border bg-studio-elevated text-studio-body'
                     }`}
                   >
                     {snapshot.dmx.blackout ? 'Blackout ATIVO' : 'Blackout Luzes'}
@@ -862,7 +862,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                         className={`flex min-h-[46px] items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                           active
                             ? 'border-blue-500 bg-blue-600/20 text-white'
-                            : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1]'
+                            : 'border-studio-border bg-studio-bg text-studio-body'
                         }`}
                       >
                         <span

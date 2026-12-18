@@ -103,7 +103,7 @@ function SermonSlideThumb({
       className={`group relative cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
         isLive
           ? 'border-blue-500 ring-1 ring-blue-500/45 bg-blue-600/15'
-          : 'border-[#222B36] bg-[#0D1117] hover:border-[#364457]'
+          : 'border-studio-border bg-studio-panel hover:border-studio-muted/50'
       }`}
     >
       <div className="relative aspect-video w-full overflow-hidden bg-black">
@@ -114,7 +114,7 @@ function SermonSlideThumb({
             className={`h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain'}`}
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-[#64748B]">
+          <div className="flex h-full w-full items-center justify-center text-studio-subtle">
             <Presentation className="h-5 w-5" />
           </div>
         )}
@@ -149,11 +149,11 @@ function SermonSlideThumb({
           </div>
         )}
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2.5 pb-1.5 pt-5 text-[11px]">
-          <span className="font-mono font-semibold text-white tabular-nums">
+          <span className="font-mono font-semibold text-studio-text tabular-nums">
             {String(index + 1).padStart(2, '0')}
           </span>
           {isLive && (
-            <span className="font-bold uppercase tracking-wider text-blue-300">No Ar</span>
+            <span className="font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">No Ar</span>
           )}
         </div>
       </div>
@@ -189,7 +189,7 @@ function MediaThumbnailCard({
       className={`group overflow-hidden rounded-xl border transition-all ${
         isLive
           ? 'border-blue-500/80 bg-blue-600/12 ring-1 ring-blue-500/30'
-          : 'border-[#222B36] bg-[#0D1117] hover:border-[#334155]'
+          : 'border-studio-border bg-studio-panel hover:border-studio-border'
       }`}
     >
       <div
@@ -238,7 +238,7 @@ function MediaThumbnailCard({
             />
           )
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-[#64748B]">
+          <div className="flex h-full w-full items-center justify-center text-studio-subtle">
             {item.kind === 'video' ? (
               <Film className="h-6 w-6" />
             ) : (
@@ -253,21 +253,21 @@ function MediaThumbnailCard({
             {item.fit === 'cover' ? 'Preencher' : 'Conter'}
           </span>
           {isLive && (
-            <span className="font-bold uppercase tracking-wider text-blue-300">No Ar</span>
+            <span className="font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">No Ar</span>
           )}
         </div>
       </div>
 
       <div className="p-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="truncate text-xs font-semibold text-white" title={item.name}>
+          <div className="truncate text-xs font-semibold text-studio-text" title={item.name}>
             {item.name}
           </div>
           <button
             type="button"
             onClick={onDelete}
             title="Remover mídia"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#64748B] hover:bg-[#171E27] hover:text-rose-400"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-studio-subtle hover:bg-studio-elevated hover:text-rose-400"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -280,7 +280,7 @@ function MediaThumbnailCard({
             className={`flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
               isLive
                 ? 'bg-blue-600 text-white'
-                : 'bg-blue-600/20 text-blue-300 hover:bg-blue-600 hover:text-white'
+                : 'bg-blue-600/20 text-blue-700 dark:text-blue-300 hover:bg-blue-600 hover:text-white'
             }`}
           >
             <Tv className="h-3 w-3" />
@@ -291,7 +291,7 @@ function MediaThumbnailCard({
             type="button"
             onClick={onToggleFit}
             title="Alternar entre Conter (sem cortes) e Preencher tela"
-            className="h-7 whitespace-nowrap rounded-md border border-[#222B36] bg-[#11161D] px-2 text-[11px] text-[#CBD5E1] hover:bg-[#171E27] hover:text-white"
+            className="h-7 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2 text-[11px] text-studio-body hover:bg-studio-elevated hover:text-studio-text"
           >
             {item.fit === 'cover' ? 'Preencher' : 'Conter'}
           </button>
@@ -303,8 +303,8 @@ function MediaThumbnailCard({
               title="Incluir esta imagem no carrossel automático pré-culto"
               className={`h-7 whitespace-nowrap rounded-md border px-2 text-[11px] transition-colors ${
                 item.includeInCarousel
-                  ? 'border-blue-500/50 bg-blue-500/15 text-blue-300'
-                  : 'border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-white'
+                  ? 'border-blue-500/50 bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                  : 'border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
               }`}
             >
               {item.includeInCarousel ? 'No Carrossel' : '+ Carrossel'}
@@ -315,7 +315,7 @@ function MediaThumbnailCard({
             type="button"
             onClick={onAddToService}
             title="Adicionar ao roteiro do culto"
-            className="ml-auto flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:bg-[#171E27] hover:text-blue-400"
+            className="ml-auto flex h-7 w-7 items-center justify-center rounded-md border border-studio-border bg-studio-surface text-studio-muted hover:bg-studio-elevated hover:text-blue-400"
           >
             <ListPlus className="h-3.5 w-3.5" />
           </button>
@@ -474,12 +474,12 @@ export function MediaPixWorkspace({
     liveState.content.kind === 'pix' && !liveState.logoMode && !liveState.countdown.active;
 
   return (
-    <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[#090C10] p-6">
+    <div className="h-full min-h-0 flex-1 overflow-y-auto bg-studio-bg p-6">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Top Full-Width Section: Sermon Slides (PDF or Multi-Image Decks) */}
         <section
           className={`rounded-xl border p-5 transition-colors ${
-            draggingDeck ? 'border-blue-500 bg-blue-950/20' : 'border-[#222B36] bg-[#11161D]'
+            draggingDeck ? 'border-blue-500 bg-blue-950/20' : 'border-studio-border bg-studio-surface'
           }`}
           onDragOver={(e) => {
             e.preventDefault();
@@ -508,11 +508,11 @@ export function MediaPixWorkspace({
             <div>
               <div className="flex items-center gap-2">
                 <Presentation className="h-4 w-4 text-blue-400" />
-                <h2 className="text-base font-semibold text-white">
+                <h2 className="text-base font-semibold text-studio-text">
                   Slides de Pregação (PDF ou Imagens)
                 </h2>
               </div>
-              <p className="mt-0.5 text-xs text-[#8A96A6]">
+              <p className="mt-0.5 text-xs text-studio-muted">
                 Arraste um PDF ou sequência de imagens para cá. Navegue pelas setas ↑/↓ ou pelo Controle Remoto Wi-Fi.
               </p>
             </div>
@@ -535,7 +535,7 @@ export function MediaPixWorkspace({
                 type="button"
                 disabled={deckImportProgress !== null}
                 onClick={() => sermonImagesInputRef.current?.click()}
-                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#171E27] px-3.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#1F2937] hover:text-white disabled:opacity-60"
+                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-3.5 text-xs font-medium text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text disabled:opacity-60"
               >
                 <ImageIcon className="h-3.5 w-3.5 text-blue-400" />
                 Importar Imagens
@@ -572,7 +572,7 @@ export function MediaPixWorkspace({
 
           {deckImportProgress && (
             <div className="mt-4 rounded-lg border border-blue-500/40 bg-blue-500/10 p-3">
-              <div className="flex items-center justify-between text-xs text-blue-200">
+              <div className="flex items-center justify-between text-xs text-blue-800 dark:text-blue-200">
                 <span>{deckImportProgress.label}</span>
                 <span className="font-mono tabular-nums">
                   {Math.round(
@@ -581,7 +581,7 @@ export function MediaPixWorkspace({
                   %
                 </span>
               </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#090C10]">
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-studio-bg">
                 <div
                   className="h-full bg-blue-500 transition-all duration-150"
                   style={{
@@ -597,8 +597,8 @@ export function MediaPixWorkspace({
           {deckError && <p className="mt-3 text-xs text-rose-400">{deckError}</p>}
 
           {sermonDecks.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-[#2C3747] bg-[#090C10] px-5 py-6 text-center text-xs text-[#8A96A6]">
-              Nenhuma apresentação importada ainda. Clique em <strong className="text-white">Importar PDF</strong> ou <strong className="text-white">Importar Imagens</strong> para preparar os slides da mensagem.
+            <div className="mt-4 rounded-lg border border-dashed border-studio-border bg-studio-bg px-5 py-6 text-center text-xs text-studio-muted">
+              Nenhuma apresentação importada ainda. Clique em <strong className="text-studio-text">Importar PDF</strong> ou <strong className="text-studio-text">Importar Imagens</strong> para preparar os slides da mensagem.
             </div>
           ) : (
             <div className="mt-4 space-y-4">
@@ -620,18 +620,18 @@ export function MediaPixWorkspace({
                       className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
                         selected
                           ? 'border-blue-500 bg-blue-600/20 text-white'
-                          : 'border-[#222B36] bg-[#0D1117] text-[#CBD5E1] hover:bg-[#171E27]'
+                          : 'border-studio-border bg-studio-panel text-studio-body hover:bg-studio-elevated'
                       }`}
                     >
                       {isDeckFav && (
                         <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
                       )}
                       <span className="max-w-[200px] truncate">{deck.name}</span>
-                      <span className="font-mono text-[11px] text-[#8A96A6] tabular-nums">
+                      <span className="font-mono text-[11px] text-studio-muted tabular-nums">
                         {deck.slides.length}
                       </span>
                       {isDeckLive && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-300">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                           No Ar
                         </span>
                       )}
@@ -642,13 +642,13 @@ export function MediaPixWorkspace({
 
               {/* Active Deck Controls + Slide Thumbnail Grid */}
               {activeDeck && (
-                <div className="rounded-xl border border-[#222B36] bg-[#090C10] p-4">
+                <div className="rounded-xl border border-studio-border bg-studio-bg p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-white">
+                      <div className="truncate text-sm font-semibold text-studio-text">
                         {activeDeck.name}
                       </div>
-                      <div className="text-[11px] text-[#8A96A6] tabular-nums">
+                      <div className="text-[11px] text-studio-muted tabular-nums">
                         {activeDeck.source === 'pdf' ? 'PDF convertido offline' : 'Sequência de imagens'} ·{' '}
                         {activeDeck.slides.length}{' '}
                         {activeDeck.slides.length === 1 ? 'slide' : 'slides'}
@@ -668,7 +668,7 @@ export function MediaPixWorkspace({
                         className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
                           favoriteDeckSet.has(activeDeck.id)
                             ? 'border-amber-500/50 bg-amber-500/15 text-amber-400'
-                            : 'border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-amber-300'
+                            : 'border-studio-border bg-studio-surface text-studio-muted hover:text-amber-700 dark:text-amber-300'
                         }`}
                       >
                         <Star
@@ -693,7 +693,7 @@ export function MediaPixWorkspace({
                             activeDeck.fit === 'cover' ? 'contain' : 'cover'
                           )
                         }
-                        className="h-8 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-[#CBD5E1] hover:text-white"
+                        className="h-8 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-body hover:text-studio-text"
                       >
                         {activeDeck.fit === 'cover' ? 'Preencher' : 'Conter'}
                       </button>
@@ -701,7 +701,7 @@ export function MediaPixWorkspace({
                         type="button"
                         onClick={() => onAddSermonDeckToService(activeDeck)}
                         title="Adicionar apresentação ao roteiro do culto"
-                        className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-[#CBD5E1] hover:text-white"
+                        className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-body hover:text-studio-text"
                       >
                         <ListPlus className="h-3.5 w-3.5" />
                         Roteiro
@@ -710,7 +710,7 @@ export function MediaPixWorkspace({
                         type="button"
                         onClick={() => void onDeleteSermonDeck(activeDeck.id)}
                         title="Excluir apresentação"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-rose-400"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-muted hover:text-rose-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -758,8 +758,8 @@ export function MediaPixWorkspace({
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left: Full-Screen Media Gallery (Images & Announcement Videos) */}
         <section
-          className={`rounded-xl border bg-[#11161D] p-5 transition-colors xl:col-span-7 ${
-            dragging ? 'border-blue-500 bg-blue-950/20' : 'border-[#222B36]'
+          className={`rounded-xl border bg-studio-surface p-5 transition-colors xl:col-span-7 ${
+            dragging ? 'border-blue-500 bg-blue-950/20' : 'border-studio-border'
           }`}
           onDragOver={(e) => {
             e.preventDefault();
@@ -776,10 +776,10 @@ export function MediaPixWorkspace({
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-white">
+              <h2 className="text-base font-semibold text-studio-text">
                 Galeria de Imagens & Vídeos (Tela Cheia)
               </h2>
-              <p className="mt-0.5 text-xs text-[#8A96A6]">
+              <p className="mt-0.5 text-xs text-studio-muted">
                 Projete artes de avisos, banners de eventos ou vídeos com som no telão. Tudo fica salvo offline no computador.
               </p>
             </div>
@@ -811,9 +811,9 @@ export function MediaPixWorkspace({
           {activeLiveVideo && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-500/40 bg-blue-500/10 px-3.5 py-2.5">
               <div className="min-w-0 text-xs">
-                <span className="font-semibold text-blue-300">Vídeo no Projetor</span>
-                <span className="mx-1.5 text-[#64748B]">·</span>
-                <span className="truncate text-white">{activeLiveVideo.name}</span>
+                <span className="font-semibold text-blue-700 dark:text-blue-300">Vídeo no Projetor</span>
+                <span className="mx-1.5 text-studio-subtle">·</span>
+                <span className="truncate text-studio-text">{activeLiveVideo.name}</span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
@@ -834,7 +834,7 @@ export function MediaPixWorkspace({
                 <button
                   type="button"
                   onClick={() => onUpdateLiveVideoControl({ muted: !activeLiveVideo.muted })}
-                  className="flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-[#222B36] bg-[#0D1117] px-2.5 text-xs text-white hover:bg-[#171E27]"
+                  className="flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-studio-border bg-studio-panel px-2.5 text-xs text-studio-text hover:bg-studio-elevated"
                 >
                   {activeLiveVideo.muted ? (
                     <>
@@ -851,8 +851,8 @@ export function MediaPixWorkspace({
                   onClick={() => onUpdateLiveVideoControl({ loop: !activeLiveVideo.loop })}
                   className={`flex h-7 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 text-xs ${
                     activeLiveVideo.loop
-                      ? 'border-blue-500/50 bg-blue-600/20 text-blue-200'
-                      : 'border-[#222B36] bg-[#0D1117] text-[#8A96A6] hover:text-white'
+                      ? 'border-blue-500/50 bg-blue-600/20 text-blue-800 dark:text-blue-200'
+                      : 'border-studio-border bg-studio-panel text-studio-muted hover:text-studio-text'
                   }`}
                 >
                   <Repeat className="h-3 w-3" />
@@ -862,7 +862,7 @@ export function MediaPixWorkspace({
                   type="button"
                   onClick={() => onUpdateLiveVideoControl({ restart: true, playing: true })}
                   title="Voltar ao início"
-                  className="flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-[#222B36] bg-[#0D1117] px-2.5 text-xs text-[#CBD5E1] hover:text-white"
+                  className="flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-studio-border bg-studio-panel px-2.5 text-xs text-studio-body hover:text-studio-text"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Reiniciar
@@ -872,18 +872,18 @@ export function MediaPixWorkspace({
           )}
 
           {mediaItems.length === 0 ? (
-            <div className="mt-5 flex flex-col items-center justify-center rounded-xl border border-dashed border-[#2C3747] bg-[#090C10] px-6 py-12 text-center">
-              <ImageIcon className="h-8 w-8 text-[#64748B]" />
-              <p className="mt-3 text-sm font-medium text-white">
+            <div className="mt-5 flex flex-col items-center justify-center rounded-xl border border-dashed border-studio-border bg-studio-bg px-6 py-12 text-center">
+              <ImageIcon className="h-8 w-8 text-studio-subtle" />
+              <p className="mt-3 text-sm font-medium text-studio-text">
                 Arraste imagens ou vídeos de avisos para cá
               </p>
-              <p className="mt-1 max-w-md text-xs text-[#8A96A6]">
+              <p className="mt-1 max-w-md text-xs text-studio-muted">
                 Ideal para banners de conferência, retiros, avisos visuais do culto e vídeos de testemunho em MP4 ou WebM.
               </p>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="mt-4 flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#171E27] px-4 text-xs font-medium text-white hover:bg-[#1F2937]"
+                className="mt-4 flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-elevated px-4 text-xs font-medium text-studio-text hover:bg-studio-hover"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Selecionar arquivos do computador
@@ -894,16 +894,16 @@ export function MediaPixWorkspace({
               {/* Quick Search & Media Type Filters */}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="relative min-w-[180px] flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-studio-subtle" />
                   <input
                     type="text"
                     value={mediaSearch}
                     onChange={(e) => setMediaSearch(e.target.value)}
                     placeholder="Filtrar mídias pelo nome..."
-                    className="h-8 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-8 pr-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                    className="h-8 w-full rounded-lg border border-studio-border bg-studio-bg pl-8 pr-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                   />
                 </div>
-                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#222B36] bg-[#090C10] p-0.5">
+                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
                   {(
                     [
                       { id: 'all', label: 'Todos' },
@@ -924,10 +924,10 @@ export function MediaPixWorkspace({
                         mediaFilter === f.id
                           ? f.id === 'favorites'
                             ? 'bg-amber-500 text-slate-950 font-semibold'
-                            : 'bg-[#171E27] text-white'
+                            : 'bg-studio-elevated text-studio-text'
                           : f.id === 'favorites'
-                            ? 'text-amber-300/90 hover:text-amber-200'
-                            : 'text-[#8A96A6] hover:text-white'
+                            ? 'text-amber-700 dark:text-amber-300/90 hover:text-amber-900 dark:text-amber-200'
+                            : 'text-studio-muted hover:text-studio-text'
                       }`}
                     >
                       {f.id === 'favorites' && (
@@ -948,7 +948,7 @@ export function MediaPixWorkspace({
               </div>
 
               {filteredMediaItems.length === 0 ? (
-                <div className="mt-4 rounded-xl border border-dashed border-[#222B36] bg-[#090C10] px-4 py-8 text-center text-xs text-[#8A96A6]">
+                <div className="mt-4 rounded-xl border border-dashed border-studio-border bg-studio-bg px-4 py-8 text-center text-xs text-studio-muted">
                   {mediaFilter === 'favorites'
                     ? 'Nenhuma mídia favoritada ainda. Clique na estrela (★) no canto de qualquer imagem ou vídeo.'
                     : 'Nenhuma mídia encontrada para este filtro.'}
@@ -991,21 +991,21 @@ export function MediaPixWorkspace({
         </section>
 
         {/* Right: Official PIX Offering Screen Configurator */}
-        <section className="rounded-xl border border-[#222B36] bg-[#11161D] p-5 xl:col-span-5">
+        <section className="rounded-xl border border-studio-border bg-studio-surface p-5 xl:col-span-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <QrCode className="h-4 w-4 text-blue-400" />
-                <h2 className="text-base font-semibold text-white">Dízimos e Ofertas (PIX)</h2>
+                <h2 className="text-base font-semibold text-studio-text">Dízimos e Ofertas (PIX)</h2>
               </div>
-              <p className="mt-0.5 text-xs text-[#8A96A6]">
+              <p className="mt-0.5 text-xs text-studio-muted">
                 Gera QR Code oficial do Banco Central (BR Code) 100% offline para qualquer aplicativo bancário.
               </p>
             </div>
           </div>
 
           {/* Live QR Preview Strip */}
-          <div className="mt-4 flex items-center gap-4 rounded-xl border border-[#222B36] bg-[#090C10] p-3.5">
+          <div className="mt-4 flex items-center gap-4 rounded-xl border border-studio-border bg-studio-bg p-3.5">
             <div className="h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-white p-1.5">
               {qrPreviewUrl ? (
                 <img src={qrPreviewUrl} alt="Prévia QR Code PIX" className="h-full w-full" />
@@ -1019,10 +1019,10 @@ export function MediaPixWorkspace({
               <div className="text-[11px] font-semibold uppercase tracking-wider text-blue-400">
                 QR Code Validado · CRC16
               </div>
-              <div className="mt-1 truncate font-mono text-xs font-semibold text-white tabular-nums">
+              <div className="mt-1 truncate font-mono text-xs font-semibold text-studio-text tabular-nums">
                 {pixConfig.pixKey || 'Sem chave configurada'}
               </div>
-              <div className="mt-0.5 truncate text-[11px] text-[#8A96A6]">
+              <div className="mt-0.5 truncate text-[11px] text-studio-muted">
                 {pixConfig.merchantName} · {pixConfig.merchantCity}
               </div>
               <div className="mt-2.5 flex items-center gap-1.5">
@@ -1042,7 +1042,7 @@ export function MediaPixWorkspace({
                   type="button"
                   onClick={onAddPixToService}
                   title="Adicionar tela PIX ao roteiro do culto"
-                  className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#171E27] px-2.5 text-xs text-[#CBD5E1] hover:text-white"
+                  className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-2.5 text-xs text-studio-body hover:text-studio-text"
                 >
                   <ListPlus className="h-3.5 w-3.5" />
                   Roteiro
@@ -1054,7 +1054,7 @@ export function MediaPixWorkspace({
           {/* PIX Form Fields */}
           <div className="mt-4 space-y-3">
             <div>
-              <label className="mb-1 block text-xs text-[#8A96A6]">
+              <label className="mb-1 block text-xs text-studio-muted">
                 Chave PIX (CNPJ, E-mail, Telefone +55 ou Chave Aleatória)
               </label>
               <input
@@ -1062,57 +1062,57 @@ export function MediaPixWorkspace({
                 value={pixConfig.pixKey}
                 onChange={(e) => onUpdatePixConfig({ pixKey: e.target.value })}
                 placeholder="Ex: 12.345.678/0001-90 ou pix@suaigreja.org"
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs text-[#8A96A6]">Nome do recebedor</label>
+                <label className="mb-1 block text-xs text-studio-muted">Nome do recebedor</label>
                 <input
                   type="text"
                   maxLength={25}
                   value={pixConfig.merchantName}
                   onChange={(e) => onUpdatePixConfig({ merchantName: e.target.value })}
                   placeholder="IGREJA BATISTA CENTRAL"
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#8A96A6]">Cidade</label>
+                <label className="mb-1 block text-xs text-studio-muted">Cidade</label>
                 <input
                   type="text"
                   maxLength={15}
                   value={pixConfig.merchantCity}
                   onChange={(e) => onUpdatePixConfig({ merchantCity: e.target.value })}
                   placeholder="SAO PAULO"
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[#8A96A6]">Título na tela</label>
+              <label className="mb-1 block text-xs text-studio-muted">Título na tela</label>
               <input
                 type="text"
                 value={pixConfig.headline}
                 onChange={(e) => onUpdatePixConfig({ headline: e.target.value })}
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[#8A96A6]">Subtítulo</label>
+              <label className="mb-1 block text-xs text-studio-muted">Subtítulo</label>
               <input
                 type="text"
                 value={pixConfig.subtitle}
                 onChange={(e) => onUpdatePixConfig({ subtitle: e.target.value })}
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[#8A96A6]">
+              <label className="mb-1 block text-xs text-studio-muted">
                 Dados bancários opcionais (Agência / Conta)
               </label>
               <input
@@ -1120,17 +1120,17 @@ export function MediaPixWorkspace({
                 value={pixConfig.bankInfo}
                 onChange={(e) => onUpdatePixConfig({ bankInfo: e.target.value })}
                 placeholder="Banco · Agência · Conta Corrente"
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[#8A96A6]">Versículo de oferta</label>
+              <label className="mb-1 block text-xs text-studio-muted">Versículo de oferta</label>
               <textarea
                 rows={2}
                 value={pixConfig.verseText}
                 onChange={(e) => onUpdatePixConfig({ verseText: e.target.value })}
-                className="w-full resize-none rounded-lg border border-[#222B36] bg-[#090C10] p-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                className="w-full resize-none rounded-lg border border-studio-border bg-studio-bg p-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
               />
             </div>
           </div>

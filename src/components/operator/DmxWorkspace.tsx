@@ -405,12 +405,12 @@ export function DmxWorkspace({
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#090C10]">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-studio-bg">
       {/* Top Hardware Connection & Master Console Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117] px-6 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border bg-studio-panel px-6 py-3">
         <div className="flex flex-wrap items-center gap-3">
           {/* Protocol / Driver Selector */}
-          <div className="flex items-center gap-1 rounded-lg border border-[#222B36] bg-[#090C10] p-1">
+          <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
             <button
               type="button"
               onClick={() => {
@@ -419,8 +419,8 @@ export function DmxWorkspace({
               }}
               className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 config.driverMode === 'simulation'
-                  ? 'bg-[#171E27] text-white'
-                  : 'text-[#8A96A6] hover:text-white'
+                  ? 'bg-studio-elevated text-studio-text'
+                  : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               Simulação Visual
@@ -430,8 +430,8 @@ export function DmxWorkspace({
               onClick={() => onUpdateConfig((prev) => ({ ...prev, driverMode: 'open-dmx-ftdi' }))}
               className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 config.driverMode === 'open-dmx-ftdi'
-                  ? 'bg-[#171E27] text-white'
-                  : 'text-[#8A96A6] hover:text-white'
+                  ? 'bg-studio-elevated text-studio-text'
+                  : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               Open DMX / FTDI RS-485
@@ -441,8 +441,8 @@ export function DmxWorkspace({
               onClick={() => onUpdateConfig((prev) => ({ ...prev, driverMode: 'enttec-pro' }))}
               className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 config.driverMode === 'enttec-pro'
-                  ? 'bg-[#171E27] text-white'
-                  : 'text-[#8A96A6] hover:text-white'
+                  ? 'bg-studio-elevated text-studio-text'
+                  : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               Enttec DMX USB Pro
@@ -455,11 +455,11 @@ export function DmxWorkspace({
               <button
                 type="button"
                 onClick={() => void onDisconnectUsb()}
-                className="flex h-8 items-center gap-2 whitespace-nowrap rounded-lg border border-blue-500/50 bg-blue-600/15 px-3 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/25"
+                className="flex h-8 items-center gap-2 whitespace-nowrap rounded-lg border border-blue-500/50 bg-blue-600/15 px-3 text-xs font-semibold text-blue-800 dark:text-blue-200 transition-colors hover:bg-blue-600/25"
               >
                 <Unplug className="h-3.5 w-3.5 text-blue-400" />
                 <span>{runtime.portLabel || 'USB-DMX Conectado'}</span>
-                <span className="font-mono text-[11px] text-blue-300 tabular-nums">
+                <span className="font-mono text-[11px] text-blue-700 dark:text-blue-300 tabular-nums">
                   {runtime.fps} Hz
                 </span>
               </button>
@@ -478,14 +478,14 @@ export function DmxWorkspace({
         </div>
 
         {/* Sub-tabs for DMX Workspace Navigation */}
-        <div className="flex items-center gap-1 rounded-lg border border-[#222B36] bg-[#090C10] p-1">
+        <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
           <button
             type="button"
             onClick={() => setActiveSubTab('live')}
             className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeSubTab === 'live'
                 ? 'bg-blue-600 text-white'
-                : 'text-[#8A96A6] hover:text-white'
+                : 'text-studio-muted hover:text-studio-text'
             }`}
           >
             Mesa Ao Vivo
@@ -496,7 +496,7 @@ export function DmxWorkspace({
             className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeSubTab === 'calibration'
                 ? 'bg-blue-600 text-white'
-                : 'text-[#8A96A6] hover:text-white'
+                : 'text-studio-muted hover:text-studio-text'
             }`}
           >
             Calibração &amp; Branco
@@ -507,7 +507,7 @@ export function DmxWorkspace({
             className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeSubTab === 'fixtures'
                 ? 'bg-blue-600 text-white'
-                : 'text-[#8A96A6] hover:text-white'
+                : 'text-studio-muted hover:text-studio-text'
             }`}
           >
             PAR LEDs ({config.zones.length})
@@ -518,7 +518,7 @@ export function DmxWorkspace({
             className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeSubTab === 'chases'
                 ? 'bg-blue-600 text-white'
-                : 'text-[#8A96A6] hover:text-white'
+                : 'text-studio-muted hover:text-studio-text'
             }`}
           >
             Movimentos ({config.chases.length})
@@ -529,7 +529,7 @@ export function DmxWorkspace({
             className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap flex items-center gap-1.5 ${
               activeSubTab === 'midi'
                 ? 'bg-blue-600 text-white'
-                : 'text-[#8A96A6] hover:text-white'
+                : 'text-studio-muted hover:text-studio-text'
             }`}
           >
             <Radio className="h-3.5 w-3.5 text-blue-400" />
@@ -541,7 +541,7 @@ export function DmxWorkspace({
             className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeSubTab === 'export'
                 ? 'bg-blue-600 text-white'
-                : 'text-[#8A96A6] hover:text-white'
+                : 'text-studio-muted hover:text-studio-text'
             }`}
           >
             Exportar / IA
@@ -550,9 +550,9 @@ export function DmxWorkspace({
 
         {/* Crossfade & Master Lighting Blackout */}
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs text-[#8A96A6]">
+          <div className="flex items-center gap-1.5 text-xs text-studio-muted">
             <span>Fade</span>
-            <div className="flex items-center gap-0.5 rounded-lg border border-[#222B36] bg-[#090C10] p-0.5">
+            <div className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5">
               {FADE_OPTIONS.map((sec) => (
                 <button
                   key={sec}
@@ -560,8 +560,8 @@ export function DmxWorkspace({
                   onClick={() => onUpdateConfig((prev) => ({ ...prev, fadeSeconds: sec }))}
                   className={`h-7 rounded-md px-2 font-mono text-[11px] tabular-nums transition-colors ${
                     Math.abs(config.fadeSeconds - sec) < 0.05
-                      ? 'bg-[#171E27] font-semibold text-blue-300'
-                      : 'text-[#8A96A6] hover:text-white'
+                      ? 'bg-studio-elevated font-semibold text-blue-700 dark:text-blue-300'
+                      : 'text-studio-muted hover:text-studio-text'
                   }`}
                 >
                   {sec.toFixed(1).replace('.0', '')}s
@@ -576,7 +576,7 @@ export function DmxWorkspace({
             className={`flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border px-4 text-xs font-semibold transition-colors ${
               config.blackout
                 ? 'border-rose-500 bg-rose-600 text-white shadow-lg shadow-rose-950/50'
-                : 'border-[#2A3544] bg-[#11161D] text-[#E2E8F0] hover:border-rose-500/50 hover:text-rose-200'
+                : 'border-studio-border bg-studio-surface text-studio-body hover:border-rose-500/50 hover:text-rose-800 dark:text-rose-200'
             }`}
           >
             <EyeOff className="h-4 w-4" />
@@ -587,7 +587,7 @@ export function DmxWorkspace({
 
       {/* Warning banner when Web Serial is missing or hardware returned an error */}
       {(runtime.lastError || (config.driverMode !== 'simulation' && !webSerialAvailable)) && (
-        <div className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-6 py-2 text-xs text-amber-200">
+        <div className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-6 py-2 text-xs text-amber-900 dark:text-amber-200">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
             <span>
@@ -599,7 +599,7 @@ export function DmxWorkspace({
             <button
               type="button"
               onClick={() => void onConnectUsb(selectedDriverHardware)}
-              className="shrink-0 font-semibold text-amber-300 underline-offset-2 hover:underline"
+              className="shrink-0 font-semibold text-amber-700 dark:text-amber-300 underline-offset-2 hover:underline"
             >
               Tentar novamente
             </button>
@@ -608,7 +608,7 @@ export function DmxWorkspace({
       )}
 
       {/* Live Visual Stage Fixture Monitor */}
-      <div className="border-b border-[#222B36] bg-[#0B0F14] px-6 py-3">
+      <div className="border-b border-studio-border bg-studio-rail px-6 py-3">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {config.zones.map((zone) => {
             const live = runtime.renderedZones[zone.id] ??
@@ -622,8 +622,8 @@ export function DmxWorkspace({
                 onClick={() => setSelectedScope(selected ? 'all' : zone.id)}
                 className={`flex items-center gap-3 rounded-xl border p-2.5 text-left transition-colors ${
                   selected
-                    ? 'border-blue-500 bg-[#141C28]'
-                    : 'border-[#1E2632] bg-[#0E131A] hover:border-[#2C3747]'
+                    ? 'border-blue-500 bg-studio-elevated'
+                    : 'border-studio-border-subtle bg-studio-rail hover:border-studio-border'
                 } ${!zone.enabled ? 'opacity-45' : ''}`}
               >
                 <div
@@ -636,12 +636,12 @@ export function DmxWorkspace({
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-semibold text-white">{zone.name}</span>
-                    <span className="font-mono text-xs font-semibold text-blue-300 tabular-nums">
+                    <span className="truncate text-xs font-semibold text-studio-text">{zone.name}</span>
+                    <span className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-300 tabular-nums">
                       {visual.pct}%
                     </span>
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between font-mono text-[10px] text-[#64748B] tabular-nums">
+                  <div className="mt-0.5 flex items-center justify-between font-mono text-[10px] text-studio-subtle tabular-nums">
                     <span>{channelRangeLabel(zone)}</span>
                     <span>{zone.enabled ? `DMX ${Math.round(live.dimmer)}` : 'Inativa'}</span>
                   </div>
@@ -661,18 +661,18 @@ export function DmxWorkspace({
             <section>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-studio-text">
                     <Sparkles className="h-4 w-4 text-blue-400" />
                     Cenas Rápidas do Palco
                   </h2>
-                  <p className="text-xs text-[#8A96A6]">
+                  <p className="text-xs text-studio-muted">
                     Dispare atmosferas prontas com crossfade suave ou salve a regulagem atual dos faders.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setCreatingScene((v) => !v)}
-                  className="flex h-8 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#171E27]"
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated"
                 >
                   <Plus className="h-3.5 w-3.5 text-blue-400" />
                   Salvar Cena Atual
@@ -682,7 +682,7 @@ export function DmxWorkspace({
               {creatingScene && (
                 <form
                   onSubmit={handleCreateScene}
-                  className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-500/40 bg-[#11161D] p-3"
+                  className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-500/40 bg-studio-surface p-3"
                 >
                   <input
                     type="text"
@@ -690,7 +690,7 @@ export function DmxWorkspace({
                     value={newSceneName}
                     onChange={(e) => setNewSceneName(e.target.value)}
                     placeholder="Nome da nova cena (ex: Ceia Solene)"
-                    className="h-8 min-w-[200px] flex-1 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                    className="h-8 min-w-[200px] flex-1 rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                   />
                   <div className="flex items-center gap-1">
                     {SCENE_ACCENTS.map((hex) => (
@@ -733,8 +733,8 @@ export function DmxWorkspace({
                       }}
                       className={`group relative cursor-pointer overflow-hidden rounded-xl border p-3.5 transition-colors ${
                         isActive
-                          ? 'border-blue-500 bg-[#141D2B]'
-                          : 'border-[#222B36] bg-[#0D1117] hover:border-[#334155] hover:bg-[#11161D]'
+                          ? 'border-blue-500 bg-studio-elevated'
+                          : 'border-studio-border bg-studio-panel hover:border-studio-border hover:bg-studio-surface'
                       }`}
                     >
                       <div
@@ -743,14 +743,14 @@ export function DmxWorkspace({
                       />
                       <div className="flex items-start justify-between gap-2 pl-1.5">
                         <div className="min-w-0">
-                          <div className="truncate text-xs font-semibold text-white">
+                          <div className="truncate text-xs font-semibold text-studio-text">
                             {scene.name}
                           </div>
-                          <p className="mt-0.5 line-clamp-1 text-[11px] text-[#8A96A6]">
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-studio-muted">
                             {scene.description || 'Cena DMX'}
                           </p>
                         </div>
-                        <span className="shrink-0 font-mono text-[10px] text-[#8A96A6] tabular-nums">
+                        <span className="shrink-0 font-mono text-[10px] text-studio-muted tabular-nums">
                           {scene.fadeSeconds.toFixed(1)}s
                         </span>
                       </div>
@@ -758,7 +758,7 @@ export function DmxWorkspace({
                       <div className="mt-2.5 flex items-center justify-between gap-2 pl-1.5">
                         <span
                           className={`text-[11px] font-medium ${
-                            isActive ? 'text-blue-400' : 'text-[#64748B]'
+                            isActive ? 'text-blue-400' : 'text-studio-subtle'
                           }`}
                         >
                           {isActive ? 'Cena Ativa' : 'Clique para aplicar'}
@@ -772,7 +772,7 @@ export function DmxWorkspace({
                               handleOverwriteScene(scene.id);
                             }}
                             title="Sobrescrever esta cena com os faders atuais"
-                            className="flex h-6 items-center gap-1 rounded border border-[#222B36] bg-[#090C10] px-1.5 text-[10px] text-[#CBD5E1] hover:border-blue-500/60 hover:text-white"
+                            className="flex h-6 items-center gap-1 rounded border border-studio-border bg-studio-bg px-1.5 text-[10px] text-studio-body hover:border-blue-500/60 hover:text-studio-text"
                           >
                             <Save className="h-3 w-3" />
                             Atualizar
@@ -785,7 +785,7 @@ export function DmxWorkspace({
                                 handleDeleteScene(scene.id);
                               }}
                               title="Excluir cena"
-                              className="flex h-6 w-6 items-center justify-center rounded border border-[#222B36] bg-[#090C10] text-[#8A96A6] hover:text-rose-400"
+                              className="flex h-6 w-6 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:text-rose-400"
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
@@ -799,16 +799,16 @@ export function DmxWorkspace({
             </section>
 
             {/* RGBW & Master Dimmer Faders Section */}
-            <section className="rounded-xl border border-[#222B36] bg-[#0D1117] p-5">
+            <section className="rounded-xl border border-studio-border bg-studio-panel p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-studio-text">
                     <Sliders className="h-4 w-4 text-blue-400" />
                     Mesa de Faders Master &amp; RGBW
                   </h2>
-                  <p className="text-xs text-[#8A96A6]">
+                  <p className="text-xs text-studio-muted">
                     Ajuste fino ao vivo para{' '}
-                    <span className="font-medium text-white">
+                    <span className="font-medium text-studio-text">
                       {selectedScope === 'all'
                         ? `todas as ${effectiveTargetZones.filter((z) => z.enabled).length} zonas ativas`
                         : effectiveTargetZones[0]?.name || 'zona'}
@@ -818,14 +818,14 @@ export function DmxWorkspace({
                 </div>
 
                 {/* Zone Scope Switcher */}
-                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#222B36] bg-[#090C10] p-1">
+                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
                   <button
                     type="button"
                     onClick={() => setSelectedScope('all')}
                     className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       selectedScope === 'all'
                         ? 'bg-blue-600 text-white'
-                        : 'text-[#8A96A6] hover:text-white'
+                        : 'text-studio-muted hover:text-studio-text'
                     }`}
                   >
                     Todas
@@ -837,8 +837,8 @@ export function DmxWorkspace({
                       onClick={() => setSelectedScope(z.id)}
                       className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                         selectedScope === z.id
-                          ? 'bg-[#171E27] text-white'
-                          : 'text-[#8A96A6] hover:text-white'
+                          ? 'bg-studio-elevated text-studio-text'
+                          : 'text-studio-muted hover:text-studio-text'
                       }`}
                     >
                       {z.name}
@@ -850,9 +850,9 @@ export function DmxWorkspace({
               {/* 6 Precision Sliders */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                 {/* Master Geral */}
-                <div className="flex flex-col items-center rounded-xl border border-blue-500/30 bg-[#090C10] p-3">
-                  <span className="text-[11px] font-semibold text-blue-300">Master Palco</span>
-                  <span className="mt-1 font-mono text-base font-bold text-white tabular-nums">
+                <div className="flex flex-col items-center rounded-xl border border-blue-500/30 bg-studio-bg p-3">
+                  <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">Master Palco</span>
+                  <span className="mt-1 font-mono text-base font-bold text-studio-text tabular-nums">
                     {Math.round((config.masterDimmer / 255) * 100)}%
                   </span>
                   <input
@@ -870,7 +870,7 @@ export function DmxWorkspace({
                     className="my-4 h-36 w-4 cursor-pointer accent-blue-500"
                     style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
                   />
-                  <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                  <span className="font-mono text-[11px] text-studio-subtle tabular-nums">
                     DMX {config.masterDimmer}
                   </span>
                 </div>
@@ -914,16 +914,16 @@ export function DmxWorkspace({
                   return (
                     <div
                       key={ch.key}
-                      className="flex flex-col items-center rounded-xl border border-[#1E2632] bg-[#090C10] p-3"
+                      className="flex flex-col items-center rounded-xl border border-studio-border-subtle bg-studio-bg p-3"
                     >
-                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#CBD5E1]">
+                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-studio-body">
                         <span
                           className="h-2 w-2 rounded-full"
                           style={{ backgroundColor: ch.dot }}
                         />
                         {ch.label}
                       </span>
-                      <span className="mt-1 font-mono text-base font-bold text-white tabular-nums">
+                      <span className="mt-1 font-mono text-base font-bold text-studio-text tabular-nums">
                         {pct}%
                       </span>
                       <input
@@ -936,7 +936,7 @@ export function DmxWorkspace({
                         className={`my-4 h-36 w-4 cursor-pointer ${ch.accent}`}
                         style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
                       />
-                      <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                      <span className="font-mono text-[11px] text-studio-subtle tabular-nums">
                         DMX {val}
                       </span>
                     </div>
@@ -945,14 +945,14 @@ export function DmxWorkspace({
               </div>
 
               {/* Instant Color Swatches */}
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#1D2530] pt-4">
-                <span className="text-[11px] font-medium text-[#8A96A6]">Cores rápidas:</span>
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-studio-border-subtle pt-4">
+                <span className="text-[11px] font-medium text-studio-muted">Cores rápidas:</span>
                 {COLOR_CHIPS.map((chip) => (
                   <button
                     key={chip.label}
                     type="button"
                     onClick={() => handleApplyColorChip(chip.values)}
-                    className="flex h-7 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-[11px] font-medium text-[#E2E8F0] transition-colors hover:border-[#3A4759] hover:bg-[#171E27]"
+                    className="flex h-7 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-body transition-colors hover:border-studio-muted/50 hover:bg-studio-elevated"
                   >
                     <span
                       className="h-2.5 w-2.5 rounded-full border border-white/20"
@@ -966,15 +966,15 @@ export function DmxWorkspace({
           </div>
 
           {/* Right Inspector: Culto Sync + DMX Patch */}
-          <aside className="space-y-5 border-t border-[#222B36] bg-[#0B0F14] p-5 xl:border-l xl:border-t-0">
+          <aside className="space-y-5 border-t border-studio-border bg-studio-rail p-5 xl:border-l xl:border-t-0">
             {/* Worship Service Sync Rules */}
-            <div className="rounded-xl border border-[#222B36] bg-[#0D1117] p-4 space-y-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-white">
+            <div className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-studio-text">
                 <Link2 className="h-4 w-4 text-blue-400" />
                 Automação com o Culto
               </div>
 
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#1E2632] bg-[#090C10] p-3">
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-studio-border-subtle bg-studio-bg p-3">
                 <input
                   type="checkbox"
                   checked={config.syncWithBlackout}
@@ -984,20 +984,20 @@ export function DmxWorkspace({
                       syncWithBlackout: e.target.checked,
                     }))
                   }
-                  className="mt-0.5 h-4 w-4 rounded border-[#334155] accent-blue-600"
+                  className="mt-0.5 h-4 w-4 rounded border-studio-border accent-blue-600"
                 />
                 <div>
-                  <div className="text-xs font-medium text-white">
+                  <div className="text-xs font-medium text-studio-text">
                     Acompanhar Blackout do Telão
                   </div>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#8A96A6]">
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-studio-muted">
                     Ativa e desativa o Blackout das luzes automaticamente junto com a tecla B / Tela Preta.
                   </p>
                 </div>
               </label>
 
               <div>
-                <label className="mb-1.5 block text-[11px] font-medium text-[#CBD5E1]">
+                <label className="mb-1.5 block text-[11px] font-medium text-studio-body">
                   Cena ao entrar em Tela de Espera / Logo
                 </label>
                 <select
@@ -1008,7 +1008,7 @@ export function DmxWorkspace({
                       logoSceneId: e.target.value === '__none__' ? null : e.target.value,
                     }))
                   }
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 >
                   <option value="__none__">Manter iluminação atual</option>
                   {config.scenes.map((sc) => (
@@ -1019,17 +1019,17 @@ export function DmxWorkspace({
                 </select>
               </div>
 
-              <div className="rounded-lg border border-[#1A222E] bg-[#090C10] p-2.5 text-[11px] leading-relaxed text-[#8A96A6]">
+              <div className="rounded-lg border border-studio-border-subtle bg-studio-bg p-2.5 text-[11px] leading-relaxed text-studio-muted">
                 <Lightbulb className="mr-1.5 inline h-3.5 w-3.5 text-blue-400" />
-                Dica: na aba <strong className="text-[#CBD5E1]">Músicas &amp; Culto</strong>, escolha a{' '}
-                <strong className="text-[#CBD5E1]">Cena DMX da música</strong> para trocar as luzes automaticamente ao projetar o primeiro slide.
+                Dica: na aba <strong className="text-studio-body">Músicas &amp; Culto</strong>, escolha a{' '}
+                <strong className="text-studio-body">Cena DMX da música</strong> para trocar as luzes automaticamente ao projetar o primeiro slide.
               </div>
             </div>
 
             {/* DMX Address Quick Overview */}
-            <div className="rounded-xl border border-[#222B36] bg-[#0D1117] p-4 space-y-3">
+            <div className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-white">Patch DMX (Universo 1)</span>
+                <span className="text-xs font-semibold text-studio-text">Patch DMX (Universo 1)</span>
                 <button
                   type="button"
                   onClick={() => setShowDmxMonitor((v) => !v)}
@@ -1043,11 +1043,11 @@ export function DmxWorkspace({
                 {config.zones.map((zone) => (
                   <div
                     key={zone.id}
-                    className="rounded-lg border border-[#1E2632] bg-[#090C10] p-2.5 space-y-2"
+                    className="rounded-lg border border-studio-border-subtle bg-studio-bg p-2.5 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-white truncate">{zone.name}</span>
-                      <span className="font-mono text-[10px] text-blue-300">
+                      <span className="text-xs font-semibold text-studio-text truncate">{zone.name}</span>
+                      <span className="font-mono text-[10px] text-blue-700 dark:text-blue-300">
                         {channelRangeLabel(zone)}
                       </span>
                     </div>
@@ -1056,20 +1056,20 @@ export function DmxWorkspace({
               </div>
 
               {showDmxMonitor && (
-                <div className="border-t border-[#1E2632] pt-3">
-                  <div className="mb-1.5 text-[10px] font-medium text-[#8A96A6]">
+                <div className="border-t border-studio-border-subtle pt-3">
+                  <div className="mb-1.5 text-[10px] font-medium text-studio-muted">
                     Saída ao vivo (CH 01–32)
                   </div>
                   <div className="grid grid-cols-8 gap-1">
                     {runtime.universePreview.slice(0, 32).map((val, idx) => (
                       <div
                         key={idx}
-                        className="rounded border border-[#1E2632] bg-[#090C10] py-1 text-center font-mono tabular-nums"
+                        className="rounded border border-studio-border-subtle bg-studio-bg py-1 text-center font-mono tabular-nums"
                       >
-                        <div className="text-[8px] text-[#64748B]">{idx + 1}</div>
+                        <div className="text-[8px] text-studio-subtle">{idx + 1}</div>
                         <div
                           className={`text-[10px] font-semibold ${
-                            val > 0 ? 'text-blue-300' : 'text-[#475569]'
+                            val > 0 ? 'text-blue-700 dark:text-blue-300' : 'text-studio-subtle'
                           }`}
                         >
                           {val}
@@ -1089,8 +1089,8 @@ export function DmxWorkspace({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-white">Calibração Geral RGB &amp; Teste de Branco</h2>
-              <p className="text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Calibração Geral RGB &amp; Teste de Branco</h2>
+              <p className="text-xs text-studio-muted">
                 Resolva problemas de desbalanceamento de cor dos PAR LEDs ajustando o ganho global de Vermelho, Verde, Azul e Branco, ou execute o Teste de Branco instantâneo.
               </p>
             </div>
@@ -1118,14 +1118,14 @@ export function DmxWorkspace({
               return (
                 <div
                   key={item.key}
-                  className="rounded-xl border border-[#222B36] bg-[#0D1117] p-5 space-y-4"
+                  className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-4"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-xs font-semibold text-white">
+                    <span className="flex items-center gap-2 text-xs font-semibold text-studio-text">
                       <span className="h-3 w-3 rounded-full" style={{ backgroundColor: item.color }} />
                       {item.label}
                     </span>
-                    <span className="font-mono text-sm font-bold text-white tabular-nums">
+                    <span className="font-mono text-sm font-bold text-studio-text tabular-nums">
                       {pct}%
                     </span>
                   </div>
@@ -1137,7 +1137,7 @@ export function DmxWorkspace({
                     onChange={(e) => handleCalibrationChange(item.key, Number(e.target.value))}
                     className="w-full accent-blue-500 cursor-pointer"
                   />
-                  <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+                  <div className="flex items-center justify-between text-[11px] text-studio-subtle">
                     <span>0 (Off)</span>
                     <span>DMX {val}</span>
                     <span>255 (100%)</span>
@@ -1147,8 +1147,8 @@ export function DmxWorkspace({
             })}
           </div>
 
-          <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-4 text-xs text-blue-200 leading-relaxed">
-            <span className="font-semibold text-white">Como calibrar:</span> Se o branco puro estiver puxando para o azul ou verde no palco, reduza levemente o canal correspondente aqui. Todos os faders e cenas ao vivo serão calibrados automaticamente por este ganho.
+          <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-4 text-xs text-blue-800 dark:text-blue-200 leading-relaxed">
+            <span className="font-semibold text-studio-text">Como calibrar:</span> Se o branco puro estiver puxando para o azul ou verde no palco, reduza levemente o canal correspondente aqui. Todos os faders e cenas ao vivo serão calibrados automaticamente por este ganho.
           </div>
         </div>
       )}
@@ -1158,8 +1158,8 @@ export function DmxWorkspace({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-white">Mapeamento de Fixtures &amp; PAR LEDs</h2>
-              <p className="text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Mapeamento de Fixtures &amp; PAR LEDs</h2>
+              <p className="text-xs text-studio-muted">
                 Adicione projetores PAR LED, barras de LED ou moving heads, defina o canal DMX inicial e o perfil de canais.
               </p>
             </div>
@@ -1168,35 +1168,35 @@ export function DmxWorkspace({
           {/* Add Fixture Form */}
           <form
             onSubmit={handleAddFixture}
-            className="grid grid-cols-1 gap-3 rounded-xl border border-[#222B36] bg-[#0D1117] p-4 sm:grid-cols-4"
+            className="grid grid-cols-1 gap-3 rounded-xl border border-studio-border bg-studio-panel p-4 sm:grid-cols-4"
           >
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">Nome da Fixture</label>
+              <label className="mb-1 block text-xs font-medium text-studio-body">Nome da Fixture</label>
               <input
                 type="text"
                 value={newFixtureName}
                 onChange={(e) => setNewFixtureName(e.target.value)}
                 placeholder="ex: PAR LED Lateral Direita"
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">Canal DMX Inicial (1–512)</label>
+              <label className="mb-1 block text-xs font-medium text-studio-body">Canal DMX Inicial (1–512)</label>
               <input
                 type="number"
                 min={1}
                 max={506}
                 value={newFixtureAddress}
                 onChange={(e) => setNewFixtureAddress(Number(e.target.value) || 1)}
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white tabular-nums focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">Perfil DMX</label>
+              <label className="mb-1 block text-xs font-medium text-studio-body">Perfil DMX</label>
               <select
                 value={newFixtureProfile}
                 onChange={(e) => setNewFixtureProfile(e.target.value as DmxFixtureProfile)}
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
               >
                 {(Object.keys(DMX_PROFILE_LABELS) as DmxFixtureProfile[]).map((prof) => (
                   <option key={prof} value={prof}>
@@ -1221,20 +1221,20 @@ export function DmxWorkspace({
             {config.zones.map((zone) => (
               <div
                 key={zone.id}
-                className="rounded-xl border border-[#222B36] bg-[#0D1117] p-4 space-y-3"
+                className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <input
                     type="text"
                     value={zone.name}
                     onChange={(e) => handleUpdateZone(zone.id, { name: e.target.value })}
-                    className="h-8 min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 text-sm font-semibold text-white hover:border-[#222B36] focus:border-blue-500 focus:bg-[#090C10] focus:outline-none"
+                    className="h-8 min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 text-sm font-semibold text-studio-text hover:border-studio-border focus:border-blue-500 focus:bg-studio-bg focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => handleDeleteFixture(zone.id)}
                     title="Excluir fixture"
-                    className="flex h-7 w-7 items-center justify-center rounded border border-[#222B36] bg-[#090C10] text-[#8A96A6] hover:text-rose-400"
+                    className="flex h-7 w-7 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:text-rose-400"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -1242,7 +1242,7 @@ export function DmxWorkspace({
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <span className="mb-0.5 block text-[10px] text-[#64748B]">Endereço DMX</span>
+                    <span className="mb-0.5 block text-[10px] text-studio-subtle">Endereço DMX</span>
                     <input
                       type="number"
                       min={1}
@@ -1253,11 +1253,11 @@ export function DmxWorkspace({
                           startAddress: Math.max(1, Math.min(506, Number(e.target.value) || 1)),
                         })
                       }
-                      className="h-8 w-full rounded border border-[#222B36] bg-[#090C10] px-2 font-mono text-xs text-white tabular-nums focus:border-blue-500 focus:outline-none"
+                      className="h-8 w-full rounded border border-studio-border bg-studio-bg px-2 font-mono text-xs text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <span className="mb-0.5 block text-[10px] text-[#64748B]">Canais</span>
+                    <span className="mb-0.5 block text-[10px] text-studio-subtle">Canais</span>
                     <select
                       value={zone.profile}
                       onChange={(e) =>
@@ -1265,7 +1265,7 @@ export function DmxWorkspace({
                           profile: e.target.value as DmxFixtureProfile,
                         })
                       }
-                      className="h-8 w-full rounded border border-[#222B36] bg-[#090C10] px-1.5 text-xs text-[#E2E8F0] focus:border-blue-500 focus:outline-none"
+                      className="h-8 w-full rounded border border-studio-border bg-studio-bg px-1.5 text-xs text-studio-body focus:border-blue-500 focus:outline-none"
                     >
                       {(Object.keys(DMX_PROFILE_LABELS) as DmxFixtureProfile[]).map((prof) => (
                         <option key={prof} value={prof}>
@@ -1276,9 +1276,9 @@ export function DmxWorkspace({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-[#1E2632] pt-2">
-                  <span className="font-mono text-xs text-blue-300">{channelRangeLabel(zone)}</span>
-                  <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[#8A96A6]">
+                <div className="flex items-center justify-between border-t border-studio-border-subtle pt-2">
+                  <span className="font-mono text-xs text-blue-700 dark:text-blue-300">{channelRangeLabel(zone)}</span>
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs text-studio-muted">
                     <input
                       type="checkbox"
                       checked={zone.enabled}
@@ -1299,8 +1299,8 @@ export function DmxWorkspace({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-white">Movimentos &amp; Chases Automáticos</h2>
-              <p className="text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Movimentos &amp; Chases Automáticos</h2>
+              <p className="text-xs text-studio-muted">
                 Crie efeitos em loop sincronizados por BPM (arco-íris, pulso de cor, ondas e strobe sweep) para animar o palco.
               </p>
             </div>
@@ -1309,35 +1309,35 @@ export function DmxWorkspace({
           {/* Add Chase Form */}
           <form
             onSubmit={handleAddChase}
-            className="grid grid-cols-1 gap-3 rounded-xl border border-[#222B36] bg-[#0D1117] p-4 sm:grid-cols-4"
+            className="grid grid-cols-1 gap-3 rounded-xl border border-studio-border bg-studio-panel p-4 sm:grid-cols-4"
           >
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">Nome do Chase</label>
+              <label className="mb-1 block text-xs font-medium text-studio-body">Nome do Chase</label>
               <input
                 type="text"
                 value={newChaseName}
                 onChange={(e) => setNewChaseName(e.target.value)}
                 placeholder="ex: Rainbow Louvor Rápido"
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">Velocidade (BPM)</label>
+              <label className="mb-1 block text-xs font-medium text-studio-body">Velocidade (BPM)</label>
               <input
                 type="number"
                 min={40}
                 max={220}
                 value={newChaseBpm}
                 onChange={(e) => setNewChaseBpm(Number(e.target.value) || 120)}
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white tabular-nums focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">Efeito de Movimento</label>
+              <label className="mb-1 block text-xs font-medium text-studio-body">Efeito de Movimento</label>
               <select
                 value={newChaseEffect}
                 onChange={(e) => setNewChaseEffect(e.target.value as DmxChase['effect'])}
-                className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
               >
                 <option value="rainbow">Ciclo Arco-Íris (Rainbow)</option>
                 <option value="pulse">Pulso de Intensidade (Pulse)</option>
@@ -1364,39 +1364,39 @@ export function DmxWorkspace({
                 <div
                   key={chase.id}
                   className={`rounded-xl border p-4 space-y-3 transition-colors ${
-                    active ? 'border-blue-500 bg-[#141D2B]' : 'border-[#222B36] bg-[#0D1117]'
+                    active ? 'border-blue-500 bg-studio-elevated' : 'border-studio-border bg-studio-panel'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-white truncate">{chase.name}</span>
+                    <span className="text-sm font-semibold text-studio-text truncate">{chase.name}</span>
                     <button
                       type="button"
                       onClick={() => handleDeleteChase(chase.id)}
                       title="Excluir chase"
-                      className="flex h-7 w-7 items-center justify-center rounded border border-[#222B36] bg-[#090C10] text-[#8A96A6] hover:text-rose-400"
+                      className="flex h-7 w-7 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:text-rose-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs text-[#8A96A6]">
-                    <span>Efeito: <strong className="text-white uppercase">{chase.effect}</strong></span>
-                    <span className="font-mono text-blue-300">{chase.speedBpm} BPM</span>
+                  <div className="flex items-center justify-between text-xs text-studio-muted">
+                    <span>Efeito: <strong className="text-studio-text uppercase">{chase.effect}</strong></span>
+                    <span className="font-mono text-blue-700 dark:text-blue-300">{chase.speedBpm} BPM</span>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-[#1E2632] pt-2">
+                  <div className="flex items-center justify-between border-t border-studio-border-subtle pt-2">
                     <button
                       type="button"
                       onClick={() => handleToggleChase(chase.id)}
                       className={`flex h-8 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-blue-600 text-white'
-                          : 'border border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:bg-[#171E27]'
+                          : 'border border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
                       }`}
                     >
                       {active ? 'Chase Rodando' : 'Disparar Chase'}
                     </button>
-                    <span className="font-mono text-[10px] text-[#64748B]">
+                    <span className="font-mono text-[10px] text-studio-subtle">
                       {active ? 'Ativo 60Hz' : 'Em espera'}
                     </span>
                   </div>
@@ -1412,8 +1412,8 @@ export function DmxWorkspace({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-white">Controle MIDI, Controladores Bluetooth &amp; MIDI Learn</h2>
-              <p className="text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Controle MIDI, Controladores Bluetooth &amp; MIDI Learn</h2>
+              <p className="text-xs text-studio-muted">
                 Conecte pedaleiras, teclados ou pads MIDI (USB ou Bluetooth MIDI pareados pelo sistema) e mapeie qualquer função.
               </p>
             </div>
@@ -1426,7 +1426,7 @@ export function DmxWorkspace({
                 <Radio className="h-4 w-4" />
                 {midiRuntime.permissionGranted ? 'Reconectar / Atualizar Dispositivos' : 'Ativar Acesso MIDI'}
               </button>
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#222B36] bg-[#0D1117] px-3.5 py-2 text-xs font-medium text-white">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-studio-border bg-studio-panel px-3.5 py-2 text-xs font-medium text-studio-text">
                 <input
                   type="checkbox"
                   checked={config.midiEnabled}
@@ -1440,34 +1440,34 @@ export function DmxWorkspace({
 
           {/* Connected Devices & Live Message Monitor */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="rounded-xl border border-[#222B36] bg-[#0D1117] p-5 space-y-3">
-              <h3 className="text-xs font-semibold text-white uppercase tracking-wider">Dispositivos Conectados (USB / Bluetooth)</h3>
+            <div className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-3">
+              <h3 className="text-xs font-semibold text-studio-text uppercase tracking-wider">Dispositivos Conectados (USB / Bluetooth)</h3>
               {midiRuntime.devices.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#222B36] bg-[#090C10] p-6 text-center text-xs text-[#64748B]">
+                <div className="rounded-lg border border-dashed border-studio-border bg-studio-bg p-6 text-center text-xs text-studio-subtle">
                   Nenhum dispositivo MIDI detectado. Conecte sua controladora USB ou pareie seu teclado/pedal Bluetooth nas configurações do sistema operacional e clique em “Ativar Acesso MIDI”.
                 </div>
               ) : (
                 <div className="space-y-2">
                   {midiRuntime.devices.map((dev) => (
-                    <div key={dev.id} className="flex items-center justify-between rounded-lg border border-[#222B36] bg-[#090C10] p-3 text-xs">
+                    <div key={dev.id} className="flex items-center justify-between rounded-lg border border-studio-border bg-studio-bg p-3 text-xs">
                       <div>
-                        <div className="font-semibold text-white">{dev.name}</div>
-                        <div className="text-[10px] text-[#8A96A6]">{dev.manufacturer || 'MIDI Input'} · {dev.state}</div>
+                        <div className="font-semibold text-studio-text">{dev.name}</div>
+                        <div className="text-[10px] text-studio-muted">{dev.manufacturer || 'MIDI Input'} · {dev.state}</div>
                       </div>
-                      <span className="rounded bg-emerald-500/15 px-2 py-1 font-mono text-[10px] text-emerald-300">Conectado</span>
+                      <span className="rounded bg-emerald-500/15 px-2 py-1 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">Conectado</span>
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="rounded-xl border border-[#222B36] bg-[#0D1117] p-5 space-y-3">
-              <h3 className="text-xs font-semibold text-white uppercase tracking-wider">Monitor de Mensagens MIDI ao Vivo</h3>
-              <div className="rounded-lg border border-[#222B36] bg-[#090C10] p-4 font-mono text-xs text-blue-300">
+            <div className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-3">
+              <h3 className="text-xs font-semibold text-studio-text uppercase tracking-wider">Monitor de Mensagens MIDI ao Vivo</h3>
+              <div className="rounded-lg border border-studio-border bg-studio-bg p-4 font-mono text-xs text-blue-700 dark:text-blue-300">
                 {midiRuntime.lastMessage ? (
-                  <div>Última mensagem recebida: <strong className="text-white">{midiRuntime.lastMessage}</strong></div>
+                  <div>Última mensagem recebida: <strong className="text-studio-text">{midiRuntime.lastMessage}</strong></div>
                 ) : (
-                  <div className="text-[#64748B]">Aguardando sinal MIDI (pressione uma tecla ou gire um knob)...</div>
+                  <div className="text-studio-subtle">Aguardando sinal MIDI (pressione uma tecla ou gire um knob)...</div>
                 )}
                 {midiRuntime.learningKey && (
                   <div className="mt-2 text-amber-400 font-semibold animate-pulse">
@@ -1479,8 +1479,8 @@ export function DmxWorkspace({
           </div>
 
           {/* MIDI Learn Mapping Table */}
-          <div className="rounded-xl border border-[#222B36] bg-[#0D1117] p-5 space-y-4">
-            <h3 className="text-sm font-semibold text-white">Mapeamento de Funções (MIDI Learn)</h3>
+          <div className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-4">
+            <h3 className="text-sm font-semibold text-studio-text">Mapeamento de Funções (MIDI Learn)</h3>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {ALL_LEARNABLE_ACTIONS.map((act) => {
                 const mapping = midiMappings[act.id];
@@ -1491,12 +1491,12 @@ export function DmxWorkspace({
                     className={`flex items-center justify-between gap-3 rounded-lg border p-3.5 transition-colors ${
                       isLearning
                         ? 'border-amber-500 bg-amber-500/15 text-white'
-                        : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1]'
+                        : 'border-studio-border bg-studio-bg text-studio-body'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-semibold text-white">{act.label}</div>
-                      <div className="mt-0.5 font-mono text-[10px] text-[#8A96A6]">
+                      <div className="truncate text-xs font-semibold text-studio-text">{act.label}</div>
+                      <div className="mt-0.5 font-mono text-[10px] text-studio-muted">
                         {mapping ? `${mapping.type.toUpperCase()} #${mapping.number}` : 'Não mapeado'}
                       </div>
                     </div>
@@ -1529,7 +1529,7 @@ export function DmxWorkspace({
                         className={`h-7 rounded px-3 text-xs font-semibold transition-colors ${
                           isLearning
                             ? 'bg-amber-600 text-white animate-pulse'
-                            : 'border border-[#222B36] bg-[#11161D] text-white hover:bg-[#171E27]'
+                            : 'border border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
                         }`}
                       >
                         {isLearning ? 'Gravando...' : 'MIDI Learn'}
@@ -1548,8 +1548,8 @@ export function DmxWorkspace({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-white">Exportação e Importação para IA &amp; PDF</h2>
-              <p className="text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Exportação e Importação para IA &amp; PDF</h2>
+              <p className="text-xs text-studio-muted">
                 Exporte seu palco DMX completo em formato Markdown otimizado para IAs (ChatGPT, Claude, Gemini) ou gere um relatório técnico em PDF.
               </p>
             </div>
@@ -1565,7 +1565,7 @@ export function DmxWorkspace({
               <button
                 type="button"
                 onClick={() => printDmxPdfReport(config)}
-                className="flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#11161D] px-4 text-xs font-semibold text-[#CBD5E1] hover:bg-[#171E27] hover:text-white"
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-4 text-xs font-semibold text-studio-body hover:bg-studio-elevated hover:text-studio-text"
               >
                 <Printer className="h-4 w-4 text-blue-400" />
                 Imprimir / Salvar PDF Técnico
@@ -1575,9 +1575,9 @@ export function DmxWorkspace({
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Markdown Preview Box */}
-            <div className="rounded-xl border border-[#222B36] bg-[#0D1117] p-5 space-y-3">
+            <div className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 text-xs font-semibold text-white">
+                <span className="flex items-center gap-2 text-xs font-semibold text-studio-text">
                   <FileText className="h-4 w-4 text-blue-400" />
                   Visualização do Markdown Atual
                 </span>
@@ -1595,14 +1595,14 @@ export function DmxWorkspace({
               <textarea
                 readOnly
                 value={exportDmxMarkdown(config)}
-                className="h-64 w-full rounded-lg border border-[#222B36] bg-[#090C10] p-3 font-mono text-[11px] text-[#CBD5E1] focus:outline-none resize-none"
+                className="h-64 w-full rounded-lg border border-studio-border bg-studio-bg p-3 font-mono text-[11px] text-studio-body focus:outline-none resize-none"
               />
             </div>
 
             {/* Import Box */}
-            <div className="rounded-xl border border-[#222B36] bg-[#0D1117] p-5 space-y-3">
+            <div className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 text-xs font-semibold text-white">
+                <span className="flex items-center gap-2 text-xs font-semibold text-studio-text">
                   <Upload className="h-4 w-4 text-emerald-400" />
                   Importar Configuração da IA (.md / .json)
                 </span>
@@ -1633,7 +1633,7 @@ export function DmxWorkspace({
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
                 placeholder="Cole aqui o Markdown gerado pela IA ou a estrutura JSON do palco DMX..."
-                className="h-40 w-full rounded-lg border border-[#222B36] bg-[#090C10] p-3 font-mono text-[11px] text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none resize-none"
+                className="h-40 w-full rounded-lg border border-studio-border bg-studio-bg p-3 font-mono text-[11px] text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none resize-none"
               />
 
               {importStatus && (

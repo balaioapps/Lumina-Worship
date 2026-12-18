@@ -535,22 +535,22 @@ export function BibleWorkspace({
   const liveBible = liveState.content.kind === 'bible' ? liveState.content : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-[#090C10]">
+    <div className="flex h-full min-h-0 flex-1 flex-col bg-studio-bg">
       {/* Top Bible Command Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117] px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border bg-studio-panel px-5 py-3">
         <form
           onSubmit={handleQuickSearchSubmit}
           className="flex min-w-[260px] flex-1 items-center gap-2"
         >
           <div className="relative flex-1 max-w-lg">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-subtle" />
             <input
               ref={quickInputRef}
               type="text"
               value={quickQuery}
               onChange={(e) => setQuickQuery(e.target.value)}
               placeholder="Ir direto (ex: Jo 3 16, Sl 119 105, Rm 8:28-30) ou buscar palavra..."
-              className="h-10 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-9 pr-8 text-sm text-[#F3F6FA] placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+              className="h-10 w-full rounded-lg border border-studio-border bg-studio-bg pl-9 pr-8 text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
             />
             {quickQuery && (
               <button
@@ -562,7 +562,7 @@ export function BibleWorkspace({
                   setError(null);
                   quickInputRef.current?.focus();
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-studio-subtle hover:text-studio-text"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -599,7 +599,7 @@ export function BibleWorkspace({
                 setKeywordResults(null);
                 setQuickQuery('');
               }}
-              className="h-10 whitespace-nowrap rounded-lg border border-[#222B36] px-3 text-xs text-[#CBD5E1] hover:bg-[#171E27]"
+              className="h-10 whitespace-nowrap rounded-lg border border-studio-border px-3 text-xs text-studio-body hover:bg-studio-elevated"
             >
               Voltar ao capítulo
             </button>
@@ -608,7 +608,7 @@ export function BibleWorkspace({
 
         {/* Live Translation Switcher + Tools */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-[#090C10] p-1">
+          <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-studio-bg p-1">
             {PRIMARY_BIBLE_TRANSLATIONS.map((tr) => {
               const active = translation === tr.id;
               return (
@@ -618,7 +618,7 @@ export function BibleWorkspace({
                   title={tr.full}
                   onClick={() => handleTranslationSwitch(tr.id)}
                   className={`h-7 rounded-md px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    active ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+                    active ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
                   }`}
                 >
                   {tr.label}
@@ -636,14 +636,14 @@ export function BibleWorkspace({
               className={`h-7 rounded-md px-1.5 text-xs font-semibold transition-colors focus:outline-none ${
                 EXTRA_BIBLE_TRANSLATIONS.some((t) => t.id === translation)
                   ? 'bg-blue-600 text-white'
-                  : 'bg-transparent text-[#8A96A6] hover:text-white'
+                  : 'bg-transparent text-studio-muted hover:text-studio-text'
               }`}
             >
-              <option value="" className="bg-[#0D1117] text-[#94A3B8]">
+              <option value="" className="bg-studio-panel text-studio-muted">
                 + Versões
               </option>
               {EXTRA_BIBLE_TRANSLATIONS.map((tr) => (
-                <option key={tr.id} value={tr.id} className="bg-[#0D1117] text-white">
+                <option key={tr.id} value={tr.id} className="bg-studio-panel text-studio-text">
                   {tr.label} · {tr.full}
                 </option>
               ))}
@@ -658,8 +658,8 @@ export function BibleWorkspace({
                 title="Dividir automaticamente versículos extensos em partes menores e confortáveis para o telão"
                 className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
                   liveState.settings.autoSplitLongVerses
-                    ? 'border-blue-500/60 bg-blue-600/20 text-blue-200'
-                    : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                    ? 'border-blue-500/60 bg-blue-600/20 text-blue-800 dark:text-blue-200'
+                    : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated'
                 }`}
               >
                 <SplitSquareHorizontal className="h-3.5 w-3.5" />
@@ -672,8 +672,8 @@ export function BibleWorkspace({
                 title="Projetar duas traduções da Bíblia lado a lado no telão"
                 className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
                   compareMode
-                    ? 'border-blue-500/60 bg-blue-600/20 text-blue-200'
-                    : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                    ? 'border-blue-500/60 bg-blue-600/20 text-blue-800 dark:text-blue-200'
+                    : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated'
                 }`}
               >
                 <Columns2 className="h-3.5 w-3.5" />
@@ -685,7 +685,7 @@ export function BibleWorkspace({
                   value={secondaryTranslation}
                   onChange={(e) => handleSecondarySwitch(e.target.value as BibleTranslation)}
                   aria-label="Segunda tradução lado a lado"
-                  className="h-9 rounded-lg border border-blue-500/40 bg-[#090C10] px-2.5 text-xs font-semibold text-blue-300 focus:border-blue-500 focus:outline-none"
+                  className="h-9 rounded-lg border border-blue-500/40 bg-studio-bg px-2.5 text-xs font-semibold text-blue-700 dark:text-blue-300 focus:border-blue-500 focus:outline-none"
                 >
                   {TRANSLATIONS.filter((t) => t.id !== translation).map((tr) => (
                     <option key={tr.id} value={tr.id}>
@@ -699,12 +699,12 @@ export function BibleWorkspace({
                 type="button"
                 onClick={() => setOfflineModalOpen(true)}
                 title="Baixar Bíblias completas para leitura e busca 100% offline"
-                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-blue-500/50 hover:bg-[#171E27] hover:text-white"
+                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs font-medium text-studio-body transition-colors hover:border-blue-500/50 hover:bg-studio-elevated hover:text-studio-text"
               >
                 <HardDriveDownload className="h-3.5 w-3.5 text-blue-400" />
                 Offline
                 {offlineReadyCount > 0 && (
-                  <span className="font-mono text-[11px] font-bold text-blue-300 tabular-nums">
+                  <span className="font-mono text-[11px] font-bold text-blue-700 dark:text-blue-300 tabular-nums">
                     ({offlineReadyCount})
                   </span>
                 )}
@@ -718,17 +718,17 @@ export function BibleWorkspace({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Collapsible Left Book & Chapter Navigator */}
         {sidebarOpen && (
-          <aside className="flex w-[268px] shrink-0 flex-col border-r border-[#222B36] bg-[#0D1117] xl:w-[292px]">
+          <aside className="flex w-[238px] shrink-0 flex-col border-r border-studio-border bg-studio-panel xl:w-[278px]">
             {/* Navigator Mode Switch: Livros vs Capítulos vs Favoritos */}
-            <div className="border-b border-[#222B36] p-3">
-              <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#090C10] p-1 text-xs">
+            <div className="border-b border-studio-border p-3">
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-studio-bg p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setNavTab('books')}
                   className={`h-8 rounded-md font-semibold transition-colors ${
                     navTab === 'books'
                       ? 'bg-blue-600 text-white'
-                      : 'text-[#8A96A6] hover:text-white'
+                      : 'text-studio-muted hover:text-studio-text'
                   }`}
                 >
                   Livros
@@ -739,7 +739,7 @@ export function BibleWorkspace({
                   className={`h-8 rounded-md font-semibold transition-colors ${
                     navTab === 'chapters'
                       ? 'bg-blue-600 text-white'
-                      : 'text-[#8A96A6] hover:text-white'
+                      : 'text-studio-muted hover:text-studio-text'
                   }`}
                 >
                   Cap. ({activeBook.chapters})
@@ -750,7 +750,7 @@ export function BibleWorkspace({
                   className={`flex h-8 items-center justify-center gap-1 rounded-md font-semibold transition-colors ${
                     navTab === 'favorites'
                       ? 'bg-amber-500 text-slate-950'
-                      : 'text-amber-300/90 hover:text-amber-200'
+                      : 'text-amber-700 dark:text-amber-300/90 hover:text-amber-900 dark:text-amber-200'
                   }`}
                 >
                   <Star
@@ -770,7 +770,7 @@ export function BibleWorkspace({
 
               {navTab === 'books' ? (
                 <div className="mt-2.5 space-y-2">
-                  <div className="grid grid-cols-4 gap-1 rounded-md bg-[#090C10] p-0.5 text-[11px]">
+                  <div className="grid grid-cols-4 gap-1 rounded-md bg-studio-bg p-0.5 text-[11px]">
                     {(['ALL', 'AT', 'NT', 'FAV'] as const).map((t) => (
                       <button
                         key={t}
@@ -779,9 +779,9 @@ export function BibleWorkspace({
                         className={`flex h-7 items-center justify-center gap-0.5 rounded font-medium transition-colors ${
                           testamentFilter === t
                             ? t === 'FAV'
-                              ? 'bg-amber-500/25 text-amber-200'
-                              : 'bg-[#1B2430] text-white'
-                            : 'text-[#8A96A6] hover:text-white'
+                              ? 'bg-amber-500/25 text-amber-900 dark:text-amber-200'
+                              : 'bg-studio-elevated text-studio-text'
+                            : 'text-studio-muted hover:text-studio-text'
                         }`}
                       >
                         {t === 'FAV' ? (
@@ -802,14 +802,14 @@ export function BibleWorkspace({
                       value={bookFilter}
                       onChange={(e) => setBookFilter(e.target.value)}
                       placeholder="Filtrar livro (ex: Salmos, Jo)..."
-                      className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 pr-7 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                      className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 pr-7 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                     />
                     {bookFilter && (
                       <button
                         type="button"
                         aria-label="Limpar filtro de livros"
                         onClick={() => setBookFilter('')}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-studio-subtle hover:text-studio-text"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -817,23 +817,23 @@ export function BibleWorkspace({
                   </div>
                 </div>
               ) : navTab === 'chapters' ? (
-                <div className="mt-2.5 flex items-center justify-between rounded-lg border border-[#222B36] bg-[#090C10] px-3 py-2">
+                <div className="mt-2.5 flex items-center justify-between rounded-lg border border-studio-border bg-studio-bg px-3 py-2">
                   <div className="min-w-0">
-                    <div className="truncate text-xs font-bold text-white">{activeBook.name}</div>
-                    <div className="text-[11px] text-[#8A96A6]">
+                    <div className="truncate text-xs font-bold text-studio-text">{activeBook.name}</div>
+                    <div className="text-[11px] text-studio-muted">
                       Capítulo {chapter} de {activeBook.chapters}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setNavTab('books')}
-                    className="shrink-0 text-xs font-medium text-blue-400 hover:text-blue-300"
+                    className="shrink-0 text-xs font-medium text-blue-400 hover:text-blue-700 dark:text-blue-300"
                   >
                     Trocar livro
                   </button>
                 </div>
               ) : (
-                <div className="mt-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200/90">
+                <div className="mt-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200/90">
                   Livros e versículos favoritados para acesso imediato durante o culto.
                 </div>
               )}
@@ -843,7 +843,7 @@ export function BibleWorkspace({
             {navTab === 'books' ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
                 {filteredBooks.length === 0 ? (
-                  <div className="p-5 text-center text-xs text-[#8A96A6]">
+                  <div className="p-5 text-center text-xs text-studio-muted">
                     {testamentFilter === 'FAV'
                       ? 'Nenhum livro favoritado ainda. Clique na estrela ao lado de qualquer livro.'
                       : 'Nenhum livro encontrado.'}
@@ -881,8 +881,8 @@ export function BibleWorkspace({
                           }}
                           className={`group flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
                             active
-                              ? 'bg-blue-600/20 font-semibold text-blue-200 ring-1 ring-inset ring-blue-500/40'
-                              : 'text-[#CBD5E1] hover:bg-[#151C26] hover:text-white'
+                              ? 'bg-blue-600/20 font-semibold text-blue-800 dark:text-blue-200 ring-1 ring-inset ring-blue-500/40'
+                              : 'text-studio-body hover:bg-studio-hover hover:text-studio-text'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2">
@@ -898,17 +898,17 @@ export function BibleWorkspace({
                               className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-opacity ${
                                 isFav
                                   ? 'text-amber-400 opacity-100'
-                                  : 'text-[#64748B] opacity-0 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                                  : 'text-studio-subtle opacity-0 hover:text-amber-700 dark:text-amber-300 group-hover:opacity-100 focus:opacity-100'
                               }`}
                             >
                               <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
                             </button>
-                            <span className="w-8 shrink-0 font-mono text-[11px] font-semibold text-[#64748B]">
+                            <span className="w-8 shrink-0 font-mono text-[11px] font-semibold text-studio-subtle">
                               {book.abbrev}
                             </span>
                             <span className="truncate">{book.name}</span>
                           </span>
-                          <span className="ml-2 shrink-0 font-mono text-[11px] text-[#64748B] tabular-nums">
+                          <span className="ml-2 shrink-0 font-mono text-[11px] text-studio-subtle tabular-nums">
                             {book.chapters}
                           </span>
                         </div>
@@ -935,7 +935,7 @@ export function BibleWorkspace({
                         className={`flex h-10 items-center justify-center rounded-lg font-mono text-sm tabular-nums transition-colors ${
                           active
                             ? 'bg-blue-600 font-bold text-white shadow'
-                            : 'bg-[#131922] text-[#CBD5E1] hover:bg-[#1D2735] hover:text-white'
+                            : 'bg-studio-elevated text-studio-body hover:bg-studio-hover hover:text-studio-text'
                         }`}
                       >
                         {ch}
@@ -948,7 +948,7 @@ export function BibleWorkspace({
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
                 {favorites.bibleBooks.length > 0 && (
                   <div>
-                    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8A96A6]">
+                    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-studio-muted">
                       Livros Favoritos
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -964,7 +964,7 @@ export function BibleWorkspace({
                               setChapter(1);
                               setNavTab('chapters');
                             }}
-                            className="flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+                            className="flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-900 dark:text-amber-200 hover:bg-amber-500/20"
                           >
                             <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
                             {b.name}
@@ -976,11 +976,11 @@ export function BibleWorkspace({
                 )}
 
                 <div>
-                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8A96A6]">
+                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-studio-muted">
                     Versículos Favoritos ({favorites.bibleVerses.length})
                   </div>
                   {favorites.bibleVerses.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-[#222B36] bg-[#090C10] p-4 text-center text-xs text-[#8A96A6]">
+                    <div className="rounded-lg border border-dashed border-studio-border bg-studio-bg p-4 text-center text-xs text-studio-muted">
                       Clique na estrela (★) em qualquer versículo para salvá-lo aqui.
                     </div>
                   ) : (
@@ -988,10 +988,10 @@ export function BibleWorkspace({
                       {favorites.bibleVerses.map((fav) => (
                         <div
                           key={fav.id}
-                          className="rounded-lg border border-[#222B36] bg-[#11161D] p-2.5"
+                          className="rounded-lg border border-studio-border bg-studio-surface p-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-amber-300">
+                            <span className="text-xs font-bold text-amber-700 dark:text-amber-300">
                               {fav.bookName} {fav.chapter}:{fav.verse}
                             </span>
                             <button
@@ -1003,7 +1003,7 @@ export function BibleWorkspace({
                               <Star className="h-3.5 w-3.5 fill-amber-400" />
                             </button>
                           </div>
-                          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#CBD5E1]">
+                          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-studio-body">
                             {fav.text}
                           </p>
                           <div className="mt-2 flex items-center gap-1.5">
@@ -1035,7 +1035,7 @@ export function BibleWorkspace({
                                   project: false,
                                 });
                               }}
-                              className="rounded-md border border-[#222B36] bg-[#090C10] px-2 py-1 text-[11px] text-[#CBD5E1] hover:text-white"
+                              className="rounded-md border border-studio-border bg-studio-bg px-2 py-1 text-[11px] text-studio-body hover:text-studio-text"
                             >
                               Abrir
                             </button>
@@ -1050,8 +1050,8 @@ export function BibleWorkspace({
 
             {/* Recent Passages Quick Return */}
             {recentPassages.length > 0 && (
-              <div className="border-t border-[#222B36] bg-[#0B0F14] p-2.5">
-                <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-medium text-[#8A96A6]">
+              <div className="border-t border-studio-border bg-studio-rail p-2.5">
+                <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-medium text-studio-muted">
                   <Clock className="h-3 w-3" />
                   Recentes
                 </div>
@@ -1074,7 +1074,7 @@ export function BibleWorkspace({
                             });
                           }
                         }}
-                        className="rounded-md border border-[#222B36] bg-[#11161D] px-2 py-1 font-mono text-[11px] text-[#CBD5E1] transition-colors hover:border-blue-500/50 hover:text-white"
+                        className="rounded-md border border-studio-border bg-studio-surface px-2 py-1 font-mono text-[11px] text-studio-body transition-colors hover:border-blue-500/50 hover:text-studio-text"
                       >
                         {b.abbrev} {rec.chapter}
                         {rec.verse ? `:${rec.verse}` : ''}
@@ -1088,15 +1088,15 @@ export function BibleWorkspace({
         )}
 
         {/* Wide, Spacious Verse Stage */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#090C10]">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-studio-bg">
           {/* Chapter Header + Prev/Next + In-Chapter Quick Filter */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117] px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border bg-studio-panel px-5 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setSidebarOpen((v) => !v)}
                 title={sidebarOpen ? 'Recolher menu de livros para ampliar os versículos' : 'Mostrar livros e capítulos'}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#CBD5E1] transition-colors hover:border-[#364457] hover:text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-body transition-colors hover:border-studio-muted/50 hover:text-studio-text"
               >
                 {sidebarOpen ? (
                   <PanelLeftClose className="h-4 w-4" />
@@ -1109,7 +1109,7 @@ export function BibleWorkspace({
 
               {keywordResults !== null ? (
                 <div className="min-w-0">
-                  <span className="text-sm font-bold text-white">
+                  <span className="text-sm font-bold text-studio-text">
                     Resultados para “{quickQuery}” ({keywordResults.length})
                   </span>
                 </div>
@@ -1121,7 +1121,7 @@ export function BibleWorkspace({
                       setSidebarOpen(true);
                       setNavTab('books');
                     }}
-                    className="rounded-md px-1.5 py-0.5 text-base font-bold text-white transition-colors hover:bg-[#171E27]"
+                    className="rounded-md px-1.5 py-0.5 text-base font-bold text-studio-text transition-colors hover:bg-studio-elevated"
                   >
                     {activeBook.name}
                   </button>
@@ -1131,11 +1131,11 @@ export function BibleWorkspace({
                       setSidebarOpen(true);
                       setNavTab('chapters');
                     }}
-                    className="rounded-md bg-[#171E27] px-2 py-0.5 font-mono text-sm font-bold text-blue-300 transition-colors hover:bg-blue-600 hover:text-white tabular-nums"
+                    className="rounded-md bg-studio-elevated px-2 py-0.5 font-mono text-sm font-bold text-blue-300 transition-colors hover:bg-blue-600 hover:text-white tabular-nums"
                   >
                     {chapter}
                   </button>
-                  <span className="text-xs text-[#8A96A6]">
+                  <span className="text-xs text-studio-muted">
                     · {compareMode ? `${translation} + ${secondaryTranslation}` : translation}
                     {verses.length > 0 ? ` · ${verses.length} vers.` : ''}
                   </span>
@@ -1150,7 +1150,7 @@ export function BibleWorkspace({
                         setSelectedRangeStart(null);
                       }}
                       title="Capítulo anterior"
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27] hover:text-white disabled:opacity-35"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text disabled:opacity-35"
                     >
                       <ChevronLeft className="h-4 w-4" />
                     </button>
@@ -1162,7 +1162,7 @@ export function BibleWorkspace({
                         setSelectedRangeStart(null);
                       }}
                       title="Próximo capítulo"
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27] hover:text-white disabled:opacity-35"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text disabled:opacity-35"
                     >
                       <ChevronRight className="h-4 w-4" />
                     </button>
@@ -1180,14 +1180,14 @@ export function BibleWorkspace({
                     onChange={(e) => setChapterFilter(e.target.value)}
                     onKeyDown={handleChapterFilterKeyDown}
                     placeholder="Ir ao nº ou filtrar texto..."
-                    className="h-8 w-48 rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 pr-7 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                    className="h-8 w-48 rounded-lg border border-studio-border bg-studio-bg px-2.5 pr-7 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                   />
                   {chapterFilter && (
                     <button
                       type="button"
                       aria-label="Limpar filtro do capítulo"
                       onClick={() => setChapterFilter('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-studio-subtle hover:text-studio-text"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1200,8 +1200,8 @@ export function BibleWorkspace({
                   title="Expandir ou recolher grade completa de versículos"
                   className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
                     verseGridExpanded
-                      ? 'border-blue-500/60 bg-blue-600/20 text-blue-200'
-                      : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:text-white'
+                      ? 'border-blue-500/60 bg-blue-600/20 text-blue-800 dark:text-blue-200'
+                      : 'border-studio-border bg-studio-surface text-studio-body hover:text-studio-text'
                   }`}
                 >
                   <Grid3X3 className="h-3.5 w-3.5" />
@@ -1213,8 +1213,8 @@ export function BibleWorkspace({
 
           {/* Fast Verse-Number Quick Jump Strip / Expandable Grid */}
           {!loading && !error && keywordResults === null && verses.length > 0 && (
-            <div className="border-b border-[#1A222D] bg-[#0B0F14] px-5 py-2.5">
-              <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#8A96A6]">
+            <div className="border-b border-studio-border-subtle bg-studio-rail px-5 py-2.5">
+              <div className="mb-1.5 flex items-center justify-between text-[11px] text-studio-muted">
                 <span>
                   Pulo rápido de versículo — clique para localizar · duplo clique para projetar direto
                 </span>
@@ -1255,8 +1255,8 @@ export function BibleWorkspace({
                         isLive
                           ? 'bg-blue-600 text-white shadow'
                           : isFocused
-                            ? 'border border-blue-400 bg-blue-500/20 text-blue-200'
-                            : 'bg-[#131922] text-[#CBD5E1] hover:bg-[#1E2937] hover:text-white'
+                            ? 'border border-blue-400 bg-blue-500/20 text-blue-800 dark:text-blue-200'
+                            : 'bg-studio-elevated text-studio-body hover:bg-studio-hover hover:text-studio-text'
                       }`}
                     >
                       {v.verse}
@@ -1272,13 +1272,13 @@ export function BibleWorkspace({
             {loading && (
               <div className="space-y-3">
                 {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <div key={n} className="h-16 animate-pulse rounded-xl bg-[#11161D]" />
+                  <div key={n} className="h-16 animate-pulse rounded-xl bg-studio-surface" />
                 ))}
               </div>
             )}
 
             {!loading && error && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
                 {error}
               </div>
             )}
@@ -1286,7 +1286,7 @@ export function BibleWorkspace({
             {!loading && keywordResults !== null && (
               <div className="space-y-2.5">
                 {keywordResults.length === 0 ? (
-                  <div className="p-10 text-center text-sm text-[#64748B]">
+                  <div className="p-10 text-center text-sm text-studio-subtle">
                     Nenhum versículo encontrado para essa palavra.
                   </div>
                 ) : (
@@ -1295,7 +1295,7 @@ export function BibleWorkspace({
                     return (
                       <div
                         key={`${res.bookId}-${res.chapter}-${res.verse}-${idx}`}
-                        className="group flex flex-col gap-2 rounded-xl border border-[#1B222D] bg-[#11161D] p-4 transition-colors hover:border-blue-500/50 hover:bg-[#151C26]"
+                        className="group flex flex-col gap-2 rounded-xl border border-studio-border-subtle bg-studio-surface p-4 transition-colors hover:border-blue-500/50 hover:bg-studio-hover"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-blue-400">
@@ -1314,7 +1314,7 @@ export function BibleWorkspace({
                                   project: false,
                                 });
                               }}
-                              className="rounded-md border border-[#263140] bg-[#0D1117] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] hover:text-white"
+                              className="rounded-md border border-studio-border bg-studio-panel px-2.5 py-1 text-[11px] font-medium text-studio-body hover:text-studio-text"
                             >
                               Abrir capítulo
                             </button>
@@ -1338,7 +1338,7 @@ export function BibleWorkspace({
                             </button>
                           </div>
                         </div>
-                        <p className="text-[15px] leading-relaxed text-[#E2E8F0]">{res.text}</p>
+                        <p className="text-[15px] leading-relaxed text-studio-body">{res.text}</p>
                       </div>
                     );
                   })
@@ -1349,7 +1349,7 @@ export function BibleWorkspace({
             {!loading && !error && keywordResults === null && (
               <div className="space-y-2.5">
                 {displayedVerses.length === 0 ? (
-                  <div className="rounded-xl border border-[#1B222D] bg-[#11161D] p-8 text-center text-sm text-[#8A96A6]">
+                  <div className="rounded-xl border border-studio-border-subtle bg-studio-surface p-8 text-center text-sm text-studio-muted">
                     Nenhum versículo corresponde a “{chapterFilter}” neste capítulo.
                   </div>
                 ) : (
@@ -1392,8 +1392,8 @@ export function BibleWorkspace({
                           isLive
                             ? 'border-blue-500 bg-blue-600/20 text-white shadow-sm shadow-blue-950/50'
                             : isFocused
-                              ? 'border-blue-400/70 bg-[#152030] text-white'
-                              : 'border-[#1B222D] bg-[#11161D] text-[#E2E8F0] hover:border-[#2F3D50] hover:bg-[#151C26]'
+                              ? 'border-blue-400/70 bg-blue-500/12 text-white'
+                              : 'border-studio-border-subtle bg-studio-surface text-studio-body hover:border-studio-muted/50 hover:bg-studio-hover'
                         }`}
                       >
                         <span
@@ -1401,8 +1401,8 @@ export function BibleWorkspace({
                             isLive
                               ? 'bg-blue-600 text-white'
                               : isFocused
-                                ? 'bg-blue-500/25 text-blue-200'
-                                : 'bg-[#0B0F14] text-[#8A96A6] group-hover:text-white'
+                                ? 'bg-blue-500/25 text-blue-800 dark:text-blue-200'
+                                : 'bg-studio-rail text-studio-muted group-hover:text-studio-text'
                           }`}
                         >
                           {v.verse}
@@ -1411,7 +1411,7 @@ export function BibleWorkspace({
                         <div className="min-w-0 flex-1 space-y-2">
                           <p className="text-[15px] leading-relaxed">{v.text}</p>
                           {secText && (
-                            <p className="border-t border-white/10 pt-2 text-[13px] leading-relaxed text-[#94A3B8]">
+                            <p className="border-t border-white/10 pt-2 text-[13px] leading-relaxed text-studio-muted">
                               <span className="mr-1.5 font-mono text-[11px] font-bold uppercase text-blue-400">
                                 {secondaryTranslation}
                               </span>
@@ -1422,12 +1422,12 @@ export function BibleWorkspace({
 
                         <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
                           {!isLive && splitCount > 1 && (
-                            <span className="font-mono text-[11px] text-[#8A96A6] tabular-nums whitespace-nowrap">
+                            <span className="font-mono text-[11px] text-studio-muted tabular-nums whitespace-nowrap">
                               {splitCount} slides
                             </span>
                           )}
                           {isLive && (
-                            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-blue-300 tabular-nums whitespace-nowrap">
+                            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 tabular-nums whitespace-nowrap">
                               {livePartLabel}
                             </span>
                           )}
@@ -1451,10 +1451,10 @@ export function BibleWorkspace({
                                 : 'Favoritar versículo'
                             }
                             aria-pressed={favoriteVerseSet.has(`${bookId}:${chapter}:${v.verse}`)}
-                            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-opacity hover:bg-[#222B36] ${
+                            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-opacity hover:bg-studio-elevated ${
                               favoriteVerseSet.has(`${bookId}:${chapter}:${v.verse}`)
                                 ? 'text-amber-400 opacity-100'
-                                : 'text-[#8A96A6] opacity-50 hover:text-amber-300 group-hover:opacity-100'
+                                : 'text-studio-muted opacity-50 hover:text-amber-700 dark:text-amber-300 group-hover:opacity-100'
                             }`}
                           >
                             <Star
@@ -1478,7 +1478,7 @@ export function BibleWorkspace({
                               });
                             }}
                             title="Fixar passagem no roteiro do culto"
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8A96A6] opacity-60 transition-opacity hover:bg-[#222B36] hover:text-blue-400 group-hover:opacity-100"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-studio-muted opacity-60 transition-opacity hover:bg-studio-elevated hover:text-blue-400 group-hover:opacity-100"
                           >
                             <ListPlus className="h-4 w-4" />
                           </button>

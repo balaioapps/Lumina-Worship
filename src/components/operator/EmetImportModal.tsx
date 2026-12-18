@@ -136,14 +136,14 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#0D1219] text-[#F3F6FA] shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-panel text-studio-text shadow-2xl">
         {/* Modal Header */}
-        <div className="flex items-center justify-between gap-4 border-b border-[#222B36] px-6 py-4">
+        <div className="flex items-center justify-between gap-4 border-b border-studio-border px-6 py-4">
           <div className="min-w-0">
-            <h2 className="font-display-sans text-base font-bold text-white truncate">
+            <h2 className="font-display-sans text-base font-bold text-studio-text truncate">
               Revisar Esboço Importado do Emet
             </h2>
-            <p className="mt-0.5 text-xs text-[#8A96A6] tabular-nums">
+            <p className="mt-0.5 text-xs text-studio-muted tabular-nums">
               {draft.fileName} · {includedCount} blocos selecionados · {scriptureCount}{' '}
               {scriptureCount === 1 ? 'versículo detectado' : 'versículos detectados'}
             </p>
@@ -152,16 +152,16 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
             type="button"
             onClick={onClose}
             aria-label="Fechar revisão"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#131A23] text-[#94A3B8] transition-colors hover:text-white"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-studio-muted transition-colors hover:text-studio-text"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Metadata & Translation Controls */}
-        <div className="grid grid-cols-1 gap-4 border-b border-[#222B36] bg-[#0A0E14] px-6 py-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 border-b border-studio-border bg-studio-bg px-6 py-4 md:grid-cols-3">
           <label className="block space-y-1.5 md:col-span-2">
-            <span className="text-xs font-medium text-[#94A3B8]">Título da Pregação</span>
+            <span className="text-xs font-medium text-studio-muted">Título da Pregação</span>
             <input
               type="text"
               value={title}
@@ -173,37 +173,37 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                 );
               }}
               placeholder="Ex: A Firmeza da Verdade"
-              className="w-full rounded-lg border border-[#222B36] bg-[#121821] px-3 py-2 text-sm font-medium text-white outline-none focus:border-blue-500"
+              className="w-full rounded-lg border border-studio-border bg-studio-elevated px-3 py-2 text-sm font-medium text-studio-text outline-none focus:border-blue-500"
             />
           </label>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-[#94A3B8]">Pregador / Subtítulo</span>
+            <span className="text-xs font-medium text-studio-muted">Pregador / Subtítulo</span>
             <input
               type="text"
               value={preacher}
               onChange={(e) => setPreacher(e.target.value)}
               placeholder="Opcional"
-              className="w-full rounded-lg border border-[#222B36] bg-[#121821] px-3 py-2 text-sm text-white outline-none focus:border-blue-500"
+              className="w-full rounded-lg border border-studio-border bg-studio-elevated px-3 py-2 text-sm text-studio-text outline-none focus:border-blue-500"
             />
           </label>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-[#94A3B8]">Texto-Base</span>
+            <span className="text-xs font-medium text-studio-muted">Texto-Base</span>
             <input
               type="text"
               value={baseScripture}
               onChange={(e) => setBaseScripture(e.target.value)}
               placeholder="Ex: Salmos 23:1-6"
-              className="w-full rounded-lg border border-[#222B36] bg-[#121821] px-3 py-2 text-sm text-white outline-none focus:border-blue-500"
+              className="w-full rounded-lg border border-studio-border bg-studio-elevated px-3 py-2 text-sm text-studio-text outline-none focus:border-blue-500"
             />
           </label>
 
           <div className="space-y-1.5 md:col-span-2">
-            <span className="block text-xs font-medium text-[#94A3B8]">
+            <span className="block text-xs font-medium text-studio-muted">
               Tradução Bíblica para os Versículos do Esboço
             </span>
-            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#222B36] bg-[#121821] p-1">
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-elevated p-1">
               {PRIMARY_BIBLE_TRANSLATIONS.map((tr) => (
                 <button
                   key={tr.id}
@@ -213,7 +213,7 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                   className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                     translation === tr.id
                       ? 'bg-blue-600 text-white'
-                      : 'text-[#8A96A6] hover:bg-[#1A222D] hover:text-white'
+                      : 'text-studio-muted hover:bg-studio-hover hover:text-studio-text'
                   }`}
                 >
                   {tr.label}
@@ -228,14 +228,14 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                 className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors focus:outline-none ${
                   EXTRA_BIBLE_TRANSLATIONS.some((t) => t.id === translation)
                     ? 'bg-blue-600 text-white'
-                    : 'bg-transparent text-[#8A96A6] hover:text-white'
+                    : 'bg-transparent text-studio-muted hover:text-studio-text'
                 }`}
               >
-                <option value="" className="bg-[#0D1117] text-[#94A3B8]">
+                <option value="" className="bg-studio-panel text-studio-muted">
                   + Versões
                 </option>
                 {EXTRA_BIBLE_TRANSLATIONS.map((tr) => (
-                  <option key={tr.id} value={tr.id} className="bg-[#0D1117] text-white">
+                  <option key={tr.id} value={tr.id} className="bg-studio-panel text-studio-text">
                     {tr.label} · {tr.full}
                   </option>
                 ))}
@@ -247,7 +247,7 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
         {/* Extracted Blocks Review List */}
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
           <div className="mb-3 flex items-center justify-between">
-            <p className="text-xs font-medium text-[#94A3B8]">
+            <p className="text-xs font-medium text-studio-muted">
               Sequência de projeção extraída — desmarque ou edite o que preferir antes de salvar
             </p>
             <div className="flex items-center gap-3 text-xs">
@@ -258,11 +258,11 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                   for (const b of blocks) all[b.id] = true;
                   setIncludedIds(all);
                 }}
-                className="text-blue-400 hover:text-blue-300"
+                className="text-blue-400 hover:text-blue-700 dark:text-blue-300"
               >
                 Marcar todos
               </button>
-              <span className="text-[#334155]">·</span>
+              <span className="text-studio-subtle">·</span>
               <button
                 type="button"
                 onClick={() => {
@@ -272,14 +272,14 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                   });
                   setIncludedIds(onlyCover);
                 }}
-                className="text-[#8A96A6] hover:text-white"
+                className="text-studio-muted hover:text-studio-text"
               >
                 Só capa
               </button>
             </div>
           </div>
 
-          <div className="divide-y divide-[#1E2632] rounded-lg border border-[#222B36] bg-[#10151C]">
+          <div className="divide-y divide-studio-border-subtle rounded-lg border border-studio-border bg-studio-surface">
             {blocks.map((block, index) => {
               const checked = Boolean(includedIds[block.id]);
               return (
@@ -296,15 +296,15 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                     className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
                       checked
                         ? 'border-blue-500 bg-blue-600 text-white'
-                        : 'border-[#334155] bg-[#0B0F14] text-transparent hover:border-[#64748B]'
+                        : 'border-studio-border bg-studio-rail text-transparent hover:border-studio-muted/50'
                     }`}
                   >
                     <Check className="h-3.5 w-3.5" />
                   </button>
 
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center gap-2 text-xs text-[#8A96A6]">
-                      <span className="font-mono font-semibold text-[#CBD5E1] tabular-nums">
+                    <div className="flex items-center gap-2 text-xs text-studio-muted">
+                      <span className="font-mono font-semibold text-studio-body tabular-nums">
                         {String(index + 1).padStart(2, '0')}
                       </span>
                       <span>·</span>
@@ -321,13 +321,13 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                         {getBlockTypeLabel(block.kind)}
                       </span>
                       <span>·</span>
-                      <span className="truncate text-[#94A3B8]">{block.label}</span>
+                      <span className="truncate text-studio-muted">{block.label}</span>
                     </div>
 
                     {block.kind === 'scripture' ? (
-                      <div className="flex items-center justify-between gap-2 rounded-md border border-[#1E2632] bg-[#0B0F14] px-3 py-2">
-                        <span className="text-sm font-semibold text-white">{block.headline}</span>
-                        <span className="text-xs text-[#8A96A6]">
+                      <div className="flex items-center justify-between gap-2 rounded-md border border-studio-border-subtle bg-studio-rail px-3 py-2">
+                        <span className="text-sm font-semibold text-studio-text">{block.headline}</span>
+                        <span className="text-xs text-studio-muted">
                           Será projetado na tradução {translation}
                         </span>
                       </div>
@@ -337,17 +337,17 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                           type="text"
                           value={block.headline}
                           onChange={(e) => updateBlock(block.id, { headline: e.target.value })}
-                          className="w-full rounded-md border border-[#1E2632] bg-[#0B0F14] px-2.5 py-1.5 text-sm font-semibold text-white outline-none focus:border-blue-500"
+                          className="w-full rounded-md border border-studio-border-subtle bg-studio-rail px-2.5 py-1.5 text-sm font-semibold text-studio-text outline-none focus:border-blue-500"
                         />
                         <textarea
                           rows={block.body.length > 90 ? 2 : 1}
                           value={block.body}
                           onChange={(e) => updateBlock(block.id, { body: e.target.value })}
                           placeholder="Subtexto opcional para exibir no telão..."
-                          className="w-full resize-none rounded-md border border-[#1E2632] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#CBD5E1] outline-none focus:border-blue-500"
+                          className="w-full resize-none rounded-md border border-studio-border-subtle bg-studio-rail px-2.5 py-1.5 text-xs text-studio-body outline-none focus:border-blue-500"
                         />
                         {block.stageNotes && (
-                          <p className="text-[11px] text-[#7D8A9C]">
+                          <p className="text-[11px] text-studio-muted">
                             Notas de apoio no palco: {block.stageNotes.slice(0, 140)}
                             {block.stageNotes.length > 140 ? '…' : ''}
                           </p>
@@ -362,7 +362,7 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                       onClick={() => moveBlock(index, -1)}
                       disabled={index === 0}
                       title="Mover para cima"
-                      className="flex h-7 w-7 items-center justify-center rounded border border-[#222B36] bg-[#131A23] text-[#8A96A6] hover:text-white disabled:opacity-30"
+                      className="flex h-7 w-7 items-center justify-center rounded border border-studio-border bg-studio-elevated text-studio-muted hover:text-studio-text disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -371,7 +371,7 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                       onClick={() => moveBlock(index, 1)}
                       disabled={index === blocks.length - 1}
                       title="Mover para baixo"
-                      className="flex h-7 w-7 items-center justify-center rounded border border-[#222B36] bg-[#131A23] text-[#8A96A6] hover:text-white disabled:opacity-30"
+                      className="flex h-7 w-7 items-center justify-center rounded border border-studio-border bg-studio-elevated text-studio-muted hover:text-studio-text disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -379,7 +379,7 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
                       type="button"
                       onClick={() => removeBlock(block.id)}
                       title="Remover bloco"
-                      className="flex h-7 w-7 items-center justify-center rounded border border-[#222B36] bg-[#131A23] text-[#8A96A6] hover:border-red-500/40 hover:text-red-400"
+                      className="flex h-7 w-7 items-center justify-center rounded border border-studio-border bg-studio-elevated text-studio-muted hover:border-red-500/40 hover:text-red-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -391,13 +391,13 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#222B36] bg-[#0A0E14] px-6 py-4">
-          <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#CBD5E1]">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-studio-border bg-studio-bg px-6 py-4">
+          <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-studio-body">
             <input
               type="checkbox"
               checked={addToService}
               onChange={(e) => setAddToService(e.target.checked)}
-              className="h-4 w-4 rounded border-[#334155] bg-[#121821] accent-blue-600"
+              className="h-4 w-4 rounded border-studio-border bg-studio-elevated accent-blue-600"
             />
             Adicionar automaticamente na Ordem do Culto ativa
           </label>
@@ -406,7 +406,7 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-[#222B36] bg-[#131A23] px-4 py-2 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[#1A222D] hover:text-white whitespace-nowrap"
+              className="rounded-lg border border-studio-border bg-studio-elevated px-4 py-2 text-xs font-medium text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text whitespace-nowrap"
             >
               Cancelar
             </button>
@@ -414,7 +414,7 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
               type="button"
               onClick={() => handleSave(false)}
               disabled={includedCount === 0}
-              className="rounded-lg border border-blue-500/40 bg-blue-500/12 px-4 py-2 text-xs font-semibold text-blue-300 transition-colors hover:bg-blue-500/20 disabled:opacity-40 whitespace-nowrap"
+              className="rounded-lg border border-blue-500/40 bg-blue-500/12 px-4 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-500/20 disabled:opacity-40 whitespace-nowrap"
             >
               Salvar Esboço
             </button>

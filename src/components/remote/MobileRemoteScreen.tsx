@@ -19,6 +19,7 @@ import {
   Lock,
   Monitor,
   MonitorOff,
+  Moon,
   Music,
   Pause,
   Play,
@@ -31,9 +32,11 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  Sun,
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { useUiPreferences } from '../../hooks/useUiPreferences';
 import type { RemoteCommand, RemoteSnapshot, ServiceItem } from '../../types/worship';
 import { RemoteBibleTab } from './RemoteBibleTab';
 import { RemoteMoreTab } from './RemoteMoreTab';
@@ -68,6 +71,7 @@ function getServiceItemMeta(type: ServiceItem['type']) {
 }
 
 export function MobileRemoteScreen() {
+  const { prefs: uiPrefs, toggleTheme } = useUiPreferences({ applyZoom: false });
   const initialPin = new URLSearchParams(window.location.search).get('pin') || '';
   const [pin, setPin] = useState(initialPin);
   const [pinInput, setPinInput] = useState(initialPin);
@@ -532,14 +536,29 @@ export function MobileRemoteScreen() {
   // PIN entry gate when opened manually without QR Code PIN
   if (!pin || pinError) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#090C10] px-6 text-[#F3F6FA]">
-        <div className="w-full max-w-sm rounded-2xl border border-[#222B36] bg-[#11161D] p-6">
-          <div className="flex items-center gap-2.5 text-blue-400">
-            <KeyRound className="h-5 w-5" />
-            <span className="text-sm font-semibold">Conectar Controle Remoto</span>
+      <div className="flex min-h-screen flex-col items-center justify-center bg-studio-bg px-6 text-studio-text">
+        <div className="w-full max-w-sm rounded-2xl border border-studio-border bg-studio-surface p-6 shadow-xl">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
+              <KeyRound className="h-5 w-5" />
+              <span className="text-sm font-semibold">Conectar Controle Remoto</span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={uiPrefs.theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
+              aria-label={uiPrefs.theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-studio-border bg-studio-elevated text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
+            >
+              {uiPrefs.theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4 text-blue-600" />
+              )}
+            </button>
           </div>
-          <h1 className="mt-2 text-lg font-bold text-white">Lumina Worship</h1>
-          <p className="mt-1 text-xs leading-relaxed text-[#8A96A6]">
+          <h1 className="mt-2 text-lg font-bold text-studio-text">Lumina Worship</h1>
+          <p className="mt-1 text-xs leading-relaxed text-studio-muted">
             Digite o PIN de 4 dígitos exibido na janela “Controle Remoto” do operador ou escaneie o
             QR Code.
           </p>
@@ -564,7 +583,7 @@ export function MobileRemoteScreen() {
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
               placeholder="0000"
-              className="h-14 w-full rounded-xl border border-[#222B36] bg-[#090C10] text-center font-mono text-2xl font-bold tracking-[0.4em] text-white placeholder-[#334155] focus:border-blue-500 focus:outline-none"
+              className="h-14 w-full rounded-xl border border-studio-border bg-studio-bg text-center font-mono text-2xl font-bold tracking-[0.4em] text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
             />
             {pinError && <p className="text-xs text-rose-400">{pinError}</p>}
             <button
@@ -583,30 +602,63 @@ export function MobileRemoteScreen() {
   const liveCockpit = (
     <div className="flex h-full min-h-0 flex-col gap-3">
       {/* Live Output Status Card */}
-      <div className="shrink-0 rounded-2xl border border-blue-500/35 bg-[#11161D] p-3.5">
-        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-blue-400">
-          <span className="truncate">{snapshot?.modeLabel || 'Em Espera'}</span>
-          {snapshot?.blackout ? (
-            <span className="text-rose-400">Tela Preta</span>
+      <div
+        className={`shrink-0 rounded-2xl border p-3.5 shadow-sm transition-colors ${
+          snapshot?.liveCamera?.active
+            ? 'border-rose-500/50 bg-studio-surface'
+            : snapshot?.blackout
+              ? 'border-rose-500/40 bg-studio-surface'
+              : 'border-blue-500/40 bg-studio-surface'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider">
+          <span className="flex min-w-0 items-center gap-1.5 truncate text-blue-600 dark:text-blue-400">
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                snapshot?.liveCamera?.active
+                  ? 'animate-pulse bg-rose-500'
+                  : snapshot?.blackout
+                    ? 'bg-rose-500'
+                    : snapshot?.clearText
+                      ? 'bg-amber-500'
+                      : 'bg-blue-500'
+              }`}
+            />
+            <span className="truncate">{snapshot?.modeLabel || 'Em Espera'}</span>
+          </span>
+          {snapshot?.liveCamera?.active ? (
+            <span className="shrink-0 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+              Câmera No Ar
+            </span>
+          ) : snapshot?.blackout ? (
+            <span className="shrink-0 rounded-md bg-rose-600/15 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+              Tela Preta
+            </span>
           ) : snapshot?.clearText ? (
-            <span className="text-amber-400">Texto Oculto</span>
+            <span className="shrink-0 rounded-md bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200">
+              Texto Oculto
+            </span>
           ) : snapshot?.logoMode ? (
-            <span className="text-sky-400">Modo Espera</span>
+            <span className="shrink-0 rounded-md bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+              Modo Espera
+            </span>
           ) : snapshot?.carouselActive ? (
-            <span className="text-blue-300">Carrossel Ativo</span>
+            <span className="shrink-0 rounded-md bg-blue-500/15 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300">
+              Carrossel Ativo
+            </span>
           ) : null}
         </div>
-        <p className="mt-1.5 line-clamp-3 text-base font-bold leading-snug text-white">
+        <p className="mt-1.5 line-clamp-3 text-base font-bold leading-snug text-studio-text">
           {snapshot?.currentText || 'Nenhum slide ativo no momento.'}
         </p>
-        <div className="mt-2 truncate border-t border-[#1F2937] pt-2 text-xs text-[#8A96A6]">
-          <span className="font-semibold text-amber-300/90">Próximo: </span>
+        <div className="mt-2 truncate border-t border-studio-border-subtle pt-2 text-xs text-studio-muted">
+          <span className="font-semibold text-amber-700 dark:text-amber-300/90">Próximo: </span>
           {snapshot?.nextText || '—'}
         </div>
 
         {/* Inline Video Controls when video is live */}
         {snapshot?.mediaControl && (
-          <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-[#1F2937] pt-2.5">
+          <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-studio-border-subtle pt-2.5">
             <button
               type="button"
               onClick={() =>
@@ -615,7 +667,7 @@ export function MobileRemoteScreen() {
                   patch: { playing: !snapshot.mediaControl?.playing },
                 })
               }
-              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-xs font-semibold text-white"
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-xs font-semibold text-white"
             >
               {snapshot.mediaControl.playing ? (
                 <>
@@ -635,21 +687,31 @@ export function MobileRemoteScreen() {
                   patch: { muted: !snapshot.mediaControl?.muted },
                 })
               }
-              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#2A3544] bg-[#171E27] text-xs font-semibold text-[#CBD5E1]"
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-elevated text-xs font-semibold text-studio-body"
             >
               {snapshot.mediaControl.muted ? 'Ativar Áudio' : 'Silenciar Áudio'}
             </button>
           </div>
         )}
 
-        {/* Active Lower-Third / Countdown quick dismiss strip */}
-        {(snapshot?.lowerThird.active || snapshot?.countdown.active) && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[#1F2937] pt-2.5">
+        {/* Active Camera / Lower-Third / Countdown quick dismiss strip */}
+        {(snapshot?.liveCamera?.active || snapshot?.lowerThird.active || snapshot?.countdown.active) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-studio-border-subtle pt-2.5">
+            {snapshot.liveCamera?.active && (
+              <button
+                type="button"
+                onClick={() => void sendCommand({ action: 'SET_LIVE_CAMERA', active: false })}
+                className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-600 px-3 text-xs font-semibold text-white shadow-sm active:scale-[0.98]"
+              >
+                <MonitorOff className="h-3.5 w-3.5" />
+                Tirar Câmera do Telão
+              </button>
+            )}
             {snapshot.lowerThird.active && (
               <button
                 type="button"
                 onClick={() => void sendCommand({ action: 'SET_LOWER_THIRD', notice: null })}
-                className="min-h-[36px] rounded-lg border border-amber-500/40 bg-amber-600/20 px-2.5 text-[11px] font-semibold text-amber-200"
+                className="min-h-[40px] rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 text-xs font-semibold text-amber-900 dark:text-amber-200"
               >
                 Ocultar Rodapé
               </button>
@@ -658,7 +720,7 @@ export function MobileRemoteScreen() {
               <button
                 type="button"
                 onClick={() => void sendCommand({ action: 'SET_COUNTDOWN', active: false })}
-                className="min-h-[36px] rounded-lg border border-blue-500/40 bg-blue-600/20 px-2.5 text-[11px] font-semibold text-blue-200"
+                className="min-h-[40px] rounded-xl border border-blue-500/40 bg-blue-600/15 px-3 text-xs font-semibold text-blue-800 dark:text-blue-200"
               >
                 Parar Contagem
               </button>
@@ -674,8 +736,8 @@ export function MobileRemoteScreen() {
           onClick={() => void sendCommand({ action: 'TOGGLE_CLEAR' })}
           className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 text-[11px] font-medium transition-colors active:scale-[0.98] ${
             snapshot?.clearText
-              ? 'border-amber-500 bg-amber-600/25 text-amber-200'
-              : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
+              ? 'border-amber-500 bg-amber-600/25 text-amber-900 dark:text-amber-200'
+              : 'border-studio-border bg-studio-surface text-studio-body'
           }`}
         >
           <Eraser className="h-4 w-4" />
@@ -686,8 +748,8 @@ export function MobileRemoteScreen() {
           onClick={() => void sendCommand({ action: 'TOGGLE_BLACKOUT' })}
           className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 text-[11px] font-medium transition-colors active:scale-[0.98] ${
             snapshot?.blackout
-              ? 'border-rose-500 bg-rose-600/25 text-rose-200'
-              : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
+              ? 'border-rose-500 bg-rose-600/25 text-rose-800 dark:text-rose-200'
+              : 'border-studio-border bg-studio-surface text-studio-body'
           }`}
         >
           <EyeOff className="h-4 w-4" />
@@ -698,8 +760,8 @@ export function MobileRemoteScreen() {
           onClick={() => void sendCommand({ action: 'TOGGLE_LOGO' })}
           className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 text-[11px] font-medium transition-colors active:scale-[0.98] ${
             snapshot?.logoMode
-              ? 'border-blue-500 bg-blue-600/25 text-blue-200'
-              : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
+              ? 'border-blue-500 bg-blue-600/25 text-blue-800 dark:text-blue-200'
+              : 'border-studio-border bg-studio-surface text-studio-body'
           }`}
         >
           <Sparkles className="h-4 w-4" />
@@ -708,7 +770,7 @@ export function MobileRemoteScreen() {
         <button
           type="button"
           onClick={() => void sendCommand({ action: 'CLEAR_LIVE' })}
-          className="flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border border-[#222B36] bg-[#11161D] px-1.5 text-[11px] font-medium text-[#CBD5E1] transition-colors hover:border-rose-500/40 active:scale-[0.98]"
+          className="flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border border-studio-border bg-studio-surface px-1.5 text-[11px] font-medium text-studio-body transition-colors hover:border-rose-500/40 active:scale-[0.98]"
         >
           <Square className="h-4 w-4" />
           Zerar
@@ -748,7 +810,7 @@ export function MobileRemoteScreen() {
                   className={`flex min-h-[36px] shrink-0 items-center rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors active:scale-[0.98] ${
                     sec.active
                       ? 'border-blue-500 bg-blue-600/25 text-white'
-                      : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1]'
+                      : 'border-studio-border bg-studio-surface text-studio-body'
                   }`}
                 >
                   {sec.label}
@@ -759,14 +821,14 @@ export function MobileRemoteScreen() {
         })()}
 
       {/* Scrollable Quick-Jump Cue List */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#222B36] bg-[#11161D]">
-        <div className="flex items-center justify-between border-b border-[#222B36] px-4 py-2 text-xs font-semibold text-[#8A96A6]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-studio-border bg-studio-surface">
+        <div className="flex items-center justify-between border-b border-studio-border px-4 py-2 text-xs font-semibold text-studio-muted">
           <span>Slides / Itens no Ar</span>
           <span className="font-mono text-[11px] tabular-nums">
             {snapshot?.cues.length ?? 0}
           </span>
         </div>
-        <div className="min-h-0 flex-1 divide-y divide-[#1B222D] overflow-y-auto">
+        <div className="min-h-0 flex-1 divide-y divide-studio-border-subtle overflow-y-auto">
           {snapshot && snapshot.cues.length > 0 ? (
             snapshot.cues.map((cue) => {
               const isActive = cue.index === snapshot.activeIndex;
@@ -778,26 +840,26 @@ export function MobileRemoteScreen() {
                   className={`flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-blue-600/25 ${
                     isActive
                       ? 'bg-blue-600/20 text-white'
-                      : 'text-[#CBD5E1] hover:bg-[#171E27]'
+                      : 'text-studio-body hover:bg-studio-elevated'
                   }`}
                 >
                   <span
                     className={`w-8 shrink-0 font-mono text-xs font-semibold tabular-nums ${
-                      isActive ? 'text-blue-300' : 'text-[#64748B]'
+                      isActive ? 'text-blue-700 dark:text-blue-300' : 'text-studio-subtle'
                     }`}
                   >
                     {cue.label}
                   </span>
                   <div className="min-w-0 flex-1">
                     {cue.section && (
-                      <div className="text-[10px] font-medium uppercase tracking-wider text-[#8A96A6]">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-studio-muted">
                         {cue.section}
                       </div>
                     )}
                     <div className="truncate text-sm font-medium">{cue.text}</div>
                   </div>
                   {isActive && (
-                    <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-blue-300">
+                    <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                       No Ar
                     </span>
                   )}
@@ -805,7 +867,7 @@ export function MobileRemoteScreen() {
               );
             })
           ) : (
-            <div className="flex h-full min-h-[140px] flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#64748B]">
+            <div className="flex h-full min-h-[140px] flex-col items-center justify-center gap-2 p-6 text-center text-xs text-studio-subtle">
               <p>Escolha uma música, versículo, esboço ou item do culto nas abas abaixo.</p>
             </div>
           )}
@@ -819,7 +881,7 @@ export function MobileRemoteScreen() {
             <button
               type="button"
               onClick={() => void sendCommand({ action: 'NEXT_SERVICE_ITEM' })}
-              className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#222B36] bg-[#11161D] px-3 text-xs font-semibold text-[#E2E8F0] transition-colors active:scale-[0.98] active:bg-[#171E27]"
+              className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-body transition-colors active:scale-[0.98] active:bg-studio-elevated"
             >
               <SkipForward className="h-3.5 w-3.5 text-blue-400" />
               Próx. do Roteiro
@@ -831,8 +893,8 @@ export function MobileRemoteScreen() {
               onClick={() => void sendCommand({ action: 'PROJECT_PIX' })}
               className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors active:scale-[0.98] ${
                 snapshot.contentKind === 'pix'
-                  ? 'border-blue-500 bg-blue-600/25 text-blue-200'
-                  : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0]'
+                  ? 'border-blue-500 bg-blue-600/25 text-blue-800 dark:text-blue-200'
+                  : 'border-studio-border bg-studio-surface text-studio-body'
               }`}
             >
               <QrCode className="h-3.5 w-3.5 text-blue-400" />
@@ -842,13 +904,13 @@ export function MobileRemoteScreen() {
         </div>
       )}
 
-      {/* Primary Stepping Buttons (Thumb Zone inside Live View) */}
+      {/* Primary Stepping Buttons (Thumb Zone inside Live View — ≥56px ergonomic touch targets) */}
       <div className="grid shrink-0 grid-cols-2 gap-3">
         <button
           type="button"
           disabled={!snapshot?.canPrev}
           onClick={() => void sendCommand({ action: 'PREV' })}
-          className="flex h-13 items-center justify-center gap-2 rounded-2xl border border-[#2A3544] bg-[#171E27] text-base font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-35"
+          className="flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border border-studio-border bg-studio-elevated text-base font-semibold text-studio-text shadow-sm transition-transform active:scale-[0.98] disabled:opacity-35"
         >
           <ChevronLeft className="h-5 w-5" />
           Anterior
@@ -857,7 +919,7 @@ export function MobileRemoteScreen() {
           type="button"
           disabled={!snapshot?.canNext}
           onClick={() => void sendCommand({ action: 'NEXT' })}
-          className="flex h-13 items-center justify-center gap-2 rounded-2xl bg-blue-600 text-base font-bold text-white transition-transform hover:bg-blue-500 active:scale-[0.98] disabled:opacity-35"
+          className="flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-blue-600 text-base font-bold text-white shadow-md shadow-blue-600/20 transition-transform hover:bg-blue-500 active:scale-[0.98] disabled:opacity-35"
         >
           Próximo
           <ChevronRight className="h-5 w-5" />
@@ -869,12 +931,12 @@ export function MobileRemoteScreen() {
   // Reusable Service Order / Outlines / Sermons Tab
   const serviceTabContent = (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#222B36] bg-[#11161D] p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-xl border border-studio-border bg-studio-surface p-1">
         <button
           type="button"
           onClick={() => setServiceSubTab('order')}
           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-            serviceSubTab === 'order' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+            serviceSubTab === 'order' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
           }`}
         >
           <ListMusic className="h-3.5 w-3.5" />
@@ -886,7 +948,7 @@ export function MobileRemoteScreen() {
           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
             serviceSubTab === 'outlines'
               ? 'bg-blue-600 text-white'
-              : 'text-[#8A96A6] hover:text-white'
+              : 'text-studio-muted hover:text-studio-text'
           }`}
         >
           <FileText className="h-3.5 w-3.5" />
@@ -898,7 +960,7 @@ export function MobileRemoteScreen() {
           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
             serviceSubTab === 'sermons'
               ? 'bg-blue-600 text-white'
-              : 'text-[#8A96A6] hover:text-white'
+              : 'text-studio-muted hover:text-studio-text'
           }`}
         >
           <Layers className="h-3.5 w-3.5" />
@@ -911,7 +973,7 @@ export function MobileRemoteScreen() {
           aria-label="Culto ativo"
           value={snapshot.activeServiceId}
           onChange={(e) => void sendCommand({ action: 'SELECT_SERVICE', serviceId: e.target.value })}
-          className="h-11 w-full shrink-0 rounded-xl border border-[#222B36] bg-[#11161D] px-3 text-xs font-semibold text-white focus:border-blue-500 focus:outline-none"
+          className="h-11 w-full shrink-0 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text focus:border-blue-500 focus:outline-none"
         >
           {snapshot.services.map((svc) => (
             <option key={svc.id} value={svc.id}>
@@ -921,15 +983,15 @@ export function MobileRemoteScreen() {
         </select>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[#222B36] bg-[#11161D]">
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-studio-border bg-studio-surface">
         {serviceSubTab === 'order' ? (
           !snapshot || snapshot.activeServiceItems.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#64748B]">
+            <div className="p-6 text-center text-xs text-studio-subtle">
               Nenhum item na ordem deste culto. Adicione louvores ou versículos pela aba Músicas ou
               Bíblia.
             </div>
           ) : (
-            <div className="divide-y divide-[#1A222D]">
+            <div className="divide-y divide-studio-border-subtle">
               {snapshot.activeServiceItems.map((item, idx) => {
                 const meta = getServiceItemMeta(item.type);
                 const Icon = meta.icon;
@@ -941,20 +1003,20 @@ export function MobileRemoteScreen() {
                       void sendCommand({ action: 'ACTIVATE_SERVICE_ITEM', itemId: item.id });
                       setActiveTab('live');
                     }}
-                    className="flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left text-[#CBD5E1] transition-colors hover:bg-[#171E27] active:bg-blue-600/25"
+                    className="flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left text-studio-body transition-colors hover:bg-studio-elevated active:bg-blue-600/25"
                   >
-                    <span className="w-6 shrink-0 font-mono text-xs text-[#64748B] tabular-nums">
+                    <span className="w-6 shrink-0 font-mono text-xs text-studio-subtle tabular-nums">
                       {String(idx + 1).padStart(2, '0')}
                     </span>
                     <Icon className="h-4 w-4 shrink-0 text-blue-400" />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-white">{item.label}</div>
-                      <div className="truncate text-xs text-[#8A96A6]">
+                      <div className="truncate text-sm font-semibold text-studio-text">{item.label}</div>
+                      <div className="truncate text-xs text-studio-muted">
                         {meta.label}
                         {item.subtitle ? ` · ${item.subtitle}` : ''}
                       </div>
                     </div>
-                    <span className="shrink-0 text-xs font-semibold text-blue-300">Projetar</span>
+                    <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">Projetar</span>
                   </button>
                 );
               })}
@@ -962,11 +1024,11 @@ export function MobileRemoteScreen() {
           )
         ) : serviceSubTab === 'outlines' ? (
           !snapshot || snapshot.outlines.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#64748B]">
+            <div className="p-6 text-center text-xs text-studio-subtle">
               Nenhum esboço do Emet importado ou enviado ao Lumina ainda.
             </div>
           ) : (
-            <div className="divide-y divide-[#1A222D]">
+            <div className="divide-y divide-studio-border-subtle">
               {snapshot.outlines.map((outline) => {
                 const isLive = snapshot.activeIds?.outlineId === outline.id;
                 return (
@@ -982,20 +1044,20 @@ export function MobileRemoteScreen() {
                       setActiveTab('live');
                     }}
                     className={`flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
-                      isLive ? 'bg-blue-600/20 text-white' : 'text-[#CBD5E1] hover:bg-[#171E27]'
+                      isLive ? 'bg-blue-600/20 text-white' : 'text-studio-body hover:bg-studio-elevated'
                     }`}
                   >
                     <FileText className="h-4 w-4 shrink-0 text-blue-400" />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-white">
+                      <div className="truncate text-sm font-semibold text-studio-text">
                         {outline.title}
                       </div>
-                      <div className="truncate text-xs text-[#8A96A6]">
+                      <div className="truncate text-xs text-studio-muted">
                         {outline.blockCount} blocos · {outline.translation}
                         {outline.preacher ? ` · ${outline.preacher}` : ''}
                       </div>
                     </div>
-                    <span className="shrink-0 text-xs font-semibold text-blue-300">
+                    <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">
                       {isLive ? 'No Ar' : 'Projetar'}
                     </span>
                   </button>
@@ -1004,11 +1066,11 @@ export function MobileRemoteScreen() {
             </div>
           )
         ) : !snapshot || snapshot.sermonDecks.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[#64748B]">
+          <div className="p-6 text-center text-xs text-studio-subtle">
             Nenhum PDF ou deck de slides de pregação importado.
           </div>
         ) : (
-          <div className="divide-y divide-[#1A222D]">
+          <div className="divide-y divide-studio-border-subtle">
             {snapshot.sermonDecks.map((deck) => {
               const isLive = snapshot.activeIds?.deckId === deck.id;
               return (
@@ -1024,17 +1086,17 @@ export function MobileRemoteScreen() {
                     setActiveTab('live');
                   }}
                   className={`flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
-                    isLive ? 'bg-blue-600/20 text-white' : 'text-[#CBD5E1] hover:bg-[#171E27]'
+                    isLive ? 'bg-blue-600/20 text-white' : 'text-studio-body hover:bg-studio-elevated'
                   }`}
                 >
                   <Layers className="h-4 w-4 shrink-0 text-blue-400" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-white">{deck.name}</div>
-                    <div className="text-xs text-[#8A96A6] tabular-nums">
+                    <div className="truncate text-sm font-semibold text-studio-text">{deck.name}</div>
+                    <div className="text-xs text-studio-muted tabular-nums">
                       {deck.slideCount} slides
                     </div>
                   </div>
-                  <span className="shrink-0 text-xs font-semibold text-blue-300">
+                  <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">
                     {isLive ? 'No Ar' : 'Projetar'}
                   </span>
                 </button>
@@ -1049,12 +1111,12 @@ export function MobileRemoteScreen() {
   // Reusable Songs Library + Online Lyrics Search Tab
   const songsTabContent = (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#222B36] bg-[#11161D] p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-studio-border bg-studio-surface p-1">
         <button
           type="button"
           onClick={() => setSongMode('library')}
           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-            songMode === 'library' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+            songMode === 'library' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
           }`}
         >
           <Music className="h-3.5 w-3.5" />
@@ -1064,7 +1126,7 @@ export function MobileRemoteScreen() {
           type="button"
           onClick={() => setSongMode('online')}
           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-            songMode === 'online' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+            songMode === 'online' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
           }`}
         >
           <Globe className="h-3.5 w-3.5" />
@@ -1075,24 +1137,24 @@ export function MobileRemoteScreen() {
       {songMode === 'library' ? (
         <>
           <div className="relative shrink-0">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-subtle" />
             <input
               type="search"
               value={songSearch}
               onChange={(e) => setSongSearch(e.target.value)}
               placeholder="Filtrar música ou cantor..."
-              className="h-11 w-full rounded-xl border border-[#222B36] bg-[#11161D] pl-10 pr-3 text-sm text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+              className="h-11 w-full rounded-xl border border-studio-border bg-studio-surface pl-10 pr-3 text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
             />
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[#222B36] bg-[#11161D]">
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-studio-border bg-studio-surface">
             {filteredSongs.length === 0 ? (
-              <div className="p-6 text-center text-xs text-[#64748B]">
+              <div className="p-6 text-center text-xs text-studio-subtle">
                 Nenhuma música encontrada no acervo. Use &quot;Buscar Online&quot; para baixar e
                 projetar agora.
               </div>
             ) : (
-              <div className="divide-y divide-[#1A222D]">
+              <div className="divide-y divide-studio-border-subtle">
                 {filteredSongs.map((s) => {
                   const isLive = snapshot?.activeIds?.songId === s.id;
                   return (
@@ -1104,17 +1166,17 @@ export function MobileRemoteScreen() {
                         setActiveTab('live');
                       }}
                       className={`flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
-                        isLive ? 'bg-blue-600/20 text-white' : 'text-[#CBD5E1] hover:bg-[#171E27]'
+                        isLive ? 'bg-blue-600/20 text-white' : 'text-studio-body hover:bg-studio-elevated'
                       }`}
                     >
                       <Music className="h-4 w-4 shrink-0 text-blue-400" />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold text-white">{s.title}</div>
-                        <div className="truncate text-xs text-[#8A96A6] tabular-nums">
+                        <div className="truncate text-sm font-semibold text-studio-text">{s.title}</div>
+                        <div className="truncate text-xs text-studio-muted tabular-nums">
                           {s.artist || 'Louvor'} · {s.slideCount} slides
                         </div>
                       </div>
-                      <span className="shrink-0 text-xs font-semibold text-blue-300">
+                      <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">
                         {isLive ? 'No Ar' : 'Projetar'}
                       </span>
                     </button>
@@ -1132,7 +1194,7 @@ export function MobileRemoteScreen() {
               value={onlineQuery}
               onChange={(e) => setOnlineQuery(e.target.value)}
               placeholder="Nome do louvor ou ministério..."
-              className="h-11 min-w-0 flex-1 rounded-xl border border-[#222B36] bg-[#11161D] px-3 text-sm text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+              className="h-11 min-w-0 flex-1 rounded-xl border border-studio-border bg-studio-surface px-3 text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
             />
             <button
               type="submit"
@@ -1143,15 +1205,15 @@ export function MobileRemoteScreen() {
             </button>
           </form>
 
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[#222B36] bg-[#11161D]">
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-studio-border bg-studio-surface">
             {onlineError ? (
-              <div className="p-6 text-center text-xs text-[#8A96A6]">{onlineError}</div>
+              <div className="p-6 text-center text-xs text-studio-muted">{onlineError}</div>
             ) : onlineResults.length === 0 ? (
-              <div className="p-6 text-center text-xs text-[#64748B]">
+              <div className="p-6 text-center text-xs text-studio-subtle">
                 Pesquise qualquer louvor online e toque para importar e projetar no telão.
               </div>
             ) : (
-              <div className="divide-y divide-[#1A222D]">
+              <div className="divide-y divide-studio-border-subtle">
                 {onlineResults.map((hit) => (
                   <button
                     key={hit.id}
@@ -1165,16 +1227,16 @@ export function MobileRemoteScreen() {
                       });
                       setActiveTab('live');
                     }}
-                    className="flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left text-[#CBD5E1] hover:bg-[#171E27] active:bg-blue-600/25"
+                    className="flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left text-studio-body hover:bg-studio-elevated active:bg-blue-600/25"
                   >
                     <Globe className="h-4 w-4 shrink-0 text-blue-400" />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-white">
+                      <div className="truncate text-sm font-semibold text-studio-text">
                         {hit.trackName}
                       </div>
-                      <div className="truncate text-xs text-[#8A96A6]">{hit.artistName}</div>
+                      <div className="truncate text-xs text-studio-muted">{hit.artistName}</div>
                     </div>
-                    <span className="shrink-0 text-xs font-semibold text-blue-300">Projetar</span>
+                    <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">Projetar</span>
                   </button>
                 ))}
               </div>
@@ -1186,11 +1248,11 @@ export function MobileRemoteScreen() {
   );
 
   const cameraTabContent = (
-    <div className="flex h-full flex-col overflow-y-auto bg-[#090C10] p-4 text-[#F3F6FA]">
+    <div className="flex h-full flex-col overflow-y-auto bg-studio-bg p-4 text-studio-text">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-bold text-white">Câmera ao Vivo para o Telão</h2>
-          <p className="text-xs text-[#8A96A6]">
+          <h2 className="text-base font-bold text-studio-text">Câmera ao Vivo para o Telão</h2>
+          <p className="text-xs text-studio-muted">
             Ligue a câmera do celular e toque em Projetar no Telão para transmitir ao vivo via Wi-Fi.
           </p>
         </div>
@@ -1199,7 +1261,7 @@ export function MobileRemoteScreen() {
             value={selectedCameraId}
             onChange={(e) => void startCamera({ deviceId: e.target.value })}
             aria-label="Selecionar câmera"
-            className="h-9 max-w-[220px] rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+            className="h-9 max-w-[220px] rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
           >
             {cameraDevices.map((dev, idx) => (
               <option key={dev.deviceId || idx} value={dev.deviceId}>
@@ -1211,13 +1273,13 @@ export function MobileRemoteScreen() {
       </div>
 
       {cameraError && (
-        <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+        <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200">
           {cameraError}
         </div>
       )}
 
       {cameraNotice && (
-        <div className="mb-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+        <div className="mb-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
           {cameraNotice}
         </div>
       )}
@@ -1227,18 +1289,18 @@ export function MobileRemoteScreen() {
           <div className="flex items-start gap-2.5">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
             <div>
-              <h3 className="text-xs font-bold text-amber-200">
+              <h3 className="text-xs font-bold text-amber-900 dark:text-amber-200">
                 Navegador bloqueou a câmera por estar em HTTP
               </h3>
-              <p className="mt-1 text-[11px] leading-relaxed text-amber-100/85">
+              <p className="mt-1 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100/85">
                 Celulares (Android e iPhone) exigem conexão segura (HTTPS) para abrir a câmera na rede Wi-Fi local. Use uma das duas opções abaixo para contornar:
               </p>
             </div>
           </div>
 
           {/* Option 1: Built-in Local HTTPS */}
-          <div className="rounded-xl border border-emerald-500/35 bg-[#0D1117]/90 p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
+          <div className="rounded-xl border border-emerald-500/35 bg-studio-panel/90 p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
               <Lock className="h-3.5 w-3.5" />
               Opção 1 — Abrir em HTTPS Local (Android e iPhone)
             </div>
@@ -1252,30 +1314,30 @@ export function MobileRemoteScreen() {
                   Abrir Controle em HTTPS e Liberar Câmera
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
-                <p className="mt-2 text-[10px] leading-relaxed text-[#94A3B8]">
+                <p className="mt-2 text-[10px] leading-relaxed text-studio-muted">
                   Na 1ª vez, o navegador mostra um aviso de certificado local da igreja. Toque em{' '}
-                  <strong className="text-white">Avançado → Continuar</strong> (Chrome) ou{' '}
-                  <strong className="text-white">Mostrar Detalhes → Visitar este site</strong> (Safari).
+                  <strong className="text-studio-text">Avançado → Continuar</strong> (Chrome) ou{' '}
+                  <strong className="text-studio-text">Mostrar Detalhes → Visitar este site</strong> (Safari).
                 </p>
               </>
             ) : (
-              <p className="mt-1.5 text-[11px] leading-relaxed text-[#94A3B8]">
-                No computador do operador, abra <strong className="text-white">Controle Remoto</strong>, ative{' '}
-                <strong className="text-white">Modo HTTPS (Câmera no Celular)</strong> e escaneie o novo QR Code.
+              <p className="mt-1.5 text-[11px] leading-relaxed text-studio-muted">
+                No computador do operador, abra <strong className="text-studio-text">Controle Remoto</strong>, ative{' '}
+                <strong className="text-studio-text">Modo HTTPS (Câmera no Celular)</strong> e escaneie o novo QR Code.
               </p>
             )}
           </div>
 
           {/* Option 2: Chrome Android Flag Bypass */}
-          <div className="rounded-xl border border-[#222B36] bg-[#0D1117]/90 p-3">
-            <div className="text-[11px] font-bold text-blue-300">
+          <div className="rounded-xl border border-studio-border bg-studio-panel/90 p-3">
+            <div className="text-[11px] font-bold text-blue-700 dark:text-blue-300">
               Opção 2 — Liberar HTTP no Chrome (Android, sem aviso)
             </div>
-            <ol className="mt-1.5 list-decimal space-y-2 pl-4 text-[11px] leading-relaxed text-[#CBD5E1]">
+            <ol className="mt-1.5 list-decimal space-y-2 pl-4 text-[11px] leading-relaxed text-studio-body">
               <li>
                 Copie e cole na barra de endereço do Chrome:
                 <div className="mt-1 flex items-center gap-1.5">
-                  <code className="min-w-0 flex-1 truncate rounded bg-[#090C10] px-2 py-1 font-mono text-[10px] text-blue-300">
+                  <code className="min-w-0 flex-1 truncate rounded bg-studio-bg px-2 py-1 font-mono text-[10px] text-blue-700 dark:text-blue-300">
                     chrome://flags/#unsafely-treat-insecure-origin-as-secure
                   </code>
                   <button
@@ -1286,7 +1348,7 @@ export function MobileRemoteScreen() {
                         'flag'
                       )
                     }
-                    className="flex shrink-0 items-center gap-1 rounded-lg border border-[#222B36] bg-[#171E27] px-2 py-1 text-[10px] font-semibold text-white hover:bg-[#1F2937]"
+                    className="flex shrink-0 items-center gap-1 rounded-lg border border-studio-border bg-studio-elevated px-2 py-1 text-[10px] font-semibold text-studio-text hover:bg-studio-hover"
                   >
                     {copiedHelper === 'flag' ? (
                       <>
@@ -1303,16 +1365,16 @@ export function MobileRemoteScreen() {
                 </div>
               </li>
               <li>
-                Cole este endereço no campo da opção, mude para <strong className="text-white">Enabled</strong> e toque em{' '}
-                <strong className="text-white">Relaunch</strong>:
+                Cole este endereço no campo da opção, mude para <strong className="text-studio-text">Enabled</strong> e toque em{' '}
+                <strong className="text-studio-text">Relaunch</strong>:
                 <div className="mt-1 flex items-center gap-1.5">
-                  <code className="min-w-0 flex-1 truncate rounded bg-[#090C10] px-2 py-1 font-mono text-[10px] text-amber-300">
+                  <code className="min-w-0 flex-1 truncate rounded bg-studio-bg px-2 py-1 font-mono text-[10px] text-amber-700 dark:text-amber-300">
                     {window.location.origin}
                   </code>
                   <button
                     type="button"
                     onClick={() => void copyTextHelper(window.location.origin, 'origin')}
-                    className="flex shrink-0 items-center gap-1 rounded-lg border border-[#222B36] bg-[#171E27] px-2 py-1 text-[10px] font-semibold text-white hover:bg-[#1F2937]"
+                    className="flex shrink-0 items-center gap-1 rounded-lg border border-studio-border bg-studio-elevated px-2 py-1 text-[10px] font-semibold text-studio-text hover:bg-studio-hover"
                   >
                     {copiedHelper === 'origin' ? (
                       <>
@@ -1335,15 +1397,15 @@ export function MobileRemoteScreen() {
 
       {/* Projection Mode Selector & Direct Telão Action when camera is active */}
       {cameraActive && (
-        <div className="mb-3 space-y-2 rounded-2xl border border-[#222B36] bg-[#11161D] p-3">
+        <div className="mb-3 space-y-2 rounded-2xl border border-studio-border bg-studio-surface p-3">
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => handleChangeCameraProjectMode('fullscreen')}
               className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                 (cameraProjectingOnTelao ? snapshot?.liveCamera?.mode : cameraProjectMode) === 'fullscreen'
-                  ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
-                  : 'border-[#222B36] bg-[#0D1117] text-[#94A3B8] hover:text-white'
+                  ? 'border-blue-500/70 bg-blue-600/20 text-blue-800 dark:text-blue-200'
+                  : 'border-studio-border bg-studio-panel text-studio-muted hover:text-studio-text'
               }`}
             >
               <Monitor className="h-3.5 w-3.5" />
@@ -1354,8 +1416,8 @@ export function MobileRemoteScreen() {
               onClick={() => handleChangeCameraProjectMode('background')}
               className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                 (cameraProjectingOnTelao ? snapshot?.liveCamera?.mode : cameraProjectMode) === 'background'
-                  ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
-                  : 'border-[#222B36] bg-[#0D1117] text-[#94A3B8] hover:text-white'
+                  ? 'border-blue-500/70 bg-blue-600/20 text-blue-800 dark:text-blue-200'
+                  : 'border-studio-border bg-studio-panel text-studio-muted hover:text-studio-text'
               }`}
             >
               <Layers className="h-3.5 w-3.5" />
@@ -1387,7 +1449,7 @@ export function MobileRemoteScreen() {
         </div>
       )}
 
-      <div className="relative flex min-h-[240px] flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#222B36] bg-[#0D1117]">
+      <div className="relative flex min-h-[240px] flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl border border-studio-border bg-studio-panel">
         {cameraActive ? (
           <>
             <video
@@ -1427,9 +1489,9 @@ export function MobileRemoteScreen() {
           </>
         ) : (
           <div className="flex flex-col items-center justify-center p-6 text-center">
-            <Camera className="mb-3 h-12 w-12 text-[#64748B]" />
-            <h3 className="text-sm font-semibold text-white">Câmera Desativada</h3>
-            <p className="mt-1 max-w-xs text-xs text-[#8A96A6]">
+            <Camera className="mb-3 h-12 w-12 text-studio-subtle" />
+            <h3 className="text-sm font-semibold text-studio-text">Câmera Desativada</h3>
+            <p className="mt-1 max-w-xs text-xs text-studio-muted">
               Toque abaixo para ligar a câmera do celular e transmitir ao vivo para o telão.
             </p>
             <button
@@ -1475,36 +1537,53 @@ export function MobileRemoteScreen() {
   };
 
   return (
-    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#090C10] text-[#F3F6FA]">
-      {/* Compact Sticky Header (44px) */}
-      <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117]/95 px-4 backdrop-blur-md">
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-studio-bg text-studio-text">
+      {/* Compact Sticky Header (48px) */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-panel/95 px-3.5 backdrop-blur-md">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-bold text-white">
+          <div className="truncate text-xs font-bold text-studio-text">
             {snapshot?.title || 'Lumina Worship'}
           </div>
-          <div className="truncate text-[10px] text-[#8A96A6]">
+          <div className="truncate text-[10px] text-studio-muted">
             {snapshot?.subtitle || 'Aguardando painel do operador'}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <span
-            className={`flex items-center gap-1 text-[11px] font-medium ${
-              connected ? 'text-blue-400' : 'text-amber-400'
+            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+              connected
+                ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400'
+                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
             }`}
           >
             {connected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-            {connected ? 'Conectado' : 'Reconectando'}
+            <span className="hidden sm:inline">
+              {connected ? 'Conectado' : 'Reconectando'}
+            </span>
           </span>
           {!connected && (
             <button
               type="button"
               onClick={() => connectStream(pin)}
               aria-label="Reconectar"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#CBD5E1]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-body"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={uiPrefs.theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
+            aria-label={uiPrefs.theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
+          >
+            {uiPrefs.theme === 'dark' ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4 text-blue-600" />
+            )}
+          </button>
         </div>
       </header>
 
@@ -1519,7 +1598,7 @@ export function MobileRemoteScreen() {
       <main className="mx-auto hidden min-h-0 w-full max-w-6xl flex-1 gap-4 overflow-hidden p-4 lg:grid lg:grid-cols-12">
         <section className="min-h-0 lg:col-span-5">{liveCockpit}</section>
         <section className="flex min-h-0 flex-col gap-3 lg:col-span-7">
-          <div className="grid shrink-0 grid-cols-4 gap-1 rounded-xl border border-[#222B36] bg-[#11161D] p-1">
+          <div className="grid shrink-0 grid-cols-5 gap-1 rounded-xl border border-studio-border bg-studio-surface p-1">
             {desktopTabs.map((t) => {
               const Icon = t.icon;
               const active = desktopRightTab === t.id;
@@ -1529,7 +1608,7 @@ export function MobileRemoteScreen() {
                   type="button"
                   onClick={() => setDesktopRightTab(t.id)}
                   className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold whitespace-nowrap transition-colors ${
-                    active ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+                    active ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-studio-text'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -1542,25 +1621,39 @@ export function MobileRemoteScreen() {
         </section>
       </main>
 
-      {/* Mobile Sticky Bottom Tab Bar (56px + safe area) */}
+      {/* Mobile Sticky Bottom Tab Bar (58px + safe area — 6 ergonomic columns) */}
       <nav
         aria-label="Navegação do controle remoto"
-        className="grid h-14 shrink-0 grid-cols-5 items-center border-t border-[#222B36] bg-[#0D1117]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        className="grid h-[58px] shrink-0 grid-cols-6 items-center border-t border-studio-border bg-studio-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
       >
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
+          const isCameraLive = tab.id === 'camera' && (cameraActive || cameraProjectingOnTelao);
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors ${
-                active ? 'text-blue-400' : 'text-[#8A96A6] hover:text-white'
+              className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors ${
+                active
+                  ? 'text-blue-600 dark:text-blue-400'
+                  : 'text-studio-muted hover:text-studio-text'
               }`}
             >
-              <Icon className="h-5 w-5" />
-              <span className="text-[10px] font-medium tracking-tight">{tab.label}</span>
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 h-[2.5px] w-7 rounded-full bg-blue-600 dark:bg-blue-400"
+                />
+              )}
+              <span className="relative">
+                <Icon className="h-5 w-5" />
+                {isCameraLive && (
+                  <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-studio-panel" />
+                )}
+              </span>
+              <span className="text-[10px] font-semibold tracking-tight">{tab.label}</span>
             </button>
           );
         })}

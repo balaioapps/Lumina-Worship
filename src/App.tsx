@@ -14,13 +14,14 @@ import {
   Users,
   Wifi,
   X,
-  Maximize2,
-  Minimize2,
   Monitor,
   MonitorOff,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRightOpen,
+  Search,
 } from 'lucide-react';
+import { AppearancePopover } from './components/operator/AppearancePopover';
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
 import { DmxWorkspace } from './components/operator/DmxWorkspace';
@@ -49,6 +50,11 @@ import { getBibleBookById, parseBibleReference } from './data/bibleBooks';
 import { normalizeBibleTranslation } from './data/bibleTranslations';
 import { fetchBibleChapter } from './data/offlineBible';
 import { useCustomMediaUrl } from './hooks/useCustomMediaUrl';
+import {
+  applyThemeToDocument,
+  getDefaultUiPreferences,
+  useUiPreferences,
+} from './hooks/useUiPreferences';
 import { splitBibleTextIntoParts } from './lib/biblePagination';
 import { dmxUsbEngine, type DmxDriverRuntimeState } from './lib/dmxUsbDriver';
 import { midiEngine, type MidiEngineRuntimeState } from './lib/midiEngine';
@@ -504,25 +510,45 @@ function OperatorStudio() {
   const [activeTab, setActiveTab] = useState<OperatorTab>('songs');
   const isBasicMode = operatorMode === 'basic';
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('lumina_sidebar_collapsed') === 'true';
-    } catch {
-      return false;
-    }
-  });
-
+  const { prefs: uiPrefs, updatePrefs: updateUiPrefs, resetLayout: resetUiLayout } =
+    useUiPreferences({ applyZoom: true });
+  const sidebarCollapsed = uiPrefs.leftCollapsed;
   const toggleSidebarCollapsed = () => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('lumina_sidebar_collapsed', String(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    updateUiPrefs({ leftCollapsed: !uiPrefs.leftCollapsed });
   };
+  const [draggingEdge, setDraggingEdge] = useState<'left' | 'right' | null>(null);
+
+  const startResizeColumn = useCallback(
+    (side: 'left' | 'right', e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = side === 'left' ? uiPrefs.leftSidebarWidth : uiPrefs.rightPanelWidth;
+      setDraggingEdge(side);
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      const onMove = (ev: PointerEvent) => {
+        const delta = ev.clientX - startX;
+        if (side === 'left') {
+          updateUiPrefs({ leftSidebarWidth: startWidth + delta, leftCollapsed: false });
+        } else {
+          updateUiPrefs({ rightPanelWidth: startWidth - delta, rightCollapsed: false });
+        }
+      };
+
+      const onUp = () => {
+        setDraggingEdge(null);
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [uiPrefs.leftSidebarWidth, uiPrefs.rightPanelWidth, updateUiPrefs]
+  );
 
   const [desktopDisplays, setDesktopDisplays] = useState<DesktopDisplay[]>([]);
   const [desktopOutputs, setDesktopOutputs] = useState<DesktopOutputStatus>({
@@ -2247,9 +2273,21 @@ function OperatorStudio() {
         }
       }
 
-      if (!isBasicMode && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setShowQuickCommand((v) => !v);
+        return;
+      }
+
+      if (e.altKey && e.key === '1') {
+        e.preventDefault();
+        setActiveTab('songs');
+        return;
+      }
+
+      if (e.altKey && e.key === '2') {
+        e.preventDefault();
+        setActiveTab('bible');
         return;
       }
 
@@ -3926,23 +3964,24 @@ function OperatorStudio() {
   ).length;
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#090C10] text-[#F3F6FA]">
+    <div className="flex h-screen w-screen overflow-hidden bg-studio-bg text-studio-text">
       {/* Left Navigation Rail (pinned brand header + scrollable nav & outputs) */}
       <nav
-        className={`flex min-h-0 shrink-0 flex-col border-r border-[#222B36] bg-[#0B0F14] transition-[width] duration-200 ${
-          sidebarCollapsed ? 'w-[68px]' : 'w-[228px]'
+        style={{ width: sidebarCollapsed ? 64 : uiPrefs.leftSidebarWidth }}
+        className={`flex min-h-0 shrink-0 flex-col border-r border-studio-border bg-studio-rail ${
+          draggingEdge === 'left' ? '' : 'transition-[width] duration-150'
         }`}
       >
         {/* Single-element Brand Wordmark + Collapse Toggle */}
         <div
-          className={`flex h-14 shrink-0 items-center border-b border-[#222B36] ${
+          className={`flex h-14 shrink-0 items-center border-b border-studio-border ${
             sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
           }`}
         >
           {!sidebarCollapsed && (
-            <span className="font-display-sans text-base font-bold tracking-tight text-white whitespace-nowrap">
+            <span className="font-display-sans text-base font-bold tracking-tight text-studio-text whitespace-nowrap">
               Lumina{' '}
-              <span className="font-editorial-serif italic font-semibold text-blue-400">
+              <span className="font-editorial-serif italic font-semibold text-blue-600 dark:text-blue-400">
                 Worship
               </span>
             </span>
@@ -3952,10 +3991,10 @@ function OperatorStudio() {
             onClick={toggleSidebarCollapsed}
             title={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
             aria-label={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8A96A6] transition-colors hover:bg-[#171E27] hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
           >
             {sidebarCollapsed ? (
-              <PanelLeftOpen className="h-4 w-4 text-blue-400" />
+              <PanelLeftOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             ) : (
               <PanelLeftClose className="h-4 w-4" />
             )}
@@ -3964,7 +4003,7 @@ function OperatorStudio() {
 
         <div className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto">
           {/* Primary Workspaces */}
-          <div className={`space-y-1 ${sidebarCollapsed ? 'p-2' : 'p-3'}`}>
+          <div className={`space-y-1 ${sidebarCollapsed ? 'p-2' : 'p-2.5'}`}>
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -3974,23 +4013,25 @@ function OperatorStudio() {
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   title={item.label}
-                  className={`flex h-10 w-full items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                    sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
+                  className={`flex h-9 w-full items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                    sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
                   } ${
                     active
-                      ? 'bg-[#171E27] text-white'
-                      : 'text-[#8A96A6] hover:bg-[#121821] hover:text-[#E2E8F0]'
+                      ? 'bg-studio-elevated text-studio-text font-semibold'
+                      : 'text-studio-muted hover:bg-studio-elevated/70 hover:text-studio-text'
                   }`}
                 >
                   <Icon
-                    className={`h-4 w-4 shrink-0 ${active ? 'text-blue-400' : 'text-[#64748B]'}`}
+                    className={`h-4 w-4 shrink-0 ${
+                      active ? 'text-blue-600 dark:text-blue-400' : 'text-studio-muted'
+                    }`}
                   />
-                  {!sidebarCollapsed && item.label}
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                 </button>
               );
             })}
 
-            <div className="space-y-1.5 pt-2">
+            <div className="space-y-1.5 border-t border-studio-border-subtle pt-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -3998,12 +4039,12 @@ function OperatorStudio() {
                   setShowOnlineModal(true);
                 }}
                 title="Buscar Letras Online"
-                className={`flex h-10 w-full items-center rounded-lg border border-blue-500/40 bg-blue-500/12 text-sm font-semibold text-blue-300 transition-colors hover:bg-blue-500/20 whitespace-nowrap ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
+                className={`flex h-9 w-full items-center rounded-lg border border-blue-500/35 bg-blue-600/10 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600/18 dark:text-blue-300 whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
                 }`}
               >
-                <Globe className="h-4 w-4 shrink-0 text-blue-400" />
-                {!sidebarCollapsed && 'Buscar Letras Online'}
+                <Globe className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                {!sidebarCollapsed && <span className="truncate">Buscar Letras Online</span>}
               </button>
 
               <button
@@ -4017,27 +4058,27 @@ function OperatorStudio() {
                     ? `Controle Remoto (${connectedRemotes} conectado)`
                     : 'Controle Remoto & Câmera do Celular'
                 }
-                className={`relative flex h-10 w-full items-center rounded-lg border border-[#222B36] bg-[#11161D] text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap ${
+                className={`relative flex h-9 w-full items-center rounded-lg border border-studio-border bg-studio-surface text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text whitespace-nowrap ${
                   sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-2 px-3'
                 }`}
               >
-                <span className={`flex items-center ${sidebarCollapsed ? '' : 'gap-3'}`}>
-                  <Smartphone className="h-4 w-4 shrink-0 text-blue-400" />
-                  {!sidebarCollapsed && 'Controle Remoto'}
+                <span className={`flex min-w-0 items-center ${sidebarCollapsed ? '' : 'gap-2.5'}`}>
+                  <Smartphone className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                  {!sidebarCollapsed && <span className="truncate">Controle Remoto</span>}
                 </span>
                 {connectedRemotes > 0 &&
                   (sidebarCollapsed ? (
-                    <span className="absolute right-1.5 top-1.5 font-mono text-[10px] font-bold text-blue-400 tabular-nums">
+                    <span className="absolute right-1.5 top-1 font-mono text-[10px] font-bold text-blue-600 dark:text-blue-400 tabular-nums">
                       {connectedRemotes}
                     </span>
                   ) : (
-                    <span className="font-mono text-xs font-semibold text-blue-400 tabular-nums">
+                    <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
                       {connectedRemotes}
                     </span>
                   ))}
               </button>
 
-              {/* In-app PWA Offline Install Button (visible on supported browsers when not installed) */}
+              {/* In-app PWA Offline Install Button */}
               {!sidebarCollapsed && <PWAInstallButton />}
             </div>
           </div>
@@ -4054,50 +4095,111 @@ function OperatorStudio() {
         </div>
       </nav>
 
+      {/* Draggable Resizer: Left Sidebar <-> Center */}
+      {!sidebarCollapsed && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Arraste para redimensionar o menu lateral"
+          title="Arraste para ajustar largura · Duplo clique restaura padrão"
+          onPointerDown={(e) => startResizeColumn('left', e)}
+          onDoubleClick={() =>
+            updateUiPrefs({ leftSidebarWidth: getDefaultUiPreferences().leftSidebarWidth })
+          }
+          className={`group relative z-20 w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-blue-500/35 ${
+            draggingEdge === 'left' ? 'bg-blue-500/50' : ''
+          }`}
+        />
+      )}
+
       {/* Top Operator Header + Main Content & Live Director */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#222B36] bg-[#0B0F14] px-5">
-          <div className="flex min-w-0 items-center gap-2.5 text-sm">
-            <span className="truncate font-semibold text-white whitespace-nowrap">
-              {activeTabMeta.label}
-            </span>
-            <span className="hidden text-[#475569] lg:inline" aria-hidden="true">
-              ·
-            </span>
-            <span className="hidden truncate text-xs text-[#8A96A6] lg:inline">
-              {isBasicMode
-                ? 'Modo essencial: Louvor, Bíblia, Ordem do Culto e Telão'
-                : 'Estúdio completo: Palco, Emet, Mídias, PIX e Controle Remoto'}
-            </span>
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-studio-border bg-studio-rail px-4">
+          {/* Zone 1: Instant Músicas <-> Bíblia Switcher + Universal Quick Search */}
+          <div className="flex min-w-0 items-center gap-2">
+            <div
+              role="tablist"
+              aria-label="Troca rápida entre Músicas e Bíblia"
+              className="flex shrink-0 items-center gap-1 rounded-lg bg-studio-elevated p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'songs'}
+                onClick={() => setActiveTab('songs')}
+                title="Músicas & Ordem do Culto (Alt+1)"
+                className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  activeTab === 'songs'
+                    ? 'bg-studio-surface text-studio-text shadow-sm'
+                    : 'text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                <Music className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                Músicas
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'bible'}
+                onClick={() => setActiveTab('bible')}
+                title="Bíblia Sagrada (Alt+2)"
+                className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  activeTab === 'bible'
+                    ? 'bg-studio-surface text-studio-text shadow-sm'
+                    : 'text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                Bíblia
+              </button>
+            </div>
+
+            {activeTab !== 'songs' && activeTab !== 'bible' && (
+              <span className="hidden truncate text-xs font-semibold text-studio-text md:inline">
+                / {activeTabMeta.label}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowQuickCommand(true)}
+              title="Busca rápida de músicas, versículos e ações (Ctrl+K)"
+              className="flex h-8 items-center gap-2 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-muted transition-colors hover:border-blue-500/45 hover:text-studio-text whitespace-nowrap"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden lg:inline">Buscar música ou versículo...</span>
+              <kbd className="hidden font-mono text-[10px] text-studio-subtle sm:inline">Ctrl+K</kbd>
+            </button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
-            {/* 1-Click Live Camera Projection Trigger — ALWAYS available in Basic & Advanced Mode */}
+          {/* Zone 2 & 3: Clear Camera + Projector Actions + Mode & Appearance */}
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Clear Live Camera Button */}
             <button
               type="button"
               onClick={() => setShowCameraModal(true)}
               title={
                 liveState.liveCamera?.active
-                  ? 'Câmera ao Vivo está NO AR no telão — clique para configurar ou encerrar'
+                  ? 'Câmera ao Vivo está NO AR no telão — clique para configurar ou parar'
                   : cameraFeedStatus.active
                     ? 'Câmera conectada e pronta — clique para projetar no telão'
                     : 'Projetar Câmera ao Vivo (Celular Wi-Fi ou Webcam do PC)'
               }
-              className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
                 liveState.liveCamera?.active
-                  ? 'border-rose-500/70 bg-rose-600/25 text-rose-100 hover:bg-rose-600/35'
+                  ? 'border-rose-500 bg-rose-600 text-white hover:bg-rose-500'
                   : cameraFeedStatus.active
-                    ? 'border-emerald-500/60 bg-emerald-600/20 text-emerald-200 hover:bg-emerald-600/30'
-                    : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:border-blue-500/50 hover:text-white'
+                    ? 'border-emerald-600/60 bg-emerald-600/15 text-emerald-800 hover:bg-emerald-600/25 dark:text-emerald-200'
+                    : 'border-studio-border bg-studio-bg text-studio-body hover:border-blue-500/50 hover:text-studio-text'
               }`}
             >
               <Camera
                 className={`h-3.5 w-3.5 shrink-0 ${
                   liveState.liveCamera?.active
-                    ? 'text-rose-400'
+                    ? 'text-white'
                     : cameraFeedStatus.active
-                      ? 'text-emerald-400'
-                      : 'text-blue-400'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-blue-600 dark:text-blue-400'
                 }`}
               />
               <span>
@@ -4105,18 +4207,11 @@ function OperatorStudio() {
                   ? 'Câmera NO AR'
                   : cameraFeedStatus.active
                     ? 'Câmera Pronta'
-                    : 'Câmera ao Vivo'}
+                    : 'Câmera'}
               </span>
-              {(liveState.liveCamera?.active || cameraFeedStatus.active) && (
-                <span
-                  className={`h-2 w-2 animate-pulse rounded-full ${
-                    liveState.liveCamera?.active ? 'bg-rose-400' : 'bg-emerald-400'
-                  }`}
-                />
-              )}
             </button>
 
-            {/* 1-Click Projector Output Trigger (Extended Monitor in Desktop App / Fullscreen Preview in Web) */}
+            {/* Dominant Primary CTA: Projector Output */}
             <button
               type="button"
               onClick={handleToggleQuickProjector}
@@ -4129,17 +4224,17 @@ function OperatorStudio() {
                       : 'Abrir Projetor (F5)'
                   : 'Expandir saída do Projetor em tela cheia (F5)'
               }
-              className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`flex h-9 items-center gap-2 rounded-lg border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 isDesktopApp && desktopOutputs.projectorOpen
-                  ? 'border-rose-500/60 bg-rose-600/20 text-rose-200 hover:bg-rose-600/30'
-                  : 'border-blue-500/50 bg-blue-600 text-white hover:bg-blue-500'
+                  ? 'border-rose-500 bg-rose-600 text-white hover:bg-rose-500'
+                  : 'border-blue-600 bg-blue-600 text-white hover:bg-blue-500'
               }`}
             >
               {isDesktopApp && desktopOutputs.projectorOpen ? (
                 <>
                   <MonitorOff className="h-3.5 w-3.5 shrink-0" />
-                  <span>Fechar Projetor</span>
-                  <kbd className="hidden rounded bg-black/30 px-1 py-0.5 font-mono text-[10px] text-rose-100 sm:inline">
+                  <span>Fechar Telão</span>
+                  <kbd className="hidden rounded bg-black/25 px-1 py-0.5 font-mono text-[10px] text-rose-100 sm:inline">
                     F5
                   </kbd>
                 </>
@@ -4148,64 +4243,68 @@ function OperatorStudio() {
                   <Monitor className="h-3.5 w-3.5 shrink-0" />
                   <span>
                     {isDesktopApp && preferredExternalDisplay && !preferredExternalDisplay.isPrimary
-                      ? `Projetor · Monitor ${preferredExternalDisplay.index}`
+                      ? `Projetar · Tela ${preferredExternalDisplay.index}`
                       : 'Projetar Telão'}
                   </span>
-                  <kbd className="hidden rounded bg-black/25 px-1 py-0.5 font-mono text-[10px] text-blue-100 sm:inline">
+                  <kbd className="hidden rounded bg-black/20 px-1 py-0.5 font-mono text-[10px] text-blue-100 sm:inline">
                     F5
                   </kbd>
                 </>
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              title={isFullscreen ? 'Sair da tela cheia (F11)' : 'Colocar em tela cheia (F11)'}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs font-medium text-[#8A96A6] transition-colors hover:border-[#334155] hover:text-white whitespace-nowrap"
-            >
-              {isFullscreen ? (
-                <>
-                  <Minimize2 className="h-4 w-4 text-blue-400" />
-                  <span className="hidden xl:inline">Restaurar</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="h-4 w-4 text-blue-400" />
-                  <span className="hidden xl:inline">Tela Cheia</span>
-                </>
-              )}
-            </button>
-
+            {/* Compact Basic / Advanced Switcher */}
             <div
               role="group"
               aria-label="Modo de operação"
               title="Alternar entre Modo Básico (essencial) e Modo Avançado (todos os recursos)"
-              className="flex shrink-0 items-center gap-1 rounded-lg border border-[#222B36] bg-[#090C10] p-1"
+              className="flex shrink-0 items-center gap-0.5 rounded-lg bg-studio-elevated p-1"
             >
               <button
                 type="button"
                 onClick={() => handleSetOperatorMode('basic')}
-                className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   isBasicMode
-                    ? 'bg-blue-600 text-white'
-                    : 'text-[#8A96A6] hover:text-white'
+                    ? 'bg-studio-surface text-studio-text shadow-sm'
+                    : 'text-studio-muted hover:text-studio-text'
                 }`}
               >
-                Modo Básico
+                Básico
               </button>
               <button
                 type="button"
                 onClick={() => handleSetOperatorMode('advanced')}
-                className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   !isBasicMode
-                    ? 'bg-blue-600 text-white'
-                    : 'text-[#8A96A6] hover:text-white'
+                    ? 'bg-studio-surface text-studio-text shadow-sm'
+                    : 'text-studio-muted hover:text-studio-text'
                 }`}
               >
-                Modo Avançado
+                Avançado
               </button>
             </div>
+
+            {/* Unified Appearance, Theme (Dark/Light), Zoom & Panels Popover */}
+            <AppearancePopover
+              prefs={uiPrefs}
+              isFullscreen={isFullscreen}
+              onUpdatePrefs={updateUiPrefs}
+              onResetLayout={resetUiLayout}
+              onToggleFullscreen={() => void toggleFullscreen()}
+            />
+
+            {/* Quick button to reopen Monitor panel if collapsed */}
+            {uiPrefs.rightCollapsed && (
+              <button
+                type="button"
+                onClick={() => updateUiPrefs({ rightCollapsed: false })}
+                title="Mostrar Monitor do Projetor"
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-blue-500/45 bg-blue-600/12 px-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600/20 dark:text-blue-200 whitespace-nowrap"
+              >
+                <PanelRightOpen className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">Monitor</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -4461,101 +4560,126 @@ function OperatorStudio() {
         )}
       </main>
 
+      {/* Draggable Resizer: Center <-> Right Monitor Panel */}
+      {!uiPrefs.rightCollapsed && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Arraste para redimensionar o painel do monitor"
+          title="Arraste para ajustar largura · Duplo clique restaura padrão"
+          onPointerDown={(e) => startResizeColumn('right', e)}
+          onDoubleClick={() =>
+            updateUiPrefs({ rightPanelWidth: getDefaultUiPreferences().rightPanelWidth })
+          }
+          className={`group relative z-20 w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-blue-500/35 ${
+            draggingEdge === 'right' ? 'bg-blue-500/50' : ''
+          }`}
+        />
+      )}
+
       {/* Right Live Output & Director Column */}
-      <LiveDirectorPanel
-        liveState={liveState}
-        customMediaUrl={customMediaResolved.url}
-        customMediaKind={customMediaResolved.kind}
-        canPrev={canPrevSlide}
-        canNext={canNextSlide}
-        carouselActive={carouselActive}
-        recentHistory={recentHistory}
-        onRecallRecent={handleRecallRecent}
-        onClearRecentHistory={() => setRecentHistory([])}
-        onStopCarousel={() => setCarouselActive(false)}
-        onPrevSlide={() => handleStepSlide(-1)}
-        onNextSlide={() => handleStepSlide(1)}
-        onToggleMediaPlay={() => {
-          if (liveState.content.kind === 'media') {
-            handleUpdateLiveVideoControl({ playing: !liveState.content.playing });
-          }
-        }}
-        onToggleMediaMute={() => {
-          if (liveState.content.kind === 'media') {
-            handleUpdateLiveVideoControl({ muted: !liveState.content.muted });
-          }
-        }}
-        onToggleBlackout={() => commitLiveState((prev) => ({ ...prev, blackout: !prev.blackout }))}
-        onToggleClearText={() =>
-          commitLiveState((prev) => ({ ...prev, clearText: !prev.clearText }))
-        }
-        onToggleLogoMode={() => {
-          setCarouselActive(false);
-          commitLiveState((prev) => ({
-            ...prev,
-            logoMode: !prev.logoMode,
-            blackout: false,
-            clearText: false,
-            countdown: { ...prev.countdown, active: false },
-          }));
-        }}
-        onToggleLowerThird={() =>
-          commitLiveState((prev) => ({
-            ...prev,
-            lowerThird: { ...prev.lowerThird, active: !prev.lowerThird.active },
-          }))
-        }
-            onToggleCountdown={() => {
-              setCarouselActive(false);
-              commitLiveState((prev) => ({
-                ...prev,
-                blackout: false,
-                clearText: false,
-                logoMode: false,
-                countdown: { ...prev.countdown, active: !prev.countdown.active },
-              }));
-            }}
-            onClearStageAlert={() => commitLiveState((prev) => ({ ...prev, stageAlert: null }))}
-            onSendStageAlert={(message) =>
-              commitLiveState((prev) => ({
-                ...prev,
-                stageAlert: message
-                  ? { id: `alt-${Date.now()}`, message, active: true, sentAt: Date.now() }
-                  : null,
-              }))
+      {!uiPrefs.rightCollapsed && (
+        <LiveDirectorPanel
+          liveState={liveState}
+          customMediaUrl={customMediaResolved.url}
+          customMediaKind={customMediaResolved.kind}
+          canPrev={canPrevSlide}
+          canNext={canNextSlide}
+          carouselActive={carouselActive}
+          recentHistory={recentHistory}
+          onRecallRecent={handleRecallRecent}
+          onClearRecentHistory={() => setRecentHistory([])}
+          onStopCarousel={() => setCarouselActive(false)}
+          onPrevSlide={() => handleStepSlide(-1)}
+          onNextSlide={() => handleStepSlide(1)}
+          onToggleMediaPlay={() => {
+            if (liveState.content.kind === 'media') {
+              handleUpdateLiveVideoControl({ playing: !liveState.content.playing });
             }
-            nextServiceItemLabel={nextServiceItem?.label ?? null}
-            onNextServiceItem={handleAdvanceNextServiceItem}
-            onProjectPix={() => handleProjectPix()}
-            pixConfigured={Boolean(pixConfig.pixKey.trim())}
-            onOpenInlineFullscreen={() => setInlineFullscreen(true)}
-            onOpenQuickSearch={() => setShowQuickCommand(true)}
-            onOpenQuickLowerThird={() => setShowQuickLowerThird(true)}
-            onClearLowerThird={() => handleToggleLowerThird(null)}
-            onOpenShortcutsHelp={() => setShowShortcutsHelp(true)}
-            dmxControl={
-              !isBasicMode
-                ? {
-                    blackout: dmxConfig.blackout,
-                    activeSceneId: dmxConfig.activeSceneId,
-                    scenes: dmxConfig.scenes.map(({ id, name, accentHex }) => ({
-                      id,
-                      name,
-                      accentHex,
-                    })),
-                    onTriggerScene: handleTriggerDmxScene,
-                    onToggleBlackout: handleToggleDmxBlackout,
-                    onOpenConsole: () => setActiveTab('dmx'),
-                  }
-                : undefined
+          }}
+          onToggleMediaMute={() => {
+            if (liveState.content.kind === 'media') {
+              handleUpdateLiveVideoControl({ muted: !liveState.content.muted });
             }
-            cameraFeedReady={cameraFeedStatus.active}
-            cameraFeedSource={cameraFeedStatus.source}
-            onOpenCameraModal={() => setShowCameraModal(true)}
-            onQuickToggleCamera={handleQuickToggleCamera}
-            onSetCameraMode={(mode) => handleSetLiveCamera({ mode })}
-            isBasicMode={isBasicMode}
-          />
+          }}
+          onToggleBlackout={() => commitLiveState((prev) => ({ ...prev, blackout: !prev.blackout }))}
+          onToggleClearText={() =>
+            commitLiveState((prev) => ({ ...prev, clearText: !prev.clearText }))
+          }
+          onToggleLogoMode={() => {
+            setCarouselActive(false);
+            commitLiveState((prev) => ({
+              ...prev,
+              logoMode: !prev.logoMode,
+              blackout: false,
+              clearText: false,
+              countdown: { ...prev.countdown, active: false },
+            }));
+          }}
+          onToggleLowerThird={() =>
+            commitLiveState((prev) => ({
+              ...prev,
+              lowerThird: { ...prev.lowerThird, active: !prev.lowerThird.active },
+            }))
+          }
+          onToggleCountdown={() => {
+            setCarouselActive(false);
+            commitLiveState((prev) => ({
+              ...prev,
+              blackout: false,
+              clearText: false,
+              logoMode: false,
+              countdown: { ...prev.countdown, active: !prev.countdown.active },
+            }));
+          }}
+          onClearStageAlert={() => commitLiveState((prev) => ({ ...prev, stageAlert: null }))}
+          onSendStageAlert={(message) =>
+            commitLiveState((prev) => ({
+              ...prev,
+              stageAlert: message
+                ? { id: `alt-${Date.now()}`, message, active: true, sentAt: Date.now() }
+                : null,
+            }))
+          }
+          nextServiceItemLabel={nextServiceItem?.label ?? null}
+          onNextServiceItem={handleAdvanceNextServiceItem}
+          onProjectPix={() => handleProjectPix()}
+          pixConfigured={Boolean(pixConfig.pixKey.trim())}
+          onOpenInlineFullscreen={() => setInlineFullscreen(true)}
+          onOpenQuickSearch={() => setShowQuickCommand(true)}
+          onOpenQuickLowerThird={() => setShowQuickLowerThird(true)}
+          onClearLowerThird={() => handleToggleLowerThird(null)}
+          onOpenShortcutsHelp={() => setShowShortcutsHelp(true)}
+          dmxControl={
+            !isBasicMode
+              ? {
+                  blackout: dmxConfig.blackout,
+                  activeSceneId: dmxConfig.activeSceneId,
+                  scenes: dmxConfig.scenes.map(({ id, name, accentHex }) => ({
+                    id,
+                    name,
+                    accentHex,
+                  })),
+                  onTriggerScene: handleTriggerDmxScene,
+                  onToggleBlackout: handleToggleDmxBlackout,
+                  onOpenConsole: () => setActiveTab('dmx'),
+                }
+              : undefined
+          }
+          cameraFeedReady={cameraFeedStatus.active}
+          cameraFeedSource={cameraFeedStatus.source}
+          onOpenCameraModal={() => setShowCameraModal(true)}
+          onQuickToggleCamera={handleQuickToggleCamera}
+          onSetCameraMode={(mode) => handleSetLiveCamera({ mode })}
+          width={uiPrefs.rightPanelWidth}
+          compactMonitor={uiPrefs.compactMonitor}
+          onToggleCompactMonitor={() =>
+            updateUiPrefs({ compactMonitor: !uiPrefs.compactMonitor })
+          }
+          onCollapsePanel={() => updateUiPrefs({ rightCollapsed: true })}
+          isBasicMode={isBasicMode}
+        />
+      )}
         </div>
       </div>
 
@@ -4646,73 +4770,71 @@ function OperatorStudio() {
         />
       )}
 
-      {/* Quick Command Search Palette (Ctrl+K, Advanced Mode) */}
-      {!isBasicMode && (
-        <QuickCommandModal
-          open={showQuickCommand}
-          songs={songs}
-          serviceItems={services.find((s) => s.id === activeServiceId)?.items ?? []}
-          notices={notices}
-          outlines={emetOutlines}
-          activeTranslation={activeBibleChapter?.translation ?? 'NVI'}
-          liveState={liveState}
-          onClose={() => setShowQuickCommand(false)}
-          onProjectSongSlide={handleProjectSlide}
-          onProjectBibleRef={async (bookId, chapter, startVerse, endVerse) => {
-            const translation = activeBibleChapter?.translation ?? 'NVI';
-            const res = await fetchBibleChapter(translation, bookId, chapter);
-            const startV = Math.max(1, startVerse);
-            const endV = Math.max(startV, endVerse ?? startV);
-            const picked = res.verses.filter((v) => v.verse >= startV && v.verse <= endV);
-            const fallback = picked.length > 0 ? picked : res.verses.slice(0, 1);
-            if (fallback.length === 0) return;
-            const book = getBibleBookById(bookId);
-            const nextV = res.verses.find((v) => v.verse === fallback[fallback.length - 1].verse + 1);
-            handleProjectBible({
-              translation,
-              bookId,
-              bookName: book.name,
-              chapter,
-              startVerse: fallback[0].verse,
-              endVerse: fallback[fallback.length - 1].verse,
-              text:
-                fallback.length === 1
-                  ? fallback[0].text
-                  : fallback.map((v) => `${v.verse}. ${v.text}`).join(' '),
-              nextPreview: nextV
-                ? `${book.abbrev} ${chapter}:${nextV.verse} — ${nextV.text}`
-                : null,
-            });
-          }}
-          onOpenServiceItem={handleOpenServiceItem}
-          onProjectNotice={handleProjectFullNotice}
-          onProjectOutline={(outline, blockIndex = 0) =>
-            handleProjectOutlineBlock(outline, blockIndex)
+      {/* Quick Command Search Palette (Ctrl+K — Available in Basic & Advanced Mode) */}
+      <QuickCommandModal
+        open={showQuickCommand}
+        songs={songs}
+        serviceItems={services.find((s) => s.id === activeServiceId)?.items ?? []}
+        notices={notices}
+        outlines={emetOutlines}
+        activeTranslation={activeBibleChapter?.translation ?? 'NVI'}
+        liveState={liveState}
+        onClose={() => setShowQuickCommand(false)}
+        onProjectSongSlide={handleProjectSlide}
+        onProjectBibleRef={async (bookId, chapter, startVerse, endVerse) => {
+          const translation = activeBibleChapter?.translation ?? 'NVI';
+          const res = await fetchBibleChapter(translation, bookId, chapter);
+          const startV = Math.max(1, startVerse);
+          const endV = Math.max(startV, endVerse ?? startV);
+          const picked = res.verses.filter((v) => v.verse >= startV && v.verse <= endV);
+          const fallback = picked.length > 0 ? picked : res.verses.slice(0, 1);
+          if (fallback.length === 0) return;
+          const book = getBibleBookById(bookId);
+          const nextV = res.verses.find((v) => v.verse === fallback[fallback.length - 1].verse + 1);
+          handleProjectBible({
+            translation,
+            bookId,
+            bookName: book.name,
+            chapter,
+            startVerse: fallback[0].verse,
+            endVerse: fallback[fallback.length - 1].verse,
+            text:
+              fallback.length === 1
+                ? fallback[0].text
+                : fallback.map((v) => `${v.verse}. ${v.text}`).join(' '),
+            nextPreview: nextV
+              ? `${book.abbrev} ${chapter}:${nextV.verse} — ${nextV.text}`
+              : null,
+          });
+        }}
+        onOpenServiceItem={handleOpenServiceItem}
+        onProjectNotice={handleProjectFullNotice}
+        onProjectOutline={(outline, blockIndex = 0) =>
+          handleProjectOutlineBlock(outline, blockIndex)
+        }
+        onRunAction={(action: QuickCommandAction) => {
+          if (action === 'blackout') {
+            commitLiveState((prev) => ({ ...prev, blackout: !prev.blackout }));
+          } else if (action === 'clear') {
+            commitLiveState((prev) => ({ ...prev, clearText: !prev.clearText }));
+          } else if (action === 'logo') {
+            setCarouselActive(false);
+            commitLiveState((prev) => ({
+              ...prev,
+              logoMode: !prev.logoMode,
+              blackout: false,
+              clearText: false,
+              countdown: { ...prev.countdown, active: false },
+            }));
+          } else if (action === 'pix') {
+            handleProjectPix();
+          } else if (action === 'lower_third_modal') {
+            setShowQuickLowerThird(true);
+          } else if (action === 'shortcuts') {
+            setShowShortcutsHelp(true);
           }
-          onRunAction={(action: QuickCommandAction) => {
-            if (action === 'blackout') {
-              commitLiveState((prev) => ({ ...prev, blackout: !prev.blackout }));
-            } else if (action === 'clear') {
-              commitLiveState((prev) => ({ ...prev, clearText: !prev.clearText }));
-            } else if (action === 'logo') {
-              setCarouselActive(false);
-              commitLiveState((prev) => ({
-                ...prev,
-                logoMode: !prev.logoMode,
-                blackout: false,
-                clearText: false,
-                countdown: { ...prev.countdown, active: false },
-              }));
-            } else if (action === 'pix') {
-              handleProjectPix();
-            } else if (action === 'lower_third_modal') {
-              setShowQuickLowerThird(true);
-            } else if (action === 'shortcuts') {
-              setShowShortcutsHelp(true);
-            }
-          }}
-        />
-      )}
+        }}
+      />
 
       {/* Quick Lower Third Modal (Nursery / Vehicle Plate / Custom, Advanced Mode) */}
       {!isBasicMode && (
@@ -4741,35 +4863,35 @@ function OperatorStudio() {
           const isBusy = emetAuthBusyId === activeReq.requestId;
           return (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-              <div className="w-full max-w-md rounded-xl border border-[#2A3441] bg-[#11161E] p-5 shadow-2xl">
+              <div className="w-full max-w-md rounded-xl border border-studio-border bg-studio-surface p-5 shadow-2xl">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-500/35 bg-blue-600/15 text-blue-400">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-500/35 bg-blue-600/15 text-blue-600 dark:text-blue-400">
                     <ShieldCheck className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-display-sans text-base font-bold text-white">
+                      <h3 className="font-display-sans text-base font-bold text-studio-text">
                         Solicitação de Conexão do Emet
                       </h3>
                       {emetPendingRequests.length > 1 && (
-                        <span className="font-mono text-xs text-blue-300 tabular-nums">
+                        <span className="font-mono text-xs text-blue-700 dark:text-blue-300 tabular-nums">
                           1 de {emetPendingRequests.length}
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">
+                    <p className="mt-1 text-xs leading-relaxed text-studio-muted">
                       Um dispositivo na rede local está pedindo permissão para enviar esboços e
                       controlar a projeção do Lumina Worship.
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-lg border border-[#222B36] bg-[#0B0F14] px-3.5 py-3">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                    <Wifi className="h-4 w-4 shrink-0 text-blue-400" />
+                <div className="mt-4 rounded-lg border border-studio-border bg-studio-bg px-3.5 py-3">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-studio-text">
+                    <Wifi className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
                     <span className="truncate">{activeReq.deviceName}</span>
                   </div>
-                  <p className="mt-1 font-mono text-xs text-[#7D8A9C]">
+                  <p className="mt-1 font-mono text-xs text-studio-muted">
                     IP: {activeReq.ip} · ID: {activeReq.clientId}
                   </p>
                 </div>
@@ -4779,7 +4901,7 @@ function OperatorStudio() {
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleAuthorizeEmet(activeReq.requestId, false)}
-                    className="h-9 rounded-lg border border-[#2A3441] bg-[#161D27] px-4 text-xs font-semibold text-[#CBD5E1] transition-colors hover:border-red-500/50 hover:text-red-300 disabled:opacity-50"
+                    className="h-9 rounded-lg border border-studio-border bg-studio-elevated px-4 text-xs font-semibold text-studio-body transition-colors hover:border-red-500/50 hover:text-red-600 dark:hover:text-red-300 disabled:opacity-50"
                   >
                     Recusar
                   </button>
@@ -4842,6 +4964,12 @@ function OperatorStudio() {
 
 export default function App() {
   const mode = new URLSearchParams(window.location.search).get('mode');
+
+  useEffect(() => {
+    if (mode === 'projector' || mode === 'stage') {
+      applyThemeToDocument('dark', true);
+    }
+  }, [mode]);
 
   if (mode === 'projector') {
     return <ProjectorScreen />;

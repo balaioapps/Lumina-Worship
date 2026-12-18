@@ -169,18 +169,18 @@ export function RemoteControlModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#11161D] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-[#222B36] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-studio-border px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Smartphone className="h-5 w-5 text-blue-400" />
             <div>
-              <h2 id="remote-modal-title" className="text-base font-semibold text-white">
+              <h2 id="remote-modal-title" className="text-base font-semibold text-studio-text">
                 Controle Remoto pelo Celular
               </h2>
-              <p className="text-xs text-[#8A96A6]">
+              <p className="text-xs text-studio-muted">
                 Escaneie o QR Code com o celular conectado na mesma rede Wi-Fi.
               </p>
             </div>
@@ -189,7 +189,7 @@ export function RemoteControlModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar controle remoto"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#8A96A6] hover:bg-[#171E27] hover:text-white"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
           >
             <X className="h-4 w-4" />
           </button>
@@ -213,9 +213,9 @@ export function RemoteControlModal({
 
             <div className="min-w-0 flex-1 space-y-4">
               {/* Connection counter + PIN */}
-              <div className="flex items-center justify-between rounded-lg border border-[#222B36] bg-[#090C10] px-3.5 py-2.5">
+              <div className="flex items-center justify-between rounded-lg border border-studio-border bg-studio-bg px-3.5 py-2.5">
                 <div>
-                  <div className="text-[11px] text-[#8A96A6]">PIN de Acesso</div>
+                  <div className="text-[11px] text-studio-muted">PIN de Acesso</div>
                   <div className="font-mono text-xl font-bold tracking-[0.22em] text-blue-400 tabular-nums">
                     {info?.pin || '----'}
                   </div>
@@ -224,19 +224,19 @@ export function RemoteControlModal({
                   type="button"
                   onClick={() => void handleRotatePin()}
                   disabled={rotating}
-                  className="flex h-8 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-[#CBD5E1] hover:bg-[#171E27] hover:text-white"
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-body hover:bg-studio-elevated hover:text-studio-text"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${rotating ? 'animate-spin' : ''}`} />
                   Novo PIN
                 </button>
               </div>
 
-              <div className="flex items-center justify-between text-xs text-[#CBD5E1]">
-                <span className="flex items-center gap-2 text-[#8A96A6]">
+              <div className="flex items-center justify-between text-xs text-studio-body">
+                <span className="flex items-center gap-2 text-studio-muted">
                   <Wifi className="h-3.5 w-3.5 text-blue-400" />
                   Celulares conectados
                 </span>
-                <span className="font-mono font-semibold text-white tabular-nums">
+                <span className="font-mono font-semibold text-studio-text tabular-nums">
                   {connectedRemotes}
                 </span>
               </div>
@@ -249,21 +249,21 @@ export function RemoteControlModal({
                   aria-pressed={useHttps}
                   className={`flex w-full items-center justify-between gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors ${
                     useHttps
-                      ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-100'
-                      : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:border-[#334155]'
+                      ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-900 dark:text-emerald-100'
+                      : 'border-studio-border bg-studio-bg text-studio-body hover:border-studio-border'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     {useHttps ? (
                       <Lock className="h-4 w-4 shrink-0 text-emerald-400" />
                     ) : (
-                      <Camera className="h-4 w-4 shrink-0 text-[#8A96A6]" />
+                      <Camera className="h-4 w-4 shrink-0 text-studio-muted" />
                     )}
                     <div className="min-w-0">
                       <div className="truncate text-xs font-semibold">
                         Modo HTTPS (Câmera no Celular)
                       </div>
-                      <div className="truncate text-[10px] text-[#8A96A6]">
+                      <div className="truncate text-[10px] text-studio-muted">
                         {useHttps
                           ? 'Ativo — QR Code aponta para HTTPS local'
                           : 'Ative para usar a câmera no Android/iPhone'}
@@ -272,7 +272,7 @@ export function RemoteControlModal({
                   </div>
                   <span
                     className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                      useHttps ? 'bg-emerald-500' : 'bg-[#222B36]'
+                      useHttps ? 'bg-emerald-500' : 'bg-studio-elevated'
                     }`}
                   >
                     <span
@@ -287,13 +287,13 @@ export function RemoteControlModal({
               {/* Network Interface Picker */}
               {urlOptions.length > 1 && (
                 <div>
-                  <label className="mb-1 block text-[11px] text-[#8A96A6]">
+                  <label className="mb-1 block text-[11px] text-studio-muted">
                     Endereço de rede para o QR Code
                   </label>
                   <select
                     value={effectiveBaseUrl}
                     onChange={(e) => setSelectedBaseUrl(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-xs text-[#E2E8F0] focus:border-blue-500 focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-2.5 font-mono text-xs text-studio-body focus:border-blue-500 focus:outline-none"
                   >
                     {urlOptions.map((u) => (
                       <option key={u} value={u}>
@@ -309,7 +309,7 @@ export function RemoteControlModal({
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#171E27] px-3 text-xs font-medium text-white hover:bg-[#1F2937]"
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs font-medium text-studio-text hover:bg-studio-hover"
                 >
                   {copied ? (
                     <>
@@ -343,17 +343,17 @@ export function RemoteControlModal({
           </div>
 
           {useHttps && hasHttpsLan && (
-            <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-100">
-              <strong className="font-semibold text-emerald-300">
+            <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-900 dark:text-emerald-100">
+              <strong className="font-semibold text-emerald-700 dark:text-emerald-300">
                 Aviso de certificado local (apenas na 1ª vez):
               </strong>{' '}
               ao abrir o link HTTPS no celular, o navegador avisa que o certificado é local da rede da igreja. Toque em{' '}
-              <strong className="text-white">Avançado → Continuar</strong> (Chrome/Android) ou{' '}
-              <strong className="text-white">Mostrar Detalhes → Visitar este site</strong> (Safari/iPhone) para liberar a câmera.
+              <strong className="text-studio-text">Avançado → Continuar</strong> (Chrome/Android) ou{' '}
+              <strong className="text-studio-text">Mostrar Detalhes → Visitar este site</strong> (Safari/iPhone) para liberar a câmera.
             </div>
           )}
 
-          <p className="mt-5 border-t border-[#1E2733] pt-3.5 text-[11px] leading-relaxed text-[#8A96A6]">
+          <p className="mt-5 border-t border-studio-border-subtle pt-3.5 text-[11px] leading-relaxed text-studio-muted">
             No computador da igreja (Windows .exe ou servidor local), certifique-se de que o computador e o celular estejam na mesma rede Wi-Fi. Pelo celular você controla cultos, louvores, Bíblia, esboços, avisos, cronômetro do palco, mídia, PIX, câmera ao vivo e temas em tempo real.
           </p>
         </div>

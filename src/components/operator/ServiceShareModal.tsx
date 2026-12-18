@@ -100,22 +100,22 @@ export function ServiceShareModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#0D1117] text-[#F3F6FA] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-panel text-studio-text shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#222B36] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-studio-border px-5 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <FileText className="h-4 w-4 shrink-0 text-blue-400" />
               <h2
                 id="service-share-title"
-                className="truncate text-base font-semibold tracking-tight text-white"
+                className="truncate text-base font-semibold tracking-tight text-studio-text"
               >
                 Compartilhar e Imprimir Roteiro
               </h2>
             </div>
-            <p className="mt-0.5 truncate text-xs text-[#8A96A6]">
+            <p className="mt-0.5 truncate text-xs text-studio-muted">
               {service.name} ·{' '}
               <span className="font-mono tabular-nums">{formatServiceDatePtBr(service.date)}</span> ·{' '}
               <span className="tabular-nums">
@@ -134,7 +134,7 @@ export function ServiceShareModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar janela"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8A96A6] transition-colors hover:bg-[#171E27] hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
           >
             <X className="h-4 w-4" />
           </button>
@@ -146,10 +146,10 @@ export function ServiceShareModal({
           <div>
             <label
               htmlFor="service-notes-input"
-              className="block text-xs font-semibold text-[#CBD5E1]"
+              className="block text-xs font-semibold text-studio-body"
             >
               Observações do Culto{' '}
-              <span className="font-normal text-[#64748B]">(salvas automaticamente no roteiro)</span>
+              <span className="font-normal text-studio-subtle">(salvas automaticamente no roteiro)</span>
             </label>
             <textarea
               id="service-notes-input"
@@ -157,12 +157,12 @@ export function ServiceShareModal({
               value={service.notes ?? ''}
               onChange={(e) => onUpdateNotes(service.id, e.target.value)}
               placeholder="Ex: Ministro de louvor, pregador, microfone 2 para leitura, avisos de transição..."
-              className="mt-1.5 w-full resize-none rounded-lg border border-[#222B36] bg-[#090C10] px-3 py-2 text-xs leading-relaxed text-[#F3F6FA] placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+              className="mt-1.5 w-full resize-none rounded-lg border border-studio-border bg-studio-bg px-3 py-2 text-xs leading-relaxed text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
             />
           </div>
 
           {/* Formatting Toggles */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-[#1B222D] bg-[#11161D] px-3.5 py-2.5 text-xs text-[#CBD5E1]">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-studio-border-subtle bg-studio-surface px-3.5 py-2.5 text-xs text-studio-body">
             <label className="flex cursor-pointer items-center gap-2 select-none">
               <input
                 type="checkbox"
@@ -170,7 +170,7 @@ export function ServiceShareModal({
                 onChange={(e) =>
                   setOptions((prev) => ({ ...prev, includeMusicDetails: e.target.checked }))
                 }
-                className="h-3.5 w-3.5 rounded border-[#334155] bg-[#090C10] accent-blue-500"
+                className="h-3.5 w-3.5 rounded border-studio-border bg-studio-bg accent-blue-500"
               />
               <span>Artista, Tom e BPM</span>
             </label>
@@ -181,7 +181,7 @@ export function ServiceShareModal({
                 onChange={(e) =>
                   setOptions((prev) => ({ ...prev, includeBibleTranslation: e.target.checked }))
                 }
-                className="h-3.5 w-3.5 rounded border-[#334155] bg-[#090C10] accent-blue-500"
+                className="h-3.5 w-3.5 rounded border-studio-border bg-studio-bg accent-blue-500"
               />
               <span>Tradução bíblica</span>
             </label>
@@ -192,7 +192,7 @@ export function ServiceShareModal({
                 onChange={(e) =>
                   setOptions((prev) => ({ ...prev, includeNotes: e.target.checked }))
                 }
-                className="h-3.5 w-3.5 rounded border-[#334155] bg-[#090C10] accent-blue-500"
+                className="h-3.5 w-3.5 rounded border-studio-border bg-studio-bg accent-blue-500"
               />
               <span>Observações do culto</span>
             </label>
@@ -201,20 +201,20 @@ export function ServiceShareModal({
           {/* Live WhatsApp Formatted Preview */}
           <div>
             <div className="mb-1.5 flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#CBD5E1]">Prévia da mensagem para WhatsApp</span>
-              <span className="text-[11px] text-[#64748B]">
+              <span className="font-semibold text-studio-body">Prévia da mensagem para WhatsApp</span>
+              <span className="text-[11px] text-studio-subtle">
                 Negritos (*texto*) e itálicos (_texto_) prontos para colar
               </span>
             </div>
-            <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[#222B36] bg-[#090C10] p-3.5 font-sans text-xs leading-relaxed text-[#E2E8F0]">
+            <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg border border-studio-border bg-studio-bg p-3.5 font-sans text-xs leading-relaxed text-studio-body">
               {whatsappText}
             </pre>
           </div>
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#222B36] bg-[#0B0F14] px-5 py-3.5">
-          <span className="text-[11px] text-[#64748B]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-studio-border bg-studio-rail px-5 py-3.5">
+          <span className="text-[11px] text-studio-subtle">
             A impressão gera uma folha A4 limpa em fundo branco (também salva em PDF).
           </span>
 
@@ -222,7 +222,7 @@ export function ServiceShareModal({
             <button
               type="button"
               onClick={handlePrintSheet}
-              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#171E27] px-3.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#1F2937] hover:text-white"
+              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-3.5 text-xs font-medium text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
             >
               <Printer className="h-3.5 w-3.5" />
               Imprimir / Salvar PDF

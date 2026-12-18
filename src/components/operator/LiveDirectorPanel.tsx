@@ -14,9 +14,11 @@ import {
   Lightbulb,
   Maximize2,
   Megaphone,
+  Minimize2,
   Monitor,
   MonitorOff,
   Music,
+  PanelRightClose,
   Pause,
   Play,
   QrCode,
@@ -75,6 +77,10 @@ interface LiveDirectorPanelProps {
   onOpenCameraModal?: () => void;
   onQuickToggleCamera?: () => void;
   onSetCameraMode?: (mode: 'fullscreen' | 'background') => void;
+  width?: number;
+  compactMonitor?: boolean;
+  onToggleCompactMonitor?: () => void;
+  onCollapsePanel?: () => void;
   isBasicMode?: boolean;
 }
 
@@ -117,6 +123,10 @@ export function LiveDirectorPanel({
   onOpenCameraModal,
   onQuickToggleCamera,
   onSetCameraMode,
+  width = 324,
+  compactMonitor = false,
+  onToggleCompactMonitor,
+  onCollapsePanel,
   isBasicMode = false,
 }: LiveDirectorPanelProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -188,35 +198,73 @@ export function LiveDirectorPanel({
     !liveState.countdown.active;
 
   return (
-    <aside className="flex min-h-0 w-[332px] shrink-0 flex-col overflow-hidden border-l border-[#222B36] bg-[#0D1117]">
+    <aside
+      style={{ width }}
+      className="flex min-h-0 shrink-0 flex-col overflow-hidden border-l border-studio-border bg-studio-panel"
+    >
       {/* Live 16:9 Output Monitor */}
-      <div className="shrink-0 border-b border-[#222B36] p-4">
-        <div className="mb-2.5 flex items-center justify-between">
-          <div className="text-xs font-semibold text-[#F3F6FA]">Monitor do Projetor</div>
-          <div className="flex items-center gap-2">
+      <div className={`shrink-0 border-b border-studio-border ${compactMonitor ? 'p-3' : 'p-4'}`}>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-xs font-semibold text-studio-text">
+              Monitor do Telão
+            </span>
+            <span className="text-studio-border" aria-hidden="true">
+              ·
+            </span>
             <span
-              className={`text-[11px] font-semibold ${
-                liveState.blackout
-                  ? 'text-rose-400'
+              className={`truncate text-[11px] font-semibold ${
+                liveState.blackout || isLiveCameraOn
+                  ? 'text-rose-600 dark:text-rose-400'
                   : liveState.clearText
-                    ? 'text-amber-400'
-                    : 'text-blue-400'
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : 'text-blue-600 dark:text-blue-400'
               }`}
             >
               {outputStatusLabel}
             </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
+            {onToggleCompactMonitor && (
+              <button
+                type="button"
+                onClick={onToggleCompactMonitor}
+                title={compactMonitor ? 'Aumentar prévia do monitor' : 'Reduzir prévia (mais espaço para botões)'}
+                className="flex h-6 w-6 items-center justify-center rounded text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
+              >
+                {compactMonitor ? (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenInlineFullscreen}
               title="Expandir prévia em tela cheia nesta janela"
-              className="flex h-6 w-6 items-center justify-center rounded text-[#8A96A6] transition-colors hover:bg-[#171E27] hover:text-white"
+              className="flex h-6 w-6 items-center justify-center rounded text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
             >
-              <Maximize2 className="h-3.5 w-3.5" />
+              <Monitor className="h-3.5 w-3.5" />
             </button>
+            {onCollapsePanel && (
+              <button
+                type="button"
+                onClick={onCollapsePanel}
+                title="Ocultar painel do monitor para ganhar espaço"
+                className="flex h-6 w-6 items-center justify-center rounded text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
+              >
+                <PanelRightClose className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-[#222B36] bg-black shadow-lg">
+        <div
+          className={`relative mx-auto aspect-video overflow-hidden rounded-lg border border-studio-border bg-black shadow-sm ${
+            compactMonitor ? 'max-h-[124px]' : 'w-full'
+          }`}
+        >
           <ProjectionCanvas
             state={liveState}
             customMediaUrl={customMediaUrl}
@@ -231,16 +279,16 @@ export function LiveDirectorPanel({
             <button
               type="button"
               onClick={onToggleMediaPlay}
-              className="flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] text-xs font-medium text-white hover:bg-[#171E27]"
+              className="flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface text-xs font-medium text-studio-text hover:bg-studio-elevated"
             >
               {liveState.content.playing ? (
                 <>
-                  <Pause className="h-3.5 w-3.5 text-amber-400" />
+                  <Pause className="h-3.5 w-3.5 text-amber-500" />
                   Pausar Vídeo
                 </>
               ) : (
                 <>
-                  <Play className="h-3.5 w-3.5 text-blue-400" />
+                  <Play className="h-3.5 w-3.5 text-blue-500" />
                   Reproduzir
                 </>
               )}
@@ -248,16 +296,16 @@ export function LiveDirectorPanel({
             <button
               type="button"
               onClick={onToggleMediaMute}
-              className="flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] text-xs font-medium text-white hover:bg-[#171E27]"
+              className="flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface text-xs font-medium text-studio-text hover:bg-studio-elevated"
             >
               {liveState.content.muted ? (
                 <>
-                  <VolumeX className="h-3.5 w-3.5 text-rose-400" />
+                  <VolumeX className="h-3.5 w-3.5 text-rose-500" />
                   Sem Áudio
                 </>
               ) : (
                 <>
-                  <Volume2 className="h-3.5 w-3.5 text-blue-400" />
+                  <Volume2 className="h-3.5 w-3.5 text-blue-500" />
                   Áudio Ativo
                 </>
               )}
@@ -270,7 +318,7 @@ export function LiveDirectorPanel({
           <button
             type="button"
             onClick={onStopCarousel}
-            className="mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-500/50 bg-amber-500/15 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+            className="mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-500/50 bg-amber-500/15 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
           >
             <Pause className="h-3.5 w-3.5" />
             Pausar Carrossel Pré-Culto
@@ -278,15 +326,15 @@ export function LiveDirectorPanel({
         )}
 
         {/* Slide Stepping Controls */}
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
           <button
             type="button"
             disabled={!canPrev}
             onClick={onPrevSlide}
-            className="flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#171E27] disabled:opacity-40"
+            className="flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface text-xs font-medium text-studio-text transition-colors hover:bg-studio-elevated disabled:opacity-40"
           >
             <ChevronLeft className="h-4 w-4" />
-            Anterior (↑)
+            Anterior
           </button>
           <button
             type="button"
@@ -294,7 +342,7 @@ export function LiveDirectorPanel({
             onClick={onNextSlide}
             className="flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-40"
           >
-            Próximo (↓)
+            Próximo
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -305,81 +353,84 @@ export function LiveDirectorPanel({
             type="button"
             onClick={onNextServiceItem}
             title={`Avançar para o próximo item do culto: ${nextServiceItemLabel}`}
-            className="mt-2 flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-left text-xs transition-colors hover:border-blue-500/50 hover:bg-[#171E27]"
+            className="mt-2 flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-studio-border bg-studio-surface px-2.5 text-left text-xs transition-colors hover:border-blue-500/50 hover:bg-studio-elevated"
           >
-            <span className="flex min-w-0 items-center gap-2">
-              <SkipForward className="h-3.5 w-3.5 shrink-0 text-blue-400" />
-              <span className="truncate font-medium text-[#E2E8F0]">{nextServiceItemLabel}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <SkipForward className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+              <span className="truncate font-medium text-studio-text">{nextServiceItemLabel}</span>
             </span>
-            <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-blue-400">
-              Próx. Culto
+            <span className="shrink-0 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+              Próximo
             </span>
           </button>
         )}
       </div>
 
-      {/* Next Slide Cue */}
-      <div className="shrink-0 border-b border-[#222B36] px-4 py-3.5">
-        <div className="text-[11px] font-medium text-[#8A96A6]">
+      {/* Next Slide Cue (compact single-line in compactMonitor mode) */}
+      <div className={`shrink-0 border-b border-studio-border px-4 ${compactMonitor ? 'py-2' : 'py-3'}`}>
+        <div className="text-[11px] font-medium text-studio-muted">
           {liveState.content.kind === 'media' || liveState.content.kind === 'pix'
             ? 'Em Exibição'
             : 'Próximo Slide'}
         </div>
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#CBD5E1]">
+        <p className={`mt-0.5 text-xs leading-relaxed text-studio-body ${compactMonitor ? 'truncate' : 'line-clamp-2'}`}>
           {nextSlidePreview}
         </p>
       </div>
 
       {/* Master Output Controls */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-2">
-        <div className="mb-2 text-[11px] font-medium text-[#8A96A6]">Controles de Saída</div>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3.5">
+        <div className="mb-1.5 text-[11px] font-medium text-studio-muted">Controles de Saída</div>
 
+        {/* Clear 3-button essential row/stack */}
         <button
           type="button"
           onClick={onToggleClearText}
-          className={`flex h-10 w-full items-center justify-between rounded-lg border px-3.5 text-xs font-medium transition-colors ${
+          className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-semibold transition-colors ${
             liveState.clearText
-              ? 'border-amber-500/70 bg-amber-600/20 text-amber-200'
-              : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0] hover:bg-[#171E27]'
+              ? 'border-amber-500/70 bg-amber-500/18 text-amber-800 dark:text-amber-200'
+              : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
           }`}
         >
-          <span className="flex items-center gap-2.5">
-            <Eraser className="h-4 w-4" />
+          <span className="flex items-center gap-2">
+            <Eraser className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             {liveState.clearText ? 'Restaurar Texto' : 'Limpar Texto (Só Fundo)'}
           </span>
-          <span className="font-mono text-[11px] text-[#8A96A6]">C</span>
+          <span className="font-mono text-[11px] text-studio-muted">C</span>
         </button>
 
         <button
           type="button"
           onClick={onToggleBlackout}
-          className={`flex h-10 w-full items-center justify-between rounded-lg border px-3.5 text-xs font-medium transition-colors ${
+          className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-semibold transition-colors ${
             liveState.blackout
-              ? 'border-rose-500/70 bg-rose-600/25 text-rose-200'
-              : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0] hover:bg-[#171E27]'
+              ? 'border-rose-500 bg-rose-600 text-white'
+              : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
           }`}
         >
-          <span className="flex items-center gap-2.5">
-            <EyeOff className="h-4 w-4" />
+          <span className="flex items-center gap-2">
+            <EyeOff className={`h-4 w-4 ${liveState.blackout ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`} />
             {liveState.blackout ? 'Sair da Tela Preta' : 'Tela Preta (Blackout)'}
           </span>
-          <span className="font-mono text-[11px] text-[#8A96A6]">B</span>
+          <span className={`font-mono text-[11px] ${liveState.blackout ? 'text-rose-100' : 'text-studio-muted'}`}>
+            B
+          </span>
         </button>
 
         <button
           type="button"
           onClick={onToggleLogoMode}
-          className={`flex h-10 w-full items-center justify-between rounded-lg border px-3.5 text-xs font-medium transition-colors ${
+          className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-semibold transition-colors ${
             liveState.logoMode
-              ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
-              : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0] hover:bg-[#171E27]'
+              ? 'border-blue-500/70 bg-blue-600/18 text-blue-700 dark:text-blue-200'
+              : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
           }`}
         >
-          <span className="flex items-center gap-2.5">
-            <Sparkles className="h-4 w-4" />
+          <span className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             {liveState.logoMode ? 'Sair da Espera' : 'Tela de Espera / Logo'}
           </span>
-          <span className="font-mono text-[11px] text-[#8A96A6]">L</span>
+          <span className="font-mono text-[11px] text-studio-muted">L</span>
         </button>
 
         {/* Live Camera Projection Control — ALWAYS available in Basic AND Advanced Mode */}
@@ -388,37 +439,34 @@ export function LiveDirectorPanel({
             <button
               type="button"
               onClick={onOpenCameraModal}
-              className={`flex h-10 w-full items-center justify-between rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
+              className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-semibold transition-colors ${
                 isLiveCameraOn
-                  ? 'border-rose-500/70 bg-rose-600/20 text-rose-100 hover:bg-rose-600/30'
+                  ? 'border-rose-500 bg-rose-600 text-white hover:bg-rose-500'
                   : cameraFeedReady
-                    ? 'border-emerald-500/60 bg-emerald-600/15 text-emerald-200 hover:bg-emerald-600/25'
-                    : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0] hover:bg-[#171E27]'
+                    ? 'border-emerald-600/60 bg-emerald-600/15 text-emerald-800 hover:bg-emerald-600/25 dark:text-emerald-200'
+                    : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
               }`}
             >
-              <span className="flex items-center gap-2.5">
+              <span className="flex items-center gap-2">
                 <Camera
                   className={`h-4 w-4 ${
                     isLiveCameraOn
-                      ? 'text-rose-400'
+                      ? 'text-white'
                       : cameraFeedReady
-                        ? 'text-emerald-400'
-                        : 'text-blue-400'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-blue-600 dark:text-blue-400'
                   }`}
                 />
                 {isLiveCameraOn ? 'Câmera no Telão (NO AR)' : 'Câmera ao Vivo'}
               </span>
               {isLiveCameraOn ? (
-                <span className="flex items-center gap-1 text-[10px] font-bold uppercase text-rose-300">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
-                  AO VIVO
-                </span>
+                <span className="text-[10px] font-bold uppercase text-rose-100">NO AR</span>
               ) : cameraFeedReady ? (
-                <span className="text-[10px] font-bold uppercase text-emerald-300">
+                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                   {cameraFeedSource === 'remote' ? 'Celular Pronto' : 'PC Pronto'}
                 </span>
               ) : (
-                <span className="text-[10px] font-medium text-[#8A96A6]">Configurar</span>
+                <span className="text-[10px] font-medium text-studio-muted">Abrir</span>
               )}
             </button>
 
@@ -429,7 +477,7 @@ export function LiveDirectorPanel({
                 className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
               >
                 <Monitor className="h-3.5 w-3.5" />
-                Projetar {cameraFeedSource === 'remote' ? 'Celular' : 'Câmera'} no Telão Agora
+                Projetar {cameraFeedSource === 'remote' ? 'Celular' : 'Câmera'} Agora
               </button>
             )}
 
@@ -440,8 +488,8 @@ export function LiveDirectorPanel({
                   onClick={() => onSetCameraMode('fullscreen')}
                   className={`flex h-8 items-center justify-center gap-1 rounded-lg border text-[11px] font-medium transition-colors ${
                     liveState.liveCamera?.mode === 'fullscreen'
-                      ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
-                      : 'border-[#222B36] bg-[#11161D] text-[#94A3B8] hover:text-white'
+                      ? 'border-blue-500/70 bg-blue-600/18 text-blue-700 dark:text-blue-200'
+                      : 'border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
                   }`}
                 >
                   <Monitor className="h-3 w-3" />
@@ -452,8 +500,8 @@ export function LiveDirectorPanel({
                   onClick={() => onSetCameraMode('background')}
                   className={`flex h-8 items-center justify-center gap-1 rounded-lg border text-[11px] font-medium transition-colors ${
                     liveState.liveCamera?.mode === 'background'
-                      ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
-                      : 'border-[#222B36] bg-[#11161D] text-[#94A3B8] hover:text-white'
+                      ? 'border-blue-500/70 bg-blue-600/18 text-blue-700 dark:text-blue-200'
+                      : 'border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
                   }`}
                 >
                   <Layers className="h-3 w-3" />
@@ -462,7 +510,7 @@ export function LiveDirectorPanel({
                 <button
                   type="button"
                   onClick={onQuickToggleCamera}
-                  className="flex h-8 items-center justify-center gap-1 rounded-lg border border-rose-500/50 bg-rose-600/20 text-[11px] font-semibold text-rose-200 transition-colors hover:bg-rose-600/35"
+                  className="flex h-8 items-center justify-center gap-1 rounded-lg border border-rose-500/50 bg-rose-600/15 text-[11px] font-semibold text-rose-700 transition-colors hover:bg-rose-600/25 dark:text-rose-200"
                 >
                   <MonitorOff className="h-3 w-3" />
                   Parar
@@ -473,20 +521,22 @@ export function LiveDirectorPanel({
         )}
 
         {!isBasicMode && (
-          <div className="space-y-2 pt-1">
+          <div className="space-y-2 border-t border-studio-border-subtle pt-2.5">
             {(onOpenQuickSearch || onOpenShortcutsHelp) && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {onOpenQuickSearch && (
                   <button
                     type="button"
                     onClick={onOpenQuickSearch}
-                    className="flex h-9 flex-1 items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-blue-500/35 bg-blue-600/12 px-3 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-600/20"
+                    className="flex h-8 flex-1 items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-blue-500/35 bg-blue-600/10 px-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600/18 dark:text-blue-200"
                   >
-                    <span className="flex items-center gap-2">
-                      <Search className="h-3.5 w-3.5 text-blue-400" />
+                    <span className="flex items-center gap-1.5">
+                      <Search className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                       Busca Rápida
                     </span>
-                    <kbd className="font-mono text-[10px] text-blue-300/80">Ctrl+K</kbd>
+                    <kbd className="font-mono text-[10px] text-blue-600/80 dark:text-blue-300/80">
+                      Ctrl+K
+                    </kbd>
                   </button>
                 )}
                 {onOpenShortcutsHelp && (
@@ -494,7 +544,7 @@ export function LiveDirectorPanel({
                     type="button"
                     onClick={onOpenShortcutsHelp}
                     title="Ver atalhos de teclado (?)"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text"
                   >
                     <Keyboard className="h-3.5 w-3.5" />
                   </button>
@@ -502,27 +552,27 @@ export function LiveDirectorPanel({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={onOpenQuickLowerThird ?? onToggleLowerThird}
-                className={`flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition-colors ${
                   liveState.lowerThird.active
-                    ? 'border-amber-500/70 bg-amber-600/20 text-amber-200'
-                    : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                    ? 'border-amber-500/70 bg-amber-500/18 text-amber-800 dark:text-amber-200'
+                    : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text'
                 }`}
               >
                 <Megaphone className="h-3.5 w-3.5" />
-                Chamado Rodapé
+                Rodapé
               </button>
 
               <button
                 type="button"
                 onClick={onToggleCountdown}
-                className={`flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition-colors ${
                   liveState.countdown.active
-                    ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
-                    : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                    ? 'border-blue-500/70 bg-blue-600/18 text-blue-700 dark:text-blue-200'
+                    : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text'
                 }`}
               >
                 <Clock className="h-3.5 w-3.5" />
@@ -531,7 +581,7 @@ export function LiveDirectorPanel({
             </div>
 
             {(onProjectPix || onSendStageAlert) && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 {onProjectPix && (
                   <button
                     type="button"
@@ -542,13 +592,13 @@ export function LiveDirectorPanel({
                         ? 'Projetar tela de Ofertas / PIX (Atalho: P)'
                         : 'Configure sua chave PIX na aba Mídia & PIX'
                     }
-                    className={`flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors disabled:opacity-40 ${
+                    className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition-colors disabled:opacity-40 ${
                       liveState.content.kind === 'pix'
-                        ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
-                        : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                        ? 'border-blue-500/70 bg-blue-600/18 text-blue-700 dark:text-blue-200'
+                        : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text'
                     }`}
                   >
-                    <QrCode className="h-3.5 w-3.5 text-blue-400" />
+                    <QrCode className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                     PIX (P)
                   </button>
                 )}
@@ -557,13 +607,13 @@ export function LiveDirectorPanel({
                   <button
                     type="button"
                     onClick={() => setStageAlertOpen((v) => !v)}
-                    className={`flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                    className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition-colors ${
                       stageAlertOpen || liveState.stageAlert?.active
-                        ? 'border-amber-500/60 bg-amber-600/15 text-amber-200'
-                        : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:bg-[#171E27]'
+                        ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                        : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text'
                     }`}
                   >
-                    <Bell className="h-3.5 w-3.5 text-amber-400" />
+                    <Bell className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                     Alerta Palco
                   </button>
                 )}
@@ -571,7 +621,7 @@ export function LiveDirectorPanel({
             )}
 
             {stageAlertOpen && onSendStageAlert && (
-              <div className="rounded-lg border border-amber-500/35 bg-[#0B0F14] p-2.5 space-y-2">
+              <div className="space-y-2 rounded-lg border border-amber-500/35 bg-studio-surface p-2.5">
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_STAGE_PRESETS.map((preset) => (
                     <button
@@ -581,7 +631,7 @@ export function LiveDirectorPanel({
                         onSendStageAlert(preset);
                         setStageAlertOpen(false);
                       }}
-                      className="rounded-md border border-[#222B36] bg-[#11161D] px-2 py-1 text-[11px] font-medium text-[#CBD5E1] transition-colors hover:border-amber-500/50 hover:text-amber-200"
+                      className="rounded-md border border-studio-border bg-studio-elevated px-2 py-1 text-[11px] font-medium text-studio-body transition-colors hover:border-amber-500/50 hover:text-studio-text"
                     >
                       {preset}
                     </button>
@@ -603,12 +653,12 @@ export function LiveDirectorPanel({
                     value={quickStageDraft}
                     onChange={(e) => setQuickStageDraft(e.target.value)}
                     placeholder="Mensagem rápida ao palco..."
-                    className="h-8 min-w-0 flex-1 rounded-md border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-white placeholder-[#64748B] focus:border-amber-500 focus:outline-none"
+                    className="h-8 min-w-0 flex-1 rounded-md border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text placeholder-studio-muted focus:border-amber-500 focus:outline-none"
                   />
                   <button
                     type="submit"
                     aria-label="Enviar alerta ao palco"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-amber-500 text-[#090C10] transition-colors hover:bg-amber-400"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-amber-500 text-slate-950 transition-colors hover:bg-amber-400"
                   >
                     <Send className="h-3.5 w-3.5" />
                   </button>
@@ -617,14 +667,14 @@ export function LiveDirectorPanel({
             )}
 
             {dmxControl && (
-              <div className="rounded-lg border border-[#1E2632] bg-[#0B0F14] p-2.5 space-y-2">
+              <div className="space-y-2 rounded-lg border border-studio-border bg-studio-surface p-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={dmxControl.onOpenConsole}
-                    className="flex items-center gap-1.5 text-[11px] font-semibold text-[#CBD5E1] hover:text-white"
+                    className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-body hover:text-studio-text"
                   >
-                    <Lightbulb className="h-3.5 w-3.5 text-blue-400" />
+                    <Lightbulb className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                     Iluminação DMX
                   </button>
                   <button
@@ -633,7 +683,7 @@ export function LiveDirectorPanel({
                     className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                       dmxControl.blackout
                         ? 'border-rose-500 bg-rose-600 text-white'
-                        : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:text-rose-300'
+                        : 'border-studio-border bg-studio-elevated text-studio-body hover:text-rose-600 dark:hover:text-rose-300'
                     }`}
                   >
                     {dmxControl.blackout ? 'Blackout ATIVO' : 'Apagar Luzes'}
@@ -647,7 +697,7 @@ export function LiveDirectorPanel({
                     }
                   }}
                   aria-label="Cena de iluminação DMX ativa"
-                  className="h-8 w-full rounded-md border border-[#222B36] bg-[#11161D] px-2 text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="h-8 w-full rounded-md border border-studio-border bg-studio-bg px-2 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 >
                   <option value="__manual__" disabled>
                     Ajuste manual / faders
@@ -665,12 +715,12 @@ export function LiveDirectorPanel({
 
         {/* Active Lower-Third indicator with auto-hide timer (Advanced Mode) */}
         {!isBasicMode && liveState.lowerThird.active && (
-          <div className="mt-2 rounded-lg border border-amber-500/45 bg-amber-500/12 p-3">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300">
+          <div className="mt-2 rounded-lg border border-amber-500/45 bg-amber-500/12 p-2.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-amber-800 dark:text-amber-300">
               <span className="truncate">{liveState.lowerThird.title}</span>
               <div className="flex shrink-0 items-center gap-2">
                 {liveState.lowerThird.expiresAt && (
-                  <span className="font-mono text-[10px] text-amber-200 tabular-nums">
+                  <span className="font-mono text-[10px] tabular-nums text-amber-700 dark:text-amber-200">
                     {Math.max(0, Math.ceil((liveState.lowerThird.expiresAt - nowMs) / 1000))}s
                   </span>
                 )}
@@ -684,7 +734,7 @@ export function LiveDirectorPanel({
               </div>
             </div>
             {liveState.lowerThird.body && (
-              <p className="mt-1 line-clamp-2 text-xs text-amber-100/90">
+              <p className="mt-1 line-clamp-2 text-xs text-amber-900/90 dark:text-amber-100/90">
                 {liveState.lowerThird.body}
               </p>
             )}
@@ -693,8 +743,8 @@ export function LiveDirectorPanel({
 
         {/* Active Stage Alert indicator (Advanced Mode) */}
         {!isBasicMode && liveState.stageAlert?.active && (
-          <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300">
+          <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-amber-800 dark:text-amber-300">
               <span className="flex items-center gap-1.5">
                 <Bell className="h-3.5 w-3.5" />
                 Alerta no Palco
@@ -707,22 +757,24 @@ export function LiveDirectorPanel({
                 Limpar
               </button>
             </div>
-            <p className="mt-1 text-xs text-amber-100">{liveState.stageAlert.message}</p>
+            <p className="mt-1 text-xs text-amber-900 dark:text-amber-100">
+              {liveState.stageAlert.message}
+            </p>
           </div>
         )}
 
-        {/* Quick Recent History Recall (Last 12 projected songs & Bible passages) */}
-        <div className="pt-3 border-t border-[#1D2530]">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#8A96A6]">
-              <History className="h-3.5 w-3.5 text-blue-400" />
+        {/* Quick Recent History Recall */}
+        <div className="border-t border-studio-border-subtle pt-2.5">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-studio-muted">
+              <History className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               Recentes do Culto
             </span>
             {recentHistory.length > 0 && (
               <button
                 type="button"
                 onClick={onClearRecentHistory}
-                className="text-[11px] text-[#64748B] hover:text-[#CBD5E1]"
+                className="text-[11px] text-studio-muted hover:text-studio-text"
               >
                 Limpar
               </button>
@@ -730,7 +782,7 @@ export function LiveDirectorPanel({
           </div>
 
           {recentHistory.length === 0 ? (
-            <p className="text-[11px] text-[#64748B]">
+            <p className="text-[11px] text-studio-muted">
               Músicas e versículos projetados aparecerão aqui para retorno em 1 clique.
             </p>
           ) : (
@@ -740,16 +792,16 @@ export function LiveDirectorPanel({
                   key={item.id}
                   type="button"
                   onClick={() => onRecallRecent(item)}
-                  className="flex w-full items-center gap-2 rounded-lg border border-[#1B222D] bg-[#11161D] px-2.5 py-2 text-left transition-colors hover:border-blue-500/50 hover:bg-[#171E27]"
+                  className="flex w-full items-center gap-2 rounded-lg border border-studio-border-subtle bg-studio-surface px-2.5 py-1.5 text-left transition-colors hover:border-blue-500/50 hover:bg-studio-elevated"
                 >
                   {item.kind === 'song' ? (
-                    <Music className="h-3.5 w-3.5 shrink-0 text-blue-400" />
+                    <Music className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
                   ) : (
-                    <BookOpen className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    <BookOpen className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-medium text-white">{item.label}</div>
-                    <div className="truncate text-[10px] text-[#8A96A6]">{item.subtitle}</div>
+                    <div className="truncate text-xs font-medium text-studio-text">{item.label}</div>
+                    <div className="truncate text-[10px] text-studio-muted">{item.subtitle}</div>
                   </div>
                 </button>
               ))}
@@ -759,9 +811,9 @@ export function LiveDirectorPanel({
       </div>
 
       {/* Bottom Clock */}
-      <div className="flex shrink-0 items-center justify-between border-t border-[#222B36] px-4 py-3 text-xs">
-        <span className="text-[#8A96A6]">Horário do Culto</span>
-        <span className="font-mono text-sm font-semibold text-white tabular-nums">{clock}</span>
+      <div className="flex shrink-0 items-center justify-between border-t border-studio-border px-4 py-2.5 text-xs">
+        <span className="text-studio-muted">Horário do Culto</span>
+        <span className="font-mono text-sm font-semibold text-studio-text tabular-nums">{clock}</span>
       </div>
     </aside>
   );

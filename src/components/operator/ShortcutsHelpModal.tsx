@@ -35,17 +35,17 @@ export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#0D1117] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-panel shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-[#222B36] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-studio-border px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600/20 text-blue-400">
               <Keyboard className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-white">Atalhos de Operação Ao Vivo</h2>
-              <p className="text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Atalhos de Operação Ao Vivo</h2>
+              <p className="text-xs text-studio-muted">
                 Disponíveis sempre que nenhum campo de texto estiver em edição.
               </p>
             </div>
@@ -54,7 +54,7 @@ export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Fechar atalhos"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8A96A6] hover:bg-[#171E27] hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
           >
             <X className="h-4 w-4" />
           </button>
@@ -62,23 +62,23 @@ export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
 
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto p-6 md:grid-cols-2">
           <div>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#8A96A6]">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-studio-muted">
               Navegação de Slides
             </h3>
-            <div className="divide-y divide-[#1A222E]">
+            <div className="divide-y divide-studio-border-subtle">
               {NAVIGATION_SHORTCUTS.map((row) => (
                 <div key={row.label} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="text-xs text-[#CBD5E1]">{row.label}</span>
+                  <span className="text-xs text-studio-body">{row.label}</span>
                   <div className="flex shrink-0 items-center gap-1">
                     {row.keys.map((k, idx) =>
                       k === '–' ? (
-                        <span key={idx} className="text-xs text-[#64748B]">
+                        <span key={idx} className="text-xs text-studio-subtle">
                           –
                         </span>
                       ) : (
                         <kbd
                           key={k}
-                          className="rounded border border-[#2C3747] bg-[#090C10] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white tabular-nums"
+                          className="rounded border border-studio-border bg-studio-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-studio-text tabular-nums"
                         >
                           {k}
                         </kbd>
@@ -91,18 +91,18 @@ export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
           </div>
 
           <div>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#8A96A6]">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-studio-muted">
               Telão & Busca Rápida
             </h3>
-            <div className="divide-y divide-[#1A222E]">
+            <div className="divide-y divide-studio-border-subtle">
               {OUTPUT_SHORTCUTS.map((row) => (
                 <div key={row.label} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="text-xs text-[#CBD5E1]">{row.label}</span>
+                  <span className="text-xs text-studio-body">{row.label}</span>
                   <div className="flex shrink-0 items-center gap-1">
                     {row.keys.map((k) => (
                       <kbd
                         key={k}
-                        className="rounded border border-[#2C3747] bg-[#090C10] px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-300 tabular-nums"
+                        className="rounded border border-studio-border bg-studio-bg px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 tabular-nums"
                       >
                         {k}
                       </kbd>
@@ -114,11 +114,11 @@ export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
           </div>
         </div>
 
-        <div className="flex justify-end border-t border-[#222B36] bg-[#090C10] px-6 py-3">
+        <div className="flex justify-end border-t border-studio-border bg-studio-bg px-6 py-3">
           <button
             type="button"
             onClick={onClose}
-            className="h-8 rounded-lg border border-[#222B36] bg-[#11161D] px-4 text-xs font-medium text-white hover:bg-[#171E27]"
+            className="h-8 rounded-lg border border-studio-border bg-studio-surface px-4 text-xs font-medium text-studio-text hover:bg-studio-elevated"
           >
             Fechar
           </button>

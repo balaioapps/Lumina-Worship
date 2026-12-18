@@ -223,21 +223,21 @@ export function ThemesWorkspace({
   };
 
   return (
-    <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[#090C10] p-6">
+    <div className="h-full min-h-0 flex-1 overflow-y-auto bg-studio-bg p-6">
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Atmospheric & Generative Animated Presets */}
-        <section className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
+        <section className="rounded-xl border border-studio-border bg-studio-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-white">Fundos Animados em Tempo Real</h2>
-              <p className="mt-0.5 text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Fundos Animados em Tempo Real</h2>
+              <p className="mt-0.5 text-xs text-studio-muted">
                 Coleção estilo Church Motion Graphics (Cruz, Fogo, Nuvens, Vidro Canelado, Fluxo Líquido, Halo, Topográfico e Vitral) mais clássicos a 60fps.
               </p>
             </div>
 
             {/* Interactive Effect Filter Control */}
             <div
-              className="flex flex-wrap items-center gap-1 rounded-lg bg-[#090C10] p-1"
+              className="flex flex-wrap items-center gap-1 rounded-lg bg-studio-bg p-1"
               role="group"
               aria-label="Filtrar fundos por estilo de animação"
             >
@@ -247,7 +247,7 @@ export function ThemesWorkspace({
                 className={`flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   effectFilter === 'favorites'
                     ? 'bg-amber-500 text-slate-950 font-semibold'
-                    : 'text-amber-300/90 hover:bg-[#171E27] hover:text-amber-200'
+                    : 'text-amber-700 dark:text-amber-300/90 hover:bg-studio-elevated hover:text-amber-900 dark:text-amber-200'
                 }`}
               >
                 <Star
@@ -271,7 +271,7 @@ export function ThemesWorkspace({
                     className={`h-7 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
                       active
                         ? 'bg-blue-600 text-white'
-                        : 'text-[#8A96A6] hover:text-white'
+                        : 'text-studio-muted hover:text-studio-text'
                     }`}
                   >
                     {item.label}
@@ -282,8 +282,8 @@ export function ThemesWorkspace({
           </div>
 
           {/* Real-Time Animated Background Preview Stage */}
-          <div className="mt-4 flex flex-col gap-4 rounded-xl border border-[#222B36] bg-[#090C10] p-4 md:flex-row md:items-center">
-            <div className="relative aspect-video w-full max-w-[360px] shrink-0 overflow-hidden rounded-lg border border-[#2A3544] bg-black shadow-lg">
+          <div className="mt-4 flex flex-col gap-4 rounded-xl border border-studio-border bg-studio-bg p-4 md:flex-row md:items-center">
+            <div className="relative aspect-video w-full max-w-[360px] shrink-0 overflow-hidden rounded-lg border border-studio-border bg-black shadow-lg">
               <AtmosphericCanvas
                 theme={previewTheme}
                 motionSpeed={settings.motionSpeed}
@@ -305,31 +305,31 @@ export function ThemesWorkspace({
               </span>
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="text-sm font-semibold text-white">{previewLabel}</div>
-              <p className="text-xs leading-relaxed text-[#8A96A6]">
+              <div className="text-sm font-semibold text-studio-text">{previewLabel}</div>
+              <p className="text-xs leading-relaxed text-studio-muted">
                 {previewMediaId
                   ? 'Pré-visualização ao vivo da sua mídia local com escurecimento (scrim) aplicado para leitura confortável das letras.'
                   : previewTheme.description}
               </p>
-              <p className="text-[11px] text-[#64748B]">
+              <p className="text-[11px] text-studio-subtle">
                 Passe o mouse sobre qualquer fundo abaixo ou mídia enviada para pré-visualizar em movimento antes de aplicar no telão.
               </p>
             </div>
           </div>
 
           {visiblePresets.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-dashed border-[#2A3544] bg-[#090C10] px-5 py-8 text-center">
+            <div className="mt-4 rounded-xl border border-dashed border-studio-border bg-studio-bg px-5 py-8 text-center">
               <Star className="mx-auto h-6 w-6 text-amber-400/70" />
-              <p className="mt-2 text-xs font-semibold text-white">
+              <p className="mt-2 text-xs font-semibold text-studio-text">
                 Nenhum fundo animado favoritado ainda
               </p>
-              <p className="mt-1 text-[11px] text-[#8A96A6]">
+              <p className="mt-1 text-[11px] text-studio-muted">
                 Clique na estrela (★) no canto de qualquer fundo para encontrá-lo rapidamente durante o culto.
               </p>
               <button
                 type="button"
                 onClick={() => setEffectFilter('all')}
-                className="mt-3 rounded-lg border border-[#222B36] bg-[#171E27] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1F2937]"
+                className="mt-3 rounded-lg border border-studio-border bg-studio-elevated px-3 py-1.5 text-xs font-medium text-studio-text hover:bg-studio-hover"
               >
                 Ver todos os fundos
               </button>
@@ -359,7 +359,7 @@ export function ThemesWorkspace({
                     className={`group cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
                       active
                         ? 'border-blue-500 ring-1 ring-blue-500/45'
-                        : 'border-[#222B36] hover:border-[#364457]'
+                        : 'border-studio-border hover:border-studio-muted/50'
                     }`}
                   >
                     <div
@@ -400,16 +400,16 @@ export function ThemesWorkspace({
                         </div>
                       )}
                     </div>
-                    <div className="bg-[#0D1117] px-3 py-2.5">
+                    <div className="bg-studio-panel px-3 py-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-white">
+                        <span className="truncate text-xs font-semibold text-studio-text">
                           {preset.name}
                         </span>
-                        <span className="shrink-0 text-[10px] font-medium text-[#8A96A6]">
+                        <span className="shrink-0 text-[10px] font-medium text-studio-muted">
                           {EFFECT_SHORT_NAME[preset.effect]}
                         </span>
                       </div>
-                      <div className="mt-0.5 line-clamp-1 text-[11px] text-[#8A96A6]">
+                      <div className="mt-0.5 line-clamp-1 text-[11px] text-studio-muted">
                         {preset.description}
                       </div>
                     </div>
@@ -421,11 +421,11 @@ export function ThemesWorkspace({
         </section>
 
         {/* Typography Styles Gallery (10 Writing Styles) */}
-        <section className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
+        <section className="rounded-xl border border-studio-border bg-studio-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-white">Formas de Escrita das Letras</h2>
-              <p className="mt-0.5 text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Formas de Escrita das Letras</h2>
+              <p className="mt-0.5 text-xs text-studio-muted">
                 Escolha o estilo global do projetor ou favorite os estilos preferidos da igreja.
               </p>
             </div>
@@ -434,22 +434,22 @@ export function ThemesWorkspace({
               onClick={() => setOnlyFavoriteTypography((v) => !v)}
               className={`flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors ${
                 onlyFavoriteTypography
-                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                  : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:text-white'
+                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                  : 'border-studio-border bg-studio-bg text-studio-body hover:text-studio-text'
               }`}
             >
               <Star
                 className={`h-3.5 w-3.5 ${
                   onlyFavoriteTypography || favorites.typography.length > 0
                     ? 'fill-amber-400 text-amber-400'
-                    : 'text-[#8A96A6]'
+                    : 'text-studio-muted'
                 }`}
               />
               Só Favoritos{favorites.typography.length > 0 ? ` (${favorites.typography.length})` : ''}
             </button>
           </div>
           {visibleTypography.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-[#2A3544] bg-[#090C10] p-6 text-center text-xs text-[#8A96A6]">
+            <div className="mt-4 rounded-lg border border-dashed border-studio-border bg-studio-bg p-6 text-center text-xs text-studio-muted">
               Nenhum estilo de letra favoritado ainda. Clique na estrela (★) em qualquer estilo para salvar aqui.
             </div>
           ) : (
@@ -472,7 +472,7 @@ export function ThemesWorkspace({
                     className={`group relative flex cursor-pointer flex-col justify-between rounded-lg border p-3.5 text-left transition-all ${
                       active
                         ? 'border-blue-500 bg-blue-500/14 text-white'
-                        : 'border-[#222B36] bg-[#0D1117] text-[#CBD5E1] hover:border-[#364457]'
+                        : 'border-studio-border bg-studio-panel text-studio-body hover:border-studio-muted/50'
                     }`}
                   >
                     <button
@@ -580,8 +580,8 @@ export function ThemesWorkspace({
                       )}
                     </div>
                     <div className="mt-3">
-                      <div className="text-xs font-semibold text-white">{st.label}</div>
-                      <div className="mt-0.5 text-[11px] leading-snug text-[#8A96A6]">{st.desc}</div>
+                      <div className="text-xs font-semibold text-studio-text">{st.label}</div>
+                      <div className="mt-0.5 text-[11px] leading-snug text-studio-muted">{st.desc}</div>
                     </div>
                   </div>
                 );
@@ -591,11 +591,11 @@ export function ThemesWorkspace({
         </section>
 
         {/* Custom Local Media Upload (IndexedDB) */}
-        <section className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
+        <section className="rounded-xl border border-studio-border bg-studio-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-white">Vídeos e Imagens da Igreja</h2>
-              <p className="mt-0.5 text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Vídeos e Imagens da Igreja</h2>
+              <p className="mt-0.5 text-xs text-studio-muted">
                 Envie loops de vídeo (.mp4, .webm) ou imagens (.jpg, .png). Ficam salvos localmente no navegador.
               </p>
             </div>
@@ -606,15 +606,15 @@ export function ThemesWorkspace({
                   onClick={() => setOnlyFavoriteCustomBg((v) => !v)}
                   className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                     onlyFavoriteCustomBg
-                      ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                      : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:text-white'
+                      ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                      : 'border-studio-border bg-studio-bg text-studio-body hover:text-studio-text'
                   }`}
                 >
                   <Star
                     className={`h-3.5 w-3.5 ${
                       onlyFavoriteCustomBg || favoriteCustomBgCount > 0
                         ? 'fill-amber-400 text-amber-400'
-                        : 'text-[#8A96A6]'
+                        : 'text-studio-muted'
                     }`}
                   />
                   Favoritos{favoriteCustomBgCount > 0 ? ` (${favoriteCustomBgCount})` : ''}
@@ -648,11 +648,11 @@ export function ThemesWorkspace({
           {uploadError && <p className="mt-3 text-xs text-rose-400">{uploadError}</p>}
 
           {customMedia.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-[#2A3544] bg-[#090C10] p-6 text-center text-xs text-[#64748B]">
+            <div className="mt-4 rounded-lg border border-dashed border-studio-border bg-studio-bg p-6 text-center text-xs text-studio-subtle">
               Nenhum vídeo ou imagem enviado ainda. Clique em “Enviar Fundo Local” para usar seus próprios motion backgrounds.
             </div>
           ) : visibleCustomMedia.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-[#2A3544] bg-[#090C10] p-6 text-center text-xs text-[#8A96A6]">
+            <div className="mt-4 rounded-lg border border-dashed border-studio-border bg-studio-bg p-6 text-center text-xs text-studio-muted">
               Nenhum fundo local favoritado ainda. Clique na estrela (★) sobre uma imagem ou vídeo enviado.
             </div>
           ) : (
@@ -680,7 +680,7 @@ export function ThemesWorkspace({
                     className={`group cursor-pointer overflow-hidden rounded-lg border transition-all ${
                       active
                         ? 'border-blue-500 ring-1 ring-blue-500/45'
-                        : 'border-[#222B36] bg-[#0D1117] hover:border-[#364457]'
+                        : 'border-studio-border bg-studio-panel hover:border-studio-muted/50'
                     }`}
                   >
                     <div className="relative">
@@ -719,7 +719,7 @@ export function ThemesWorkspace({
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <div className="flex items-center justify-between gap-2 bg-[#0D1117] px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2 bg-studio-panel px-3 py-2.5">
                       <div className="flex min-w-0 items-center gap-2">
                         {item.kind === 'video' ? (
                           <Film className="h-3.5 w-3.5 shrink-0 text-blue-400" />
@@ -727,8 +727,8 @@ export function ThemesWorkspace({
                           <ImageIcon className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                         )}
                         <div className="min-w-0">
-                          <div className="truncate text-xs font-semibold text-white">{item.name}</div>
-                          <div className="text-[10px] text-[#8A96A6]">
+                          <div className="truncate text-xs font-semibold text-studio-text">{item.name}</div>
+                          <div className="text-[10px] text-studio-muted">
                             {item.kind === 'video' ? 'Vídeo em loop' : 'Imagem de fundo'}
                           </div>
                         </div>
@@ -743,16 +743,16 @@ export function ThemesWorkspace({
 
         {/* Fine Controls: Position, Shadow, Motion, Scrim, Transition & Church Logo */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="space-y-4 rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-6">
-            <h3 className="text-sm font-semibold text-white">Ajustes da Projeção</h3>
+          <div className="space-y-4 rounded-xl border border-studio-border bg-studio-surface p-5 lg:col-span-6">
+            <h3 className="text-sm font-semibold text-studio-text">Ajustes da Projeção</h3>
 
             {/* Vertical Lyric Position */}
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="text-[#CBD5E1]">Posição Vertical das Letras</span>
-                <span className="text-[11px] text-[#8A96A6]">Louvor e Bíblia</span>
+                <span className="text-studio-body">Posição Vertical das Letras</span>
+                <span className="text-[11px] text-studio-muted">Louvor e Bíblia</span>
               </div>
-              <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[#090C10] p-1">
+              <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-studio-bg p-1">
                 {VERTICAL_POSITIONS.map((pos) => {
                   const active = (settings.verticalPosition || 'center') === pos.id;
                   return (
@@ -763,7 +763,7 @@ export function ThemesWorkspace({
                       className={`h-8 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                         active
                           ? 'bg-blue-600 text-white'
-                          : 'text-[#8A96A6] hover:bg-[#171E27] hover:text-white'
+                          : 'text-studio-muted hover:bg-studio-elevated hover:text-studio-text'
                       }`}
                     >
                       {pos.label}
@@ -776,8 +776,8 @@ export function ThemesWorkspace({
             {/* Text Shadow Strength */}
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="text-[#CBD5E1]">Intensidade da Sombra das Letras</span>
-                <span className="font-mono text-[#8A96A6] tabular-nums">
+                <span className="text-studio-body">Intensidade da Sombra das Letras</span>
+                <span className="font-mono text-studio-muted tabular-nums">
                   {Math.round((settings.textShadowStrength ?? 0.6) * 100)}%
                 </span>
               </div>
@@ -790,7 +790,7 @@ export function ThemesWorkspace({
                 onChange={(e) => onUpdateSettings({ textShadowStrength: Number(e.target.value) })}
                 className="w-full accent-blue-500"
               />
-              <div className="mt-1 flex justify-between text-[10px] text-[#64748B]">
+              <div className="mt-1 flex justify-between text-[10px] text-studio-subtle">
                 <span>Suave</span>
                 <span>Equilibrada</span>
                 <span>Forte</span>
@@ -799,8 +799,8 @@ export function ThemesWorkspace({
 
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="text-[#CBD5E1]">Escala da Tipografia</span>
-                <span className="font-mono text-[#8A96A6] tabular-nums">
+                <span className="text-studio-body">Escala da Tipografia</span>
+                <span className="font-mono text-studio-muted tabular-nums">
                   {Math.round(settings.fontScale * 100)}%
                 </span>
               </div>
@@ -817,8 +817,8 @@ export function ThemesWorkspace({
 
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="text-[#CBD5E1]">Velocidade da Animação de Fundo</span>
-                <span className="font-mono text-[#8A96A6] tabular-nums">
+                <span className="text-studio-body">Velocidade da Animação de Fundo</span>
+                <span className="font-mono text-studio-muted tabular-nums">
                   {settings.motionSpeed.toFixed(2)}x
                 </span>
               </div>
@@ -835,8 +835,8 @@ export function ThemesWorkspace({
 
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="text-[#CBD5E1]">Escurecimento de Contraste (Scrim)</span>
-                <span className="font-mono text-[#8A96A6] tabular-nums">
+                <span className="text-studio-body">Escurecimento de Contraste (Scrim)</span>
+                <span className="font-mono text-studio-muted tabular-nums">
                   {Math.round(settings.scrimOpacity * 100)}%
                 </span>
               </div>
@@ -852,8 +852,8 @@ export function ThemesWorkspace({
             </div>
           </div>
 
-          <div className="space-y-4 rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-6">
-            <h3 className="text-sm font-semibold text-white">Transição e Tela de Espera</h3>
+          <div className="space-y-4 rounded-xl border border-studio-border bg-studio-surface p-5 lg:col-span-6">
+            <h3 className="text-sm font-semibold text-studio-text">Transição e Tela de Espera</h3>
 
             <div className="grid grid-cols-2 gap-2">
               {TRANSITIONS.map((tr) => {
@@ -866,21 +866,21 @@ export function ThemesWorkspace({
                     className={`rounded-lg border p-2.5 text-left transition-colors ${
                       active
                         ? 'border-blue-500 bg-blue-500/14 text-white'
-                        : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:bg-[#171E27]'
+                        : 'border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
                     }`}
                   >
                     <div className="text-xs font-semibold">{tr.label}</div>
-                    <div className="mt-0.5 text-[11px] text-[#8A96A6]">{tr.desc}</div>
+                    <div className="mt-0.5 text-[11px] text-studio-muted">{tr.desc}</div>
                   </button>
                 );
               })}
             </div>
 
             {/* Church Logo Image Uploader for Standby & Optional Watermark */}
-            <div className="rounded-lg border border-[#222B36] bg-[#090C10] p-3.5">
+            <div className="rounded-lg border border-studio-border bg-studio-bg p-3.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#222B36] bg-[#0D1117] p-1.5">
+                  <div className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-studio-border bg-studio-panel p-1.5">
                     {churchLogoResolved.url ? (
                       <img
                         src={churchLogoResolved.url}
@@ -888,12 +888,12 @@ export function ThemesWorkspace({
                         className="max-h-full max-w-full object-contain"
                       />
                     ) : (
-                      <ImageIcon className="h-5 w-5 text-[#64748B]" />
+                      <ImageIcon className="h-5 w-5 text-studio-subtle" />
                     )}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-white">Logo da Igreja (Imagem)</div>
-                    <div className="mt-0.5 text-[11px] text-[#8A96A6]">
+                    <div className="text-xs font-semibold text-studio-text">Logo da Igreja (Imagem)</div>
+                    <div className="mt-0.5 text-[11px] text-studio-muted">
                       PNG transparente, SVG ou WebP para a Tela de Espera.
                     </div>
                   </div>
@@ -914,7 +914,7 @@ export function ThemesWorkspace({
                       type="button"
                       onClick={() => void onRemoveChurchLogo()}
                       title="Remover imagem da logo"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-rose-400"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-muted hover:text-rose-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -938,7 +938,7 @@ export function ThemesWorkspace({
               {logoError && <p className="mt-2 text-xs text-rose-400">{logoError}</p>}
 
               {settings.churchLogoId && (
-                <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-[#1C2430] pt-2.5 text-xs text-[#CBD5E1]">
+                <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-studio-border-subtle pt-2.5 text-xs text-studio-body">
                   <label className="flex cursor-pointer items-center gap-2">
                     <input
                       type="checkbox"
@@ -965,21 +965,21 @@ export function ThemesWorkspace({
 
             <div className="grid grid-cols-2 gap-3 pt-1">
               <div>
-                <label className="mb-1 block text-xs text-[#8A96A6]">Nome na Tela de Espera</label>
+                <label className="mb-1 block text-xs text-studio-muted">Nome na Tela de Espera</label>
                 <input
                   type="text"
                   value={settings.churchName}
                   onChange={(e) => onUpdateSettings({ churchName: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#8A96A6]">Saudação superior</label>
+                <label className="mb-1 block text-xs text-studio-muted">Saudação superior</label>
                 <input
                   type="text"
                   value={settings.churchSubtitle}
                   onChange={(e) => onUpdateSettings({ churchSubtitle: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>

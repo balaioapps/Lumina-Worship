@@ -28,8 +28,27 @@
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Dancing+Script:wght@600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var mode = new URLSearchParams(window.location.search).get('mode');
+          if (mode === 'projector' || mode === 'stage') {
+            document.documentElement.classList.add('dark');
+            return;
+          }
+          var raw = localStorage.getItem('lumina_ui_prefs_v1');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var theme = parsed && parsed.theme === 'light' ? 'light' : 'dark';
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F6FA' : '#090C10');
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-[#090C10] text-[#F3F6FA] antialiased selection:bg-blue-500/30 selection:text-blue-100">
+  <body class="bg-studio-bg text-studio-text antialiased selection:bg-blue-500/25 selection:text-blue-900 dark:selection:text-blue-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

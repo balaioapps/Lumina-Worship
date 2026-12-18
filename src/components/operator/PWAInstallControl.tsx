@@ -14,7 +14,7 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={() => void install()}
-        className="flex h-10 w-full items-center gap-3 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap"
+        className="flex h-10 w-full items-center gap-3 rounded-lg border border-studio-border bg-studio-surface px-3 text-sm font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text whitespace-nowrap"
       >
         <Download className="h-4 w-4 shrink-0 text-blue-400" />
         Instalar App Offline
@@ -28,7 +28,7 @@ export function PWAInstallButton() {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="flex h-10 w-full items-center gap-3 rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap"
+          className="flex h-10 w-full items-center gap-3 rounded-lg border border-studio-border bg-studio-surface px-3 text-sm font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text whitespace-nowrap"
         >
           <Download className="h-4 w-4 shrink-0 text-blue-400" />
           Instalar no iPad / iOS
@@ -40,18 +40,18 @@ export function PWAInstallButton() {
             role="dialog"
             aria-modal="true"
           >
-            <div className="w-full max-w-sm rounded-xl border border-[#222B36] bg-[#11161D] p-5 shadow-2xl">
+            <div className="w-full max-w-sm rounded-xl border border-studio-border bg-studio-surface p-5 shadow-2xl">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-white">Instalar no iPhone / iPad</h3>
+                <h3 className="text-sm font-semibold text-studio-text">Instalar no iPhone / iPad</h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8A96A6] hover:bg-[#171E27] hover:text-white"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <ol className="mt-3 space-y-2 text-xs leading-relaxed text-[#CBD5E1]">
+              <ol className="mt-3 space-y-2 text-xs leading-relaxed text-studio-body">
                 <li>1. Toque no botão Compartilhar na barra do Safari.</li>
                 <li>2. Role a lista e toque em Adicionar à Tela de Início.</li>
                 <li>3. Abra pelo ícone criado para usar em tela cheia e offline.</li>
@@ -81,7 +81,7 @@ export function OfflineIndicator() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-[#1B160C] px-3.5 py-2 text-xs font-medium text-amber-200 shadow-lg"
+      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/12 px-3.5 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 shadow-lg"
     >
       <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
       <span>Modo Offline — usando acervo e cache local</span>

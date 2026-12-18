@@ -99,17 +99,17 @@ export function QuickLowerThirdModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-y-auto rounded-xl border border-[#222B36] bg-[#0D1117] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-y-auto rounded-xl border border-studio-border bg-studio-panel shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#222B36] px-6 py-4">
+        <div className="flex items-center justify-between border-b border-studio-border px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400">
               <Megaphone className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-white">Chamado Rápido no Rodapé</h2>
-              <p className="text-xs text-[#8A96A6]">
+              <h2 className="text-base font-semibold text-studio-text">Chamado Rápido no Rodapé</h2>
+              <p className="text-xs text-studio-muted">
                 Exibe uma faixa discreta no telão sem tirar a letra ou o versículo do ar.
               </p>
             </div>
@@ -118,20 +118,20 @@ export function QuickLowerThirdModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar chamado rápido"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8A96A6] hover:bg-[#171E27] hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Mode Tabs */}
-        <div className="border-b border-[#222B36] px-6 py-3">
-          <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#090C10] p-1">
+        <div className="border-b border-studio-border px-6 py-3">
+          <div className="grid grid-cols-4 gap-1 rounded-lg bg-studio-bg p-1">
             <button
               type="button"
               onClick={() => setTab('nursery')}
               className={`flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                tab === 'nursery' ? 'bg-[#171E27] text-white' : 'text-[#8A96A6] hover:text-white'
+                tab === 'nursery' ? 'bg-studio-elevated text-studio-text' : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               <Baby className="h-3.5 w-3.5 text-amber-400" />
@@ -141,7 +141,7 @@ export function QuickLowerThirdModal({
               type="button"
               onClick={() => setTab('vehicle')}
               className={`flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                tab === 'vehicle' ? 'bg-[#171E27] text-white' : 'text-[#8A96A6] hover:text-white'
+                tab === 'vehicle' ? 'bg-studio-elevated text-studio-text' : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               <Car className="h-3.5 w-3.5 text-amber-400" />
@@ -151,7 +151,7 @@ export function QuickLowerThirdModal({
               type="button"
               onClick={() => setTab('custom')}
               className={`flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                tab === 'custom' ? 'bg-[#171E27] text-white' : 'text-[#8A96A6] hover:text-white'
+                tab === 'custom' ? 'bg-studio-elevated text-studio-text' : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               Livre
@@ -160,7 +160,7 @@ export function QuickLowerThirdModal({
               type="button"
               onClick={() => setTab('saved')}
               className={`flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                tab === 'saved' ? 'bg-[#171E27] text-white' : 'text-[#8A96A6] hover:text-white'
+                tab === 'saved' ? 'bg-studio-elevated text-studio-text' : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               Salvos ({notices.length})
@@ -172,7 +172,7 @@ export function QuickLowerThirdModal({
           {tab === 'nursery' && (
             <>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                <label className="mb-1.5 block text-xs font-medium text-studio-body">
                   Nome da criança ou responsável
                 </label>
                 <input
@@ -181,11 +181,11 @@ export function QuickLowerThirdModal({
                   value={childName}
                   onChange={(e) => setChildName(e.target.value)}
                   placeholder="Ex: Lucas Mendes"
-                  className="h-10 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-sm text-white placeholder-[#64748B] focus:border-amber-500 focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-sm text-studio-text placeholder-studio-subtle focus:border-amber-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                <label className="mb-1.5 block text-xs font-medium text-studio-body">
                   Sala de atendimento
                 </label>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -196,8 +196,8 @@ export function QuickLowerThirdModal({
                       onClick={() => setRoomName(room)}
                       className={`h-8 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
                         roomName === room
-                          ? 'border-amber-500/70 bg-amber-500/15 text-amber-200'
-                          : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:bg-[#171E27]'
+                          ? 'border-amber-500/70 bg-amber-500/15 text-amber-900 dark:text-amber-200'
+                          : 'border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
                       }`}
                     >
                       {room}
@@ -211,7 +211,7 @@ export function QuickLowerThirdModal({
           {tab === 'vehicle' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                <label className="mb-1.5 block text-xs font-medium text-studio-body">
                   Placa do veículo
                 </label>
                 <input
@@ -220,11 +220,11 @@ export function QuickLowerThirdModal({
                   value={plate}
                   onChange={(e) => setPlate(e.target.value.toUpperCase())}
                   placeholder="ABC-1234"
-                  className="h-10 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-sm uppercase text-white placeholder-[#64748B] focus:border-amber-500 focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-sm uppercase text-studio-text placeholder-studio-subtle focus:border-amber-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                <label className="mb-1.5 block text-xs font-medium text-studio-body">
                   Modelo e cor (opcional)
                 </label>
                 <input
@@ -232,7 +232,7 @@ export function QuickLowerThirdModal({
                   value={vehicleModel}
                   onChange={(e) => setVehicleModel(e.target.value)}
                   placeholder="Ex: Onix Prata"
-                  className="h-10 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-sm text-white placeholder-[#64748B] focus:border-amber-500 focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-sm text-studio-text placeholder-studio-subtle focus:border-amber-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -241,24 +241,24 @@ export function QuickLowerThirdModal({
           {tab === 'custom' && (
             <div className="space-y-3">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">Título curto</label>
+                <label className="mb-1.5 block text-xs font-medium text-studio-body">Título curto</label>
                 <input
                   type="text"
                   autoFocus
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
                   placeholder="Ex: Aviso Importante"
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-sm text-white placeholder-[#64748B] focus:border-amber-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-sm text-studio-text placeholder-studio-subtle focus:border-amber-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">Mensagem</label>
+                <label className="mb-1.5 block text-xs font-medium text-studio-body">Mensagem</label>
                 <input
                   type="text"
                   value={customBody}
                   onChange={(e) => setCustomBody(e.target.value)}
                   placeholder="Digite o comunicado para exibir no rodapé..."
-                  className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-sm text-white placeholder-[#64748B] focus:border-amber-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-sm text-studio-text placeholder-studio-subtle focus:border-amber-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -267,7 +267,7 @@ export function QuickLowerThirdModal({
           {tab === 'saved' && (
             <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
               {notices.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[#64748B]">
+                <div className="py-6 text-center text-xs text-studio-subtle">
                   Nenhum aviso salvo na aba Avisos & Palco.
                 </div>
               ) : (
@@ -284,13 +284,13 @@ export function QuickLowerThirdModal({
                       });
                       onClose();
                     }}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#222B36] bg-[#11161D] px-3.5 py-2.5 text-left transition-colors hover:border-amber-500/60 hover:bg-[#171E27]"
+                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-studio-border bg-studio-surface px-3.5 py-2.5 text-left transition-colors hover:border-amber-500/60 hover:bg-studio-elevated"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-semibold text-white">{n.title}</div>
-                      <div className="truncate text-xs text-[#8A96A6]">{n.body}</div>
+                      <div className="truncate text-xs font-semibold text-studio-text">{n.title}</div>
+                      <div className="truncate text-xs text-studio-muted">{n.body}</div>
                     </div>
-                    <span className="shrink-0 text-xs font-semibold text-amber-300">Projetar</span>
+                    <span className="shrink-0 text-xs font-semibold text-amber-700 dark:text-amber-300">Projetar</span>
                   </button>
                 ))
               )}
@@ -298,10 +298,10 @@ export function QuickLowerThirdModal({
           )}
 
           {/* Auto-Hide Duration Selector */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1E2733] pt-4">
-            <div className="flex items-center gap-2 text-xs text-[#8A96A6]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-studio-border-subtle pt-4">
+            <div className="flex items-center gap-2 text-xs text-studio-muted">
               <span>Ocultar automático:</span>
-              <div className="flex items-center gap-1 rounded-lg bg-[#090C10] p-1">
+              <div className="flex items-center gap-1 rounded-lg bg-studio-bg p-1">
                 {AUTO_HIDE_OPTIONS.map((opt) => (
                   <button
                     key={opt.seconds}
@@ -309,8 +309,8 @@ export function QuickLowerThirdModal({
                     onClick={() => setDurationSeconds(opt.seconds)}
                     className={`h-7 rounded-md px-2.5 font-mono text-xs tabular-nums transition-colors ${
                       durationSeconds === opt.seconds
-                        ? 'bg-[#171E27] font-semibold text-amber-300'
-                        : 'text-[#8A96A6] hover:text-white'
+                        ? 'bg-studio-elevated font-semibold text-amber-700 dark:text-amber-300'
+                        : 'text-studio-muted hover:text-studio-text'
                     }`}
                   >
                     {opt.label}
@@ -327,7 +327,7 @@ export function QuickLowerThirdModal({
                     onClearLowerThird();
                     onClose();
                   }}
-                  className="h-9 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
+                  className="h-9 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-semibold text-rose-800 dark:text-rose-200 hover:bg-rose-500/25"
                 >
                   Encerrar Faixa
                 </button>

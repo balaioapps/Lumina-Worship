@@ -404,7 +404,7 @@ export function SongsWorkspace({
     <div className="flex h-full min-h-0 flex-1 overflow-hidden">
       {/* Left Library / Service Order Pane */}
       <div
-        className={`flex w-[308px] shrink-0 flex-col border-r border-[#222B36] bg-[#0D1117] transition-colors ${
+        className={`flex w-[252px] xl:w-[296px] shrink-0 flex-col border-r border-studio-border bg-studio-panel transition-colors ${
           isDragging ? 'bg-blue-950/30' : ''
         }`}
         onDragOver={(e) => {
@@ -421,15 +421,15 @@ export function SongsWorkspace({
         }}
       >
         {/* Mode Switcher */}
-        <div className="border-b border-[#222B36] p-3">
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#090C10] p-1">
+        <div className="border-b border-studio-border p-3">
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-studio-bg p-1">
             <button
               type="button"
               onClick={() => setListMode('songs')}
               className={`h-8 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                 listMode === 'songs'
-                  ? 'bg-[#171E27] text-white'
-                  : 'text-[#8A96A6] hover:text-white'
+                  ? 'bg-studio-elevated text-studio-text'
+                  : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               Acervo ({songs.length})
@@ -439,8 +439,8 @@ export function SongsWorkspace({
               onClick={() => setListMode('service')}
               className={`h-8 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                 listMode === 'service'
-                  ? 'bg-[#171E27] text-white'
-                  : 'text-[#8A96A6] hover:text-white'
+                  ? 'bg-studio-elevated text-studio-text'
+                  : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               Cultos ({services.length})
@@ -452,7 +452,7 @@ export function SongsWorkspace({
               {/* Search + Favorites Filter */}
               <div className="mt-2.5 flex items-center gap-1.5">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-studio-subtle" />
                   <input
                     type="text"
                     value={search}
@@ -464,7 +464,7 @@ export function SongsWorkspace({
                       }
                     }}
                     placeholder="Filtrar ou buscar música online..."
-                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] pl-8 pr-3 text-xs text-[#F3F6FA] placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg pl-8 pr-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                   />
                 </div>
                 <button
@@ -474,8 +474,8 @@ export function SongsWorkspace({
                   aria-pressed={onlyFavoriteSongs}
                   className={`flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
                     onlyFavoriteSongs
-                      ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                      : 'border-[#222B36] bg-[#090C10] text-[#8A96A6] hover:text-amber-300'
+                      ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                      : 'border-studio-border bg-studio-bg text-studio-muted hover:text-amber-700 dark:text-amber-300'
                   }`}
                 >
                   <Star
@@ -505,7 +505,7 @@ export function SongsWorkspace({
                   type="button"
                   onClick={onOpenNewSong}
                   title="Nova música manual ou colar letra"
-                  className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#171E27] px-2.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#1F2937]"
+                  className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-2.5 text-xs font-medium text-studio-body transition-colors hover:bg-studio-hover"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Nova
@@ -514,7 +514,7 @@ export function SongsWorkspace({
 
               {/* Batch Import / Full Church Backup Row (Advanced Mode) */}
               {!isBasicMode && (
-                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#8A96A6]">
+                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-studio-muted">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -528,7 +528,7 @@ export function SongsWorkspace({
                     type="button"
                     onClick={onExportFullBackup}
                     title="Baixar backup completo (músicas, cultos, avisos e PIX)"
-                    className="flex items-center gap-1 transition-colors hover:text-white"
+                    className="flex items-center gap-1 transition-colors hover:text-studio-text"
                   >
                     <Download className="h-3 w-3" />
                     Backup Igreja
@@ -561,7 +561,7 @@ export function SongsWorkspace({
                     onSelectService(e.target.value);
                   }}
                   aria-label="Selecionar roteiro de culto"
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-[#222B36] bg-[#090C10] px-2 text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-studio-border bg-studio-bg px-2 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 >
                   {services.map((svc) => (
                     <option key={svc.id} value={svc.id}>
@@ -591,7 +591,7 @@ export function SongsWorkspace({
                         type="button"
                         onClick={() => onDuplicateService(activeService.id)}
                         title="Duplicar este roteiro"
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#171E27] text-[#CBD5E1] hover:text-white"
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-studio-border bg-studio-elevated text-studio-body hover:text-studio-text"
                       >
                         <Copy className="h-3 w-3" />
                       </button>
@@ -605,7 +605,7 @@ export function SongsWorkspace({
                         setEditingServiceMeta((v) => !v);
                       }}
                       title="Renomear culto ou alterar data"
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#171E27] text-[#CBD5E1] hover:text-white"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-studio-border bg-studio-elevated text-studio-body hover:text-studio-text"
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
@@ -614,7 +614,7 @@ export function SongsWorkspace({
                         type="button"
                         onClick={() => onDeleteService(activeService.id)}
                         title="Excluir roteiro"
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-[#222B36] bg-[#171E27] text-[#8A96A6] hover:text-rose-400"
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-studio-border bg-studio-elevated text-studio-muted hover:text-rose-400"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -628,7 +628,7 @@ export function SongsWorkspace({
                   type="button"
                   onClick={() => onOpenShareService(activeService.id)}
                   title="Copiar roteiro para WhatsApp ou imprimir folha A4/PDF"
-                  className="flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-500/35 bg-blue-500/10 px-2.5 text-xs font-medium text-blue-300 transition-colors hover:bg-blue-500/20 hover:text-blue-200"
+                  className="flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-500/35 bg-blue-500/10 px-2.5 text-xs font-medium text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-500/20 hover:text-blue-800 dark:text-blue-200"
                 >
                   <Share2 className="h-3.5 w-3.5 shrink-0" />
                   WhatsApp / Imprimir Roteiro
@@ -644,7 +644,7 @@ export function SongsWorkspace({
                     setCreatingService(false);
                     setNewServiceName('');
                   }}
-                  className="space-y-2 rounded-lg border border-blue-500/35 bg-[#090C10] p-2.5"
+                  className="space-y-2 rounded-lg border border-blue-500/35 bg-studio-bg p-2.5"
                 >
                   <input
                     type="text"
@@ -652,14 +652,14 @@ export function SongsWorkspace({
                     onChange={(e) => setNewServiceName(e.target.value)}
                     placeholder="Nome (ex: Culto de Domingo Noite)"
                     autoFocus
-                    className="h-8 w-full rounded-md border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                    className="h-8 w-full rounded-md border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                   />
                   <div className="flex items-center gap-1.5">
                     <input
                       type="date"
                       value={newServiceDate}
                       onChange={(e) => setNewServiceDate(e.target.value)}
-                      className="h-8 flex-1 rounded-md border border-[#222B36] bg-[#11161D] px-2 font-mono text-xs text-white focus:border-blue-500 focus:outline-none"
+                      className="h-8 flex-1 rounded-md border border-studio-border bg-studio-surface px-2 font-mono text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -681,20 +681,20 @@ export function SongsWorkspace({
                     });
                     setEditingServiceMeta(false);
                   }}
-                  className="space-y-2 rounded-lg border border-[#2C3747] bg-[#090C10] p-2.5"
+                  className="space-y-2 rounded-lg border border-studio-border bg-studio-bg p-2.5"
                 >
                   <input
                     type="text"
                     value={editServiceName}
                     onChange={(e) => setEditServiceName(e.target.value)}
-                    className="h-8 w-full rounded-md border border-[#222B36] bg-[#11161D] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                    className="h-8 w-full rounded-md border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                   />
                   <div className="flex items-center gap-1.5">
                     <input
                       type="date"
                       value={editServiceDate}
                       onChange={(e) => setEditServiceDate(e.target.value)}
-                      className="h-8 flex-1 rounded-md border border-[#222B36] bg-[#11161D] px-2 font-mono text-xs text-white focus:border-blue-500 focus:outline-none"
+                      className="h-8 flex-1 rounded-md border border-studio-border bg-studio-surface px-2 font-mono text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -709,7 +709,7 @@ export function SongsWorkspace({
           )}
 
           {importFeedback && (
-            <div className="mt-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-2.5 py-1.5 text-[11px] text-blue-300">
+            <div className="mt-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-2.5 py-1.5 text-[11px] text-blue-700 dark:text-blue-300">
               {importFeedback}
             </div>
           )}
@@ -723,20 +723,20 @@ export function SongsWorkspace({
                 {onlyFavoriteSongs && !search.trim() ? (
                   <>
                     <Star className="mx-auto h-6 w-6 text-amber-400/70" />
-                    <p className="mt-2 text-xs text-[#8A96A6]">
+                    <p className="mt-2 text-xs text-studio-muted">
                       Nenhuma música favoritada ainda. Clique na estrela (★) ao lado de uma música.
                     </p>
                     <button
                       type="button"
                       onClick={() => setOnlyFavoriteSongs(false)}
-                      className="mt-3 rounded-lg border border-[#222B36] bg-[#171E27] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1F2937]"
+                      className="mt-3 rounded-lg border border-studio-border bg-studio-elevated px-3 py-1.5 text-xs font-medium text-studio-text hover:bg-studio-hover"
                     >
                       Ver todo o acervo
                     </button>
                   </>
                 ) : (
                   <>
-                    <p className="text-xs text-[#8A96A6]">
+                    <p className="text-xs text-studio-muted">
                       Nenhuma música local encontrada para “{search}”.
                     </p>
                     <button
@@ -751,7 +751,7 @@ export function SongsWorkspace({
                 )}
               </div>
             ) : (
-              <div className="divide-y divide-[#1A212C]">
+              <div className="divide-y divide-studio-border-subtle">
                 {filteredSongs.map((song) => {
                   const isSelected = song.id === selectedSong?.id;
                   const isLive =
@@ -776,8 +776,8 @@ export function SongsWorkspace({
                       }}
                       className={`group flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 transition-colors ${
                         isSelected
-                          ? 'bg-[#171E27] text-white'
-                          : 'text-[#CBD5E1] hover:bg-[#131922]'
+                          ? 'bg-studio-elevated text-studio-text'
+                          : 'text-studio-body hover:bg-studio-elevated'
                       }`}
                     >
                       <button
@@ -792,7 +792,7 @@ export function SongsWorkspace({
                         className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-all ${
                           isFav
                             ? 'text-amber-400 opacity-100'
-                            : 'text-[#64748B] opacity-40 hover:text-amber-300 group-hover:opacity-100'
+                            : 'text-studio-subtle opacity-40 hover:text-amber-700 dark:text-amber-300 group-hover:opacity-100'
                         }`}
                       >
                         <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
@@ -807,7 +807,7 @@ export function SongsWorkspace({
                             </span>
                           )}
                         </div>
-                        <div className="mt-0.5 truncate text-xs text-[#8A96A6]">
+                        <div className="mt-0.5 truncate text-xs text-studio-muted">
                           {song.artist}
                           {song.musicalKey ? ` · Tom ${song.musicalKey}` : ''}
                           {' · '}
@@ -824,7 +824,7 @@ export function SongsWorkspace({
                             onAddToService(song);
                           }}
                           title="Adicionar ao roteiro do culto ativo"
-                          className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] hover:bg-[#222B36] hover:text-blue-400"
+                          className="flex h-7 w-7 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-blue-400"
                         >
                           <ListPlus className="h-3.5 w-3.5" />
                         </button>
@@ -835,7 +835,7 @@ export function SongsWorkspace({
                             onEditSong(song);
                           }}
                           title="Editar música"
-                          className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] hover:bg-[#222B36] hover:text-white"
+                          className="flex h-7 w-7 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
@@ -846,7 +846,7 @@ export function SongsWorkspace({
                             onDeleteSong(song.id);
                           }}
                           title="Excluir música"
-                          className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] hover:bg-[#222B36] hover:text-rose-400"
+                          className="flex h-7 w-7 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -857,11 +857,11 @@ export function SongsWorkspace({
               </div>
             )
           ) : serviceOrder.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#64748B]">
+            <div className="p-6 text-center text-xs text-studio-subtle">
               Este roteiro está vazio. Adicione músicas, passagens bíblicas, mídias ou a tela PIX clicando no ícone de lista.
             </div>
           ) : (
-            <div className="divide-y divide-[#1A212C]">
+            <div className="divide-y divide-studio-border-subtle">
               {serviceOrder.map((item, idx) => (
                 <div
                   key={item.id}
@@ -874,15 +874,15 @@ export function SongsWorkspace({
                       onOpenServiceItem(item);
                     }
                   }}
-                  className="group flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-[#CBD5E1] transition-colors hover:bg-[#131922]"
+                  className="group flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-studio-body transition-colors hover:bg-studio-elevated"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <span className="w-5 shrink-0 font-mono text-xs text-[#64748B] tabular-nums">
+                    <span className="w-5 shrink-0 font-mono text-xs text-studio-subtle tabular-nums">
                       {String(idx + 1).padStart(2, '0')}
                     </span>
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-white">{item.label}</div>
-                      <div className="truncate text-xs text-[#8A96A6]">
+                      <div className="truncate text-sm font-medium text-studio-text">{item.label}</div>
+                      <div className="truncate text-xs text-studio-muted">
                         {item.type === 'song'
                           ? 'Louvor'
                           : item.type === 'bible'
@@ -905,7 +905,7 @@ export function SongsWorkspace({
                       }}
                       disabled={idx === 0}
                       title="Subir"
-                      className="flex h-6 w-6 items-center justify-center rounded text-[#8A96A6] hover:bg-[#222B36] hover:text-white disabled:opacity-30"
+                      className="flex h-6 w-6 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-studio-text disabled:opacity-30"
                     >
                       <ChevronUp className="h-3.5 w-3.5" />
                     </button>
@@ -917,7 +917,7 @@ export function SongsWorkspace({
                       }}
                       disabled={idx === serviceOrder.length - 1}
                       title="Descer"
-                      className="flex h-6 w-6 items-center justify-center rounded text-[#8A96A6] hover:bg-[#222B36] hover:text-white disabled:opacity-30"
+                      className="flex h-6 w-6 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-studio-text disabled:opacity-30"
                     >
                       <ChevronDown className="h-3.5 w-3.5" />
                     </button>
@@ -928,7 +928,7 @@ export function SongsWorkspace({
                         onRemoveFromService(item.id);
                       }}
                       title="Remover do roteiro"
-                      className="flex h-6 w-6 items-center justify-center rounded text-[#8A96A6] hover:bg-[#222B36] hover:text-rose-400"
+                      className="flex h-6 w-6 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-rose-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -941,14 +941,14 @@ export function SongsWorkspace({
       </div>
 
       {/* Main Slide Cue Deck */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#090C10]">
+      <div className="flex min-w-0 flex-1 flex-col bg-studio-bg">
         {selectedSong ? (
           <>
             {/* Song Title Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B36] bg-[#0D1117] px-6 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border bg-studio-panel px-6 py-3.5">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h1 className="truncate text-lg font-semibold tracking-tight text-white">
+                  <h1 className="truncate text-lg font-semibold tracking-tight text-studio-text">
                     {selectedSong.title}
                   </h1>
                   <button
@@ -963,7 +963,7 @@ export function SongsWorkspace({
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors ${
                       favoriteSongSet.has(selectedSong.id)
                         ? 'border-amber-500/50 bg-amber-500/15 text-amber-400'
-                        : 'border-[#222B36] bg-[#11161D] text-[#64748B] hover:text-amber-300'
+                        : 'border-studio-border bg-studio-surface text-studio-subtle hover:text-amber-700 dark:text-amber-300'
                     }`}
                   >
                     <Star
@@ -973,7 +973,7 @@ export function SongsWorkspace({
                     />
                   </button>
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#8A96A6]">
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-studio-muted">
                   <span>{selectedSong.artist}</span>
                   {selectedSong.musicalKey && (
                     <>
@@ -995,7 +995,7 @@ export function SongsWorkspace({
               <div className="flex shrink-0 items-center gap-2">
                 {/* List / Grid View Switcher */}
                 <div
-                  className="flex items-center gap-0.5 rounded-lg border border-[#222B36] bg-[#090C10] p-0.5"
+                  className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5"
                   role="group"
                   aria-label="Modo de exibição dos slides"
                 >
@@ -1004,8 +1004,8 @@ export function SongsWorkspace({
                     onClick={() => setDeckView('list')}
                     className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       deckView === 'list'
-                        ? 'bg-[#171E27] text-white'
-                        : 'text-[#8A96A6] hover:text-white'
+                        ? 'bg-studio-elevated text-studio-text'
+                        : 'text-studio-muted hover:text-studio-text'
                     }`}
                   >
                     <List className="h-3.5 w-3.5" />
@@ -1016,8 +1016,8 @@ export function SongsWorkspace({
                     onClick={() => setDeckView('grid')}
                     className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       deckView === 'grid'
-                        ? 'bg-[#171E27] text-white'
-                        : 'text-[#8A96A6] hover:text-white'
+                        ? 'bg-studio-elevated text-studio-text'
+                        : 'text-studio-muted hover:text-studio-text'
                     }`}
                   >
                     <LayoutGrid className="h-3.5 w-3.5" />
@@ -1036,7 +1036,7 @@ export function SongsWorkspace({
                       setDraftSlideText('');
                     }}
                     title="Adicionar um novo slide no final desta música"
-                    className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-blue-500/50 hover:bg-[#171E27]"
+                    className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-medium text-studio-body transition-colors hover:border-blue-500/50 hover:bg-studio-elevated"
                   >
                     <Plus className="h-3.5 w-3.5 text-blue-400" />
                     Novo Slide
@@ -1045,7 +1045,7 @@ export function SongsWorkspace({
                 <button
                   type="button"
                   onClick={() => onEditSong(selectedSong)}
-                  className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#222B36] bg-[#11161D] px-3 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#171E27]"
+                  className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated"
                 >
                   <Edit3 className="h-3.5 w-3.5" />
                   Editar Letra
@@ -1062,8 +1062,8 @@ export function SongsWorkspace({
 
             {/* Instant Song Section Jump Bar (Verso, Refrão, Ponte · Alt+1..9) */}
             {songSections.length >= 2 && (
-              <div className="flex items-center gap-2 overflow-x-auto border-b border-[#1A222E] bg-[#0B0F14] px-6 py-2">
-                <span className="shrink-0 text-[11px] font-medium text-[#64748B]">Seções:</span>
+              <div className="flex items-center gap-2 overflow-x-auto border-b border-studio-border-subtle bg-studio-rail px-6 py-2">
+                <span className="shrink-0 text-[11px] font-medium text-studio-subtle">Seções:</span>
                 <div className="flex items-center gap-1.5">
                   {songSections.map((sec, secIdx) => {
                     const isSecLive = Boolean(liveSlideId && sec.slideIds.has(liveSlideId));
@@ -1080,12 +1080,12 @@ export function SongsWorkspace({
                         className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                           isSecLive
                             ? 'border-blue-500/70 bg-blue-600/22 text-white'
-                            : 'border-[#222B36] bg-[#11161D] text-[#CBD5E1] hover:border-[#334155] hover:bg-[#171E27] hover:text-white'
+                            : 'border-studio-border bg-studio-surface text-studio-body hover:border-studio-border hover:bg-studio-elevated hover:text-studio-text'
                         }`}
                       >
                         <span>{sec.label}</span>
                         {secIdx < 9 && (
-                          <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
+                          <span className="font-mono text-[10px] text-studio-subtle tabular-nums">
                             Alt+{secIdx + 1}
                           </span>
                         )}
@@ -1098,16 +1098,16 @@ export function SongsWorkspace({
 
             {/* Per-Song Automatic Theme & Typography Link Bar (Advanced Mode) */}
             {!isBasicMode && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1A222E] bg-[#0B0F15] px-6 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border-subtle bg-studio-rail px-6 py-2">
                 <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-2 text-xs text-[#8A96A6]">
+                  <div className="flex items-center gap-2 text-xs text-studio-muted">
                     <Palette className="h-3.5 w-3.5 text-blue-400" />
                     <span className="whitespace-nowrap">Fundo da música</span>
                     <button
                       type="button"
                       onClick={() => setShowBgPicker(true)}
                       title="Abrir galeria com pré-visualização dos fundos"
-                      className="flex h-8 items-center gap-2 rounded-lg border border-[#222B36] bg-[#11161D] pl-1.5 pr-2.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-blue-500/60 hover:bg-[#171E27]"
+                      className="flex h-8 items-center gap-2 rounded-lg border border-studio-border bg-studio-surface pl-1.5 pr-2.5 text-xs font-medium text-studio-body transition-colors hover:border-blue-500/60 hover:bg-studio-elevated"
                     >
                       <span
                         className="relative h-5 w-9 shrink-0 overflow-hidden rounded border border-white/15"
@@ -1129,17 +1129,17 @@ export function SongsWorkspace({
                         )}
                       </span>
                       <span className="max-w-[155px] truncate">{currentBgMeta.label}</span>
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8A96A6]" />
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-studio-muted" />
                     </button>
                   </div>
 
-                  <label className="flex items-center gap-2 text-xs text-[#8A96A6]">
-                    <Type className="h-3.5 w-3.5 text-[#8A96A6]" />
+                  <label className="flex items-center gap-2 text-xs text-studio-muted">
+                    <Type className="h-3.5 w-3.5 text-studio-muted" />
                     <span className="whitespace-nowrap">Tipografia</span>
                     <select
                       value={selectedSong.typographyStyle ?? '__global__'}
                       onChange={(e) => handleSongTypographyChange(e.target.value)}
-                      className="h-7 rounded-md border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-blue-500 focus:outline-none"
+                      className="h-7 rounded-md border border-studio-border bg-studio-surface px-2 text-xs text-studio-body focus:border-blue-500 focus:outline-none"
                     >
                       <option value="__global__">Estilo global</option>
                       {TYPOGRAPHY_LABELS.map((style) => (
@@ -1151,13 +1151,13 @@ export function SongsWorkspace({
                   </label>
 
                   {dmxScenes.length > 0 && (
-                    <label className="flex items-center gap-2 text-xs text-[#8A96A6]">
+                    <label className="flex items-center gap-2 text-xs text-studio-muted">
                       <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
                       <span className="whitespace-nowrap">Cena DMX</span>
                       <select
                         value={selectedSong.dmxSceneId ?? '__none__'}
                         onChange={(e) => handleSongDmxSceneChange(e.target.value)}
-                        className="h-7 rounded-md border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-blue-500 focus:outline-none"
+                        className="h-7 rounded-md border border-studio-border bg-studio-surface px-2 text-xs text-studio-body focus:border-blue-500 focus:outline-none"
                       >
                         <option value="__none__">Não trocar luzes</option>
                         {dmxScenes.map((sc) => (
@@ -1171,24 +1171,24 @@ export function SongsWorkspace({
 
                   {onTransposeSong &&
                     (selectedSong.musicalKey || selectedSong.slides.some((s) => Boolean(s.chords))) && (
-                      <div className="flex items-center gap-1 rounded-md border border-[#222B36] bg-[#11161D] px-2 py-0.5 text-xs">
-                        <span className="mr-1 text-[#8A96A6]">Tom palco:</span>
+                      <div className="flex items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2 py-0.5 text-xs">
+                        <span className="mr-1 text-studio-muted">Tom palco:</span>
                         <button
                           type="button"
                           onClick={() => onTransposeSong(selectedSong.id, -1)}
                           title="Descer ½ tom (cifras e tom no palco)"
-                          className="flex h-6 w-6 items-center justify-center rounded text-[#CBD5E1] transition-colors hover:bg-[#1E2733] hover:text-white"
+                          className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
                         >
                           <Minus className="h-3 w-3" />
                         </button>
-                        <span className="min-w-[2.2rem] text-center font-mono font-semibold text-amber-300">
+                        <span className="min-w-[2.2rem] text-center font-mono font-semibold text-amber-700 dark:text-amber-300">
                           {selectedSong.musicalKey || '—'}
                         </span>
                         <button
                           type="button"
                           onClick={() => onTransposeSong(selectedSong.id, 1)}
                           title="Subir ½ tom (cifras e tom no palco)"
-                          className="flex h-6 w-6 items-center justify-center rounded text-[#CBD5E1] transition-colors hover:bg-[#1E2733] hover:text-white"
+                          className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
                         >
                           <Plus className="h-3 w-3" />
                         </button>
@@ -1196,7 +1196,7 @@ export function SongsWorkspace({
                     )}
                 </div>
 
-                <div className="flex items-center gap-3 text-[11px] text-[#64748B]">
+                <div className="flex items-center gap-3 text-[11px] text-studio-subtle">
                   {hasLinkedVisuals && (
                     <span className="font-medium text-blue-400">
                       Visual automático ao projetar
@@ -1209,9 +1209,9 @@ export function SongsWorkspace({
 
             {/* Inline Kinetic Emphasis & Alignment Quick-Bar (Advanced Mode) */}
             {!isBasicMode && inspectedSlide && inspectedLayout && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E2733] bg-[#0F141B] px-6 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border-subtle bg-studio-panel px-6 py-2.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span className="mr-1 text-xs text-[#8A96A6]">
+                  <span className="mr-1 text-xs text-studio-muted">
                     Destaque itálico (Slide{' '}
                     <span className="font-mono tabular-nums">
                       {String(activeInspectIndex + 1).padStart(2, '0')}
@@ -1232,7 +1232,7 @@ export function SongsWorkspace({
                         className={`rounded-md px-2 py-1 text-xs transition-colors ${
                           isEmph
                             ? 'bg-blue-600 font-editorial-serif italic font-bold text-white'
-                            : 'bg-[#171E27] text-[#CBD5E1] hover:bg-[#222B36] hover:text-white'
+                            : 'bg-studio-elevated text-studio-body hover:bg-studio-elevated hover:text-studio-text'
                         }`}
                       >
                         {tok}
@@ -1247,7 +1247,7 @@ export function SongsWorkspace({
                       })
                     }
                     title="Voltar ao destaque automático"
-                    className="ml-1 flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[#8A96A6] transition-colors hover:bg-[#171E27] hover:text-blue-400"
+                    className="ml-1 flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-studio-muted transition-colors hover:bg-studio-elevated hover:text-blue-400"
                   >
                     <Sparkles className="h-3 w-3" />
                     Auto
@@ -1255,7 +1255,7 @@ export function SongsWorkspace({
                 </div>
 
                 {/* Alignment segmented control */}
-                <div className="flex shrink-0 items-center gap-1 rounded-lg bg-[#090C10] p-1">
+                <div className="flex shrink-0 items-center gap-1 rounded-lg bg-studio-bg p-1">
                   {(['auto', 'center', 'left'] as SlideAlignment[]).map((mode) => {
                     const current = inspectedSlide.alignment ?? 'auto';
                     const active = current === mode;
@@ -1270,8 +1270,8 @@ export function SongsWorkspace({
                         }
                         className={`flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                           active
-                            ? 'bg-[#171E27] text-white'
-                            : 'text-[#8A96A6] hover:text-white'
+                            ? 'bg-studio-elevated text-studio-text'
+                            : 'text-studio-muted hover:text-studio-text'
                         }`}
                       >
                         {mode === 'center' && <AlignCenter className="h-3 w-3" />}
@@ -1301,7 +1301,7 @@ export function SongsWorkspace({
                     return (
                       <div key={slide.id}>
                         {showSectionHeader && (
-                          <div className="mb-1.5 mt-4 first:mt-0 px-2 text-xs font-semibold text-[#8A96A6]">
+                          <div className="mb-1.5 mt-4 first:mt-0 px-2 text-xs font-semibold text-studio-muted">
                             {slide.section}
                           </div>
                         )}
@@ -1354,19 +1354,19 @@ export function SongsWorkspace({
                               ? 'border-blue-400 bg-blue-600/15 ring-1 ring-blue-400/50'
                               : isLive
                                 ? 'border-blue-500/70 bg-blue-600/22 text-white shadow-[0_0_0_1px_rgba(37,99,235,0.2)]'
-                                : 'border-[#1B222D] bg-[#11161D] text-[#D8E1EC] hover:border-[#2C3747] hover:bg-[#151C26]'
+                                : 'border-studio-border-subtle bg-studio-surface text-studio-body hover:border-studio-border hover:bg-studio-hover'
                           }`}
                         >
                           <div className="flex min-w-0 flex-1 items-baseline gap-3">
                             {!isBasicMode && onReorderSlides && (
                               <GripVertical
-                                className="h-3.5 w-3.5 shrink-0 self-center cursor-grab text-[#475569] opacity-60 group-hover:opacity-100"
+                                className="h-3.5 w-3.5 shrink-0 self-center cursor-grab text-studio-subtle opacity-60 group-hover:opacity-100"
                                 aria-hidden="true"
                               />
                             )}
                             <span
                               className={`w-6 shrink-0 font-mono text-xs tabular-nums ${
-                                isLive ? 'font-semibold text-blue-300' : 'text-[#64748B]'
+                                isLive ? 'font-semibold text-blue-700 dark:text-blue-300' : 'text-studio-subtle'
                               }`}
                             >
                               {String(idx + 1).padStart(2, '0')}
@@ -1392,7 +1392,7 @@ export function SongsWorkspace({
                                   }}
                                   autoFocus
                                   aria-label="Editar texto do slide"
-                                  className="h-8 min-w-0 flex-1 rounded-md border border-blue-500 bg-[#090C10] px-2.5 text-sm text-white focus:outline-none"
+                                  className="h-8 min-w-0 flex-1 rounded-md border border-blue-500 bg-studio-bg px-2.5 text-sm text-studio-text focus:outline-none"
                                 />
                                 <button
                                   type="button"
@@ -1406,7 +1406,7 @@ export function SongsWorkspace({
                                   type="button"
                                   onClick={cancelInlineEdit}
                                   title="Cancelar (Esc)"
-                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#222B36] bg-[#11161D] text-[#8A96A6] hover:text-white"
+                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text"
                                 >
                                   <X className="h-4 w-4" />
                                 </button>
@@ -1414,7 +1414,7 @@ export function SongsWorkspace({
                             ) : (
                               <div className="min-w-0 flex-1">
                                 {!isBasicMode && slide.chords && (
-                                  <div className="mb-0.5 truncate font-mono text-[11px] font-semibold tracking-wide text-amber-300/90">
+                                  <div className="mb-0.5 truncate font-mono text-[11px] font-semibold tracking-wide text-amber-700 dark:text-amber-300/90">
                                     {slide.chords}
                                   </div>
                                 )}
@@ -1427,7 +1427,7 @@ export function SongsWorkspace({
                                   {layout.emphasisWord && (
                                     <span
                                       className={`font-editorial-serif text-[18px] italic font-bold ${
-                                        isLive ? 'text-blue-200' : 'text-blue-400/95'
+                                        isLive ? 'text-blue-800 dark:text-blue-200' : 'text-blue-400/95'
                                       }`}
                                     >
                                       {layout.emphasisWord}
@@ -1454,7 +1454,7 @@ export function SongsWorkspace({
                                     onDuplicateSlide(selectedSong.id, slide.id);
                                   }}
                                   title="Duplicar este slide"
-                                  className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] opacity-0 transition-opacity hover:bg-[#222B36] hover:text-blue-300 group-hover:opacity-100 focus:opacity-100"
+                                  className="flex h-7 w-7 items-center justify-center rounded text-studio-muted opacity-0 transition-opacity hover:bg-studio-elevated hover:text-blue-700 dark:text-blue-300 group-hover:opacity-100 focus:opacity-100"
                                 >
                                   <Copy className="h-3.5 w-3.5" />
                                 </button>
@@ -1467,7 +1467,7 @@ export function SongsWorkspace({
                                     onDeleteSlide(selectedSong.id, slide.id);
                                   }}
                                   title="Remover este slide"
-                                  className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] opacity-0 transition-opacity hover:bg-[#222B36] hover:text-rose-400 group-hover:opacity-100 focus:opacity-100"
+                                  className="flex h-7 w-7 items-center justify-center rounded text-studio-muted opacity-0 transition-opacity hover:bg-studio-elevated hover:text-rose-400 group-hover:opacity-100 focus:opacity-100"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>
@@ -1479,15 +1479,15 @@ export function SongsWorkspace({
                                   startInlineEdit(slide);
                                 }}
                                 title="Corrigir texto deste slide"
-                                className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] opacity-0 transition-opacity hover:bg-[#222B36] hover:text-white group-hover:opacity-100 focus:opacity-100"
+                                className="flex h-7 w-7 items-center justify-center rounded text-studio-muted opacity-0 transition-opacity hover:bg-studio-elevated hover:text-studio-text group-hover:opacity-100 focus:opacity-100"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
                               </button>
-                              <span className={`ml-1 ${isLive ? 'text-blue-200/80' : 'text-[#64748B]'}`}>
+                              <span className={`ml-1 ${isLive ? 'text-blue-800 dark:text-blue-200/80' : 'text-studio-subtle'}`}>
                                 {layout.resolvedAlignment === 'center' ? 'Centro' : 'Esq.'}
                               </span>
                               {isLive && (
-                                <span className="font-semibold uppercase tracking-wider text-blue-300">
+                                <span className="font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                                   Ao Vivo
                                 </span>
                               )}
@@ -1564,7 +1564,7 @@ export function SongsWorkspace({
                             ? 'border-blue-400 ring-2 ring-blue-400/70'
                             : isLive
                               ? 'border-blue-400 ring-2 ring-blue-500/40'
-                              : 'border-[#222B36] hover:border-[#3A485C]'
+                              : 'border-studio-border hover:border-studio-muted/60'
                         }`}
                         style={{
                           background: `radial-gradient(ellipse at 25% 20%, ${resolvedSongTheme.glowColor}88 0%, ${resolvedSongTheme.midColor} 48%, ${resolvedSongTheme.baseColor} 100%)`,
@@ -1733,8 +1733,8 @@ export function SongsWorkspace({
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center p-10 text-center">
-            <p className="text-base font-medium text-[#CBD5E1]">Nenhuma música selecionada</p>
-            <p className="mt-1 text-sm text-[#8A96A6]">
+            <p className="text-base font-medium text-studio-body">Nenhuma música selecionada</p>
+            <p className="mt-1 text-sm text-studio-muted">
               Busque online ou adicione uma música para iniciar a projeção.
             </p>
             <button

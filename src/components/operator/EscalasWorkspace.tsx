@@ -142,23 +142,23 @@ export function EscalasWorkspace({
   };
 
   return (
-    <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[#090C10] p-6">
+    <div className="h-full min-h-0 flex-1 overflow-y-auto bg-studio-bg p-6">
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Header & Sub-tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222B36] pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-studio-border pb-4">
           <div>
-            <h2 className="text-lg font-bold text-white">Escalas da Equipe de Mídia</h2>
-            <p className="mt-0.5 text-xs text-[#8A96A6]">
+            <h2 className="text-lg font-bold text-studio-text">Escalas da Equipe de Mídia</h2>
+            <p className="mt-0.5 text-xs text-studio-muted">
               Módulo exclusivo para a equipe de mídia (projeção, som, câmeras, transmissão, iluminação e fotografia) com envio rápido no WhatsApp.
             </p>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg bg-[#11161D] p-1 border border-[#222B36]">
+          <div className="flex items-center gap-1 rounded-lg bg-studio-surface p-1 border border-studio-border">
             <button
               type="button"
               onClick={() => setSubTab('montar')}
               className={`flex h-8 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors ${
-                subTab === 'montar' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+                subTab === 'montar' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
               }`}
             >
               <Calendar className="h-3.5 w-3.5" />
@@ -168,7 +168,7 @@ export function EscalasWorkspace({
               type="button"
               onClick={() => setSubTab('integrantes')}
               className={`flex h-8 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors ${
-                subTab === 'integrantes' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+                subTab === 'integrantes' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
               }`}
             >
               <Users className="h-3.5 w-3.5" />
@@ -178,7 +178,7 @@ export function EscalasWorkspace({
               type="button"
               onClick={() => setSubTab('exportar')}
               className={`flex h-8 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors ${
-                subTab === 'exportar' ? 'bg-blue-600 text-white' : 'text-[#8A96A6] hover:text-white'
+                subTab === 'exportar' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
               }`}
             >
               <Download className="h-3.5 w-3.5" />
@@ -191,13 +191,13 @@ export function EscalasWorkspace({
         {subTab === 'montar' && (
           <div className="space-y-6">
             {/* Roster Selector Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#222B36] bg-[#11161D] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-studio-border bg-studio-surface p-4">
               <div className="flex flex-wrap items-center gap-3">
                 <select
                   value={activeRoster?.id || ''}
                   onChange={(e) => setActiveRosterId(e.target.value)}
                   aria-label="Selecionar escala"
-                  className="h-9 rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-semibold text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="h-9 rounded-lg border border-studio-border bg-studio-bg px-3 font-semibold text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 >
                   {rosters.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -208,7 +208,7 @@ export function EscalasWorkspace({
                 <button
                   type="button"
                   onClick={handleCreateRoster}
-                  className="flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#171E27] px-3 text-xs font-semibold text-white hover:bg-[#1F2937]"
+                  className="flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs font-semibold text-studio-text hover:bg-studio-hover"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Nova Escala
@@ -229,14 +229,14 @@ export function EscalasWorkspace({
             </div>
 
             {!activeRoster ? (
-              <div className="rounded-xl border border-dashed border-[#222B36] bg-[#11161D] p-12 text-center text-xs text-[#8A96A6]">
+              <div className="rounded-xl border border-dashed border-studio-border bg-studio-surface p-12 text-center text-xs text-studio-muted">
                 Nenhuma escala criada. Clique em “Nova Escala” para começar.
               </div>
             ) : (
               <div className="space-y-6">
                 {activeRoster.days.map((day, dIdx) => (
-                  <div key={day.id} className="rounded-xl border border-[#222B36] bg-[#11161D] p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B36] pb-3">
+                  <div key={day.id} className="rounded-xl border border-studio-border bg-studio-surface p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border pb-3">
                       <div className="flex flex-wrap items-center gap-3">
                         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-500/20 font-mono text-xs font-bold text-blue-400">
                           {dIdx + 1}
@@ -246,7 +246,7 @@ export function EscalasWorkspace({
                           value={day.date}
                           onChange={(e) => handleUpdateDay(day.id, { date: e.target.value })}
                           aria-label="Data do culto"
-                          className="h-8 rounded-md border border-[#222B36] bg-[#090C10] px-2.5 font-mono text-xs text-white focus:border-blue-500 focus:outline-none"
+                          className="h-8 rounded-md border border-studio-border bg-studio-bg px-2.5 font-mono text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                         />
                         <input
                           type="text"
@@ -254,7 +254,7 @@ export function EscalasWorkspace({
                           onChange={(e) => handleUpdateDay(day.id, { serviceName: e.target.value })}
                           placeholder="Nome do Culto (ex: Culto de Domingo)"
                           aria-label="Nome do culto"
-                          className="h-8 w-56 rounded-md border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                          className="h-8 w-56 rounded-md border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                         />
                         <input
                           type="text"
@@ -262,7 +262,7 @@ export function EscalasWorkspace({
                           onChange={(e) => handleUpdateDay(day.id, { notes: e.target.value })}
                           placeholder="Obs. técnica (ex: chegar 40min antes)"
                           aria-label="Observação técnica do dia"
-                          className="h-8 w-56 rounded-md border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                          className="h-8 w-56 rounded-md border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                         />
                       </div>
 
@@ -273,7 +273,7 @@ export function EscalasWorkspace({
                           onSaveRoster({ ...activeRoster, days: updatedDays, updatedAt: Date.now() });
                         }}
                         title="Remover dia"
-                        className="flex h-7 w-7 items-center justify-center rounded text-[#8A96A6] hover:bg-[#171E27] hover:text-rose-400"
+                        className="flex h-7 w-7 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-rose-400"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -286,17 +286,17 @@ export function EscalasWorkspace({
                         const roleMembers = members.filter((m) => m.roles.includes(role));
 
                         return (
-                          <div key={role} className="rounded-lg border border-[#222B36] bg-[#090C10] p-3">
+                          <div key={role} className="rounded-lg border border-studio-border bg-studio-bg p-3">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-semibold text-white">{role}</span>
-                              <span className="font-mono text-[10px] text-[#8A96A6]">
+                              <span className="text-xs font-semibold text-studio-text">{role}</span>
+                              <span className="font-mono text-[10px] text-studio-muted">
                                 {assignedIds.length} escalado(s)
                               </span>
                             </div>
 
                             <div className="mt-2 flex flex-wrap gap-1.5">
                               {roleMembers.length === 0 ? (
-                                <span className="text-[11px] italic text-[#64748B]">
+                                <span className="text-[11px] italic text-studio-subtle">
                                   Nenhum integrante com esta função cadastrada.
                                 </span>
                               ) : (
@@ -310,7 +310,7 @@ export function EscalasWorkspace({
                                       className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                                         isSelected
                                           ? 'bg-blue-600 text-white ring-1 ring-blue-400'
-                                          : 'bg-[#171E27] text-[#8A96A6] hover:bg-[#1F2937] hover:text-white'
+                                          : 'bg-studio-elevated text-studio-muted hover:bg-studio-hover hover:text-studio-text'
                                       }`}
                                     >
                                       {m.name}
@@ -334,43 +334,43 @@ export function EscalasWorkspace({
         {subTab === 'integrantes' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Member Form */}
-            <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-5">
-              <h3 className="text-sm font-semibold text-white">
+            <div className="rounded-xl border border-studio-border bg-studio-surface p-5 lg:col-span-5">
+              <h3 className="text-sm font-semibold text-studio-text">
                 {editingMember ? 'Editar Integrante de Mídia' : 'Novo Integrante de Mídia'}
               </h3>
               <form onSubmit={handleSaveMemberSubmit} className="mt-4 space-y-4">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">Nome Completo</label>
+                  <label className="mb-1 block text-xs font-medium text-studio-body">Nome Completo</label>
                   <input
                     type="text"
                     value={memberName}
                     onChange={(e) => setMemberName(e.target.value)}
                     placeholder="ex: João Silva"
                     required
-                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">WhatsApp / Telefone</label>
+                  <label className="mb-1 block text-xs font-medium text-studio-body">WhatsApp / Telefone</label>
                   <input
                     type="text"
                     value={memberPhone}
                     onChange={(e) => setMemberPhone(e.target.value)}
                     placeholder="(11) 99999-9999"
-                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  <label className="mb-1.5 block text-xs font-medium text-studio-body">
                     Funções na Equipe de Mídia
                   </label>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-[#222B36] bg-[#090C10] p-3 max-h-48 overflow-y-auto">
+                  <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-studio-border bg-studio-bg p-3 max-h-48 overflow-y-auto">
                     {ALL_ROLES.map((role) => {
                       const checked = memberRoles.includes(role);
                       return (
-                        <label key={role} className="flex cursor-pointer items-center gap-2 text-xs text-[#CBD5E1]">
+                        <label key={role} className="flex cursor-pointer items-center gap-2 text-xs text-studio-body">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -395,7 +395,7 @@ export function EscalasWorkspace({
                     <button
                       type="button"
                       onClick={handleOpenNewMember}
-                      className="h-9 rounded-lg border border-[#222B36] bg-[#171E27] px-4 text-xs font-semibold text-white hover:bg-[#1F2937]"
+                      className="h-9 rounded-lg border border-studio-border bg-studio-elevated px-4 text-xs font-semibold text-studio-text hover:bg-studio-hover"
                     >
                       Cancelar
                     </button>
@@ -411,14 +411,14 @@ export function EscalasWorkspace({
             </div>
 
             {/* Member List */}
-            <div className="space-y-3 rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-7">
+            <div className="space-y-3 rounded-xl border border-studio-border bg-studio-surface p-5 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-white">Integrantes da Equipe de Mídia</h3>
+                <h3 className="text-sm font-semibold text-studio-text">Integrantes da Equipe de Mídia</h3>
                 <select
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value as 'all' | TeamRole)}
                   aria-label="Filtrar integrantes por função de mídia"
-                  className="h-8 rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                  className="h-8 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 >
                   <option value="all">Todas as funções</option>
                   {ALL_ROLES.map((role) => (
@@ -429,7 +429,7 @@ export function EscalasWorkspace({
                 </select>
               </div>
               {members.filter((m) => roleFilter === 'all' || m.roles.includes(roleFilter)).length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#222B36] bg-[#090C10] p-8 text-center text-xs text-[#8A96A6]">
+                <div className="rounded-lg border border-dashed border-studio-border bg-studio-bg p-8 text-center text-xs text-studio-muted">
                   {members.length === 0
                     ? 'Nenhum integrante de mídia cadastrado. Use o formulário ao lado para adicionar.'
                     : 'Nenhum integrante encontrado nesta função de mídia.'}
@@ -441,18 +441,18 @@ export function EscalasWorkspace({
                     .map((m) => (
                     <div
                       key={m.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-[#222B36] bg-[#090C10] p-3.5"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-studio-border bg-studio-bg p-3.5"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-white">{m.name}</span>
-                          {m.phone && <span className="font-mono text-xs text-[#8A96A6]">{m.phone}</span>}
+                          <span className="font-semibold text-studio-text">{m.name}</span>
+                          {m.phone && <span className="font-mono text-xs text-studio-muted">{m.phone}</span>}
                         </div>
                         <div className="mt-1 flex flex-wrap gap-1">
                           {m.roles.map((r) => (
                             <span
                               key={r}
-                              className="rounded bg-[#171E27] px-2 py-0.5 font-medium text-[10px] text-blue-300"
+                              className="rounded bg-studio-elevated px-2 py-0.5 font-medium text-[10px] text-blue-700 dark:text-blue-300"
                             >
                               {r}
                             </span>
@@ -464,7 +464,7 @@ export function EscalasWorkspace({
                         <button
                           type="button"
                           onClick={() => handleEditMember(m)}
-                          className="h-8 rounded-lg border border-[#222B36] bg-[#171E27] px-3 text-xs font-semibold text-white hover:bg-[#1F2937]"
+                          className="h-8 rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs font-semibold text-studio-text hover:bg-studio-hover"
                         >
                           Editar
                         </button>
@@ -472,7 +472,7 @@ export function EscalasWorkspace({
                           type="button"
                           onClick={() => onDeleteMember(m.id)}
                           title="Remover integrante"
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#222B36] bg-[#171E27] text-[#8A96A6] hover:text-rose-400"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-studio-muted hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -487,15 +487,15 @@ export function EscalasWorkspace({
 
         {/* SUB-TAB: EXPORTAR & WHATSAPP */}
         {subTab === 'exportar' && (
-          <div className="space-y-6 rounded-xl border border-[#222B36] bg-[#11161D] p-6">
+          <div className="space-y-6 rounded-xl border border-studio-border bg-studio-surface p-6">
             {!activeRoster ? (
-              <div className="text-center text-xs text-[#8A96A6]">Nenhuma escala selecionada para exportar.</div>
+              <div className="text-center text-xs text-studio-muted">Nenhuma escala selecionada para exportar.</div>
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-base font-semibold text-white">Visualização para Envio</h3>
-                    <p className="mt-0.5 text-xs text-[#8A96A6]">
+                    <h3 className="text-base font-semibold text-studio-text">Visualização para Envio</h3>
+                    <p className="mt-0.5 text-xs text-studio-muted">
                       Copie estruturado para o WhatsApp, gere um relatório PDF para impressão ou baixe como imagem PNG.
                     </p>
                   </div>
@@ -527,7 +527,7 @@ export function EscalasWorkspace({
                 </div>
 
                 {/* Live Preview Box */}
-                <div className="rounded-xl border border-[#222B36] bg-[#090C10] p-5 font-mono text-xs text-[#CBD5E1] whitespace-pre-wrap leading-relaxed shadow-inner max-h-[480px] overflow-y-auto">
+                <div className="rounded-xl border border-studio-border bg-studio-bg p-5 font-mono text-xs text-studio-body whitespace-pre-wrap leading-relaxed shadow-inner max-h-[480px] overflow-y-auto">
                   {formatRosterWhatsApp(activeRoster, members)}
                 </div>
               </>

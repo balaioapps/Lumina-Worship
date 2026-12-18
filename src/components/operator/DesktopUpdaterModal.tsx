@@ -133,16 +133,16 @@ export function DesktopUpdaterModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#11161D] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-[#222B36] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-studio-border px-6 py-4">
           <div>
-            <h2 id="updater-modal-title" className="text-base font-semibold text-white">
+            <h2 id="updater-modal-title" className="text-base font-semibold text-studio-text">
               Atualizações do Lumina Worship
             </h2>
-            <p className="mt-0.5 text-xs text-[#8A96A6]">
+            <p className="mt-0.5 text-xs text-studio-muted">
               Versão instalada:{' '}
               <span className="font-mono font-semibold text-blue-400 tabular-nums">
                 v{updateState.currentVersion}
@@ -154,7 +154,7 @@ export function DesktopUpdaterModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar atualizações"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#8A96A6] hover:bg-[#171E27] hover:text-white"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
           >
             <X className="h-4 w-4" />
           </button>
@@ -162,27 +162,27 @@ export function DesktopUpdaterModal({
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
           {/* Status & One-Click Update Card */}
-          <div className="rounded-lg border border-[#222B36] bg-[#090C10] p-4">
+          <div className="rounded-lg border border-studio-border bg-studio-bg p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-white">{statusLabel()}</div>
+                <div className="text-sm font-semibold text-studio-text">{statusLabel()}</div>
                 {updateState.repo && (
-                  <p className="mt-1 font-mono text-[11px] text-[#8A96A6]">
+                  <p className="mt-1 font-mono text-[11px] text-studio-muted">
                     Origem: {updateState.repo}
                   </p>
                 )}
                 {updateState.releaseNotes && (
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#A3B1C2]">
+                  <p className="mt-1.5 text-xs leading-relaxed text-studio-muted">
                     {updateState.releaseNotes}
                   </p>
                 )}
                 {updateState.errorMessage && (
-                  <p className="mt-1.5 text-xs leading-relaxed text-rose-300">
+                  <p className="mt-1.5 text-xs leading-relaxed text-rose-700 dark:text-rose-300">
                     {updateState.errorMessage}
                   </p>
                 )}
                 {feedback && (
-                  <p className="mt-1.5 text-xs text-blue-300">{feedback}</p>
+                  <p className="mt-1.5 text-xs text-blue-700 dark:text-blue-300">{feedback}</p>
                 )}
               </div>
 
@@ -193,13 +193,13 @@ export function DesktopUpdaterModal({
 
             {updateState.status === 'downloading' && (
               <div className="mt-3">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#171E27]">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-studio-elevated">
                   <div
                     className="h-full bg-blue-500 transition-all duration-200"
                     style={{ width: `${updateState.downloadPercent ?? 0}%` }}
                   />
                 </div>
-                <div className="mt-1 text-right font-mono text-[11px] text-[#8A96A6] tabular-nums">
+                <div className="mt-1 text-right font-mono text-[11px] text-studio-muted tabular-nums">
                   {updateState.downloadPercent ?? 0}%
                 </div>
               </div>
@@ -246,11 +246,11 @@ export function DesktopUpdaterModal({
           </div>
 
           {/* Discreet Collapsible Advanced Settings (hidden by default once repo is built-in/configured) */}
-          <div className="border-t border-[#1E2733] pt-3">
+          <div className="border-t border-studio-border-subtle pt-3">
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
-              className="flex w-full items-center justify-between text-xs font-medium text-[#8A96A6] transition-colors hover:text-white"
+              className="flex w-full items-center justify-between text-xs font-medium text-studio-muted transition-colors hover:text-studio-text"
             >
               <span>Opções avançadas de repositório (opcional)</span>
               {showAdvanced ? (
@@ -263,7 +263,7 @@ export function DesktopUpdaterModal({
             {showAdvanced && (
               <form onSubmit={handleSave} className="mt-3 space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#CBD5E1]">
+                  <label className="mb-1 block text-xs font-medium text-studio-body">
                     Repositório GitHub (usuario/repositorio ou link)
                   </label>
                   <input
@@ -271,13 +271,13 @@ export function DesktopUpdaterModal({
                     value={repo}
                     onChange={(e) => setRepo(e.target.value)}
                     placeholder="ex: seuusuario/lumina-worship"
-                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <div className="mb-1 flex items-center justify-between">
-                    <label className="flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1]">
+                    <label className="flex items-center gap-1.5 text-xs font-medium text-studio-body">
                       <KeyRound className="h-3.5 w-3.5 text-blue-400" />
                       Token (apenas se voltar a ser privado)
                     </label>
@@ -298,7 +298,7 @@ export function DesktopUpdaterModal({
                     onChange={(e) => setToken(e.target.value)}
                     placeholder="Deixe vazio para repositório público"
                     autoComplete="off"
-                    className="h-9 w-full rounded-lg border border-[#222B36] bg-[#090C10] px-3 font-mono text-xs text-white placeholder-[#64748B] focus:border-blue-500 focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
@@ -306,7 +306,7 @@ export function DesktopUpdaterModal({
                   <button
                     type="submit"
                     disabled={saving || !repo.trim()}
-                    className="h-9 shrink-0 rounded-lg border border-[#222B36] bg-[#171E27] px-4 text-xs font-semibold text-white hover:bg-[#1F2937] disabled:opacity-45"
+                    className="h-9 shrink-0 rounded-lg border border-studio-border bg-studio-elevated px-4 text-xs font-semibold text-studio-text hover:bg-studio-hover disabled:opacity-45"
                   >
                     {saving ? 'Salvando...' : 'Salvar e Verificar'}
                   </button>
