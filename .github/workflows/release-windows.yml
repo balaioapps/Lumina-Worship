@@ -28,8 +28,11 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Instalar dependências
-        run: npm install --legacy-peer-deps
+      - name: Instalar dependências incluindo opcionais nativos
+        shell: pwsh
+        run: |
+          Remove-Item -Path "package-lock.json" -ErrorAction SilentlyContinue
+          npm install --include=optional --legacy-peer-deps
 
       - name: Ajustar versão do package.json (se informada)
         shell: pwsh
