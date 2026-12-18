@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Bell,
   BookOpen,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -9,9 +10,12 @@ import {
   EyeOff,
   History,
   Keyboard,
+  Layers,
   Lightbulb,
   Maximize2,
   Megaphone,
+  Monitor,
+  MonitorOff,
   Music,
   Pause,
   Play,
@@ -66,6 +70,11 @@ interface LiveDirectorPanelProps {
     onToggleBlackout: () => void;
     onOpenConsole?: () => void;
   };
+  cameraFeedReady?: boolean;
+  cameraFeedSource?: 'remote' | 'local';
+  onOpenCameraModal?: () => void;
+  onQuickToggleCamera?: () => void;
+  onSetCameraMode?: (mode: 'fullscreen' | 'background') => void;
   isBasicMode?: boolean;
 }
 
@@ -103,6 +112,11 @@ export function LiveDirectorPanel({
   pixConfigured = false,
   onSendStageAlert,
   dmxControl,
+  cameraFeedReady = false,
+  cameraFeedSource = 'remote',
+  onOpenCameraModal,
+  onQuickToggleCamera,
+  onSetCameraMode,
   isBasicMode = false,
 }: LiveDirectorPanelProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -121,6 +135,7 @@ export function LiveDirectorPanel({
     return () => window.clearInterval(t);
   }, []);
 
+  const isLiveCameraOn = Boolean(liveState.liveCamera?.active);
   const outputStatusLabel = liveState.blackout
     ? 'Tela Preta'
     : liveState.clearText
@@ -129,19 +144,23 @@ export function LiveDirectorPanel({
         ? 'Contagem Regressiva'
         : liveState.logoMode
           ? 'Tela de Espera'
-          : carouselActive
-            ? 'Carrossel Ativo'
-            : liveState.content.kind === 'pix'
-              ? 'Tela PIX'
-              : liveState.content.kind === 'outline'
-                ? `Esboço ${liveState.content.blockIndex + 1}/${liveState.content.totalBlocks}`
-                : liveState.content.kind === 'bible' && liveState.content.emetContext
-                  ? `Esboço ${liveState.content.emetContext.blockIndex + 1}/${liveState.content.emetContext.totalBlocks}`
-                  : liveState.content.kind === 'sermon'
-                    ? `Pregação ${liveState.content.slideIndex + 1}/${liveState.content.totalSlides}`
-                    : liveState.content.kind === 'media'
-                      ? 'Mídia Tela Cheia'
-                      : 'Saída Ao Vivo';
+          : isLiveCameraOn
+            ? liveState.liveCamera?.mode === 'background'
+              ? 'Câmera + Letras'
+              : 'Câmera ao Vivo'
+            : carouselActive
+              ? 'Carrossel Ativo'
+              : liveState.content.kind === 'pix'
+                ? 'Tela PIX'
+                : liveState.content.kind === 'outline'
+                  ? `Esboço ${liveState.content.blockIndex + 1}/${liveState.content.totalBlocks}`
+                  : liveState.content.kind === 'bible' && liveState.content.emetContext
+                    ? `Esboço ${liveState.content.emetContext.blockIndex + 1}/${liveState.content.emetContext.totalBlocks}`
+                    : liveState.content.kind === 'sermon'
+                      ? `Pregação ${liveState.content.slideIndex + 1}/${liveState.content.totalSlides}`
+                      : liveState.content.kind === 'media'
+                        ? 'Mídia Tela Cheia'
+                        : 'Saída Ao Vivo';
 
   const nextSlidePreview =
     liveState.content.kind === 'song'
@@ -362,6 +381,96 @@ export function LiveDirectorPanel({
           </span>
           <span className="font-mono text-[11px] text-[#8A96A6]">L</span>
         </button>
+
+        {/* Live Camera Projection Control — ALWAYS available in Basic AND Advanced Mode */}
+        {onOpenCameraModal && (
+          <div className="space-y-1.5 pt-0.5">
+            <button
+              type="button"
+              onClick={onOpenCameraModal}
+              className={`flex h-10 w-full items-center justify-between rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
+                isLiveCameraOn
+                  ? 'border-rose-500/70 bg-rose-600/20 text-rose-100 hover:bg-rose-600/30'
+                  : cameraFeedReady
+                    ? 'border-emerald-500/60 bg-emerald-600/15 text-emerald-200 hover:bg-emerald-600/25'
+                    : 'border-[#222B36] bg-[#11161D] text-[#E2E8F0] hover:bg-[#171E27]'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Camera
+                  className={`h-4 w-4 ${
+                    isLiveCameraOn
+                      ? 'text-rose-400'
+                      : cameraFeedReady
+                        ? 'text-emerald-400'
+                        : 'text-blue-400'
+                  }`}
+                />
+                {isLiveCameraOn ? 'Câmera no Telão (NO AR)' : 'Câmera ao Vivo'}
+              </span>
+              {isLiveCameraOn ? (
+                <span className="flex items-center gap-1 text-[10px] font-bold uppercase text-rose-300">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
+                  AO VIVO
+                </span>
+              ) : cameraFeedReady ? (
+                <span className="text-[10px] font-bold uppercase text-emerald-300">
+                  {cameraFeedSource === 'remote' ? 'Celular Pronto' : 'PC Pronto'}
+                </span>
+              ) : (
+                <span className="text-[10px] font-medium text-[#8A96A6]">Configurar</span>
+              )}
+            </button>
+
+            {cameraFeedReady && !isLiveCameraOn && onQuickToggleCamera && (
+              <button
+                type="button"
+                onClick={onQuickToggleCamera}
+                className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
+              >
+                <Monitor className="h-3.5 w-3.5" />
+                Projetar {cameraFeedSource === 'remote' ? 'Celular' : 'Câmera'} no Telão Agora
+              </button>
+            )}
+
+            {isLiveCameraOn && onSetCameraMode && onQuickToggleCamera && (
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onSetCameraMode('fullscreen')}
+                  className={`flex h-8 items-center justify-center gap-1 rounded-lg border text-[11px] font-medium transition-colors ${
+                    liveState.liveCamera?.mode === 'fullscreen'
+                      ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
+                      : 'border-[#222B36] bg-[#11161D] text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  <Monitor className="h-3 w-3" />
+                  Tela Cheia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetCameraMode('background')}
+                  className={`flex h-8 items-center justify-center gap-1 rounded-lg border text-[11px] font-medium transition-colors ${
+                    liveState.liveCamera?.mode === 'background'
+                      ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
+                      : 'border-[#222B36] bg-[#11161D] text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  <Layers className="h-3 w-3" />
+                  c/ Letras
+                </button>
+                <button
+                  type="button"
+                  onClick={onQuickToggleCamera}
+                  className="flex h-8 items-center justify-center gap-1 rounded-lg border border-rose-500/50 bg-rose-600/20 text-[11px] font-semibold text-rose-200 transition-colors hover:bg-rose-600/35"
+                >
+                  <MonitorOff className="h-3 w-3" />
+                  Parar
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {!isBasicMode && (
           <div className="space-y-2 pt-1">

@@ -67,6 +67,14 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
     blackout: false,
     clearText: false,
     logoMode: false,
+    liveCamera: {
+      active: false,
+      mode: 'fullscreen',
+      source: 'remote',
+      fit: 'cover',
+      mirror: false,
+      sessionId: 0,
+    },
     lowerThird: {
       active: false,
       title: 'Dízimos e Ofertas',
@@ -385,6 +393,10 @@ export function loadLiveState(fallbackSongs: Song[] = DEFAULT_SONGS): LiveOutput
         stageSettings: {
           ...defaults.stageSettings,
           ...(parsed.stageSettings ?? {}),
+        },
+        liveCamera: {
+          ...(defaults.liveCamera!),
+          ...(parsed.liveCamera ?? {}),
         },
         settings: {
           ...defaults.settings,

@@ -17,6 +17,8 @@ import {
   ListMusic,
   Loader2,
   Lock,
+  Monitor,
+  MonitorOff,
   Music,
   Pause,
   Play,
@@ -209,9 +211,11 @@ export function MobileRemoteScreen() {
   const [selectedCameraId, setSelectedCameraId] = useState<string>('');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
+  const [cameraProjectMode, setCameraProjectMode] = useState<'fullscreen' | 'background'>('fullscreen');
   const [remoteHttpsUrl, setRemoteHttpsUrl] = useState<string | null>(null);
   const [copiedHelper, setCopiedHelper] = useState<'flag' | 'origin' | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraProjectingOnTelao = Boolean(snapshot?.liveCamera?.active);
 
   const isInsecureLanContext =
     typeof window !== 'undefined' &&
@@ -274,7 +278,16 @@ export function MobileRemoteScreen() {
     });
     setCameraActive(false);
     setCameraNotice(null);
-  }, []);
+    if (pin) {
+      void fetch(`/api/camera/stop?source=remote&pin=${encodeURIComponent(pin)}`, {
+        method: 'POST',
+        keepalive: true,
+      }).catch(() => {});
+    }
+    if (snapshot?.liveCamera?.active && snapshot.liveCamera.source === 'remote') {
+      void sendCommand({ action: 'SET_LIVE_CAMERA', active: false });
+    }
+  }, [pin, sendCommand, snapshot?.liveCamera?.active, snapshot?.liveCamera?.source]);
 
   const startCamera = useCallback(
     async (opts?: { facing?: 'environment' | 'user'; deviceId?: string }) => {
@@ -409,9 +422,111 @@ export function MobileRemoteScreen() {
     };
   }, [cameraStream]);
 
+  // Continuously push adaptive JPEG frames to the local Lumina relay whenever phone camera is active
+  useEffect(() => {
+    if (!cameraActive || !cameraStream || !pin) return;
+    let cancelled = false;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const frameUrl = `/api/camera/frame?source=remote&pin=${encodeURIComponent(pin)}&label=${encodeURIComponent('Celular (Wi-Fi)')}`;
+
+    const captureBlob = (): Promise<Blob | null> =>
+      new Promise((resolve) => {
+        const video = cameraVideoRef.current;
+        if (!video || !ctx || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+          resolve(null);
+          return;
+        }
+        const maxWidth = 960;
+        const scale = Math.min(1, maxWidth / video.videoWidth);
+        const w = Math.max(2, Math.round(video.videoWidth * scale));
+        const h = Math.max(2, Math.round(video.videoHeight * scale));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        ctx.drawImage(video, 0, 0, w, h);
+        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.74);
+      });
+
+    const pump = async () => {
+      while (!cancelled) {
+        const started = performance.now();
+        try {
+          const blob = await captureBlob();
+          if (cancelled) break;
+          if (blob && blob.size > 0) {
+            await fetch(frameUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'image/jpeg' },
+              body: blob,
+            });
+          }
+        } catch {
+          // Transient Wi-Fi blip — retry smoothly on next tick
+        }
+        const elapsed = performance.now() - started;
+        const delay = Math.max(40, 66 - elapsed);
+        await new Promise((r) => window.setTimeout(r, delay));
+      }
+    };
+
+    void pump();
+
+    return () => {
+      cancelled = true;
+      void fetch(`/api/camera/stop?source=remote&pin=${encodeURIComponent(pin)}`, {
+        method: 'POST',
+        keepalive: true,
+      }).catch(() => {});
+    };
+  }, [cameraActive, cameraStream, pin]);
+
   const handleFlipCamera = () => {
     const nextFacing = cameraFacing === 'environment' ? 'user' : 'environment';
     void startCamera({ facing: nextFacing });
+    if (cameraProjectingOnTelao) {
+      void sendCommand({
+        action: 'SET_LIVE_CAMERA',
+        active: true,
+        mode: snapshot?.liveCamera?.mode ?? cameraProjectMode,
+        source: 'remote',
+        mirror: nextFacing === 'user',
+      });
+    }
+  };
+
+  const handleToggleProjectCamera = () => {
+    if (cameraProjectingOnTelao) {
+      void sendCommand({ action: 'SET_LIVE_CAMERA', active: false });
+      setCameraNotice('Câmera retirada do telão.');
+    } else {
+      void sendCommand({
+        action: 'SET_LIVE_CAMERA',
+        active: true,
+        mode: cameraProjectMode,
+        source: 'remote',
+        mirror: cameraFacing === 'user',
+      });
+      setCameraNotice(
+        cameraProjectMode === 'background'
+          ? 'Câmera projetada como fundo ao vivo com letras por cima!'
+          : 'Câmera projetada em tela cheia no telão!'
+      );
+    }
+  };
+
+  const handleChangeCameraProjectMode = (mode: 'fullscreen' | 'background') => {
+    setCameraProjectMode(mode);
+    if (cameraProjectingOnTelao) {
+      void sendCommand({
+        action: 'SET_LIVE_CAMERA',
+        active: true,
+        mode,
+        source: 'remote',
+        mirror: cameraFacing === 'user',
+      });
+    }
   };
 
   // PIN entry gate when opened manually without QR Code PIN
@@ -1074,9 +1189,9 @@ export function MobileRemoteScreen() {
     <div className="flex h-full flex-col overflow-y-auto bg-[#090C10] p-4 text-[#F3F6FA]">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-bold text-white">Câmera ao Vivo (Salinha / Palco)</h2>
+          <h2 className="text-base font-bold text-white">Câmera ao Vivo para o Telão</h2>
           <p className="text-xs text-[#8A96A6]">
-            Visualize e envie o aviso de câmera ao vivo do celular ou computador para o operador.
+            Ligue a câmera do celular e toque em Projetar no Telão para transmitir ao vivo via Wi-Fi.
           </p>
         </div>
         {cameraActive && cameraDevices.length > 1 && (
@@ -1218,7 +1333,61 @@ export function MobileRemoteScreen() {
         </div>
       )}
 
-      <div className="relative flex min-h-[260px] flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#222B36] bg-[#0D1117]">
+      {/* Projection Mode Selector & Direct Telão Action when camera is active */}
+      {cameraActive && (
+        <div className="mb-3 space-y-2 rounded-2xl border border-[#222B36] bg-[#11161D] p-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => handleChangeCameraProjectMode('fullscreen')}
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                (cameraProjectingOnTelao ? snapshot?.liveCamera?.mode : cameraProjectMode) === 'fullscreen'
+                  ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
+                  : 'border-[#222B36] bg-[#0D1117] text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              Tela Cheia
+            </button>
+            <button
+              type="button"
+              onClick={() => handleChangeCameraProjectMode('background')}
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                (cameraProjectingOnTelao ? snapshot?.liveCamera?.mode : cameraProjectMode) === 'background'
+                  ? 'border-blue-500/70 bg-blue-600/20 text-blue-200'
+                  : 'border-[#222B36] bg-[#0D1117] text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              Fundo c/ Letras
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleToggleProjectCamera}
+            className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white shadow-lg transition-colors ${
+              cameraProjectingOnTelao
+                ? 'bg-rose-600 hover:bg-rose-500'
+                : 'bg-emerald-600 hover:bg-emerald-500'
+            }`}
+          >
+            {cameraProjectingOnTelao ? (
+              <>
+                <MonitorOff className="h-4 w-4" />
+                Tirar Câmera do Telão
+              </>
+            ) : (
+              <>
+                <Monitor className="h-4 w-4" />
+                Projetar no Telão Agora
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      <div className="relative flex min-h-[240px] flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#222B36] bg-[#0D1117]">
         {cameraActive ? (
           <>
             <video
@@ -1228,8 +1397,14 @@ export function MobileRemoteScreen() {
               muted
               className="h-full w-full object-cover"
             />
-            <div className="absolute top-3 left-3 flex items-center gap-2 rounded-lg bg-red-600/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md">
-              AO VIVO · {cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}
+            <div
+              className={`absolute top-3 left-3 flex items-center gap-2 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md ${
+                cameraProjectingOnTelao ? 'bg-red-600/95' : 'bg-emerald-600/90'
+              }`}
+            >
+              <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+              {cameraProjectingOnTelao ? 'NO AR NO TELÃO' : 'PRONTA P/ TELÃO'} ·{' '}
+              {cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}
             </div>
             <div className="absolute bottom-4 flex flex-wrap items-center justify-center gap-2 px-3">
               <button
@@ -1243,23 +1418,10 @@ export function MobileRemoteScreen() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  void sendCommand({
-                    action: 'SEND_STAGE_ALERT',
-                    message: 'Câmera ao vivo iniciada no controle remoto',
-                  });
-                  setCameraNotice('Aviso de câmera ao vivo enviado ao operador!');
-                }}
-                className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-blue-500"
-              >
-                Notificar Operador
-              </button>
-              <button
-                type="button"
                 onClick={stopCamera}
                 className="rounded-xl bg-red-600/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-red-500"
               >
-                Encerrar
+                Desligar Câmera
               </button>
             </div>
           </>
@@ -1268,7 +1430,7 @@ export function MobileRemoteScreen() {
             <Camera className="mb-3 h-12 w-12 text-[#64748B]" />
             <h3 className="text-sm font-semibold text-white">Câmera Desativada</h3>
             <p className="mt-1 max-w-xs text-xs text-[#8A96A6]">
-              Toque abaixo para ligar a câmera do celular ou webcam do computador.
+              Toque abaixo para ligar a câmera do celular e transmitir ao vivo para o telão.
             </p>
             <button
               type="button"

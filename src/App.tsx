@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Camera,
   FileText,
   Globe,
   Image as ImageIcon,
@@ -26,6 +27,7 @@ import { DmxWorkspace } from './components/operator/DmxWorkspace';
 import { EmetImportModal } from './components/operator/EmetImportModal';
 import { EmetOutlineWorkspace } from './components/operator/EmetOutlineWorkspace';
 import { EscalasWorkspace, MEDIA_TEAM_ROLES } from './components/operator/EscalasWorkspace';
+import { LiveCameraModal, type CameraFeedStatus } from './components/operator/LiveCameraModal';
 import { LiveDirectorPanel } from './components/operator/LiveDirectorPanel';
 import { MediaPixWorkspace } from './components/operator/MediaPixWorkspace';
 import { NoticesWorkspace } from './components/operator/NoticesWorkspace';
@@ -102,6 +104,7 @@ import type {
   EmetOutlineBlock,
   EmetOutlineBlockKind,
   EmetPairRequest,
+  LiveCameraState,
   LiveOutputState,
   MediaFitMode,
   NoticeCategory,
@@ -183,6 +186,11 @@ function buildRemoteSnapshot(
     blackout: state.blackout,
     clearText: state.clearText,
     logoMode: state.logoMode,
+    liveCamera: {
+      active: Boolean(state.liveCamera?.active),
+      mode: state.liveCamera?.mode ?? 'fullscreen',
+      source: state.liveCamera?.source ?? 'remote',
+    },
     canPrev,
     canNext,
     carouselActive,
@@ -693,6 +701,21 @@ function OperatorStudio() {
   const [showOnlineModal, setShowOnlineModal] = useState(false);
   const [onlineSearchQuery, setOnlineSearchQuery] = useState('');
   const [showRemoteModal, setShowRemoteModal] = useState(false);
+  const [remoteModalDefaultHttps, setRemoteModalDefaultHttps] = useState(false);
+  const [showCameraModal, setShowCameraModal] = useState(false);
+  const [cameraFeedStatus, setCameraFeedStatus] = useState<CameraFeedStatus>({
+    active: false,
+    source: 'remote',
+    label: '',
+    updatedAt: 0,
+    frameSeq: 0,
+  });
+  const [localCameraStream, setLocalCameraStream] = useState<MediaStream | null>(null);
+  const [localCameraActive, setLocalCameraActive] = useState(false);
+  const [localCameraStarting, setLocalCameraStarting] = useState(false);
+  const [localCameraError, setLocalCameraError] = useState<string | null>(null);
+  const [localCameraDevices, setLocalCameraDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedLocalCameraId, setSelectedLocalCameraId] = useState('');
   const [showQuickCommand, setShowQuickCommand] = useState(false);
   const [showQuickLowerThird, setShowQuickLowerThird] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
@@ -2016,6 +2039,16 @@ function OperatorStudio() {
             : null,
         }));
         break;
+      case 'SET_LIVE_CAMERA':
+        handleSetLiveCamera({
+          active: cmd.active,
+          ...(cmd.mode ? { mode: cmd.mode } : {}),
+          ...(cmd.source ? { source: cmd.source } : {}),
+          ...(cmd.fit ? { fit: cmd.fit } : {}),
+          ...(typeof cmd.mirror === 'boolean' ? { mirror: cmd.mirror } : {}),
+          ...(cmd.active ? { sessionId: Date.now() } : {}),
+        });
+        break;
       case 'UPDATE_SETTINGS':
         handleUpdateSettings(cmd.patch);
         break;
@@ -2039,8 +2072,17 @@ function OperatorStudio() {
     onSlide: () => {},
   });
 
-  // Subscribe as operator to receive Wi-Fi Mobile Remote commands, presence updates, and Emet LAN Bridge events
+  // Subscribe as operator to receive Wi-Fi Mobile Remote commands, presence updates, camera status, and Emet LAN Bridge events
   useEffect(() => {
+    void fetch('/api/camera/status')
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .then((status: CameraFeedStatus | null) => {
+        if (status && typeof status.active === 'boolean') {
+          setCameraFeedStatus(status);
+        }
+      })
+      .catch(() => {});
+
     const es = new EventSource('/api/remote/events?role=operator');
 
     es.onopen = () => {
@@ -2057,6 +2099,17 @@ function OperatorStudio() {
           if (data.connectedRemotes > 0) {
             publishRemoteSnapshot(remoteSnapshotRef.current);
           }
+        }
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('camera_status', (event) => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as CameraFeedStatus;
+        if (data && typeof data.active === 'boolean') {
+          setCameraFeedStatus(data);
         }
       } catch {
         // ignore
@@ -2162,6 +2215,11 @@ function OperatorStudio() {
           setShowOnlineModal(false);
           return;
         }
+        if (showCameraModal) {
+          e.preventDefault();
+          setShowCameraModal(false);
+          return;
+        }
         if (showRemoteModal) {
           e.preventDefault();
           setShowRemoteModal(false);
@@ -2199,6 +2257,7 @@ function OperatorStudio() {
         isTyping ||
         showOnlineModal ||
         showRemoteModal ||
+        showCameraModal ||
         showQuickCommand ||
         showQuickLowerThird ||
         showShortcutsHelp ||
@@ -2302,6 +2361,7 @@ function OperatorStudio() {
     isBasicMode,
     showOnlineModal,
     showRemoteModal,
+    showCameraModal,
     showQuickCommand,
     showQuickLowerThird,
     showShortcutsHelp,
@@ -3616,6 +3676,200 @@ function OperatorStudio() {
     }));
   };
 
+  const handleSetLiveCamera = useCallback(
+    (patch: Partial<LiveCameraState>) => {
+      if (patch.active) {
+        setCarouselActive(false);
+      }
+      commitLiveState((prev) => {
+        const current: LiveCameraState = prev.liveCamera ?? {
+          active: false,
+          mode: 'fullscreen',
+          source: 'remote',
+          fit: 'cover',
+          mirror: false,
+          sessionId: 0,
+        };
+        const next: LiveCameraState = { ...current, ...patch };
+        return {
+          ...prev,
+          ...(patch.active
+            ? {
+                blackout: false,
+                logoMode: false,
+                countdown: { ...prev.countdown, active: false },
+              }
+            : {}),
+          liveCamera: next,
+        };
+      });
+    },
+    [commitLiveState]
+  );
+
+  const stopLocalCamera = useCallback(() => {
+    setLocalCameraStream((prev) => {
+      if (prev) prev.getTracks().forEach((t) => t.stop());
+      return null;
+    });
+    setLocalCameraActive(false);
+    setLocalCameraError(null);
+    void fetch('/api/camera/stop?source=local', { method: 'POST', keepalive: true }).catch(() => {});
+    if (liveStateRef.current.liveCamera?.active && liveStateRef.current.liveCamera.source === 'local') {
+      handleSetLiveCamera({ active: false });
+    }
+  }, [handleSetLiveCamera]);
+
+  const startLocalCamera = useCallback(
+    async (deviceId?: string): Promise<boolean> => {
+      setLocalCameraError(null);
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== 'function'
+      ) {
+        setLocalCameraError('Acesso à câmera indisponível neste navegador.');
+        return false;
+      }
+      setLocalCameraStarting(true);
+      try {
+        if (localCameraStream) {
+          localCameraStream.getTracks().forEach((t) => t.stop());
+        }
+        const constraints: MediaTrackConstraints = deviceId
+          ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+          : { width: { ideal: 1280 }, height: { ideal: 720 } };
+
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+
+        const activeDeviceId = stream.getVideoTracks()[0]?.getSettings?.().deviceId ?? '';
+        setLocalCameraStream(stream);
+        setLocalCameraActive(true);
+        if (activeDeviceId) setSelectedLocalCameraId(activeDeviceId);
+
+        if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            setLocalCameraDevices(devices.filter((d) => d.kind === 'videoinput'));
+          } catch {
+            // optional
+          }
+        }
+        return true;
+      } catch (err) {
+        setLocalCameraActive(false);
+        setLocalCameraStream(null);
+        const name = err instanceof DOMException ? err.name : '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          setLocalCameraError('Permissão da câmera bloqueada pelo sistema ou navegador.');
+        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          setLocalCameraError('Nenhuma webcam ou placa de captura foi detectada neste computador.');
+        } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+          setLocalCameraError('A câmera está sendo usada por outro programa. Feche-o e tente novamente.');
+        } else {
+          setLocalCameraError('Não foi possível abrir a câmera do computador.');
+        }
+        return false;
+      } finally {
+        setLocalCameraStarting(false);
+      }
+    },
+    [localCameraStream]
+  );
+
+  // Pump local PC webcam frames to local MJPEG relay so Projector & Operator Monitor display it simultaneously without Windows DirectShow lock
+  useEffect(() => {
+    if (!localCameraActive || !localCameraStream) return;
+    let cancelled = false;
+    const video = document.createElement('video');
+    video.srcObject = localCameraStream;
+    video.muted = true;
+    video.playsInline = true;
+    void video.play().catch(() => {});
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const frameUrl = `/api/camera/frame?source=local&label=${encodeURIComponent('Câmera do PC')}`;
+
+    const captureBlob = (): Promise<Blob | null> =>
+      new Promise((resolve) => {
+        if (!ctx || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+          resolve(null);
+          return;
+        }
+        const maxWidth = 960;
+        const scale = Math.min(1, maxWidth / video.videoWidth);
+        const w = Math.max(2, Math.round(video.videoWidth * scale));
+        const h = Math.max(2, Math.round(video.videoHeight * scale));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        ctx.drawImage(video, 0, 0, w, h);
+        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.78);
+      });
+
+    const pump = async () => {
+      while (!cancelled) {
+        const started = performance.now();
+        try {
+          const blob = await captureBlob();
+          if (cancelled) break;
+          if (blob && blob.size > 0) {
+            await fetch(frameUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'image/jpeg' },
+              body: blob,
+            });
+          }
+        } catch {
+          // retry smoothly
+        }
+        const elapsed = performance.now() - started;
+        const delay = Math.max(36, 55 - elapsed);
+        await new Promise((r) => window.setTimeout(r, delay));
+      }
+    };
+
+    void pump();
+
+    return () => {
+      cancelled = true;
+      video.srcObject = null;
+      void fetch('/api/camera/stop?source=local', { method: 'POST', keepalive: true }).catch(() => {});
+    };
+  }, [localCameraActive, localCameraStream]);
+
+  // Release local webcam tracks on unmount
+  useEffect(() => {
+    return () => {
+      if (localCameraStream) {
+        localCameraStream.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, [localCameraStream]);
+
+  const handleQuickToggleCamera = useCallback(() => {
+    if (liveStateRef.current.liveCamera?.active) {
+      handleSetLiveCamera({ active: false });
+      return;
+    }
+    if (cameraFeedStatus.active) {
+      handleSetLiveCamera({
+        active: true,
+        source: cameraFeedStatus.source,
+        sessionId: Date.now(),
+      });
+      return;
+    }
+    setShowCameraModal(true);
+  }, [cameraFeedStatus.active, cameraFeedStatus.source, handleSetLiveCamera]);
+
   const handleUploadChurchLogo = async (file: File) => {
     const newLogoId = await saveChurchLogoFile(file, liveStateRef.current.settings.churchLogoId);
     handleUpdateSettings({ churchLogoId: newLogoId });
@@ -3752,35 +4006,36 @@ function OperatorStudio() {
                 {!sidebarCollapsed && 'Buscar Letras Online'}
               </button>
 
-              {!isBasicMode && (
-                <button
-                  type="button"
-                  onClick={() => setShowRemoteModal(true)}
-                  title={
-                    connectedRemotes > 0
-                      ? `Controle Remoto (${connectedRemotes} conectado)`
-                      : 'Controle Remoto'
-                  }
-                  className={`relative flex h-10 w-full items-center rounded-lg border border-[#222B36] bg-[#11161D] text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap ${
-                    sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-2 px-3'
-                  }`}
-                >
-                  <span className={`flex items-center ${sidebarCollapsed ? '' : 'gap-3'}`}>
-                    <Smartphone className="h-4 w-4 shrink-0 text-blue-400" />
-                    {!sidebarCollapsed && 'Controle Remoto'}
-                  </span>
-                  {connectedRemotes > 0 &&
-                    (sidebarCollapsed ? (
-                      <span className="absolute right-1.5 top-1.5 font-mono text-[10px] font-bold text-blue-400 tabular-nums">
-                        {connectedRemotes}
-                      </span>
-                    ) : (
-                      <span className="font-mono text-xs font-semibold text-blue-400 tabular-nums">
-                        {connectedRemotes}
-                      </span>
-                    ))}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setRemoteModalDefaultHttps(false);
+                  setShowRemoteModal(true);
+                }}
+                title={
+                  connectedRemotes > 0
+                    ? `Controle Remoto (${connectedRemotes} conectado)`
+                    : 'Controle Remoto & Câmera do Celular'
+                }
+                className={`relative flex h-10 w-full items-center rounded-lg border border-[#222B36] bg-[#11161D] text-sm font-medium text-[#CBD5E1] transition-colors hover:bg-[#171E27] hover:text-white whitespace-nowrap ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-2 px-3'
+                }`}
+              >
+                <span className={`flex items-center ${sidebarCollapsed ? '' : 'gap-3'}`}>
+                  <Smartphone className="h-4 w-4 shrink-0 text-blue-400" />
+                  {!sidebarCollapsed && 'Controle Remoto'}
+                </span>
+                {connectedRemotes > 0 &&
+                  (sidebarCollapsed ? (
+                    <span className="absolute right-1.5 top-1.5 font-mono text-[10px] font-bold text-blue-400 tabular-nums">
+                      {connectedRemotes}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs font-semibold text-blue-400 tabular-nums">
+                      {connectedRemotes}
+                    </span>
+                  ))}
+              </button>
 
               {/* In-app PWA Offline Install Button (visible on supported browsers when not installed) */}
               {!sidebarCollapsed && <PWAInstallButton />}
@@ -3817,6 +4072,50 @@ function OperatorStudio() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2.5">
+            {/* 1-Click Live Camera Projection Trigger — ALWAYS available in Basic & Advanced Mode */}
+            <button
+              type="button"
+              onClick={() => setShowCameraModal(true)}
+              title={
+                liveState.liveCamera?.active
+                  ? 'Câmera ao Vivo está NO AR no telão — clique para configurar ou encerrar'
+                  : cameraFeedStatus.active
+                    ? 'Câmera conectada e pronta — clique para projetar no telão'
+                    : 'Projetar Câmera ao Vivo (Celular Wi-Fi ou Webcam do PC)'
+              }
+              className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                liveState.liveCamera?.active
+                  ? 'border-rose-500/70 bg-rose-600/25 text-rose-100 hover:bg-rose-600/35'
+                  : cameraFeedStatus.active
+                    ? 'border-emerald-500/60 bg-emerald-600/20 text-emerald-200 hover:bg-emerald-600/30'
+                    : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:border-blue-500/50 hover:text-white'
+              }`}
+            >
+              <Camera
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  liveState.liveCamera?.active
+                    ? 'text-rose-400'
+                    : cameraFeedStatus.active
+                      ? 'text-emerald-400'
+                      : 'text-blue-400'
+                }`}
+              />
+              <span>
+                {liveState.liveCamera?.active
+                  ? 'Câmera NO AR'
+                  : cameraFeedStatus.active
+                    ? 'Câmera Pronta'
+                    : 'Câmera ao Vivo'}
+              </span>
+              {(liveState.liveCamera?.active || cameraFeedStatus.active) && (
+                <span
+                  className={`h-2 w-2 animate-pulse rounded-full ${
+                    liveState.liveCamera?.active ? 'bg-rose-400' : 'bg-emerald-400'
+                  }`}
+                />
+              )}
+            </button>
+
             {/* 1-Click Projector Output Trigger (Extended Monitor in Desktop App / Fullscreen Preview in Web) */}
             <button
               type="button"
@@ -4250,6 +4549,11 @@ function OperatorStudio() {
                   }
                 : undefined
             }
+            cameraFeedReady={cameraFeedStatus.active}
+            cameraFeedSource={cameraFeedStatus.source}
+            onOpenCameraModal={() => setShowCameraModal(true)}
+            onQuickToggleCamera={handleQuickToggleCamera}
+            onSetCameraMode={(mode) => handleSetLiveCamera({ mode })}
             isBasicMode={isBasicMode}
           />
         </div>
@@ -4264,11 +4568,47 @@ function OperatorStudio() {
         />
       )}
 
+      {/* Live Camera Projection Modal (Phone Wi-Fi & Local PC Webcam — Basic & Advanced Modes) */}
+      {showCameraModal && (
+        <LiveCameraModal
+          liveCamera={
+            liveState.liveCamera ?? {
+              active: false,
+              mode: 'fullscreen',
+              source: 'remote',
+              fit: 'cover',
+              mirror: false,
+              sessionId: 0,
+            }
+          }
+          feedStatus={cameraFeedStatus}
+          localCameraActive={localCameraActive}
+          localCameraStarting={localCameraStarting}
+          localCameraError={localCameraError}
+          localCameraStream={localCameraStream}
+          localCameraDevices={localCameraDevices}
+          selectedLocalCameraId={selectedLocalCameraId}
+          onStartLocalCamera={startLocalCamera}
+          onStopLocalCamera={stopLocalCamera}
+          onSetLiveCamera={handleSetLiveCamera}
+          onOpenPhoneQrHttps={() => {
+            setShowCameraModal(false);
+            setRemoteModalDefaultHttps(true);
+            setShowRemoteModal(true);
+          }}
+          onClose={() => setShowCameraModal(false)}
+        />
+      )}
+
       {/* Wi-Fi Mobile Remote Control Pairing Modal */}
       {showRemoteModal && (
         <RemoteControlModal
           connectedRemotes={connectedRemotes}
-          onClose={() => setShowRemoteModal(false)}
+          defaultHttps={remoteModalDefaultHttps}
+          onClose={() => {
+            setShowRemoteModal(false);
+            setRemoteModalDefaultHttps(false);
+          }}
         />
       )}
 

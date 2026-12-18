@@ -23,16 +23,32 @@ interface RemoteInfoPayload {
 
 interface RemoteControlModalProps {
   connectedRemotes: number;
+  defaultHttps?: boolean;
   onClose: () => void;
 }
 
-export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlModalProps) {
+export function RemoteControlModal({
+  connectedRemotes,
+  defaultHttps = false,
+  onClose,
+}: RemoteControlModalProps) {
   const [info, setInfo] = useState<RemoteInfoPayload | null>(null);
-  const [useHttps, setUseHttps] = useState(false);
+  const [useHttps, setUseHttps] = useState(defaultHttps);
   const [selectedBaseUrl, setSelectedBaseUrl] = useState<string>('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [rotating, setRotating] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const loadInfo = async () => {
     try {
@@ -43,8 +59,15 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
 
       const isLocalHost =
         window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      const defaultBase =
-        isLocalHost && data.lanUrls.length > 0 ? data.lanUrls[0] : window.location.origin;
+      const wantHttps = defaultHttps && Array.isArray(data.httpsLanUrls) && data.httpsLanUrls.length > 0;
+      if (wantHttps) {
+        setUseHttps(true);
+      }
+      const defaultBase = wantHttps
+        ? data.httpsLanUrls![0]
+        : isLocalHost && data.lanUrls.length > 0
+          ? data.lanUrls[0]
+          : window.location.origin;
 
       setSelectedBaseUrl((prev) => prev || defaultBase);
     } catch {

@@ -591,6 +591,7 @@ async function startEmbeddedServer() {
       broadcastPresence();
     } else {
       sendSse(res, 'presence', { connectedRemotes: remoteStreams.size });
+      sendSse(res, 'camera_status', getCameraStatusPayload());
       sendSse(res, 'emet_auth_state', buildEmetAuthSnapshot());
     }
 
@@ -650,6 +651,7 @@ async function startEmbeddedServer() {
       'SET_COUNTDOWN',
       'PREACHER_TIMER',
       'SEND_STAGE_ALERT',
+      'SET_LIVE_CAMERA',
       'UPDATE_SETTINGS',
       'DMX_TRIGGER_SCENE',
       'DMX_TOGGLE_BLACKOUT',
@@ -662,6 +664,152 @@ async function startEmbeddedServer() {
       sendSse(op, 'command', command);
     }
     res.json({ ok: true });
+  });
+
+  // Live Camera MJPEG Relay inside packaged desktop app (Phone Wi-Fi Camera & Local PC Webcam -> Telão)
+  let latestCameraFrame = null;
+  let cameraFeedState = {
+    active: false,
+    source: 'remote',
+    label: '',
+    updatedAt: 0,
+    frameSeq: 0,
+  };
+  const cameraStreamClients = new Set();
+
+  const getCameraStatusPayload = () => {
+    if (cameraFeedState.active && Date.now() - cameraFeedState.updatedAt > 6000) {
+      cameraFeedState.active = false;
+    }
+    return { ...cameraFeedState };
+  };
+
+  const broadcastCameraStatus = () => {
+    const payload = getCameraStatusPayload();
+    for (const op of operatorStreams) {
+      sendSse(op, 'camera_status', payload);
+    }
+  };
+
+  const cameraStaleTimer = setInterval(() => {
+    if (cameraFeedState.active && Date.now() - cameraFeedState.updatedAt > 6000) {
+      cameraFeedState.active = false;
+      broadcastCameraStatus();
+    }
+  }, 3000);
+  if (typeof cameraStaleTimer.unref === 'function') cameraStaleTimer.unref();
+
+  const writeMjpegFrame = (client, frame) => {
+    const header = Buffer.from(
+      `--lumina-frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${frame.length}\r\n\r\n`
+    );
+    client.write(header);
+    client.write(frame);
+    client.write('\r\n');
+  };
+
+  serverApp.post(
+    '/api/camera/frame',
+    express.raw({
+      type: ['image/jpeg', 'image/webp', 'application/octet-stream'],
+      limit: '2mb',
+    }),
+    (req, res) => {
+      const source = req.query.source === 'local' ? 'local' : 'remote';
+      if (source === 'remote' && String(req.query.pin || '') !== remotePin) {
+        res.status(401).json({ error: 'PIN inválido.' });
+        return;
+      }
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        res.status(400).json({ error: 'Frame inválido.' });
+        return;
+      }
+
+      const label = String(
+        req.query.label || (source === 'remote' ? 'Celular (Wi-Fi)' : 'Câmera do PC')
+      ).slice(0, 64);
+      const wasActive = cameraFeedState.active;
+      const changedMeta =
+        !wasActive || cameraFeedState.source !== source || cameraFeedState.label !== label;
+
+      latestCameraFrame = req.body;
+      cameraFeedState = {
+        active: true,
+        source,
+        label,
+        updatedAt: Date.now(),
+        frameSeq: cameraFeedState.frameSeq + 1,
+      };
+
+      for (const client of cameraStreamClients) {
+        try {
+          if (!client.writableEnded) {
+            writeMjpegFrame(client, req.body);
+          } else {
+            cameraStreamClients.delete(client);
+          }
+        } catch {
+          cameraStreamClients.delete(client);
+        }
+      }
+
+      if (changedMeta) {
+        broadcastCameraStatus();
+      }
+
+      res.status(204).end();
+    }
+  );
+
+  serverApp.post('/api/camera/stop', (req, res) => {
+    const source =
+      req.query.source === 'local' ? 'local' : req.query.source === 'remote' ? 'remote' : null;
+    if (source === 'remote' && String(req.query.pin || '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    if (!source || cameraFeedState.source === source) {
+      cameraFeedState.active = false;
+      latestCameraFrame = null;
+      broadcastCameraStatus();
+    }
+    res.json({ ok: true });
+  });
+
+  serverApp.get('/api/camera/status', (_req, res) => {
+    res.json(getCameraStatusPayload());
+  });
+
+  serverApp.get('/api/camera/latest.jpg', (_req, res) => {
+    if (!latestCameraFrame || !getCameraStatusPayload().active) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.send(latestCameraFrame);
+  });
+
+  serverApp.get('/api/camera/stream', (req, res) => {
+    res.setHeader('Content-Type', 'multipart/x-mixed-replace; boundary=lumina-frame');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+    cameraStreamClients.add(res);
+    if (latestCameraFrame && getCameraStatusPayload().active) {
+      try {
+        writeMjpegFrame(res, latestCameraFrame);
+      } catch {
+        cameraStreamClients.delete(res);
+        return;
+      }
+    }
+
+    req.on('close', () => {
+      cameraStreamClients.delete(res);
+    });
   });
 
   // Emet App LAN Bridge inside packaged Windows .exe (Auto-Discovery + Mandatory Operator Authorization)

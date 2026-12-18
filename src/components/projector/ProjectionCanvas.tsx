@@ -184,6 +184,15 @@ export function ProjectionCanvas({
                   ? `pix-${state.content.config.pixKey}-${state.content.config.headline}`
                   : 'idle';
 
+  const liveCamera = state.liveCamera;
+  const isLiveCameraActive = Boolean(liveCamera?.active);
+  const isLiveCameraFullscreen =
+    isLiveCameraActive &&
+    (liveCamera?.mode ?? 'fullscreen') === 'fullscreen' &&
+    !state.countdown.active &&
+    !state.logoMode;
+  const isLiveCameraBackground = isLiveCameraActive && liveCamera?.mode === 'background';
+
   const isFullscreenMediaStage =
     !state.clearText &&
     !state.countdown.active &&
@@ -191,7 +200,7 @@ export function ProjectionCanvas({
     (state.content.kind === 'media' || state.content.kind === 'sermon');
 
   const renderPrimaryStage = () => {
-    if (state.clearText) {
+    if (state.clearText || isLiveCameraFullscreen) {
       return null;
     }
 
@@ -1247,15 +1256,36 @@ export function ProjectionCanvas({
       className="relative h-full w-full select-none overflow-hidden bg-black"
       style={{ containerType: 'inline-size' }}
     >
-      {!isFullscreenMediaStage && (
-        <AtmosphericCanvas
-          theme={theme}
-          motionSpeed={state.settings.motionSpeed}
-          scrimOpacity={state.settings.scrimOpacity}
-          customMediaUrl={customMediaUrl}
-          customMediaKind={customMediaKind}
-          isPreview={isPreview}
-        />
+      {isLiveCameraFullscreen || (isLiveCameraBackground && !isFullscreenMediaStage) ? (
+        <div className="pointer-events-none absolute inset-0 bg-black">
+          <img
+            key={`live-cam-${liveCamera?.sessionId ?? 0}`}
+            src={`/api/camera/stream?s=${liveCamera?.sessionId ?? 0}`}
+            alt="Câmera ao Vivo"
+            className={`h-full w-full ${
+              liveCamera?.fit === 'contain' ? 'object-contain' : 'object-cover'
+            } ${liveCamera?.mirror ? '-scale-x-100' : ''}`}
+          />
+          {isLiveCameraBackground && !state.clearText && (
+            <div
+              className="absolute inset-0"
+              style={{
+                background: `linear-gradient(180deg, rgba(0,0,0,${Math.max(0.22, state.settings.scrimOpacity).toFixed(2)}) 0%, rgba(0,0,0,${Math.min(0.82, state.settings.scrimOpacity + 0.16).toFixed(2)}) 100%)`,
+              }}
+            />
+          )}
+        </div>
+      ) : (
+        !isFullscreenMediaStage && (
+          <AtmosphericCanvas
+            theme={theme}
+            motionSpeed={state.settings.motionSpeed}
+            scrimOpacity={state.settings.scrimOpacity}
+            customMediaUrl={customMediaUrl}
+            customMediaKind={customMediaKind}
+            isPreview={isPreview}
+          />
+        )
       )}
 
       {/* Primary lyric / Bible / Notice / Media / Sermon / PIX / Countdown layer */}

@@ -356,12 +356,22 @@ export interface ProjectionSettings {
   logoWatermark: boolean;
 }
 
+export interface LiveCameraState {
+  active: boolean;
+  mode: 'fullscreen' | 'background';
+  source: 'remote' | 'local';
+  fit: MediaFitMode;
+  mirror: boolean;
+  sessionId: number;
+}
+
 export interface LiveOutputState {
   revision: number;
   content: LiveContent;
   blackout: boolean;
   clearText: boolean;
   logoMode: boolean;
+  liveCamera?: LiveCameraState;
   lowerThird: {
     active: boolean;
     title: string;
@@ -438,6 +448,11 @@ export interface RemoteSnapshot {
   blackout: boolean;
   clearText: boolean;
   logoMode: boolean;
+  liveCamera?: {
+    active: boolean;
+    mode: 'fullscreen' | 'background';
+    source: 'remote' | 'local';
+  };
   canPrev: boolean;
   canNext: boolean;
   carouselActive: boolean;
@@ -562,6 +577,14 @@ export type RemoteCommand =
       minutes?: number;
     }
   | { action: 'SEND_STAGE_ALERT'; message: string | null }
+  | {
+      action: 'SET_LIVE_CAMERA';
+      active: boolean;
+      mode?: 'fullscreen' | 'background';
+      source?: 'remote' | 'local';
+      fit?: MediaFitMode;
+      mirror?: boolean;
+    }
   | {
       action: 'UPDATE_SETTINGS';
       patch: Partial<{
