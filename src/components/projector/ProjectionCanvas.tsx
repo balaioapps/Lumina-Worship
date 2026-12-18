@@ -147,7 +147,11 @@ export function ProjectionCanvas({
         ? 'anim-dissolve'
         : transition === 'slide'
           ? 'anim-slide'
-          : '';
+          : transition === 'zoom'
+            ? 'anim-zoom'
+            : transition === 'blur'
+              ? 'anim-blur'
+              : '';
 
   const serifAnimClass =
     transition === 'cinematic'
@@ -156,7 +160,11 @@ export function ProjectionCanvas({
         ? 'anim-dissolve'
         : transition === 'slide'
           ? 'anim-slide'
-          : '';
+          : transition === 'zoom'
+            ? 'anim-zoom'
+            : transition === 'blur'
+              ? 'anim-blur'
+              : '';
 
   // Unique content key so animations trigger cleanly on every slide/verse change
   const contentKey =

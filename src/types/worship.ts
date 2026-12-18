@@ -1,5 +1,5 @@
 export type SlideAlignment = 'auto' | 'center' | 'left';
-export type TransitionStyle = 'cinematic' | 'dissolve' | 'slide' | 'instant';
+export type TransitionStyle = 'cinematic' | 'dissolve' | 'slide' | 'zoom' | 'blur' | 'instant';
 export type TypographyStyle =
   | 'editorial'
   | 'editorial-pulse'

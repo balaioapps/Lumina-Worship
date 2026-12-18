@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Eraser,
@@ -29,7 +30,7 @@ import type { RemoteCommand, RemoteSnapshot, ServiceItem } from '../../types/wor
 import { RemoteBibleTab } from './RemoteBibleTab';
 import { RemoteMoreTab } from './RemoteMoreTab';
 
-type RemoteTab = 'live' | 'service' | 'songs' | 'bible' | 'more';
+type RemoteTab = 'live' | 'service' | 'songs' | 'bible' | 'camera' | 'more';
 type ServiceSubTab = 'order' | 'outlines' | 'sermons';
 
 interface OnlineLyricHit {
@@ -777,11 +778,111 @@ export function MobileRemoteScreen() {
     </div>
   );
 
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: true,
+      });
+      setCameraStream(stream);
+      setCameraActive(true);
+      if (cameraVideoRef.current) {
+        cameraVideoRef.current.srcObject = stream;
+      }
+    } catch {
+      alert('Não foi possível acessar a câmera traseira. Verifique as permissões do navegador.');
+    }
+  };
+
+  const stopCamera = () => {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach((t) => t.stop());
+      setCameraStream(null);
+    }
+    setCameraActive(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, [cameraStream]);
+
+  const cameraTabContent = (
+    <div className="flex h-full flex-col bg-[#090C10] p-4 text-[#F3F6FA] overflow-y-auto">
+      <div className="mb-4">
+        <h2 className="text-base font-bold text-white">Câmera ao Vivo (Salinha / Palco)</h2>
+        <p className="text-xs text-[#8A96A6]">
+          Transmita vídeo em alta resolução do celular para o operador decidir quando apresentar.
+        </p>
+      </div>
+
+      <div className="relative flex flex-1 flex-col items-center justify-center rounded-2xl border border-[#222B36] bg-[#0D1117] overflow-hidden min-h-[300px]">
+        {cameraActive ? (
+          <>
+            <video
+              ref={cameraVideoRef}
+              autoPlay
+              playsInline
+              muted
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-red-600/90 px-3 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
+              <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
+              TRANSMITINDO AO VIVO
+            </div>
+            <div className="absolute bottom-4 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  void sendCommand({ action: 'SEND_STAGE_ALERT', message: 'Câmera ao vivo iniciada no celular' });
+                  alert('Sinal de transmissão enviado ao operador!');
+                }}
+                className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-blue-500"
+              >
+                Notificar Operador
+              </button>
+              <button
+                type="button"
+                onClick={stopCamera}
+                className="rounded-xl bg-red-600/95 px-5 py-2.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-red-500"
+              >
+                Encerrar Câmera
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-col items-center justify-center p-6 text-center">
+            <Camera className="mb-3 h-12 w-12 text-[#64748B]" />
+            <h3 className="text-sm font-semibold text-white">Câmera Desativada</h3>
+            <p className="mt-1 max-w-xs text-xs text-[#8A96A6]">
+              Toque no botão abaixo para ligar a câmera traseira em alta resolução.
+            </p>
+            <button
+              type="button"
+              onClick={startCamera}
+              className="mt-5 rounded-xl bg-blue-600 px-6 py-3 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-blue-500"
+            >
+              Ligar Câmera ao Vivo
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   const mobileTabs: { id: RemoteTab; label: string; icon: typeof Radio }[] = [
     { id: 'live', label: 'Ao Vivo', icon: Radio },
     { id: 'service', label: 'Culto', icon: ListMusic },
     { id: 'songs', label: 'Músicas', icon: Music },
     { id: 'bible', label: 'Bíblia', icon: BookOpen },
+    { id: 'camera', label: 'Câmera', icon: Camera },
     { id: 'more', label: 'Mais', icon: SlidersHorizontal },
   ];
 
@@ -789,7 +890,8 @@ export function MobileRemoteScreen() {
     { id: 'service', label: 'Culto & Esboços', icon: ListMusic },
     { id: 'songs', label: 'Músicas', icon: Music },
     { id: 'bible', label: 'Bíblia Sagrada', icon: BookOpen },
-    { id: 'more', label: 'Palco, Mídia & Temas', icon: SlidersHorizontal },
+    { id: 'camera', label: 'Câmera', icon: Camera },
+    { id: 'more', label: 'Palco & Temas', icon: SlidersHorizontal },
   ];
 
   const renderRightWorkspace = (tab: Exclude<RemoteTab, 'live'>) => {
@@ -798,6 +900,7 @@ export function MobileRemoteScreen() {
     if (tab === 'bible') {
       return <RemoteBibleTab snapshot={snapshot} onSendCommand={sendCommand} />;
     }
+    if (tab === 'camera') return cameraTabContent;
     return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} />;
   };
 

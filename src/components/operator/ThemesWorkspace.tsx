@@ -26,6 +26,8 @@ const TRANSITIONS: { id: TransitionStyle; label: string; desc: string }[] = [
   { id: 'cinematic', label: 'Cinematográfico', desc: 'Blur + revelação escalonada do destaque' },
   { id: 'dissolve', label: 'Dissolver Suave', desc: 'Transição de opacidade limpa' },
   { id: 'slide', label: 'Deslizar Editorial', desc: 'Elevação sutil das frases' },
+  { id: 'zoom', label: 'Zoom Dinâmico', desc: 'Aproximação suave ao mudar de verso' },
+  { id: 'blur', label: 'Desfoque Abstrato', desc: 'Efeito de foco profundo entre slides' },
   { id: 'instant', label: 'Corte Direto', desc: 'Sem animação (zero atraso)' },
 ];
 
