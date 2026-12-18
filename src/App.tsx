@@ -21,7 +21,7 @@ import { DesktopOutputsControl } from './components/operator/DesktopOutputsContr
 import { DmxWorkspace } from './components/operator/DmxWorkspace';
 import { EmetImportModal } from './components/operator/EmetImportModal';
 import { EmetOutlineWorkspace } from './components/operator/EmetOutlineWorkspace';
-import { EscalasWorkspace } from './components/operator/EscalasWorkspace';
+import { EscalasWorkspace, MEDIA_TEAM_ROLES } from './components/operator/EscalasWorkspace';
 import { LiveDirectorPanel } from './components/operator/LiveDirectorPanel';
 import { MediaPixWorkspace } from './components/operator/MediaPixWorkspace';
 import { NoticesWorkspace } from './components/operator/NoticesWorkspace';
@@ -546,7 +546,17 @@ function OperatorStudio() {
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
     try {
       const saved = localStorage.getItem('lumina_team_members');
-      return saved ? JSON.parse(saved) : [];
+      if (!saved) return [];
+      const parsed = JSON.parse(saved) as TeamMember[];
+      const validSet = new Set<string>(MEDIA_TEAM_ROLES);
+      return parsed
+        .map((m) => ({
+          ...m,
+          roles: (m.roles || [])
+            .map((r) => ((r as string) === 'Câmera' ? 'Câmera 1' : r))
+            .filter((r): r is TeamMember['roles'][number] => validSet.has(r)),
+        }))
+        .filter((m) => m.roles.length > 0);
     } catch {
       return [];
     }
@@ -555,10 +565,27 @@ function OperatorStudio() {
   const [scheduleRosters, setScheduleRosters] = useState<ScheduleRoster[]>(() => {
     try {
       const saved = localStorage.getItem('lumina_schedule_rosters');
-      return saved ? JSON.parse(saved) : [
+      if (saved) {
+        const parsed = JSON.parse(saved) as ScheduleRoster[];
+        const validSet = new Set<string>(MEDIA_TEAM_ROLES);
+        return parsed.map((roster) => ({
+          ...roster,
+          days: (roster.days || []).map((day) => {
+            const cleanAssignments: Record<string, string[]> = {};
+            for (const [role, ids] of Object.entries(day.assignments || {})) {
+              const mappedRole = role === 'Câmera' ? 'Câmera 1' : role;
+              if (validSet.has(mappedRole) && Array.isArray(ids) && ids.length > 0) {
+                cleanAssignments[mappedRole] = ids;
+              }
+            }
+            return { ...day, assignments: cleanAssignments };
+          }),
+        }));
+      }
+      return [
         {
           id: 'roster-default',
-          title: 'Escalas de Dezembro',
+          title: 'Escala da Equipe de Mídia',
           days: [
             {
               id: 'day-1',
@@ -3361,7 +3388,7 @@ function OperatorStudio() {
     { id: 'notices', label: 'Avisos & Palco', icon: Megaphone },
     { id: 'media', label: 'Mídia & PIX', icon: ImageIcon },
     { id: 'themes', label: 'Temas & Fundos', icon: Palette },
-    { id: 'escalas', label: 'Escalas & Equipe', icon: Users },
+    { id: 'escalas', label: 'Escalas de Mídia', icon: Users },
     { id: 'dmx', label: 'Iluminação DMX', icon: Lightbulb },
   ];
 

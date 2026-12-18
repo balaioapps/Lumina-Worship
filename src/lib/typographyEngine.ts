@@ -169,6 +169,129 @@ export function parseKineticSlide(slide: SongSlide, slideIndex: number): Kinetic
   };
 }
 
+export interface FreeEditorialSlot {
+  id: string;
+  label: string;
+  align: 'left' | 'center' | 'right';
+  /** Percentage positioning inside the 16:9 canvas with safe broadcast margins */
+  positionStyle: {
+    top?: string;
+    bottom?: string;
+    left?: string;
+    right?: string;
+    transform?: string;
+  };
+  maxWidthCqw: number;
+  scaleFactor: number;
+}
+
+/**
+ * 10 curated spatial zones spanning center, corners, middle flanks,
+ * upper/lower thirds, and asymmetric off-center quadrants for Editorial Pulsante Livre.
+ * Ordered so consecutive slides always travel across contrasting screen regions.
+ */
+const FREE_EDITORIAL_SLOTS: FreeEditorialSlot[] = [
+  {
+    id: 'center',
+    label: 'Centro',
+    align: 'center',
+    positionStyle: { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' },
+    maxWidthCqw: 84,
+    scaleFactor: 1.0,
+  },
+  {
+    id: 'top-left',
+    label: 'Topo Esq.',
+    align: 'left',
+    positionStyle: { top: '10%', left: '7.5%' },
+    maxWidthCqw: 64,
+    scaleFactor: 0.9,
+  },
+  {
+    id: 'mid-right',
+    label: 'Meio Dir.',
+    align: 'right',
+    positionStyle: { top: '50%', right: '7.5%', transform: 'translateY(-50%)' },
+    maxWidthCqw: 64,
+    scaleFactor: 0.92,
+  },
+  {
+    id: 'bottom-left',
+    label: 'Inf. Esq.',
+    align: 'left',
+    positionStyle: { bottom: '11%', left: '7.5%' },
+    maxWidthCqw: 64,
+    scaleFactor: 0.9,
+  },
+  {
+    id: 'upper-center',
+    label: 'Terço Sup.',
+    align: 'center',
+    positionStyle: { top: '13%', left: '50%', transform: 'translateX(-50%)' },
+    maxWidthCqw: 78,
+    scaleFactor: 0.94,
+  },
+  {
+    id: 'quad-lower-right',
+    label: 'Quadrante Inf. Dir.',
+    align: 'right',
+    positionStyle: { bottom: '20%', right: '15%' },
+    maxWidthCqw: 62,
+    scaleFactor: 0.9,
+  },
+  {
+    id: 'mid-left',
+    label: 'Meio Esq.',
+    align: 'left',
+    positionStyle: { top: '50%', left: '7.5%', transform: 'translateY(-50%)' },
+    maxWidthCqw: 64,
+    scaleFactor: 0.92,
+  },
+  {
+    id: 'top-right',
+    label: 'Topo Dir.',
+    align: 'right',
+    positionStyle: { top: '10%', right: '7.5%' },
+    maxWidthCqw: 64,
+    scaleFactor: 0.9,
+  },
+  {
+    id: 'quad-upper-left',
+    label: 'Quadrante Sup. Esq.',
+    align: 'left',
+    positionStyle: { top: '22%', left: '16%' },
+    maxWidthCqw: 62,
+    scaleFactor: 0.9,
+  },
+  {
+    id: 'lower-center',
+    label: 'Terço Inf.',
+    align: 'center',
+    positionStyle: { bottom: '12%', left: '50%', transform: 'translateX(-50%)' },
+    maxWidthCqw: 78,
+    scaleFactor: 0.94,
+  },
+  {
+    id: 'bottom-right',
+    label: 'Inf. Dir.',
+    align: 'right',
+    positionStyle: { bottom: '11%', right: '7.5%' },
+    maxWidthCqw: 64,
+    scaleFactor: 0.9,
+  },
+];
+
+export function getFreeEditorialSlot(slideIndex: number, songId?: string): FreeEditorialSlot {
+  let offset = 0;
+  if (songId) {
+    for (let i = 0; i < songId.length; i++) {
+      offset = (offset * 31 + songId.charCodeAt(i)) % FREE_EDITORIAL_SLOTS.length;
+    }
+  }
+  const idx = ((slideIndex + offset) % FREE_EDITORIAL_SLOTS.length + FREE_EDITORIAL_SLOTS.length) % FREE_EDITORIAL_SLOTS.length;
+  return FREE_EDITORIAL_SLOTS[idx];
+}
+
 const CHORD_TOKEN_REGEX =
   /^[A-G](#|b)?(m|maj|min|dim|aug|sus|add)?\d*(?:(?:\/|\()[A-G](#|b)?\d*[+-]?\d*\)?)*$/i;
 

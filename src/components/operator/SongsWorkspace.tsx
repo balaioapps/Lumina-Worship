@@ -27,9 +27,14 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { THEME_PRESETS, getThemeById } from '../../data/themes';
+import { getThemeById } from '../../data/themes';
 import { importSongFiles } from '../../lib/songImporter';
-import { parseKineticSlide } from '../../lib/typographyEngine';
+import { getFreeEditorialSlot, parseKineticSlide } from '../../lib/typographyEngine';
+import {
+  BackgroundPickerModal,
+  CustomMediaThumbnail,
+  ThemePresetArtwork,
+} from './BackgroundVisualPreview';
 import type {
   CustomMediaBg,
   LiveOutputState,
@@ -93,6 +98,7 @@ interface SongsWorkspaceProps {
 const TYPOGRAPHY_LABELS: { id: TypographyStyle; label: string }[] = [
   { id: 'editorial', label: 'Editorial (Sans + Serifa)' },
   { id: 'editorial-pulse', label: 'Editorial Pulsante (Sans + Serifa)' },
+  { id: 'editorial-pulse-free', label: 'Editorial Pulsante Livre (Tela Toda)' },
   { id: 'minimal', label: 'Minimalista' },
   { id: 'cinema', label: 'Cinematográfico' },
   { id: 'bold', label: 'Impacto LED' },
@@ -209,12 +215,47 @@ export function SongsWorkspace({
   const resolvedTypographyStyle: TypographyStyle =
     selectedSong?.typographyStyle ?? liveState.settings.typographyStyle ?? 'editorial';
 
+  const [showBgPicker, setShowBgPicker] = useState(false);
+
   const currentBgValue = useMemo(() => {
     if (!selectedSong) return '__global__';
     if (selectedSong.customMediaId) return `media:${selectedSong.customMediaId}`;
     if (selectedSong.themeId) return `theme:${selectedSong.themeId}`;
     return '__global__';
   }, [selectedSong]);
+
+  const currentBgMeta = useMemo(() => {
+    if (!selectedSong || currentBgValue === '__global__') {
+      const globalMedia = liveState.settings.customMediaId
+        ? customMedia.find((m) => m.id === liveState.settings.customMediaId) ?? null
+        : null;
+      return {
+        label: 'Usar fundo global',
+        theme: getThemeById(liveState.settings.themeId),
+        mediaItem: globalMedia,
+      };
+    }
+    if (selectedSong.customMediaId) {
+      const mediaItem = customMedia.find((m) => m.id === selectedSong.customMediaId) ?? null;
+      return {
+        label: mediaItem ? mediaItem.name : 'Mídia local',
+        theme: resolvedSongTheme,
+        mediaItem,
+      };
+    }
+    return {
+      label: resolvedSongTheme.name,
+      theme: resolvedSongTheme,
+      mediaItem: null,
+    };
+  }, [
+    selectedSong,
+    currentBgValue,
+    liveState.settings.customMediaId,
+    liveState.settings.themeId,
+    customMedia,
+    resolvedSongTheme,
+  ]);
 
   const handleSongBgChange = (value: string) => {
     if (!selectedSong) return;
@@ -874,34 +915,38 @@ export function SongsWorkspace({
             {!isBasicMode && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1A222E] bg-[#0B0F15] px-6 py-2">
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-2 text-xs text-[#8A96A6]">
+                  <div className="flex items-center gap-2 text-xs text-[#8A96A6]">
                     <Palette className="h-3.5 w-3.5 text-blue-400" />
                     <span className="whitespace-nowrap">Fundo da música</span>
-                    <select
-                      value={currentBgValue}
-                      onChange={(e) => handleSongBgChange(e.target.value)}
-                      className="h-7 rounded-md border border-[#222B36] bg-[#11161D] px-2 text-xs text-[#E2E8F0] focus:border-blue-500 focus:outline-none"
+                    <button
+                      type="button"
+                      onClick={() => setShowBgPicker(true)}
+                      title="Abrir galeria com pré-visualização dos fundos"
+                      className="flex h-8 items-center gap-2 rounded-lg border border-[#222B36] bg-[#11161D] pl-1.5 pr-2.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-blue-500/60 hover:bg-[#171E27]"
                     >
-                      <option value="__global__">Usar fundo global</option>
-                      <optgroup label="Temas Atmosféricos">
-                        {THEME_PRESETS.map((t) => (
-                          <option key={t.id} value={`theme:${t.id}`}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                      {customMedia.length > 0 && (
-                        <optgroup label="Mídia Enviada">
-                          {customMedia.map((m) => (
-                            <option key={m.id} value={`media:${m.id}`}>
-                              {m.kind === 'video' ? 'Vídeo: ' : 'Foto: '}
-                              {m.name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
-                  </label>
+                      <span
+                        className="relative h-5 w-9 shrink-0 overflow-hidden rounded border border-white/15"
+                        style={
+                          currentBgMeta.mediaItem
+                            ? undefined
+                            : {
+                                background: `radial-gradient(circle at 32% 35%, ${currentBgMeta.theme.glowColor}99 0%, ${currentBgMeta.theme.midColor}cc 55%, ${currentBgMeta.theme.baseColor} 100%)`,
+                              }
+                        }
+                      >
+                        {currentBgMeta.mediaItem ? (
+                          <CustomMediaThumbnail
+                            item={currentBgMeta.mediaItem}
+                            className="h-full w-full"
+                          />
+                        ) : (
+                          <ThemePresetArtwork preset={currentBgMeta.theme} idSuffix="song-btn" />
+                        )}
+                      </span>
+                      <span className="max-w-[155px] truncate">{currentBgMeta.label}</span>
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8A96A6]" />
+                    </button>
+                  </div>
 
                   <label className="flex items-center gap-2 text-xs text-[#8A96A6]">
                     <Type className="h-3.5 w-3.5 text-[#8A96A6]" />
@@ -1450,13 +1495,15 @@ export function SongsWorkspace({
                               }`}
                             >
                               {resolvedTypographyStyle === 'editorial' ||
-                              resolvedTypographyStyle === 'editorial-pulse' ? (
+                              resolvedTypographyStyle === 'editorial-pulse' ||
+                              resolvedTypographyStyle === 'editorial-pulse-free' ? (
                                 <>
                                   {layout.prefix && <span>{layout.prefix} </span>}
                                   {layout.emphasisWord && (
                                     <span
                                       className={`font-editorial-serif text-[16px] italic font-bold normal-case tracking-normal ${
-                                        resolvedTypographyStyle === 'editorial-pulse'
+                                        resolvedTypographyStyle === 'editorial-pulse' ||
+                                        resolvedTypographyStyle === 'editorial-pulse-free'
                                           ? 'anim-emphasis-pulse'
                                           : ''
                                       }`}
@@ -1475,7 +1522,13 @@ export function SongsWorkspace({
 
                         {/* Card Footer */}
                         <div className="relative z-10 flex items-center justify-between text-[10px] text-white/55">
-                          <span>{layout.resolvedAlignment === 'center' ? 'Centro' : 'Esquerda'}</span>
+                          <span>
+                            {resolvedTypographyStyle === 'editorial-pulse-free'
+                              ? getFreeEditorialSlot(idx, selectedSong.id).label
+                              : layout.resolvedAlignment === 'center'
+                                ? 'Centro'
+                                : 'Esquerda'}
+                          </span>
                           <span className="truncate">{resolvedSongTheme.name}</span>
                         </div>
                       </div>
@@ -1502,6 +1555,20 @@ export function SongsWorkspace({
           </div>
         )}
       </div>
+
+      {selectedSong && (
+        <BackgroundPickerModal
+          open={showBgPicker}
+          songTitle={selectedSong.title}
+          sampleLine={selectedSong.slides[0]?.text}
+          currentBgValue={currentBgValue}
+          globalThemeId={liveState.settings.themeId}
+          globalCustomMediaId={liveState.settings.customMediaId}
+          customMedia={customMedia}
+          onSelect={handleSongBgChange}
+          onClose={() => setShowBgPicker(false)}
+        />
+      )}
     </div>
   );
 }

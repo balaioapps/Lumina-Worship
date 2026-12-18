@@ -1,26 +1,40 @@
-import type { ScheduleRoster, TeamMember } from '../types/worship';
+import type { ScheduleRoster, TeamMember, TeamRole } from '../types/worship';
+
+const VALID_MEDIA_ROLES = new Set<TeamRole>([
+  'Projeção',
+  'Sonoplastia',
+  'Transmissão',
+  'Direção de Vídeo',
+  'Câmera 1',
+  'Câmera 2',
+  'Iluminação',
+  'Fotografia',
+  'Mídias Sociais',
+  'Coordenação de Mídia',
+]);
 
 export function formatRosterWhatsApp(roster: ScheduleRoster, members: TeamMember[]): string {
   const memberMap = new Map(members.map((m) => [m.id, m]));
-  let text = `📅 *${roster.title.toUpperCase()}*\n`;
-  text += `_Lumina Worship - Escala de Equipe_\n\n`;
+  let text = `🎬 *${roster.title.toUpperCase()}*\n`;
+  text += `_Lumina Worship — Escala da Equipe de Mídia_\n\n`;
 
   for (const day of roster.days) {
     text += `━━━━━━━━━━━━━━━━━━━\n`;
     text += `🔹 *${day.serviceName}* — 🗓️ *${new Date(`${day.date}T00:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}*\n`;
     if (day.notes) {
-      text += `_Obs: ${day.notes}_\n`;
+      text += `_Obs. técnica: ${day.notes}_\n`;
     }
     text += `\n`;
 
-    const entries = Object.entries(day.assignments);
+    const entries = Object.entries(day.assignments).filter(
+      ([role, ids]) => VALID_MEDIA_ROLES.has(role as TeamRole) && ids && ids.length > 0
+    );
     if (entries.length === 0) {
-      text += `_Nenhum integrante escalado ainda._\n\n`;
+      text += `_Nenhum operador de mídia escalado ainda._\n\n`;
       continue;
     }
 
     for (const [role, memberIds] of entries) {
-      if (!memberIds || memberIds.length === 0) continue;
       const names = memberIds
         .map((id) => memberMap.get(id)?.name || 'Desconhecido')
         .join(', ');
@@ -29,7 +43,7 @@ export function formatRosterWhatsApp(roster: ScheduleRoster, members: TeamMember
     text += `\n`;
   }
 
-  text += `_Deus abençoe a todos no serviço ao Senhor!_ 🙏✨`;
+  text += `_Por favor, confirmem sua presença no grupo da Mídia. Deus abençoe a todos!_ 🙌`;
   return text;
 }
 
@@ -42,7 +56,7 @@ export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
   <html lang="pt-BR">
   <head>
     <meta charset="utf-8">
-    <title>${roster.title} - Lumina Worship</title>
+    <title>${roster.title} - Equipe de Mídia | Lumina Worship</title>
     <style>
       body { font-family: 'Plus Jakarta Sans', Arial, sans-serif; background: #fff; color: #111; padding: 32px; }
       h1 { font-size: 24px; margin-bottom: 4px; color: #0f172a; }
@@ -50,7 +64,7 @@ export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
       .day-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 18px; margin-bottom: 20px; page-break-inside: avoid; }
       .day-title { font-size: 16px; font-weight: bold; color: #1e293b; margin-bottom: 8px; border-bottom: 2px solid #3b82f6; padding-bottom: 6px; }
       .role-row { display: flex; margin-bottom: 6px; font-size: 13px; }
-      .role-name { font-weight: bold; width: 140px; color: #334155; }
+      .role-name { font-weight: bold; width: 165px; color: #334155; }
       .role-members { color: #0f172a; flex: 1; }
       .footer { margin-top: 32px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #f1f5f9; padding-top: 12px; }
       @media print { body { padding: 0; } }
@@ -58,7 +72,7 @@ export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
   </head>
   <body>
     <h1>${roster.title}</h1>
-    <div class="subtitle">Lumina Worship — Escala de Equipe Gerada em ${new Date().toLocaleDateString('pt-BR')}</div>
+    <div class="subtitle">Lumina Worship — Escala Exclusiva da Equipe de Mídia · Gerada em ${new Date().toLocaleDateString('pt-BR')}</div>
   `;
 
   for (const day of roster.days) {
@@ -71,15 +85,16 @@ export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
     html += `
       <div class="day-card">
         <div class="day-title">${day.serviceName} — ${formattedDate}</div>
-        ${day.notes ? `<div style="font-size:12px; font-style:italic; color:#64748b; margin-bottom:10px;">Obs: ${day.notes}</div>` : ''}
+        ${day.notes ? `<div style="font-size:12px; font-style:italic; color:#64748b; margin-bottom:10px;">Obs. técnica: ${day.notes}</div>` : ''}
     `;
 
-    const entries = Object.entries(day.assignments);
+    const entries = Object.entries(day.assignments).filter(
+      ([role, ids]) => VALID_MEDIA_ROLES.has(role as TeamRole) && ids && ids.length > 0
+    );
     if (entries.length === 0) {
-      html += `<div style="color:#94a3b8; font-size:13px;">Nenhum integrante escalado.</div>`;
+      html += `<div style="color:#94a3b8; font-size:13px;">Nenhum operador de mídia escalado.</div>`;
     } else {
       for (const [role, memberIds] of entries) {
-        if (!memberIds || memberIds.length === 0) continue;
         const names = memberIds
           .map((id) => memberMap.get(id)?.name || 'Desconhecido')
           .join(', ');
@@ -95,7 +110,7 @@ export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
   }
 
   html += `
-    <div class="footer">Gerado com Lumina Worship Projeção & Gestão</div>
+    <div class="footer">Gerado com Lumina Worship · Gestão da Equipe de Mídia</div>
   </body>
   </html>`;
 

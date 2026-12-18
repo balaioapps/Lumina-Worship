@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { getThemeById } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { buildPixBrCode } from '../../lib/pixBrCode';
-import { parseKineticSlide } from '../../lib/typographyEngine';
+import { getFreeEditorialSlot, parseKineticSlide } from '../../lib/typographyEngine';
 import type { LiveOutputState, NoticeCategory } from '../../types/worship';
 import { AtmosphericCanvas } from './AtmosphericCanvas';
 
@@ -804,6 +804,81 @@ export function ProjectionCanvas({
                 </p>
               </div>
             )}
+          </div>
+        );
+      }
+
+      // Style: Editorial Pulsante Livre (dynamic multi-zone composition across center, corners, flanks & quadrants)
+      if (typoStyle === 'editorial-pulse-free') {
+        const slot = getFreeEditorialSlot(state.content.slideIndex, state.content.songId);
+        const freeScale = fontScale * lengthFactor * slot.scaleFactor;
+        const freeSansSize = 3.15 * freeScale;
+        const freeSerifSize = 10.2 * freeScale;
+        const alignItemsClass =
+          slot.align === 'left'
+            ? 'items-start text-left'
+            : slot.align === 'right'
+              ? 'items-end text-right'
+              : 'items-center text-center';
+
+        return (
+          <div
+            key={`${contentKey}-${typoStyle}`}
+            className="relative h-full w-full"
+          >
+            <div
+              className={`absolute flex flex-col ${alignItemsClass}`}
+              style={{
+                ...slot.positionStyle,
+                maxWidth: `${slot.maxWidthCqw}cqw`,
+                width: 'max-content',
+              }}
+            >
+              {kinetic.prefix && (
+                <div
+                  className={`font-display-sans font-extrabold uppercase tracking-[0.04em] text-white/95 ${lineAnimClass}`}
+                  style={{
+                    fontSize: `${freeSansSize.toFixed(2)}cqw`,
+                    lineHeight: 1.18,
+                    textWrap: 'balance',
+                    textShadow: lyricTextShadow,
+                  }}
+                >
+                  {kinetic.prefix}
+                </div>
+              )}
+
+              {kinetic.emphasisWord && (
+                <div
+                  className={`font-editorial-serif italic font-bold text-white ${serifAnimClass}`}
+                  style={{
+                    fontSize: `${freeSerifSize.toFixed(2)}cqw`,
+                    lineHeight: 1.04,
+                    letterSpacing: '-0.015em',
+                    marginTop: kinetic.prefix ? `${(0.02 * freeSerifSize).toFixed(2)}cqw` : '0',
+                    marginBottom: kinetic.suffix ? `${(0.15 * freeSerifSize).toFixed(2)}cqw` : '0',
+                    paddingRight: '0.18em',
+                    textShadow: lyricTextShadow,
+                  }}
+                >
+                  <span className="anim-emphasis-pulse">{kinetic.emphasisWord}</span>
+                </div>
+              )}
+
+              {kinetic.suffix && (
+                <div
+                  className={`font-display-sans font-extrabold uppercase tracking-[0.04em] text-white/95 ${lineAnimClass}`}
+                  style={{
+                    fontSize: `${freeSansSize.toFixed(2)}cqw`,
+                    lineHeight: 1.18,
+                    textWrap: 'balance',
+                    textShadow: lyricTextShadow,
+                  }}
+                >
+                  {kinetic.suffix}
+                </div>
+              )}
+            </div>
           </div>
         );
       }

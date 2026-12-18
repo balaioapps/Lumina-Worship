@@ -3,21 +3,20 @@ import { Calendar, Check, Copy, Download, FileText, Plus, Trash2, Users, Wand2 }
 import { formatRosterWhatsApp, printRosterPdf } from '../../lib/rosterExporter';
 import type { ScheduleDay, ScheduleRoster, TeamMember, TeamRole } from '../../types/worship';
 
-const ALL_ROLES: TeamRole[] = [
-  'Ministro de Louvor',
-  'Vocal',
-  'Violão',
-  'Teclado',
-  'Guitarra',
-  'Baixo',
-  'Bateria',
-  'Sonoplastia',
+export const MEDIA_TEAM_ROLES: TeamRole[] = [
   'Projeção',
+  'Sonoplastia',
   'Transmissão',
-  'Câmera',
-  'Recepção',
-  'Liderança',
+  'Direção de Vídeo',
+  'Câmera 1',
+  'Câmera 2',
+  'Iluminação',
+  'Fotografia',
+  'Mídias Sociais',
+  'Coordenação de Mídia',
 ];
+
+const ALL_ROLES: TeamRole[] = MEDIA_TEAM_ROLES;
 
 interface EscalasWorkspaceProps {
   members: TeamMember[];
@@ -42,7 +41,8 @@ export function EscalasWorkspace({
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
   const [memberName, setMemberName] = useState('');
   const [memberPhone, setMemberPhone] = useState('');
-  const [memberRoles, setMemberRoles] = useState<TeamRole[]>(['Vocal']);
+  const [memberRoles, setMemberRoles] = useState<TeamRole[]>(['Projeção']);
+  const [roleFilter, setRoleFilter] = useState<'all' | TeamRole>('all');
 
   // Roster form state
   const [activeRosterId, setActiveRosterId] = useState<string>(rosters[0]?.id || '');
@@ -54,14 +54,15 @@ export function EscalasWorkspace({
     setEditingMember(null);
     setMemberName('');
     setMemberPhone('');
-    setMemberRoles(['Vocal']);
+    setMemberRoles(['Projeção']);
   };
 
   const handleEditMember = (m: TeamMember) => {
     setEditingMember(m);
     setMemberName(m.name);
     setMemberPhone(m.phone);
-    setMemberRoles(m.roles);
+    const validRoles = m.roles.filter((r): r is TeamRole => ALL_ROLES.includes(r));
+    setMemberRoles(validRoles.length > 0 ? validRoles : ['Projeção']);
   };
 
   const handleSaveMemberSubmit = (e: React.FormEvent) => {
@@ -81,7 +82,7 @@ export function EscalasWorkspace({
     const today = new Date().toISOString().slice(0, 10);
     const newRoster: ScheduleRoster = {
       id: `roster-${Date.now()}`,
-      title: `Escala de Cultos — ${new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`,
+      title: `Escala de Mídia — ${new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`,
       days: [
         {
           id: `day-${Date.now()}-1`,
@@ -146,9 +147,9 @@ export function EscalasWorkspace({
         {/* Header & Sub-tabs */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222B36] pb-4">
           <div>
-            <h2 className="text-lg font-bold text-white">Gestão de Integrantes & Escalas</h2>
+            <h2 className="text-lg font-bold text-white">Escalas da Equipe de Mídia</h2>
             <p className="mt-0.5 text-xs text-[#8A96A6]">
-              Cadastre sua equipe técnica e monte escalas para quantos dias quiser com envio fácil para o WhatsApp.
+              Módulo exclusivo para a equipe de mídia (projeção, som, câmeras, transmissão, iluminação e fotografia) com envio rápido no WhatsApp.
             </p>
           </div>
 
@@ -171,7 +172,7 @@ export function EscalasWorkspace({
               }`}
             >
               <Users className="h-3.5 w-3.5" />
-              Integrantes ({members.length})
+              Equipe de Mídia ({members.length})
             </button>
             <button
               type="button"
@@ -253,7 +254,15 @@ export function EscalasWorkspace({
                           onChange={(e) => handleUpdateDay(day.id, { serviceName: e.target.value })}
                           placeholder="Nome do Culto (ex: Culto de Domingo)"
                           aria-label="Nome do culto"
-                          className="h-8 w-60 rounded-md border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                          className="h-8 w-56 rounded-md border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={day.notes || ''}
+                          onChange={(e) => handleUpdateDay(day.id, { notes: e.target.value })}
+                          placeholder="Obs. técnica (ex: chegar 40min antes)"
+                          aria-label="Observação técnica do dia"
+                          className="h-8 w-56 rounded-md border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
                         />
                       </div>
 
@@ -327,7 +336,7 @@ export function EscalasWorkspace({
             {/* Member Form */}
             <div className="rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-5">
               <h3 className="text-sm font-semibold text-white">
-                {editingMember ? 'Editar Integrante' : 'Novo Integrante'}
+                {editingMember ? 'Editar Integrante de Mídia' : 'Novo Integrante de Mídia'}
               </h3>
               <form onSubmit={handleSaveMemberSubmit} className="mt-4 space-y-4">
                 <div>
@@ -355,7 +364,7 @@ export function EscalasWorkspace({
 
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                    Funções e Cargos na Equipe
+                    Funções na Equipe de Mídia
                   </label>
                   <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-[#222B36] bg-[#090C10] p-3 max-h-48 overflow-y-auto">
                     {ALL_ROLES.map((role) => {
@@ -395,7 +404,7 @@ export function EscalasWorkspace({
                     type="submit"
                     className="h-9 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
                   >
-                    {editingMember ? 'Salvar Alterações' : 'Adicionar Integrante'}
+                    {editingMember ? 'Salvar Alterações' : 'Adicionar na Mídia'}
                   </button>
                 </div>
               </form>
@@ -403,14 +412,33 @@ export function EscalasWorkspace({
 
             {/* Member List */}
             <div className="space-y-3 rounded-xl border border-[#222B36] bg-[#11161D] p-5 lg:col-span-7">
-              <h3 className="text-sm font-semibold text-white">Integrantes Cadastrados</h3>
-              {members.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-white">Integrantes da Equipe de Mídia</h3>
+                <select
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value as 'all' | TeamRole)}
+                  aria-label="Filtrar integrantes por função de mídia"
+                  className="h-8 rounded-lg border border-[#222B36] bg-[#090C10] px-2.5 text-xs text-white focus:border-blue-500 focus:outline-none"
+                >
+                  <option value="all">Todas as funções</option>
+                  {ALL_ROLES.map((role) => (
+                    <option key={role} value={role}>
+                      {role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {members.filter((m) => roleFilter === 'all' || m.roles.includes(roleFilter)).length === 0 ? (
                 <div className="rounded-lg border border-dashed border-[#222B36] bg-[#090C10] p-8 text-center text-xs text-[#8A96A6]">
-                  Nenhum integrante cadastrado. Use o formulário ao lado para adicionar.
+                  {members.length === 0
+                    ? 'Nenhum integrante de mídia cadastrado. Use o formulário ao lado para adicionar.'
+                    : 'Nenhum integrante encontrado nesta função de mídia.'}
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
-                  {members.map((m) => (
+                  {members
+                    .filter((m) => roleFilter === 'all' || m.roles.includes(roleFilter))
+                    .map((m) => (
                     <div
                       key={m.id}
                       className="flex items-center justify-between gap-3 rounded-lg border border-[#222B36] bg-[#090C10] p-3.5"

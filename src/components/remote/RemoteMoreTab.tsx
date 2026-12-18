@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   BellRing,
+  Check,
   Clock,
   Film,
   Image as ImageIcon,
@@ -18,7 +19,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { THEME_PRESETS } from '../../data/themes';
+import {
+  BACKGROUND_EFFECT_LABELS,
+  THEME_PRESETS,
+  type BackgroundFilterKey,
+} from '../../data/themes';
+import { EFFECT_SHORT_NAME, ThemePresetArtwork } from '../operator/BackgroundVisualPreview';
 import type {
   LyricVerticalPosition,
   RemoteCommand,
@@ -48,6 +54,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
   const [stageAlertInput, setStageAlertInput] = useState('');
   const [lowerTitle, setLowerTitle] = useState('');
   const [lowerBody, setLowerBody] = useState('');
+  const [themeFilter, setThemeFilter] = useState<BackgroundFilterKey>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const pt = snapshot?.preacherTimer;
@@ -672,6 +679,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                     [
                       { id: 'editorial', label: 'Editorial' },
                       { id: 'editorial-pulse', label: 'Pulsante' },
+                      { id: 'editorial-pulse-free', label: 'Pulsante Livre' },
                       { id: 'minimal', label: 'Minimal' },
                       { id: 'cinema', label: 'Cinema' },
                       { id: 'bold', label: 'Impacto' },
@@ -725,11 +733,50 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
               </div>
             </div>
 
-            {/* Theme Presets */}
-            <div className="space-y-2.5 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
-              <h3 className="text-sm font-semibold text-white">Temas de Fundo ao Vivo</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {THEME_PRESETS.map((theme) => {
+            {/* Theme Presets — Visual Preview Gallery */}
+            <div className="space-y-3 rounded-2xl border border-[#222B36] bg-[#11161D] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-white">Temas de Fundo ao Vivo</h3>
+                <span className="text-[11px] text-[#8A96A6]">
+                  {
+                    THEME_PRESETS.filter((t) =>
+                      themeFilter === 'all'
+                        ? true
+                        : themeFilter === 'cmg'
+                          ? t.collection === 'cmg'
+                          : t.effect === themeFilter
+                    ).length
+                  }{' '}
+                  fundos
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {BACKGROUND_EFFECT_LABELS.map((item) => {
+                  const active = themeFilter === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setThemeFilter(item.id)}
+                      className={`h-8 shrink-0 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                        active
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-[#222B36] bg-[#090C10] text-[#8A96A6]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {THEME_PRESETS.filter((t) =>
+                  themeFilter === 'all'
+                    ? true
+                    : themeFilter === 'cmg'
+                      ? t.collection === 'cmg'
+                      : t.effect === themeFilter
+                ).map((theme) => {
                   const active = settings.themeId === theme.id;
                   return (
                     <button
@@ -741,21 +788,41 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
                           patch: { themeId: theme.id },
                         })
                       }
-                      className={`flex min-h-[52px] items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
+                      className={`group overflow-hidden rounded-xl border text-left transition-all ${
                         active
-                          ? 'border-blue-500 bg-blue-600/20 text-white'
-                          : 'border-[#222B36] bg-[#090C10] text-[#CBD5E1] hover:border-blue-500/40'
+                          ? 'border-blue-500 ring-2 ring-blue-500/40'
+                          : 'border-[#222B36] bg-[#090C10] hover:border-blue-500/40'
                       }`}
                     >
-                      <span
-                        className="h-7 w-7 shrink-0 rounded-lg border border-white/15"
+                      <div
+                        className="relative flex aspect-video w-full items-center justify-center overflow-hidden p-2"
                         style={{
-                          background: `linear-gradient(135deg, ${theme.baseColor}, ${theme.glowColor})`,
+                          background: `radial-gradient(circle at 32% 35%, ${theme.glowColor}88 0%, ${theme.midColor}cc 48%, ${theme.baseColor} 100%)`,
                         }}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-xs font-semibold">
-                        {theme.name}
-                      </span>
+                      >
+                        <ThemePresetArtwork preset={theme} idSuffix="remote" />
+                        <div className="relative z-10 text-center leading-tight">
+                          <div className="font-display-sans text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+                            ELE ENTROU
+                          </div>
+                          <div className="font-editorial-serif text-sm italic font-bold text-white drop-shadow">
+                            em casa
+                          </div>
+                        </div>
+                        {active && (
+                          <span className="absolute right-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
+                            <Check className="h-3 w-3" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-1 bg-[#0D1117] px-2.5 py-2">
+                        <span className="min-w-0 truncate text-xs font-semibold text-white">
+                          {theme.name}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-[#8A96A6]">
+                          {EFFECT_SHORT_NAME[theme.effect]}
+                        </span>
+                      </div>
                     </button>
                   );
                 })}

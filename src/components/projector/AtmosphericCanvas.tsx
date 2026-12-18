@@ -60,6 +60,14 @@ const ALL_EFFECTS: BackgroundEffect[] = [
   'aurora',
   'starfield',
   'geometric',
+  'cross',
+  'fire',
+  'clouds',
+  'prism',
+  'liquid',
+  'halo',
+  'topo',
+  'mosaic',
 ];
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -153,6 +161,14 @@ export function AtmosphericCanvas({
         aurora: targetRef.current.effect === 'aurora' ? 1 : 0,
         starfield: targetRef.current.effect === 'starfield' ? 1 : 0,
         geometric: targetRef.current.effect === 'geometric' ? 1 : 0,
+        cross: targetRef.current.effect === 'cross' ? 1 : 0,
+        fire: targetRef.current.effect === 'fire' ? 1 : 0,
+        clouds: targetRef.current.effect === 'clouds' ? 1 : 0,
+        prism: targetRef.current.effect === 'prism' ? 1 : 0,
+        liquid: targetRef.current.effect === 'liquid' ? 1 : 0,
+        halo: targetRef.current.effect === 'halo' ? 1 : 0,
+        topo: targetRef.current.effect === 'topo' ? 1 : 0,
+        mosaic: targetRef.current.effect === 'mosaic' ? 1 : 0,
       } as Record<BackgroundEffect, number>,
     };
 
@@ -529,6 +545,508 @@ export function AtmosphericCanvas({
       ctx.restore();
     };
 
+    // -----------------------------------------------------------------------
+    // 8 NEW CHURCH MOTION GRAPHICS (CMG) REAL-TIME 60FPS ENGINES
+    // -----------------------------------------------------------------------
+
+    const renderCross = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      t: number,
+      weight: number
+    ) => {
+      const [gr, gg, gb] = current.glowRgb.map(Math.round);
+      const [ar, ag, ab] = current.accentRgb.map(Math.round);
+      const cx = w * 0.5;
+      const cy = h * 0.42;
+      const breath = 0.88 + 0.12 * Math.sin(t * 0.65);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // 1. Radiating volumetric glory beams originating behind the cross intersection
+      const rayCount = isPreview ? 10 : 16;
+      for (let i = 0; i < rayCount; i++) {
+        const angle = (i / rayCount) * Math.PI * 2 + t * 0.035;
+        const spread = 0.065 + 0.025 * Math.sin(t * 0.4 + i * 1.3);
+        const rayLen = Math.max(w, h) * 0.85;
+        const alpha = (0.045 + 0.035 * Math.sin(t * 0.7 + i * 2.1)) * weight * breath;
+
+        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rayLen);
+        grad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(alpha * 2.4).toFixed(3)})`);
+        grad.addColorStop(0.4, `rgba(${gr}, ${gg}, ${gb}, ${(alpha * 1.1).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(angle - spread) * rayLen, cy + Math.sin(angle - spread) * rayLen);
+        ctx.lineTo(cx + Math.cos(angle + spread) * rayLen, cy + Math.sin(angle + spread) * rayLen);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 2. Soft backlit aura behind cross center
+      const auraR = Math.min(w, h) * 0.48 * breath;
+      const aura = ctx.createRadialGradient(cx, cy, 0, cx, cy, auraR);
+      aura.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(0.34 * weight).toFixed(3)})`);
+      aura.addColorStop(0.35, `rgba(${gr}, ${gg}, ${gb}, ${(0.22 * weight).toFixed(3)})`);
+      aura.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Architectural luminous cross (outer soft glow + crisp inner core)
+      const vTop = h * 0.11;
+      const vBottom = h * 0.89;
+      const vWidth = Math.max(8, w * 0.028);
+      const hHalf = Math.min(w * 0.2, h * 0.34);
+      const hHeight = Math.max(8, h * 0.042);
+
+      // Soft outer halo bars
+      const vGlowGrad = ctx.createLinearGradient(cx, vTop, cx, vBottom);
+      vGlowGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, 0)`);
+      vGlowGrad.addColorStop(0.28, `rgba(${ar}, ${ag}, ${ab}, ${(0.38 * weight * breath).toFixed(3)})`);
+      vGlowGrad.addColorStop(0.5, `rgba(${gr}, ${gg}, ${gb}, ${(0.32 * weight * breath).toFixed(3)})`);
+      vGlowGrad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+      ctx.fillStyle = vGlowGrad;
+      ctx.fillRect(cx - vWidth * 1.45, vTop, vWidth * 2.9, vBottom - vTop);
+
+      const hGlowGrad = ctx.createLinearGradient(cx - hHalf, cy, cx + hHalf, cy);
+      hGlowGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, 0)`);
+      hGlowGrad.addColorStop(0.3, `rgba(${ar}, ${ag}, ${ab}, ${(0.36 * weight * breath).toFixed(3)})`);
+      hGlowGrad.addColorStop(0.5, `rgba(${ar}, ${ag}, ${ab}, ${(0.44 * weight * breath).toFixed(3)})`);
+      hGlowGrad.addColorStop(0.7, `rgba(${ar}, ${ag}, ${ab}, ${(0.36 * weight * breath).toFixed(3)})`);
+      hGlowGrad.addColorStop(1, `rgba(${ar}, ${ag}, ${ab}, 0)`);
+      ctx.fillStyle = hGlowGrad;
+      ctx.fillRect(cx - hHalf * 1.15, cy - hHeight * 1.35, hHalf * 2.3, hHeight * 2.7);
+
+      // Defined luminous cross silhouette
+      const coreAlpha = (0.42 * weight * breath).toFixed(3);
+      ctx.fillStyle = `rgba(${ar}, ${ag}, ${ab}, ${coreAlpha})`;
+      ctx.fillRect(cx - vWidth * 0.45, vTop + h * 0.04, vWidth * 0.9, vBottom - vTop - h * 0.08);
+      ctx.fillRect(cx - hHalf, cy - hHeight * 0.42, hHalf * 2, hHeight * 0.84);
+
+      // Subtle rising dust motes around the cross
+      const moteCount = isPreview ? 12 : 28;
+      for (let i = 0; i < moteCount; i++) {
+        const p = particles[i % particles.length];
+        const py = (((p.y - t * p.speedY * 0.65) % 1.1) + 1.1) % 1.1 - 0.05;
+        const px = 0.25 + p.x * 0.5 + Math.sin(t * 0.5 + p.phase) * 0.025;
+        const r = Math.max(1, p.radius * w * 0.45);
+        const alpha = p.alpha * 0.55 * weight;
+        ctx.fillStyle = `rgba(${ar}, ${ag}, ${ab}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px * w, py * h, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    };
+
+    const renderFire = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      t: number,
+      weight: number
+    ) => {
+      const [gr, gg, gb] = current.glowRgb.map(Math.round);
+      const [ar, ag, ab] = current.accentRgb.map(Math.round);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // Bottom thermal glow bed
+      const baseGlow = ctx.createLinearGradient(0, h, 0, h * 0.22);
+      baseGlow.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, ${(0.45 * weight).toFixed(3)})`);
+      baseGlow.addColorStop(0.5, `rgba(${gr}, ${gg}, ${gb}, ${(0.18 * weight).toFixed(3)})`);
+      baseGlow.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+      ctx.fillStyle = baseGlow;
+      ctx.fillRect(0, h * 0.22, w, h * 0.78);
+
+      // Rising fluid flame tongues
+      const plumes = isPreview ? 5 : 9;
+      for (let i = 0; i < plumes; i++) {
+        const u = (i + 0.5) / plumes;
+        const baseX = u * w + Math.sin(t * 0.7 + i * 1.9) * (w * 0.035);
+        const plumeH = h * (0.46 + 0.24 * Math.sin(t * 0.9 + i * 2.3));
+        const plumeW = w * (0.14 + 0.05 * Math.cos(t * 0.6 + i));
+        const sway = Math.sin(t * 1.15 + i * 1.4) * (w * 0.055);
+
+        const grad = ctx.createLinearGradient(baseX, h, baseX + sway, h - plumeH);
+        grad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(0.34 * weight).toFixed(3)})`);
+        grad.addColorStop(0.45, `rgba(${gr}, ${gg}, ${gb}, ${(0.24 * weight).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(baseX - plumeW, h);
+        ctx.quadraticCurveTo(
+          baseX - plumeW * 0.35 + sway * 0.6,
+          h - plumeH * 0.55,
+          baseX + sway,
+          h - plumeH
+        );
+        ctx.quadraticCurveTo(
+          baseX + plumeW * 0.35 + sway * 0.6,
+          h - plumeH * 0.55,
+          baseX + plumeW,
+          h
+        );
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Ascending embers & glowing sparks
+      const emberCount = isPreview ? 22 : 56;
+      for (let i = 0; i < emberCount; i++) {
+        const p = particles[i % particles.length];
+        const yNorm = (((p.y - t * (p.speedY * 2.1 + 0.03)) % 1.12) + 1.12) % 1.12 - 0.06;
+        const xNorm = p.x + Math.sin(t * 1.2 + p.phase + yNorm * 4) * (p.driftAmp * 1.3);
+        const fadeOut = Math.max(0, Math.min(1, yNorm * 1.35));
+        const r = Math.max(1.1, p.radius * w * (p.bokeh ? 0.55 : 0.75));
+        const alpha = p.alpha * fadeOut * 0.9 * weight;
+
+        const g = ctx.createRadialGradient(xNorm * w, yNorm * h, 0, xNorm * w, yNorm * h, r * 2.6);
+        g.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${alpha.toFixed(3)})`);
+        g.addColorStop(0.45, `rgba(${gr}, ${gg}, ${gb}, ${(alpha * 0.5).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(xNorm * w, yNorm * h, r * 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    };
+
+    const renderClouds = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      t: number,
+      weight: number
+    ) => {
+      const [gr, gg, gb] = current.glowRgb.map(Math.round);
+      const [ar, ag, ab] = current.accentRgb.map(Math.round);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // Soft upper celestial sun/glory wash breaking through clouds
+      const sunX = w * (0.5 + Math.sin(t * 0.08) * 0.12);
+      const sunY = h * 0.16;
+      const sunGrad = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, w * 0.62);
+      sunGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(0.34 * weight).toFixed(3)})`);
+      sunGrad.addColorStop(0.42, `rgba(${gr}, ${gg}, ${gb}, ${(0.18 * weight).toFixed(3)})`);
+      sunGrad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+      ctx.fillStyle = sunGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Multi-layered drifting backlit volumetric cloud banks
+      const bankCount = isPreview ? 10 : 18;
+      for (let i = 0; i < bankCount; i++) {
+        const layer = i % 3;
+        const speed = 0.012 + layer * 0.008;
+        const xNorm = ((((i * 0.217 + t * speed) % 1.45) + 1.45) % 1.45) - 0.22;
+        const yNorm = 0.18 + layer * 0.26 + Math.sin(i * 1.7 + t * 0.14) * 0.06;
+        const rx = w * (0.24 + (i % 4) * 0.065);
+        const ry = h * (0.14 + (i % 3) * 0.045);
+        const cx = xNorm * w;
+        const cy = yNorm * h;
+
+        const alpha = (0.13 + layer * 0.045) * weight;
+        const useAccent = layer === 0;
+        const cr = useAccent ? ar : gr;
+        const cg = useAccent ? ag : gg;
+        const cb = useAccent ? ab : gb;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, ry / rx);
+        const grad = ctx.createRadialGradient(0, -rx * 0.12, rx * 0.05, 0, 0, rx);
+        grad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(alpha * 1.15).toFixed(3)})`);
+        grad.addColorStop(0.45, `rgba(${cr}, ${cg}, ${cb}, ${(alpha * 0.72).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    };
+
+    const renderPrism = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      t: number,
+      weight: number
+    ) => {
+      const [gr, gg, gb] = current.glowRgb.map(Math.round);
+      const [ar, ag, ab] = current.accentRgb.map(Math.round);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // Fluted vertical glass columns refracting gliding diagonal light waves
+      const flutes = isPreview ? 18 : 34;
+      const colW = w / flutes;
+
+      for (let i = 0; i < flutes; i++) {
+        const u = i / flutes;
+        const wave1 = Math.sin(u * Math.PI * 3.2 - t * 0.42) * 0.5 + 0.5;
+        const wave2 = Math.cos(u * Math.PI * 5.0 + t * 0.28) * 0.5 + 0.5;
+        const intensity = (wave1 * 0.65 + wave2 * 0.35) * weight;
+        const x = i * colW;
+
+        const colGrad = ctx.createLinearGradient(x, 0, x + colW, 0);
+        colGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(0.04 + intensity * 0.24).toFixed(3)})`);
+        colGrad.addColorStop(0.32, `rgba(${gr}, ${gg}, ${gb}, ${(0.08 + intensity * 0.32).toFixed(3)})`);
+        colGrad.addColorStop(0.78, `rgba(${gr}, ${gg}, ${gb}, ${(0.02 + intensity * 0.08).toFixed(3)})`);
+        colGrad.addColorStop(1, `rgba(${ar}, ${ag}, ${ab}, ${(0.05 + intensity * 0.16).toFixed(3)})`);
+
+        ctx.fillStyle = colGrad;
+        ctx.fillRect(x, 0, colW + 0.5, h);
+
+        // Crisp glass rib highlight
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.035 + intensity * 0.08).toFixed(3)})`;
+        ctx.fillRect(x, 0, Math.max(1, colW * 0.08), h);
+      }
+
+      // Soft diagonal light sweep refracted across the fluted glass
+      const sweepX = ((t * 0.09) % 1.6 - 0.3) * w;
+      const sweep = ctx.createLinearGradient(sweepX - w * 0.22, 0, sweepX + w * 0.22, h);
+      sweep.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, 0)`);
+      sweep.addColorStop(0.5, `rgba(${ar}, ${ag}, ${ab}, ${(0.22 * weight).toFixed(3)})`);
+      sweep.addColorStop(1, `rgba(${ar}, ${ag}, ${ab}, 0)`);
+      ctx.fillStyle = sweep;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.restore();
+    };
+
+    const renderLiquid = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      t: number,
+      weight: number
+    ) => {
+      const [gr, gg, gb] = current.glowRgb.map(Math.round);
+      const [ar, ag, ab] = current.accentRgb.map(Math.round);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      const ribbons = isPreview ? 5 : 8;
+      const steps = isPreview ? 18 : 34;
+
+      for (let r = 0; r < ribbons; r++) {
+        const yBase = h * (0.12 + (r / (ribbons - 1)) * 0.76);
+        const thickness = h * (0.09 + (r % 3) * 0.035);
+        const phase = r * 1.15;
+        const speed = 0.28 + (r % 3) * 0.09;
+
+        const topPts: [number, number][] = [];
+        const botPts: [number, number][] = [];
+
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const x = u * w;
+          const wave =
+            Math.sin(u * Math.PI * 2.2 + t * speed + phase) * (h * 0.095) +
+            Math.cos(u * Math.PI * 3.7 - t * speed * 0.65 + phase) * (h * 0.045);
+          const pinch = 0.55 + 0.45 * Math.sin(u * Math.PI * 2.8 + t * 0.35 + r);
+          topPts.push([x, yBase + wave - thickness * pinch * 0.5]);
+          botPts.push([x, yBase + wave + thickness * pinch * 0.5]);
+        }
+
+        const grad = ctx.createLinearGradient(0, yBase - thickness, w, yBase + thickness);
+        grad.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+        grad.addColorStop(0.28, `rgba(${gr}, ${gg}, ${gb}, ${(0.22 * weight).toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(${ar}, ${ag}, ${ab}, ${(0.28 * weight).toFixed(3)})`);
+        grad.addColorStop(0.85, `rgba(${gr}, ${gg}, ${gb}, ${(0.16 * weight).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        topPts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        for (let i = botPts.length - 1; i >= 0; i--) {
+          ctx.lineTo(botPts[i][0], botPts[i][1]);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Specular glossy silk ridge line
+        ctx.strokeStyle = `rgba(${ar}, ${ag}, ${ab}, ${(0.34 * weight).toFixed(3)})`;
+        ctx.lineWidth = isPreview ? 0.9 : 1.5;
+        ctx.beginPath();
+        topPts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    };
+
+    const renderHalo = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      t: number,
+      weight: number
+    ) => {
+      const [gr, gg, gb] = current.glowRgb.map(Math.round);
+      const [ar, ag, ab] = current.accentRgb.map(Math.round);
+      const cx = w * (0.5 + Math.sin(t * 0.16) * 0.035);
+      const cy = h * (0.5 + Math.cos(t * 0.13) * 0.025);
+      const minDim = Math.min(w, h);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // Concentric glowing halo rings
+      const rings = [
+        { r: minDim * (0.28 + 0.025 * Math.sin(t * 0.45)), lw: minDim * 0.028, alpha: 0.32 },
+        { r: minDim * (0.42 + 0.03 * Math.cos(t * 0.35 + 1)), lw: minDim * 0.018, alpha: 0.24 },
+        { r: minDim * (0.58 + 0.035 * Math.sin(t * 0.28 + 2)), lw: minDim * 0.01, alpha: 0.16 },
+      ];
+
+      for (const ring of rings) {
+        ctx.strokeStyle = `rgba(${ar}, ${ag}, ${ab}, ${(ring.alpha * weight).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.5, ring.lw);
+        ctx.beginPath();
+        ctx.arc(cx, cy, ring.r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(${gr}, ${gg}, ${gb}, ${(ring.alpha * 0.55 * weight).toFixed(3)})`;
+        ctx.lineWidth = Math.max(3, ring.lw * 2.8);
+        ctx.beginPath();
+        ctx.arc(cx, cy, ring.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Cinematic horizontal anamorphic lens flare streak
+      const flareH = Math.max(4, h * 0.048);
+      const flareGrad = ctx.createLinearGradient(0, cy, w, cy);
+      flareGrad.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+      flareGrad.addColorStop(0.25, `rgba(${gr}, ${gg}, ${gb}, ${(0.22 * weight).toFixed(3)})`);
+      flareGrad.addColorStop(0.5, `rgba(${ar}, ${ag}, ${ab}, ${(0.48 * weight).toFixed(3)})`);
+      flareGrad.addColorStop(0.75, `rgba(${gr}, ${gg}, ${gb}, ${(0.22 * weight).toFixed(3)})`);
+      flareGrad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+      ctx.fillStyle = flareGrad;
+      ctx.fillRect(0, cy - flareH * 0.5, w, flareH);
+
+      // Sharp central anamorphic glint line
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.28 * weight).toFixed(3)})`;
+      ctx.fillRect(w * 0.12, cy - 1, w * 0.76, isPreview ? 1 : 2);
+
+      ctx.restore();
+    };
+
+    const renderTopo = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      t: number,
+      weight: number
+    ) => {
+      const [gr, gg, gb] = current.glowRgb.map(Math.round);
+      const [ar, ag, ab] = current.accentRgb.map(Math.round);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      const contourCount = isPreview ? 11 : 20;
+      const samples = isPreview ? 24 : 44;
+
+      for (let c = 0; c < contourCount; c++) {
+        const v = c / (contourCount - 1);
+        const baseY = h * (0.08 + v * 0.88);
+        const peakAlpha = (0.14 + 0.28 * Math.sin(v * Math.PI)) * weight;
+        const isHighlight = c % 4 === 0;
+
+        ctx.strokeStyle = isHighlight
+          ? `rgba(${ar}, ${ag}, ${ab}, ${(peakAlpha * 1.15).toFixed(3)})`
+          : `rgba(${gr}, ${gg}, ${gb}, ${peakAlpha.toFixed(3)})`;
+        ctx.lineWidth = isHighlight ? (isPreview ? 1.1 : 1.75) : (isPreview ? 0.75 : 1.1);
+
+        ctx.beginPath();
+        for (let s = 0; s <= samples; s++) {
+          const u = s / samples;
+          const x = u * w;
+          const ridge =
+            Math.sin(u * Math.PI * 2.4 + t * 0.22 + c * 0.26) * (h * 0.055) +
+            Math.cos(u * Math.PI * 4.1 - t * 0.16 + c * 0.18) * (h * 0.028) +
+            Math.sin((u - 0.5) * Math.PI * 1.6 + c * 0.12) * (h * 0.04);
+          const y = baseY + ridge;
+          if (s === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    };
+
+    const renderMosaic = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      t: number,
+      weight: number
+    ) => {
+      const [gr, gg, gb] = current.glowRgb.map(Math.round);
+      const [ar, ag, ab] = current.accentRgb.map(Math.round);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // Breathing contemporary cathedral stained-glass diamond grid
+      const cols = isPreview ? 8 : 14;
+      const rows = isPreview ? 5 : 8;
+      const cellW = w / cols;
+      const cellH = h / rows;
+
+      for (let r = -1; r <= rows + 1; r++) {
+        for (let c = -1; c <= cols + 1; c++) {
+          const offsetX = r % 2 === 0 ? 0 : cellW * 0.5;
+          const cx = c * cellW + offsetX;
+          const cy = r * cellH;
+          const wave =
+            Math.sin(c * 0.65 + r * 0.85 + t * 0.55) * 0.5 +
+            Math.cos(c * 0.4 - r * 0.55 - t * 0.35) * 0.5;
+          const norm = Math.max(0, (wave + 1) * 0.5);
+          const useAccent = (c + r) % 3 === 0;
+          const fillAlpha = (0.04 + norm * 0.2) * weight;
+          const strokeAlpha = (0.08 + norm * 0.18) * weight;
+
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - cellH * 0.62);
+          ctx.lineTo(cx + cellW * 0.56, cy);
+          ctx.lineTo(cx, cy + cellH * 0.62);
+          ctx.lineTo(cx - cellW * 0.56, cy);
+          ctx.closePath();
+
+          ctx.fillStyle = useAccent
+            ? `rgba(${ar}, ${ag}, ${ab}, ${(fillAlpha * 0.85).toFixed(3)})`
+            : `rgba(${gr}, ${gg}, ${gb}, ${fillAlpha.toFixed(3)})`;
+          ctx.fill();
+
+          ctx.strokeStyle = `rgba(${ar}, ${ag}, ${ab}, ${strokeAlpha.toFixed(3)})`;
+          ctx.lineWidth = isPreview ? 0.6 : 1.0;
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    };
+
     let rafRunning = true;
     const renderFrame = (now: number) => {
       if (!rafRunning) return;
@@ -628,6 +1146,30 @@ export function AtmosphericCanvas({
       }
       if (current.weights.geometric > 0.015) {
         renderGeometric(fxCtx, fxW, fxH, elapsed, current.weights.geometric);
+      }
+      if (current.weights.cross > 0.015) {
+        renderCross(fxCtx, fxW, fxH, elapsed, current.weights.cross);
+      }
+      if (current.weights.fire > 0.015) {
+        renderFire(fxCtx, fxW, fxH, elapsed, current.weights.fire);
+      }
+      if (current.weights.clouds > 0.015) {
+        renderClouds(fxCtx, fxW, fxH, elapsed, current.weights.clouds);
+      }
+      if (current.weights.prism > 0.015) {
+        renderPrism(fxCtx, fxW, fxH, elapsed, current.weights.prism);
+      }
+      if (current.weights.liquid > 0.015) {
+        renderLiquid(fxCtx, fxW, fxH, elapsed, current.weights.liquid);
+      }
+      if (current.weights.halo > 0.015) {
+        renderHalo(fxCtx, fxW, fxH, elapsed, current.weights.halo);
+      }
+      if (current.weights.topo > 0.015) {
+        renderTopo(fxCtx, fxW, fxH, elapsed, current.weights.topo);
+      }
+      if (current.weights.mosaic > 0.015) {
+        renderMosaic(fxCtx, fxW, fxH, elapsed, current.weights.mosaic);
       }
 
       rafId = requestAnimationFrame(renderFrame);

@@ -3,6 +3,7 @@ export type TransitionStyle = 'cinematic' | 'dissolve' | 'slide' | 'zoom' | 'blu
 export type TypographyStyle =
   | 'editorial'
   | 'editorial-pulse'
+  | 'editorial-pulse-free'
   | 'minimal'
   | 'cinema'
   | 'bold'
@@ -10,7 +11,21 @@ export type TypographyStyle =
   | 'outline'
   | 'classic'
   | 'highlight';
-export type BackgroundEffect = 'fog' | 'rays' | 'particles' | 'aurora' | 'starfield' | 'geometric';
+export type BackgroundEffect =
+  | 'fog'
+  | 'rays'
+  | 'particles'
+  | 'aurora'
+  | 'starfield'
+  | 'geometric'
+  | 'cross'
+  | 'fire'
+  | 'clouds'
+  | 'prism'
+  | 'liquid'
+  | 'halo'
+  | 'topo'
+  | 'mosaic';
 export type BibleTranslation =
   | 'NVI'
   | 'ARA'
@@ -92,6 +107,7 @@ export interface ThemePreset {
   cloudOpacity: number;
   vignetteStrength: number;
   minimal?: boolean;
+  collection?: 'cmg';
 }
 
 export interface CustomMediaBg {
@@ -663,19 +679,16 @@ export interface DmxLightingConfig {
 }
 
 export type TeamRole =
-  | 'Ministro de Louvor'
-  | 'Vocal'
-  | 'Violão'
-  | 'Teclado'
-  | 'Guitarra'
-  | 'Baixo'
-  | 'Bateria'
-  | 'Sonoplastia'
   | 'Projeção'
+  | 'Sonoplastia'
   | 'Transmissão'
-  | 'Câmera'
-  | 'Recepção'
-  | 'Liderança';
+  | 'Direção de Vídeo'
+  | 'Câmera 1'
+  | 'Câmera 2'
+  | 'Iluminação'
+  | 'Fotografia'
+  | 'Mídias Sociais'
+  | 'Coordenação de Mídia';
 
 export interface TeamMember {
   id: string;
