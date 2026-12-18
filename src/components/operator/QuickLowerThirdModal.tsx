@@ -99,7 +99,7 @@ export function QuickLowerThirdModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-[#222B36] bg-[#0D1117] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-y-auto rounded-xl border border-[#222B36] bg-[#0D1117] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#222B36] px-6 py-4">

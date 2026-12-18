@@ -152,9 +152,9 @@ export function LiveDirectorPanel({
     !liveState.countdown.active;
 
   return (
-    <aside className="flex w-[332px] shrink-0 flex-col border-l border-[#222B36] bg-[#0D1117]">
+    <aside className="flex min-h-0 w-[332px] shrink-0 flex-col overflow-hidden border-l border-[#222B36] bg-[#0D1117]">
       {/* Live 16:9 Output Monitor */}
-      <div className="border-b border-[#222B36] p-4">
+      <div className="shrink-0 border-b border-[#222B36] p-4">
         <div className="mb-2.5 flex items-center justify-between">
           <div className="text-xs font-semibold text-[#F3F6FA]">Monitor do Projetor</div>
           <div className="flex items-center gap-2">
@@ -265,7 +265,7 @@ export function LiveDirectorPanel({
       </div>
 
       {/* Next Slide Cue */}
-      <div className="border-b border-[#222B36] px-4 py-3.5">
+      <div className="shrink-0 border-b border-[#222B36] px-4 py-3.5">
         <div className="text-[11px] font-medium text-[#8A96A6]">
           {liveState.content.kind === 'media' || liveState.content.kind === 'pix'
             ? 'Em Exibição'
@@ -277,7 +277,7 @@ export function LiveDirectorPanel({
       </div>
 
       {/* Master Output Controls */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-2">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-2">
         <div className="mb-2 text-[11px] font-medium text-[#8A96A6]">Controles de Saída</div>
 
         <button
@@ -529,7 +529,7 @@ export function LiveDirectorPanel({
       </div>
 
       {/* Bottom Clock */}
-      <div className="flex items-center justify-between border-t border-[#222B36] px-4 py-3 text-xs">
+      <div className="flex shrink-0 items-center justify-between border-t border-[#222B36] px-4 py-3 text-xs">
         <span className="text-[#8A96A6]">Horário do Culto</span>
         <span className="font-mono text-sm font-semibold text-white tabular-nums">{clock}</span>
       </div>

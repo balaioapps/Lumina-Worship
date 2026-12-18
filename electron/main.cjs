@@ -1164,6 +1164,7 @@ function openOutputWindow(kind, requestedDisplayId) {
     show: false,
     alwaysOnTop: kind === 'projector' && isSecondary,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -1171,6 +1172,16 @@ function openOutputWindow(kind, requestedDisplayId) {
 
   win.setMenuBarVisibility(false);
   win.loadURL(`${appBaseUrl}/?mode=${kind}`);
+
+  // ESC always closes the frameless Projector / Stage Return window and returns to Operator Studio
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape') {
+      event.preventDefault();
+      if (!win.isDestroyed()) {
+        win.close();
+      }
+    }
+  });
 
   win.once('ready-to-show', () => {
     win.setBounds({ x, y, width, height });
@@ -1192,6 +1203,9 @@ function openOutputWindow(kind, requestedDisplayId) {
       stageDisplayId = null;
     }
     notifyOutputsChanged();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.focus();
+    }
   });
 
   if (kind === 'projector') {

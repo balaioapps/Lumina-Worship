@@ -2066,9 +2066,57 @@ function OperatorStudio() {
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
-      if (e.key === 'Escape' && inlineFullscreen) {
-        setInlineFullscreen(false);
-        return;
+      if (e.key === 'Escape') {
+        if (inlineFullscreen) {
+          e.preventDefault();
+          setInlineFullscreen(false);
+          return;
+        }
+        if (showQuickCommand) {
+          e.preventDefault();
+          setShowQuickCommand(false);
+          return;
+        }
+        if (showQuickLowerThird) {
+          e.preventDefault();
+          setShowQuickLowerThird(false);
+          return;
+        }
+        if (showShortcutsHelp) {
+          e.preventDefault();
+          setShowShortcutsHelp(false);
+          return;
+        }
+        if (showOnlineModal) {
+          e.preventDefault();
+          setShowOnlineModal(false);
+          return;
+        }
+        if (showRemoteModal) {
+          e.preventDefault();
+          setShowRemoteModal(false);
+          return;
+        }
+        if (shareServiceId !== null) {
+          e.preventDefault();
+          setShareServiceId(null);
+          return;
+        }
+        if (pendingEmetDraft !== null) {
+          e.preventDefault();
+          setPendingEmetDraft(null);
+          return;
+        }
+        if (editingSong !== undefined) {
+          e.preventDefault();
+          setEditingSong(undefined);
+          return;
+        }
+        if (document.fullscreenElement) {
+          e.preventDefault();
+          void document.exitFullscreen().catch(() => {});
+          return;
+        }
       }
 
       if (!isBasicMode && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -3403,19 +3451,19 @@ function OperatorStudio() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#090C10] text-[#F3F6FA]">
-      {/* Left Navigation Rail */}
-      <nav className="flex w-[228px] shrink-0 flex-col justify-between border-r border-[#222B36] bg-[#0B0F14]">
-        <div>
-          {/* Single-element Brand Wordmark */}
-          <div className="flex h-14 items-center border-b border-[#222B36] px-5">
-            <span className="font-display-sans text-base font-bold tracking-tight text-white whitespace-nowrap">
-              Lumina{' '}
-              <span className="font-editorial-serif italic font-semibold text-blue-400">
-                Worship
-              </span>
+      {/* Left Navigation Rail (pinned brand header + scrollable nav & outputs) */}
+      <nav className="flex min-h-0 w-[228px] shrink-0 flex-col border-r border-[#222B36] bg-[#0B0F14]">
+        {/* Single-element Brand Wordmark */}
+        <div className="flex h-14 shrink-0 items-center border-b border-[#222B36] px-5">
+          <span className="font-display-sans text-base font-bold tracking-tight text-white whitespace-nowrap">
+            Lumina{' '}
+            <span className="font-editorial-serif italic font-semibold text-blue-400">
+              Worship
             </span>
-          </div>
+          </span>
+        </div>
 
+        <div className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto">
           {/* Primary Workspaces */}
           <div className="space-y-1 p-3">
             {visibleNavItems.map((item) => {
@@ -3475,14 +3523,16 @@ function OperatorStudio() {
               <PWAInstallButton />
             </div>
           </div>
-        </div>
 
-        {/* Dedicated Second Monitor / Stage Output Launchers + Desktop Updater */}
-        <DesktopOutputsControl
-          projectorUrl={projectorUrl}
-          stageUrl={stageUrl}
-          isBasicMode={isBasicMode}
-        />
+          {/* Dedicated Second Monitor / Stage Output Launchers + Desktop Updater */}
+          <div className="shrink-0">
+            <DesktopOutputsControl
+              projectorUrl={projectorUrl}
+              stageUrl={stageUrl}
+              isBasicMode={isBasicMode}
+            />
+          </div>
+        </div>
       </nav>
 
       {/* Top Operator Header + Main Content & Live Director */}

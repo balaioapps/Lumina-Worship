@@ -95,10 +95,14 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
       role="dialog"
       aria-modal="true"
       aria-labelledby="remote-modal-title"
+      onClick={onClose}
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-xl border border-[#222B36] bg-[#11161D] shadow-2xl">
+      <div
+        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#11161D] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#222B36] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#222B36] px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Smartphone className="h-5 w-5 text-blue-400" />
             <div>
@@ -121,7 +125,7 @@ export function RemoteControlModal({ connectedRemotes, onClose }: RemoteControlM
         </div>
 
         {/* Content */}
-        <div className="p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
           <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
             {/* Offline-generated QR Code */}
             <div className="flex h-[204px] w-[204px] shrink-0 items-center justify-center rounded-xl bg-white p-2.5 shadow-inner">

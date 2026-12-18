@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Maximize2, Minimize2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Maximize2, Minimize2, X } from 'lucide-react';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import {
   LIVE_STATE_STORAGE_KEY,
@@ -128,19 +128,44 @@ export function StageReturnScreen() {
     };
   }, []);
 
+  const handleExitStage = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    if (window.luminaDesktop?.isDesktop) {
+      void window.luminaDesktop.closeOutput('stage');
+      return;
+    }
+    window.close();
+    // If browser did not close the tab (same-tab navigation / popup-blocked), return to Operator Studio
+    window.setTimeout(() => {
+      window.location.href = `${window.location.origin}${window.location.pathname}`;
+    }, 120);
+  }, []);
+
   useEffect(() => {
     const scheduleHide = () => {
       setShowHud(true);
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = window.setTimeout(() => setShowHud(false), 2600);
+      hideTimerRef.current = window.setTimeout(() => setShowHud(false), 3200);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleExitStage();
+      }
     };
     scheduleHide();
     window.addEventListener('mousemove', scheduleHide);
+    window.addEventListener('touchstart', scheduleHide);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('mousemove', scheduleHide);
+      window.removeEventListener('touchstart', scheduleHide);
+      window.removeEventListener('keydown', onKeyDown);
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     };
-  }, []);
+  }, [handleExitStage]);
 
   const toggleFullscreen = async () => {
     try {
@@ -485,9 +510,9 @@ export function StageReturnScreen() {
         </footer>
       )}
 
-      {/* Auto-hiding Fullscreen trigger */}
+      {/* Auto-hiding Fullscreen + Exit / Close (Esc) controls */}
       <div
-        className={`fixed bottom-5 right-5 z-40 transition-opacity duration-300 ${
+        className={`fixed bottom-5 right-5 z-40 flex items-center gap-2 transition-opacity duration-300 ${
           showHud ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
@@ -498,6 +523,14 @@ export function StageReturnScreen() {
         >
           {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           {isFullscreen ? 'Sair da Tela Cheia' : 'Tela Cheia (Palco)'}
+        </button>
+        <button
+          type="button"
+          onClick={handleExitStage}
+          className="flex items-center gap-1.5 rounded-lg border border-rose-500/45 bg-rose-950/85 px-3.5 py-2 text-xs font-semibold text-rose-100 backdrop-blur-md transition-colors hover:bg-rose-900"
+        >
+          <X className="h-3.5 w-3.5" />
+          Voltar / Fechar (Esc)
         </button>
       </div>
     </div>

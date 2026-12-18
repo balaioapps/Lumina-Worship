@@ -36,6 +36,17 @@ export function DesktopUpdaterModal({
     }
   }, [updateState.repo]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!desktop) return;
@@ -119,10 +130,14 @@ export function DesktopUpdaterModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="updater-modal-title"
+      onClick={onClose}
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-xl border border-[#222B36] bg-[#11161D] shadow-2xl">
+      <div
+        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#11161D] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#222B36] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#222B36] px-6 py-4">
           <div>
             <h2 id="updater-modal-title" className="text-base font-semibold text-white">
               Atualizações do Lumina Worship
@@ -145,7 +160,7 @@ export function DesktopUpdaterModal({
           </button>
         </div>
 
-        <div className="space-y-4 p-6">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
           {/* Status & One-Click Update Card */}
           <div className="rounded-lg border border-[#222B36] bg-[#090C10] p-4">
             <div className="flex items-start justify-between gap-3">

@@ -32,10 +32,10 @@ export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-xl border border-[#222B36] bg-[#0D1117] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#222B36] bg-[#0D1117] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#222B36] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#222B36] px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600/20 text-blue-400">
               <Keyboard className="h-4 w-4" />
@@ -57,7 +57,7 @@ export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 p-6 md:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto p-6 md:grid-cols-2">
           <div>
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#8A96A6]">
               Navegação de Slides
