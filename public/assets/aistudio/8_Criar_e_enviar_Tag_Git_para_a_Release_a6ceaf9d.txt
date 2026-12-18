@@ -1,0 +1,13 @@
+﻿2026-12-18T02:15:47.8311074Z ##[group]Run $pkgVersion = (Get-Content package.json | ConvertFrom-Json).version
+2026-12-18T02:15:47.8311493Z [36;1m$pkgVersion = (Get-Content package.json | ConvertFrom-Json).version[0m
+2026-12-18T02:15:47.8311727Z [36;1m$tagName = "v$pkgVersion"[0m
+2026-12-18T02:15:47.8311924Z [36;1mgit config --global user.name "github-actions[bot]"[0m
+2026-12-18T02:15:47.8312198Z [36;1mgit config --global user.email "github-actions[bot]@users.noreply.github.com"[0m
+2026-12-18T02:15:47.8312461Z [36;1mgit tag $tagName -f[0m
+2026-12-18T02:15:47.8312621Z [36;1mgit push origin $tagName --force[0m
+2026-12-18T02:15:47.8362785Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+2026-12-18T02:15:47.8363016Z env:
+2026-12-18T02:15:47.8364521Z   GITHUB_TOKEN: ***
+2026-12-18T02:15:47.8364657Z ##[endgroup]
+2026-12-18T02:15:49.3679376Z To https://github.com/balaioapps/Lumina-Worship
+2026-12-18T02:15:49.3680054Z  * [new tag]         v1.5.0 -> v1.5.0

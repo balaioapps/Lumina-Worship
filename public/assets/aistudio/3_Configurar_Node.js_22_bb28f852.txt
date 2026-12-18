@@ -1,0 +1,26 @@
+﻿2026-12-18T02:14:21.1209919Z ##[group]Run actions/setup-node@v4
+2026-12-18T02:14:21.1210222Z with:
+2026-12-18T02:14:21.1210377Z   node-version: 22
+2026-12-18T02:14:21.1210517Z   cache: npm
+2026-12-18T02:14:21.1210649Z   always-auth: false
+2026-12-18T02:14:21.1210793Z   check-latest: false
+2026-12-18T02:14:21.1212318Z   token: ***
+2026-12-18T02:14:21.1212487Z ##[endgroup]
+2026-12-18T02:14:21.2607159Z Found in cache @ C:\hostedtoolcache\windows\node\22.24.0\x64
+2026-12-18T02:14:21.2613798Z (node:9108) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-18T02:14:21.2614342Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-18T02:14:21.2616274Z ##[group]Environment details
+2026-12-18T02:14:24.8258529Z node: v22.24.0
+2026-12-18T02:14:24.8260180Z npm: 10.9.9
+2026-12-18T02:14:24.8260398Z yarn: 1.22.22
+2026-12-18T02:14:24.8261415Z ##[endgroup]
+2026-12-18T02:14:24.8679264Z [command]C:\Windows\system32\cmd.exe /D /S /C "C:\hostedtoolcache\windows\node\22.24.0\x64\npm.cmd config get cache"
+2026-12-18T02:14:25.4216852Z C:\npm\cache
+2026-12-18T02:14:25.6828999Z Cache hit for: node-cache-Windows-x64-npm-2cabb51d88277644539157e315f302ba12e58072eb5c9a5cc50e000853208853
+2026-12-18T02:14:25.6955289Z (node:9108) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-18T02:14:27.1659319Z Received 134217728 of 185679174 (72.3%), 97.3 MBs/sec
+2026-12-18T02:14:27.5193936Z Received 185679174 of 185679174 (100.0%), 105.9 MBs/sec
+2026-12-18T02:14:27.5197436Z Cache Size: ~177 MB (185679174 B)
+2026-12-18T02:14:27.5255445Z [command]"C:\Program Files\Git\usr\bin\tar.exe" -xf D:/a/_temp/8f948362-2144-489c-b8be-02e4889df2f4/cache.tzst -P -C D:/a/Lumina-Worship/Lumina-Worship --force-local --use-compress-program "zstd -d"
+2026-12-18T02:14:32.7227282Z Cache restored successfully
+2026-12-18T02:14:32.7359034Z Cache restored from key: node-cache-Windows-x64-npm-2cabb51d88277644539157e315f302ba12e58072eb5c9a5cc50e000853208853

@@ -1,0 +1,33 @@
+﻿2026-12-18T02:14:15.8337660Z Current runner version: '2.338.2'
+2026-12-18T02:14:15.8379243Z ##[group]Runner Image Provisioner
+2026-12-18T02:14:15.8379874Z Hosted Compute Agent
+2026-12-18T02:14:15.8380234Z Version: 20261207.648
+2026-12-18T02:14:15.8380613Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-18T02:14:15.8381109Z Build Date: 2026-12-07T12:11:09Z
+2026-12-18T02:14:15.8381546Z Worker ID: {937957d3-aef5-43ba-a3ad-a67492ea94a0}
+2026-12-18T02:14:15.8381988Z Region: centralus
+2026-12-18T02:14:15.8382338Z Cloud: Azure
+2026-12-18T02:14:15.8382681Z ##[endgroup]
+2026-12-18T02:14:15.8383524Z ##[group]Operating System
+2026-12-18T02:14:15.8383920Z Microsoft Windows Server 2025
+2026-12-18T02:14:15.8384303Z 10.0.26100
+2026-12-18T02:14:15.8384645Z Datacenter
+2026-12-18T02:14:15.8384985Z ##[endgroup]
+2026-12-18T02:14:15.8385339Z ##[group]Runner Image
+2026-12-18T02:14:15.8385727Z Image: windows-2025-vs2026
+2026-12-18T02:14:15.8386685Z Version: 20261213.340.1
+2026-12-18T02:14:15.8387467Z Included Software: https://github.com/actions/runner-images/blob/win25-vs2026/20261213.340/images/windows/Windows2025-VS2026-Readme.md
+2026-12-18T02:14:15.8388819Z Image Release: https://github.com/actions/runner-images/releases/tag/win25-vs2026%2F20261213.340
+2026-12-18T02:14:15.8389446Z ##[endgroup]
+2026-12-18T02:14:15.8390199Z ##[group]GITHUB_TOKEN Permissions
+2026-12-18T02:14:15.8391567Z Contents: write
+2026-12-18T02:14:15.8392072Z Metadata: read
+2026-12-18T02:14:15.8392543Z ##[endgroup]
+2026-12-18T02:14:15.8394824Z Secret source: Actions
+2026-12-18T02:14:15.8395402Z Cache mode: write
+2026-12-18T02:14:15.8395914Z Prepare workflow directory
+2026-12-18T02:14:15.8674989Z Prepare all required actions
+2026-12-18T02:14:15.8729964Z Getting action download info
+2026-12-18T02:14:16.1734134Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-18T02:14:16.2515226Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-12-18T02:14:16.4536800Z Complete job name: build-windows

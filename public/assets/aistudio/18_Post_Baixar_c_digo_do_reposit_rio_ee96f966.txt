@@ -1,0 +1,15 @@
+﻿2026-12-18T02:15:50.9617349Z Post job cleanup.
+2026-12-18T02:15:51.0708560Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-18T02:15:51.0955237Z git version 2.56.1.windows.2
+2026-12-18T02:15:51.0994918Z Copying 'C:\Users\runneradmin\.gitconfig' to 'D:\a\_temp\8a56f5f6-c1a4-47b3-ab61-2eeaf4785034\.gitconfig'
+2026-12-18T02:15:51.1009127Z Temporarily overriding HOME='D:\a\_temp\8a56f5f6-c1a4-47b3-ab61-2eeaf4785034' before making global git config changes
+2026-12-18T02:15:51.1009857Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-18T02:15:51.1017152Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\Lumina-Worship\Lumina-Worship
+2026-12-18T02:15:51.1288476Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-18T02:15:51.1558402Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-18T02:15:51.6227836Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-18T02:15:51.6452202Z http.https://github.com/.extraheader
+2026-12-18T02:15:51.6487177Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all http.https://github.com/.extraheader
+2026-12-18T02:15:51.6754785Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-18T02:15:52.0646542Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-18T02:15:52.0911283Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
