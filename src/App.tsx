@@ -13,6 +13,8 @@ import {
   Users,
   Wifi,
   X,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
@@ -487,6 +489,27 @@ function OperatorStudio() {
   const [operatorMode, setOperatorMode] = useState<OperatorMode>('basic');
   const [activeTab, setActiveTab] = useState<OperatorTab>('songs');
   const isBasicMode = operatorMode === 'basic';
+
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(Boolean(document.fullscreenElement));
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const handleSetOperatorMode = (nextMode: OperatorMode) => {
     setOperatorMode(nextMode);
@@ -3452,34 +3475,55 @@ function OperatorStudio() {
             </span>
           </div>
 
-          <div
-            role="group"
-            aria-label="Modo de operação"
-            title="Alternar entre Modo Básico (essencial) e Modo Avançado (todos os recursos)"
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-[#222B36] bg-[#090C10] p-1"
-          >
+          <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => handleSetOperatorMode('basic')}
-              className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                isBasicMode
-                  ? 'bg-blue-600 text-white'
-                  : 'text-[#8A96A6] hover:text-white'
-              }`}
+              onClick={toggleFullscreen}
+              title={isFullscreen ? 'Sair da tela cheia (F11)' : 'Colocar em tela cheia (F11)'}
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-[#222B36] bg-[#090C10] px-3 text-xs font-medium text-[#8A96A6] transition-colors hover:border-[#334155] hover:text-white"
             >
-              Modo Básico
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="h-4 w-4 text-blue-400" />
+                  <span className="hidden md:inline">Restaurar</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="h-4 w-4 text-blue-400" />
+                  <span className="hidden md:inline">Tela Cheia</span>
+                </>
+              )}
             </button>
-            <button
-              type="button"
-              onClick={() => handleSetOperatorMode('advanced')}
-              className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                !isBasicMode
-                  ? 'bg-blue-600 text-white'
-                  : 'text-[#8A96A6] hover:text-white'
-              }`}
+
+            <div
+              role="group"
+              aria-label="Modo de operação"
+              title="Alternar entre Modo Básico (essencial) e Modo Avançado (todos os recursos)"
+              className="flex shrink-0 items-center gap-1 rounded-lg border border-[#222B36] bg-[#090C10] p-1"
             >
-              Modo Avançado
-            </button>
+              <button
+                type="button"
+                onClick={() => handleSetOperatorMode('basic')}
+                className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  isBasicMode
+                    ? 'bg-blue-600 text-white'
+                    : 'text-[#8A96A6] hover:text-white'
+                }`}
+              >
+                Modo Básico
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetOperatorMode('advanced')}
+                className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  !isBasicMode
+                    ? 'bg-blue-600 text-white'
+                    : 'text-[#8A96A6] hover:text-white'
+                }`}
+              >
+                Modo Avançado
+              </button>
+            </div>
           </div>
         </header>
 
