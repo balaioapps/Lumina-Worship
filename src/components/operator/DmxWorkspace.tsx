@@ -397,7 +397,11 @@ export function DmxWorkspace({
       return;
     }
     onUpdateConfig(() => parsed);
-    setImportStatus('Sucesso! Configuração DMX do palco atualizada.');
+    const padCount = parsed.customColorPads?.length ?? 0;
+    const calCount = Object.keys(parsed.groupCalibrations ?? {}).length;
+    setImportStatus(
+      `Sucesso! ${parsed.zones.length} refletores${padCount > 0 ? `, ${padCount} cores rápidas` : ''}${calCount > 0 ? ` e ${calCount} calibrações de grupo` : ''} importados.`
+    );
     setImportText('');
   };
 
@@ -963,7 +967,20 @@ export function DmxWorkspace({
               {/* Instant Color Swatches */}
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-studio-border-subtle pt-4">
                 <span className="text-[11px] font-medium text-studio-muted">Cores rápidas:</span>
-                {COLOR_CHIPS.map((chip) => (
+                {(config.customColorPads && config.customColorPads.length > 0
+                  ? config.customColorPads.map((pad) => ({
+                      label: pad.label,
+                      hex: pad.hex,
+                      values: {
+                        r: pad.r,
+                        g: pad.g,
+                        b: pad.b,
+                        w: pad.w ?? 0,
+                        strobe: pad.strobe ?? 0,
+                      },
+                    }))
+                  : COLOR_CHIPS
+                ).map((chip) => (
                   <button
                     key={chip.label}
                     type="button"

@@ -61,12 +61,17 @@ export function parseFixtureProfile(raw: string): DmxFixtureProfile {
   const norm = raw.trim().toLowerCase();
   if (!norm) return 'dimmer-rgbw-5ch';
 
-  // Exact internal IDs
-  if (norm === 'rgb-3ch') return 'rgb-3ch';
-  if (norm === 'rgbw-4ch') return 'rgbw-4ch';
-  if (norm === 'dimmer-rgbw-5ch') return 'dimmer-rgbw-5ch';
-  if (norm === 'dimmer-rgb-00-strobe-7ch') return 'dimmer-rgb-00-strobe-7ch';
-  if (norm === 'par-7ch') return 'par-7ch';
+  // Exact internal IDs and LuzDMX profileType enums
+  if (norm === 'rgb-3ch' || norm === 'rgb_3ch') return 'rgb-3ch';
+  if (norm === 'rgbw-4ch' || norm === 'rgbw_4ch') return 'rgbw-4ch';
+  if (norm === 'dimmer-rgbw-5ch' || norm === 'dimmer_rgbw_5ch') return 'dimmer-rgbw-5ch';
+  if (
+    norm === 'dimmer-rgb-00-strobe-7ch' ||
+    norm === 'dimmer_rgb_zeros_strobe_7ch'
+  ) {
+    return 'dimmer-rgb-00-strobe-7ch';
+  }
+  if (norm === 'par-7ch' || norm === 'par_7ch') return 'par-7ch';
 
   // 3ch (RGB)
   if (/\b3\s*ch\b/.test(norm) || norm === 'rgb' || (norm.includes('3ch') && norm.includes('rgb') && !norm.includes('rgbw'))) {
@@ -348,15 +353,42 @@ function normalizeJsonConfig(
     ? rawZones
         .filter((z): z is Record<string, unknown> => Boolean(z && typeof z === 'object'))
         .map((z, idx) => {
+          const dmxObj =
+            z.dmx && typeof z.dmx === 'object' ? (z.dmx as Record<string, unknown>) : null;
           const name = String(z.name ?? z.label ?? `Fixture ${idx + 1}`).trim();
           const id = String(z.id ?? slugifyId(name, 'zone', idx)).trim();
           const startAddress = Math.max(
             1,
-            Math.min(512, Math.round(Number(z.startAddress ?? z.address ?? z.channel ?? z.ch ?? 1)) || 1)
+            Math.min(
+              512,
+              Math.round(
+                Number(
+                  z.startAddress ??
+                    z.address ??
+                    z.channel ??
+                    z.ch ??
+                    dmxObj?.startAddress ??
+                    dmxObj?.address ??
+                    1
+                )
+              ) || 1
+            )
           );
-          const profile = parseFixtureProfile(String(z.profile ?? z.mode ?? z.channels ?? 'dimmer-rgbw-5ch'));
+          const rawProfile =
+            z.profile ??
+            z.mode ??
+            dmxObj?.profileType ??
+            dmxObj?.profile ??
+            z.channels ??
+            (dmxObj?.channelCount ? `${String(dmxObj.channelCount)}ch` : 'dimmer-rgbw-5ch');
+          const profile = parseFixtureProfile(String(rawProfile));
           const enabled = z.enabled !== undefined ? Boolean(z.enabled) : true;
-          const group = typeof z.group === 'string' && z.group.trim() ? z.group.trim() : undefined;
+          const group =
+            typeof z.group === 'string' && z.group.trim()
+              ? z.group.trim()
+              : typeof z.stageZone === 'string' && z.stageZone.trim()
+                ? z.stageZone.trim()
+                : undefined;
           let calibration: DmxCalibrationMultipliers | undefined;
           if (z.calibration && typeof z.calibration === 'object') {
             const c = z.calibration as Record<string, unknown>;
@@ -387,14 +419,35 @@ function normalizeJsonConfig(
     w: clampByte(Number(rawRgbCal.w ?? defaults.rgbCalibration.w), defaults.rgbCalibration.w),
   };
 
-  const groupCalibrations = {
+  const importedGroupCal = normalizeGroupCalibrations(
+    parsedObj.groupCalibrations ??
+      parsedObj.groupCalibration ??
+      parsedObj.calibrationByGroup ??
+      parsedObj.calibration
+  );
+  const groupCalibrations: Record<string, DmxGroupCalibration> = {
     ...(defaults.groupCalibrations ?? {}),
-    ...normalizeGroupCalibrations(
-      parsedObj.groupCalibrations ?? parsedObj.groupCalibration ?? parsedObj.calibrationByGroup
-    ),
+    ...importedGroupCal,
   };
+  // In LuzDMX, `calibration.uSurround` applies to non-Altar groups (Laterais, Fundo, etc.)
+  const uSurroundCal = importedGroupCal.uSurround ?? importedGroupCal.usurround;
+  if (uSurroundCal && rawZones) {
+    rawZones.forEach((rawZ) => {
+      if (!rawZ || typeof rawZ !== 'object') return;
+      const zObj = rawZ as Record<string, unknown>;
+      const stageZone = String(zObj.stageZone ?? '').toUpperCase();
+      const grpName = typeof zObj.group === 'string' ? zObj.group.trim() : '';
+      if (!grpName || grpName.toLowerCase() === 'altar' || stageZone === 'ALTAR') return;
+      const alreadyCalibrated = Object.keys(importedGroupCal).some(
+        (k) => k.toLowerCase() === grpName.toLowerCase()
+      );
+      if (!alreadyCalibrated) {
+        groupCalibrations[grpName] = { ...uSurroundCal, label: grpName };
+      }
+    });
+  }
 
-  const scenes: DmxScene[] = Array.isArray(parsedObj.scenes)
+  const baseScenes: DmxScene[] = Array.isArray(parsedObj.scenes)
     ? parsedObj.scenes
         .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
         .map((s, idx) => {
@@ -417,6 +470,22 @@ function normalizeJsonConfig(
           };
         })
     : defaults.scenes;
+
+  // Ensure existing scenes also cover newly imported fixture IDs when JSON omits `scenes`
+  const scenes: DmxScene[] = Array.isArray(parsedObj.scenes)
+    ? baseScenes
+    : baseScenes.map((scene) => {
+        const existingValues = Object.values(scene.zones);
+        const fallbackVals = existingValues[0];
+        if (!fallbackVals) return scene;
+        const mergedZones: Record<string, DmxRgbwValues> = {};
+        for (const zone of zones) {
+          mergedZones[zone.id] = scene.zones[zone.id]
+            ? { ...scene.zones[zone.id] }
+            : { ...fallbackVals };
+        }
+        return { ...scene, zones: mergedZones };
+      });
 
   const customColorPads =
     parsedObj.customColorPads !== undefined
