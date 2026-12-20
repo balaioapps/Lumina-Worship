@@ -213,49 +213,23 @@ function MediaThumbnailCard({
 
   return (
     <div
-      className={`group overflow-hidden rounded-lg border transition-all ${
+      role="button"
+      tabIndex={0}
+      onClick={onProject}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onProject();
+        }
+      }}
+      title={`Clique para projetar: ${item.name}`}
+      className={`group cursor-pointer overflow-hidden rounded-lg border bg-studio-panel transition-all ${
         highlighted
-          ? 'border-blue-500 ring-1 ring-blue-500/45 bg-studio-panel'
-          : 'border-studio-border bg-studio-panel hover:border-studio-muted/50'
+          ? 'border-blue-500 ring-1 ring-blue-500/45'
+          : 'border-studio-border hover:border-blue-500/60'
       }`}
     >
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={onProject}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onProject();
-          }
-        }}
-        className="relative aspect-video w-full cursor-pointer overflow-hidden bg-black"
-      >
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleFavorite();
-          }}
-          title={isFavorite ? 'Remover mídia dos favoritos' : 'Favoritar mídia'}
-          aria-label={isFavorite ? 'Remover mídia dos favoritos' : 'Favoritar mídia'}
-          aria-pressed={isFavorite}
-          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
-            isFavorite
-              ? 'bg-black/75 text-amber-400 opacity-100'
-              : 'bg-black/55 text-white/80 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
-          }`}
-        >
-          <Star className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
-        </button>
-
-        {highlighted && (
-          <div className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow">
-            <Check className="h-2.5 w-2.5" />
-            {isLive ? 'No Ar' : 'Fundo'}
-          </div>
-        )}
-
+      <div className="relative aspect-video w-full overflow-hidden bg-black">
         {url ? (
           item.kind === 'video' ? (
             <video
@@ -269,7 +243,7 @@ function MediaThumbnailCard({
             <img
               src={url}
               alt={item.name}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
             />
           )
         ) : (
@@ -282,95 +256,107 @@ function MediaThumbnailCard({
           </div>
         )}
 
+        {/* Top-left Favorite Star */}
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onDelete();
+            onToggleFavorite();
           }}
-          title="Remover mídia"
-          className="absolute bottom-2 right-2 z-10 flex h-7 w-7 items-center justify-center rounded-md bg-black/70 text-white/85 opacity-0 backdrop-blur-sm transition-opacity hover:bg-rose-600 hover:text-white group-hover:opacity-100 focus:opacity-100"
+          title={isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
+          aria-label={isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
+          aria-pressed={isFavorite}
+          className={`absolute left-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+            isFavorite
+              ? 'bg-black/75 text-amber-400 opacity-100'
+              : 'bg-black/55 text-white/85 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus-within:opacity-100 focus:opacity-100'
+          }`}
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Star className={`h-3 w-3 ${isFavorite ? 'fill-amber-400' : ''}`} />
         </button>
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center bg-gradient-to-t from-black/80 via-black/30 to-transparent px-2.5 pb-1.5 pt-5 text-[10px] font-medium text-white/90">
-          {item.kind === 'video' ? 'Vídeo' : 'Imagem'} · {item.fit === 'cover' ? 'Preencher' : 'Conter'}
+        {/* Top-right Active Status Badge */}
+        {highlighted && (
+          <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white shadow">
+            <Check className="h-2.5 w-2.5" />
+            {isLive ? 'No Ar' : 'Fundo'}
+          </div>
+        )}
+
+        {/* Compact Hover/Focus Action Overlay */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-1 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-1.5 pb-1.5 pt-5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+        >
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onUseAsBackground}
+              title={isBackground ? 'Remover como fundo das letras' : 'Usar como fundo das letras'}
+              className={`flex h-6 items-center rounded px-1.5 text-[10px] font-semibold backdrop-blur-sm transition-colors ${
+                isBackground
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-white/20 text-white hover:bg-blue-600'
+              }`}
+            >
+              Fundo
+            </button>
+            <button
+              type="button"
+              onClick={onToggleFit}
+              title="Alternar Conter / Preencher"
+              className="flex h-6 items-center rounded bg-white/15 px-1.5 text-[10px] font-medium text-white backdrop-blur-sm hover:bg-white/30"
+            >
+              {item.fit === 'cover' ? 'Preench.' : 'Conter'}
+            </button>
+            {item.kind === 'image' && (
+              <button
+                type="button"
+                onClick={onToggleCarousel}
+                title={item.includeInCarousel ? 'Remover do carrossel' : 'Incluir no carrossel'}
+                className={`flex h-6 items-center rounded px-1.5 text-[10px] font-medium backdrop-blur-sm transition-colors ${
+                  item.includeInCarousel
+                    ? 'bg-sky-500/90 text-white'
+                    : 'bg-white/15 text-white hover:bg-white/30'
+                }`}
+              >
+                {item.includeInCarousel ? 'Carros.' : '+Car.'}
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onAddToService}
+              title="Adicionar ao roteiro"
+              aria-label="Adicionar ao roteiro"
+              className="flex h-6 w-6 items-center justify-center rounded bg-white/15 text-white backdrop-blur-sm hover:bg-blue-600"
+            >
+              <ListPlus className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              title="Remover mídia"
+              aria-label="Remover mídia"
+              className="flex h-6 w-6 items-center justify-center rounded bg-white/15 text-white backdrop-blur-sm hover:bg-rose-600"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="space-y-2 bg-studio-panel px-3 py-2.5">
-        <div className="flex items-center gap-2">
-          {item.kind === 'video' ? (
-            <Film className="h-3.5 w-3.5 shrink-0 text-blue-400" />
-          ) : (
-            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-          )}
-          <div className="min-w-0 truncate text-xs font-semibold text-studio-text" title={item.name}>
-            {item.name}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            onClick={onProject}
-            className={`flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-semibold transition-colors ${
-              isLive
-                ? 'bg-blue-600 text-white'
-                : 'bg-blue-600/20 text-blue-700 dark:text-blue-300 hover:bg-blue-600 hover:text-white'
-            }`}
-          >
-            <Tv className="h-3 w-3" />
-            Projetar
-          </button>
-
-          <button
-            type="button"
-            onClick={onUseAsBackground}
-            title={isBackground ? 'Remover como fundo das letras' : 'Usar esta mídia como fundo das letras'}
-            className={`h-7 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium transition-colors ${
-              isBackground
-                ? 'border-blue-500/60 bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                : 'border-studio-border bg-studio-surface text-studio-body hover:text-studio-text'
-            }`}
-          >
-            {isBackground ? 'Fundo Ativo' : 'Fundo'}
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleFit}
-            title="Alternar entre Conter (sem cortes) e Preencher tela"
-            className="h-7 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-1.5 text-[10px] text-studio-muted hover:text-studio-text"
-          >
-            {item.fit === 'cover' ? 'Preench.' : 'Conter'}
-          </button>
-
-          {item.kind === 'image' && (
-            <button
-              type="button"
-              onClick={onToggleCarousel}
-              title="Incluir esta imagem no carrossel automático pré-culto"
-              className={`h-7 whitespace-nowrap rounded-md border px-1.5 text-[10px] transition-colors ${
-                item.includeInCarousel
-                  ? 'border-blue-500/50 bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                  : 'border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
-              }`}
-            >
-              {item.includeInCarousel ? 'Carrossel' : '+ Carros.'}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onAddToService}
-            title="Adicionar ao roteiro do culto"
-            className="ml-auto flex h-7 w-7 items-center justify-center rounded-md border border-studio-border bg-studio-surface text-studio-muted hover:bg-studio-elevated hover:text-blue-400"
-          >
-            <ListPlus className="h-3.5 w-3.5" />
-          </button>
-        </div>
+      {/* Single-Line Compact Caption matching ThemesWorkspace */}
+      <div className="flex items-center gap-1.5 bg-studio-panel px-2.5 py-1.5">
+        {item.kind === 'video' ? (
+          <Film className="h-3 w-3 shrink-0 text-blue-500" />
+        ) : (
+          <ImageIcon className="h-3 w-3 shrink-0 text-sky-500" />
+        )}
+        <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-studio-text">
+          {item.name}
+        </span>
       </div>
     </div>
   );
@@ -825,9 +811,9 @@ export function MediaPixWorkspace({
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto bg-studio-bg p-6">
       <div className="mx-auto max-w-6xl space-y-6">
-        {/* Clean Sub-tab Switcher: Unified Media Library | PIX | Instagram */}
+        {/* Clean Sub-tab Switcher: Imagens & Vídeos | PIX | Instagram */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-xl border border-studio-border bg-studio-surface p-1">
+          <div className="inline-flex flex-wrap rounded-xl border border-studio-border bg-studio-surface p-1">
             <button
               type="button"
               onClick={() => setActiveSubTab('media')}
@@ -838,7 +824,7 @@ export function MediaPixWorkspace({
               }`}
             >
               <ImageIcon className="h-3.5 w-3.5" />
-              Mídias & Slides ({mediaItems.length})
+              Imagens & Vídeos ({mediaItems.length})
             </button>
             <button
               type="button"
@@ -864,6 +850,11 @@ export function MediaPixWorkspace({
             >
               <Instagram className="h-3.5 w-3.5" />
               Instagram
+              {instagramDisplayHandle && activeSubTab !== 'instagram' && (
+                <span className="font-mono text-[11px] font-medium text-pink-600 dark:text-pink-300">
+                  {instagramDisplayHandle}
+                </span>
+              )}
               {isInstagramLive && <span className="h-2 w-2 rounded-full bg-emerald-300" />}
             </button>
           </div>
@@ -871,286 +862,7 @@ export function MediaPixWorkspace({
 
         {activeSubTab === 'media' && (
           <>
-        {/* Top Full-Width Section: Sermon Slides (PDF or Multi-Image Decks) */}
-        <section
-          className={`rounded-xl border p-5 transition-colors ${
-            draggingDeck ? 'border-blue-500 bg-blue-950/20' : 'border-studio-border bg-studio-surface'
-          }`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDraggingDeck(true);
-          }}
-          onDragLeave={() => setDraggingDeck(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDraggingDeck(false);
-            const dropped = Array.from(e.dataTransfer.files);
-            if (dropped.length === 0) return;
-            const pdfFile = dropped.find(
-              (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
-            );
-            if (pdfFile) {
-              void handleImportPdf(pdfFile);
-              return;
-            }
-            const imgFiles = dropped.filter((f) => f.type.startsWith('image/'));
-            if (imgFiles.length > 0) {
-              void handleImportSermonImages(imgFiles);
-            }
-          }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <Presentation className="h-4 w-4 text-blue-400" />
-                <h2 className="text-base font-semibold text-studio-text">
-                  Slides de Pregação (PDF ou Imagens)
-                </h2>
-              </div>
-              <p className="mt-0.5 text-xs text-studio-muted">
-                Arraste um PDF ou sequência de imagens para cá. Navegue pelas setas ↑/↓ ou pelo Controle Remoto Wi-Fi.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={deckImportProgress !== null}
-                onClick={() => pdfInputRef.current?.click()}
-                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
-              >
-                {deckImportProgress ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <FileText className="h-3.5 w-3.5" />
-                )}
-                Importar PDF
-              </button>
-              <button
-                type="button"
-                disabled={deckImportProgress !== null}
-                onClick={() => sermonImagesInputRef.current?.click()}
-                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-3.5 text-xs font-medium text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text disabled:opacity-60"
-              >
-                <ImageIcon className="h-3.5 w-3.5 text-blue-400" />
-                Importar Imagens
-              </button>
-
-              <input
-                ref={pdfInputRef}
-                type="file"
-                accept="application/pdf,.pdf"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) {
-                    void handleImportPdf(f);
-                    e.target.value = '';
-                  }
-                }}
-              />
-              <input
-                ref={sermonImagesInputRef}
-                type="file"
-                multiple
-                accept="image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files && e.target.files.length > 0) {
-                    void handleImportSermonImages(e.target.files);
-                    e.target.value = '';
-                  }
-                }}
-              />
-            </div>
-          </div>
-
-          {deckImportProgress && (
-            <div className="mt-4 rounded-lg border border-blue-500/40 bg-blue-500/10 p-3">
-              <div className="flex items-center justify-between text-xs text-blue-800 dark:text-blue-200">
-                <span>{deckImportProgress.label}</span>
-                <span className="font-mono tabular-nums">
-                  {Math.round(
-                    (deckImportProgress.current / Math.max(1, deckImportProgress.total)) * 100
-                  )}
-                  %
-                </span>
-              </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-studio-bg">
-                <div
-                  className="h-full bg-blue-500 transition-all duration-150"
-                  style={{
-                    width: `${Math.round(
-                      (deckImportProgress.current / Math.max(1, deckImportProgress.total)) * 100
-                    )}%`,
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          {deckError && <p className="mt-3 text-xs text-rose-400">{deckError}</p>}
-
-          {sermonDecks.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-studio-border bg-studio-bg px-5 py-6 text-center text-xs text-studio-muted">
-              Nenhuma apresentação importada ainda. Clique em <strong className="text-studio-text">Importar PDF</strong> ou <strong className="text-studio-text">Importar Imagens</strong> para preparar os slides da mensagem.
-            </div>
-          ) : (
-            <div className="mt-4 space-y-4">
-              {/* Saved Decks Strip */}
-              <div className="flex flex-wrap items-center gap-2">
-                {sortedSermonDecks.map((deck) => {
-                  const selected = activeDeck?.id === deck.id;
-                  const isDeckFav = favoriteDeckSet.has(deck.id);
-                  const isDeckLive =
-                    liveState.content.kind === 'sermon' &&
-                    liveState.content.deckId === deck.id &&
-                    !liveState.logoMode &&
-                    !liveState.countdown.active;
-                  return (
-                    <button
-                      key={deck.id}
-                      type="button"
-                      onClick={() => onSelectDeck(deck.id)}
-                      className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                        selected
-                          ? 'border-blue-500 bg-blue-600/20 text-white'
-                          : 'border-studio-border bg-studio-panel text-studio-body hover:bg-studio-elevated'
-                      }`}
-                    >
-                      {isDeckFav && (
-                        <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
-                      )}
-                      <span className="max-w-[200px] truncate">{deck.name}</span>
-                      <span className="font-mono text-[11px] text-studio-muted tabular-nums">
-                        {deck.slides.length}
-                      </span>
-                      {isDeckLive && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                          No Ar
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Active Deck Controls + Slide Thumbnail Grid */}
-              {activeDeck && (
-                <div className="rounded-xl border border-studio-border bg-studio-bg p-4">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-studio-text">
-                        {activeDeck.name}
-                      </div>
-                      <div className="text-[11px] text-studio-muted tabular-nums">
-                        {activeDeck.source === 'pdf' ? 'PDF convertido offline' : 'Sequência de imagens'} ·{' '}
-                        {activeDeck.slides.length}{' '}
-                        {activeDeck.slides.length === 1 ? 'slide' : 'slides'}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => toggleSermonDeckFavorite(activeDeck.id)}
-                        title={
-                          favoriteDeckSet.has(activeDeck.id)
-                            ? 'Remover apresentação dos favoritos'
-                            : 'Favoritar esta apresentação'
-                        }
-                        aria-pressed={favoriteDeckSet.has(activeDeck.id)}
-                        className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
-                          favoriteDeckSet.has(activeDeck.id)
-                            ? 'border-amber-500/50 bg-amber-500/15 text-amber-400'
-                            : 'border-studio-border bg-studio-surface text-studio-muted hover:text-amber-700 dark:text-amber-300'
-                        }`}
-                      >
-                        <Star
-                          className={`h-3.5 w-3.5 ${
-                            favoriteDeckSet.has(activeDeck.id) ? 'fill-amber-400' : ''
-                          }`}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onProjectSermonSlide(activeDeck, 0)}
-                        className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500"
-                      >
-                        <Tv className="h-3.5 w-3.5" />
-                        Iniciar Slide 01
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateSermonDeckFit(
-                            activeDeck.id,
-                            activeDeck.fit === 'cover' ? 'contain' : 'cover'
-                          )
-                        }
-                        className="h-8 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-body hover:text-studio-text"
-                      >
-                        {activeDeck.fit === 'cover' ? 'Preencher' : 'Conter'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onAddSermonDeckToService(activeDeck)}
-                        title="Adicionar apresentação ao roteiro do culto"
-                        className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-body hover:text-studio-text"
-                      >
-                        <ListPlus className="h-3.5 w-3.5" />
-                        Roteiro
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void onDeleteSermonDeck(activeDeck.id)}
-                        title="Excluir apresentação"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-muted hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                    {activeDeck.slides.map((sl, idx) => {
-                      const isLive =
-                        liveState.content.kind === 'sermon' &&
-                        liveState.content.deckId === activeDeck.id &&
-                        liveState.content.slideIndex === idx &&
-                        !liveState.logoMode &&
-                        !liveState.countdown.active;
-                      return (
-                        <SermonSlideThumb
-                          key={sl.id}
-                          mediaId={sl.mediaId}
-                          index={idx}
-                          total={activeDeck.slides.length}
-                          label={sl.label}
-                          fit={activeDeck.fit}
-                          isLive={isLive}
-                          onClick={() => onProjectSermonSlide(activeDeck, idx)}
-                          onMoveLeft={
-                            onReorderSermonSlides
-                              ? () => onReorderSermonSlides(activeDeck.id, idx, idx - 1)
-                              : undefined
-                          }
-                          onMoveRight={
-                            onReorderSermonSlides
-                              ? () => onReorderSermonSlides(activeDeck.id, idx, idx + 1)
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* Full-Width Unified Media Gallery (Images, Videos, Backgrounds & Phone Uploads) */}
+        {/* Top Priority: Unified Compact 16:9 Media Gallery (Images, Videos, Backgrounds & Phone Uploads) */}
         <section
           className={`rounded-xl border bg-studio-surface p-5 transition-colors ${
             dragging ? 'border-blue-500 bg-blue-950/20' : 'border-studio-border'
@@ -1174,7 +886,7 @@ export function MediaPixWorkspace({
                 Biblioteca de Imagens & Vídeos
               </h2>
               <p className="mt-0.5 text-xs text-studio-muted">
-                Todas as suas fotos e vídeos (do computador e enviados pelo celular) em um só lugar. Projete em tela cheia ou use como fundo das letras.
+                Todas as suas fotos e vídeos (computador e celular) agrupados em miniaturas. Clique para projetar ou passe o mouse para definir como fundo das letras.
               </p>
             </div>
             <button
@@ -1320,7 +1032,7 @@ export function MediaPixWorkspace({
                             ? 'bg-amber-500 text-slate-950 font-semibold'
                             : 'bg-studio-elevated text-studio-text'
                           : f.id === 'favorites'
-                            ? 'text-amber-700 dark:text-amber-300/90 hover:text-amber-900 dark:text-amber-200'
+                            ? 'text-amber-700 hover:text-amber-900 dark:text-amber-300/90 dark:hover:text-amber-200'
                             : 'text-studio-muted hover:text-studio-text'
                       }`}
                     >
@@ -1348,7 +1060,7 @@ export function MediaPixWorkspace({
                     : 'Nenhuma mídia encontrada para este filtro.'}
                 </div>
               ) : (
-                <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <div className="mt-4 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(176px,1fr))]">
                   {filteredMediaItems.map((item) => {
                     const isLive =
                       liveState.content.kind === 'media' &&
@@ -1384,6 +1096,285 @@ export function MediaPixWorkspace({
                 </div>
               )}
             </>
+          )}
+        </section>
+
+        {/* Secondary Section Below Gallery: Sermon Slides (PDF or Multi-Image Decks) */}
+        <section
+          className={`rounded-xl border p-5 transition-colors ${
+            draggingDeck ? 'border-blue-500 bg-blue-950/20' : 'border-studio-border bg-studio-surface'
+          }`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDraggingDeck(true);
+          }}
+          onDragLeave={() => setDraggingDeck(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDraggingDeck(false);
+            const dropped = Array.from(e.dataTransfer.files);
+            if (dropped.length === 0) return;
+            const pdfFile = dropped.find(
+              (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+            );
+            if (pdfFile) {
+              void handleImportPdf(pdfFile);
+              return;
+            }
+            const imgFiles = dropped.filter((f) => f.type.startsWith('image/'));
+            if (imgFiles.length > 0) {
+              void handleImportSermonImages(imgFiles);
+            }
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Presentation className="h-4 w-4 text-blue-400" />
+                <h2 className="text-base font-semibold text-studio-text">
+                  Slides de Pregação (PDF ou Imagens)
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-studio-muted">
+                Arraste um PDF ou sequência de imagens para cá. Navegue pelas setas ↑/↓ ou pelo Controle Remoto Wi-Fi.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={deckImportProgress !== null}
+                onClick={() => pdfInputRef.current?.click()}
+                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
+              >
+                {deckImportProgress ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FileText className="h-3.5 w-3.5" />
+                )}
+                Importar PDF
+              </button>
+              <button
+                type="button"
+                disabled={deckImportProgress !== null}
+                onClick={() => sermonImagesInputRef.current?.click()}
+                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-3.5 text-xs font-medium text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text disabled:opacity-60"
+              >
+                <ImageIcon className="h-3.5 w-3.5 text-blue-400" />
+                Importar Imagens
+              </button>
+
+              <input
+                ref={pdfInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    void handleImportPdf(f);
+                    e.target.value = '';
+                  }
+                }}
+              />
+              <input
+                ref={sermonImagesInputRef}
+                type="file"
+                multiple
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files && e.target.files.length > 0) {
+                    void handleImportSermonImages(e.target.files);
+                    e.target.value = '';
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+          {deckImportProgress && (
+            <div className="mt-4 rounded-lg border border-blue-500/40 bg-blue-500/10 p-3">
+              <div className="flex items-center justify-between text-xs text-blue-800 dark:text-blue-200">
+                <span>{deckImportProgress.label}</span>
+                <span className="font-mono tabular-nums">
+                  {Math.round(
+                    (deckImportProgress.current / Math.max(1, deckImportProgress.total)) * 100
+                  )}
+                  %
+                </span>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-studio-bg">
+                <div
+                  className="h-full bg-blue-500 transition-all duration-150"
+                  style={{
+                    width: `${Math.round(
+                      (deckImportProgress.current / Math.max(1, deckImportProgress.total)) * 100
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {deckError && <p className="mt-3 text-xs text-rose-400">{deckError}</p>}
+
+          {sermonDecks.length === 0 ? (
+            <div className="mt-4 rounded-lg border border-dashed border-studio-border bg-studio-bg px-5 py-6 text-center text-xs text-studio-muted">
+              Nenhuma apresentação importada ainda. Clique em <strong className="text-studio-text">Importar PDF</strong> ou <strong className="text-studio-text">Importar Imagens</strong> para preparar os slides da mensagem.
+            </div>
+          ) : (
+            <div className="mt-4 space-y-4">
+              {/* Saved Decks Strip */}
+              <div className="flex flex-wrap items-center gap-2">
+                {sortedSermonDecks.map((deck) => {
+                  const selected = activeDeck?.id === deck.id;
+                  const isDeckFav = favoriteDeckSet.has(deck.id);
+                  const isDeckLive =
+                    liveState.content.kind === 'sermon' &&
+                    liveState.content.deckId === deck.id &&
+                    !liveState.logoMode &&
+                    !liveState.countdown.active;
+                  return (
+                    <button
+                      key={deck.id}
+                      type="button"
+                      onClick={() => onSelectDeck(deck.id)}
+                      className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        selected
+                          ? 'border-blue-500 bg-blue-600/15 text-blue-900 dark:text-white'
+                          : 'border-studio-border bg-studio-panel text-studio-body hover:bg-studio-elevated'
+                      }`}
+                    >
+                      {isDeckFav && (
+                        <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
+                      )}
+                      <span className="max-w-[200px] truncate">{deck.name}</span>
+                      <span className="font-mono text-[11px] text-studio-muted tabular-nums">
+                        {deck.slides.length}
+                      </span>
+                      {isDeckLive && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                          No Ar
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Deck Controls + Slide Thumbnail Grid */}
+              {activeDeck && (
+                <div className="rounded-xl border border-studio-border bg-studio-bg p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-studio-text">
+                        {activeDeck.name}
+                      </div>
+                      <div className="text-[11px] text-studio-muted tabular-nums">
+                        {activeDeck.source === 'pdf' ? 'PDF convertido offline' : 'Sequência de imagens'} ·{' '}
+                        {activeDeck.slides.length}{' '}
+                        {activeDeck.slides.length === 1 ? 'slide' : 'slides'}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleSermonDeckFavorite(activeDeck.id)}
+                        title={
+                          favoriteDeckSet.has(activeDeck.id)
+                            ? 'Remover apresentação dos favoritos'
+                            : 'Favoritar esta apresentação'
+                        }
+                        aria-pressed={favoriteDeckSet.has(activeDeck.id)}
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                          favoriteDeckSet.has(activeDeck.id)
+                            ? 'border-amber-500/50 bg-amber-500/15 text-amber-400'
+                            : 'border-studio-border bg-studio-surface text-studio-muted hover:text-amber-500'
+                        }`}
+                      >
+                        <Star
+                          className={`h-3.5 w-3.5 ${
+                            favoriteDeckSet.has(activeDeck.id) ? 'fill-amber-400' : ''
+                          }`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onProjectSermonSlide(activeDeck, 0)}
+                        className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500"
+                      >
+                        <Tv className="h-3.5 w-3.5" />
+                        Iniciar Slide 01
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateSermonDeckFit(
+                            activeDeck.id,
+                            activeDeck.fit === 'cover' ? 'contain' : 'cover'
+                          )
+                        }
+                        className="h-8 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-body hover:text-studio-text"
+                      >
+                        {activeDeck.fit === 'cover' ? 'Preencher' : 'Conter'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onAddSermonDeckToService(activeDeck)}
+                        title="Adicionar apresentação ao roteiro do culto"
+                        className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs text-studio-body hover:text-studio-text"
+                      >
+                        <ListPlus className="h-3.5 w-3.5" />
+                        Roteiro
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteSermonDeck(activeDeck.id)}
+                        title="Excluir apresentação"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-muted hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                    {activeDeck.slides.map((sl, idx) => {
+                      const isLive =
+                        liveState.content.kind === 'sermon' &&
+                        liveState.content.deckId === activeDeck.id &&
+                        liveState.content.slideIndex === idx &&
+                        !liveState.logoMode &&
+                        !liveState.countdown.active;
+                      return (
+                        <SermonSlideThumb
+                          key={sl.id}
+                          mediaId={sl.mediaId}
+                          index={idx}
+                          total={activeDeck.slides.length}
+                          label={sl.label}
+                          fit={activeDeck.fit}
+                          isLive={isLive}
+                          onClick={() => onProjectSermonSlide(activeDeck, idx)}
+                          onMoveLeft={
+                            onReorderSermonSlides
+                              ? () => onReorderSermonSlides(activeDeck.id, idx, idx - 1)
+                              : undefined
+                          }
+                          onMoveRight={
+                            onReorderSermonSlides
+                              ? () => onReorderSermonSlides(activeDeck.id, idx, idx + 1)
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </section>
           </>

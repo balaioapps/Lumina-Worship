@@ -4975,7 +4975,7 @@ function OperatorStudio() {
     { id: 'bible', label: 'Bíblia Sagrada', icon: BookOpen },
     { id: 'emet', label: 'Esboço Emet', icon: FileText },
     { id: 'notices', label: 'Avisos & Palco', icon: Megaphone },
-    { id: 'media', label: 'Mídia & PIX', icon: ImageIcon },
+    { id: 'media', label: 'Mídia, PIX & Insta', icon: ImageIcon },
     { id: 'themes', label: 'Temas & Fundos', icon: Palette },
     { id: 'escalas', label: 'Escalas de Mídia', icon: Users },
     { id: 'dmx', label: 'Iluminação DMX', icon: Lightbulb },

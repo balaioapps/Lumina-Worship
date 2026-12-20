@@ -205,7 +205,7 @@ function normalizeSearchText(raw: string): string {
 export async function searchOfflineBible(
   translation: BibleTranslation,
   query: string,
-  limit = 30
+  limit = 60
 ): Promise<OfflineKeywordResult[]> {
   const needle = normalizeSearchText(query.trim());
   if (needle.length < 3) return [];

@@ -218,7 +218,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
             }`}
           >
             <Film className="h-3.5 w-3.5" />
-            Mídia & PIX
+            Mídia, PIX & Insta
           </button>
           <button
             type="button"

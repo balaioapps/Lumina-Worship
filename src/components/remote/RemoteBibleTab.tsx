@@ -4,14 +4,23 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Hash,
   Loader2,
+  Play,
   Search,
   Split,
   X,
 } from 'lucide-react';
-import { BIBLE_BOOKS, getBibleBookById, parseBibleReference } from '../../data/bibleBooks';
+import {
+  BIBLE_BOOKS,
+  formatBibleReferenceLabel,
+  getBibleBookById,
+  parseBibleReference,
+  parsePendingNumbers,
+} from '../../data/bibleBooks';
 import { BIBLE_TRANSLATIONS } from '../../data/bibleTranslations';
 import { fetchBibleChapter } from '../../data/offlineBible';
+import { getHighlightSegments, normalizeBibleText } from '../../lib/bibleHighlight';
 import type { BibleTranslation, BibleVerse, RemoteCommand, RemoteSnapshot } from '../../types/worship';
 
 interface RemoteBibleTabProps {
@@ -20,14 +29,27 @@ interface RemoteBibleTabProps {
   onProjected?: () => void;
 }
 
-type PickerStep = 'closed' | 'book' | 'chapter' | 'verse';
+type PickerStep = 'closed' | 'quickref' | 'book' | 'chapter' | 'verse';
 
 function normalizeText(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
+  return normalizeBibleText(value);
+}
+
+function renderHighlighted(text: string, query: string) {
+  const segments = getHighlightSegments(text, query);
+  if (segments.length === 1 && !segments[0].match) return text;
+  return segments.map((seg, idx) =>
+    seg.match ? (
+      <mark
+        key={idx}
+        className="rounded bg-blue-500/25 px-0.5 font-semibold text-blue-950 dark:bg-blue-400/30 dark:text-blue-100"
+      >
+        {seg.text}
+      </mark>
+    ) : (
+      <span key={idx}>{seg.text}</span>
+    )
+  );
 }
 
 export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteBibleTabProps) {
@@ -45,10 +67,18 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
   const [bookSearch, setBookSearch] = useState('');
   const [chapterNumInput, setChapterNumInput] = useState('');
   const [verseNumInput, setVerseNumInput] = useState('');
+  const [pendingRef, setPendingRef] = useState<{
+    chapter: number | null;
+    startVerse: number | null;
+  }>({ chapter: null, startVerse: null });
+  const [focusedVerse, setFocusedVerse] = useState<number | null>(null);
+  const [pendingScrollVerse, setPendingScrollVerse] = useState<number | null>(null);
 
   const [quickInput, setQuickInput] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchScope, setSearchScope] = useState<'ALL' | 'AT' | 'NT'>('ALL');
+  const [lastSearchQuery, setLastSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<
     { bookId: number; chapter: number; verse: number; text: string }[] | null
   >(null);
@@ -57,6 +87,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
 
   const selectedBook = getBibleBookById(bookId);
   const parsedQuickRef = useMemo(() => parseBibleReference(quickInput), [quickInput]);
+  const parsedPendingNumbers = useMemo(() => parsePendingNumbers(quickInput), [quickInput]);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,9 +140,46 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
   };
 
   const scrollToVerse = (verseNum: number) => {
-    const el = verseRefs.current.get(verseNum);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFocusedVerse(verseNum);
+    window.requestAnimationFrame(() => {
+      const el = verseRefs.current.get(verseNum);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (pendingScrollVerse === null || verses.length === 0) return;
+    const clamped = Math.max(1, Math.min(pendingScrollVerse, verses[verses.length - 1].verse));
+    scrollToVerse(clamped);
+    setPendingScrollVerse(null);
+  }, [pendingScrollVerse, verses]);
+
+  const openAndFocusRef = (targetBookId: number, targetChapter: number, targetVerse?: number) => {
+    setSearchResults(null);
+    setSearchError(null);
+    setPickerStep('closed');
+    if (targetBookId === bookId && targetChapter === chapter && targetVerse) {
+      scrollToVerse(targetVerse);
+      return;
+    }
+    setBookId(targetBookId);
+    setChapter(targetChapter);
+    if (targetVerse) {
+      setPendingScrollVerse(targetVerse);
+    } else {
+      setFocusedVerse(null);
+    }
+  };
+
+  const handleQuickInputChange = (val: string) => {
+    setQuickInput(val);
+    const nums = parsePendingNumbers(val);
+    if (nums) {
+      setPendingRef({ chapter: nums.chapter, startVerse: nums.startVerse });
+    } else if (!val.trim()) {
+      setPendingRef({ chapter: null, startVerse: null });
     }
   };
 
@@ -124,73 +192,33 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
       return;
     }
 
-    // 1. Direct reference jump (e.g. "Jo 3 16", "Sl 23", "Rm 8:28-30")
+    // 1. Bidirectional reference jump (e.g. "Jo 3 16", "3:16 jo", "Sl 23", "Jó 42:5")
     const parsed = parseBibleReference(q);
     if (parsed) {
-      setSearchResults(null);
-      setSearchError(null);
-      setPickerStep('closed');
-      setBookId(parsed.book.id);
-      setChapter(parsed.chapter);
-      if (parsed.startVerse) {
-        handleProjectVerse(
-          parsed.startVerse,
-          parsed.endVerse ?? parsed.startVerse,
-          parsed.book.id,
-          parsed.chapter
-        );
-      }
+      openAndFocusRef(parsed.book.id, parsed.chapter, parsed.startVerse);
       return;
     }
 
-    // 1b. Relative chapter:verse inside active book (e.g. "3:16" or "3 16")
-    const relMatch = q.match(/^(\d{1,3})\s*[:., ]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?$/);
-    if (relMatch) {
-      const ch = Number(relMatch[1]);
-      const startV = Number(relMatch[2]);
-      const endV = relMatch[3] ? Number(relMatch[3]) : startV;
-      if (ch >= 1 && ch <= selectedBook.chapters && startV >= 1) {
-        setSearchResults(null);
-        setSearchError(null);
-        setPickerStep('closed');
-        setChapter(ch);
-        handleProjectVerse(startV, endV >= startV ? endV : startV, bookId, ch);
-        return;
-      }
+    // 2. Numbers-first input (e.g. "3:16", "23"): arm pendingRef and open Cap./Vers. picker
+    const nums = parsePendingNumbers(q);
+    if (nums) {
+      setPendingRef({ chapter: nums.chapter, startVerse: nums.startVerse });
+      setSearchResults(null);
+      setSearchError(null);
+      setPickerStep('quickref');
+      return;
     }
 
-    // 2. Direct verse or chapter number jump inside active book/chapter
-    if (/^\d+$/.test(q)) {
-      const n = Number(q);
-      if (pickerStep === 'chapter' && n >= 1 && n <= selectedBook.chapters) {
-        setSearchResults(null);
-        setChapter(n);
-        setPickerStep('verse');
-        return;
-      }
-      if (verses.length > 0 && n >= 1 && n <= verses[verses.length - 1].verse) {
-        setSearchResults(null);
-        setPickerStep('closed');
-        scrollToVerse(n);
-        handleProjectVerse(n);
-        return;
-      }
-      if (n >= 1 && n <= selectedBook.chapters) {
-        setSearchResults(null);
-        setPickerStep('closed');
-        setChapter(n);
-        return;
-      }
-    }
-
-    // 3. Keyword search
+    // 3. Keyword search (accent-insensitive)
     if (q.length < 3) {
-      setSearchError('Digite uma referência (ex: Jo 3 16) ou 3+ letras.');
+      setSearchError('Digite uma referência (ex: Jo 3 16, 3:16 jo) ou 3+ letras.');
       return;
     }
 
     setSearching(true);
     setSearchError(null);
+    setSearchScope('ALL');
+    setLastSearchQuery(q);
     setPickerStep('closed');
     try {
       const resp = await fetch(`/api/bible/search/${translation}?q=${encodeURIComponent(q)}`);
@@ -216,19 +244,25 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
     }
   };
 
+  const displayedSearchResults = useMemo(() => {
+    if (!searchResults) return null;
+    if (searchScope === 'ALL') return searchResults;
+    return searchResults.filter((r) => getBibleBookById(r.bookId).testament === searchScope);
+  }, [searchResults, searchScope]);
+
   const liveBible = snapshot?.contentKind === 'bible' ? snapshot.bible : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      {/* Row 1: Instant Reference / Keyword Search Bar */}
+      {/* Row 1: Instant Reference / Numbers-First / Keyword Search Bar */}
       <form onSubmit={(e) => void handleQuickSubmit(e)} className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-subtle" />
           <input
             type="text"
             value={quickInput}
-            onChange={(e) => setQuickInput(e.target.value)}
-            placeholder="Ir direto (Jo 3 16, Sl 23) ou palavra..."
+            onChange={(e) => handleQuickInputChange(e.target.value)}
+            placeholder="Jo 3 16, 3:16 jo, 23 ou palavra..."
             className="h-11 w-full rounded-xl border border-studio-border bg-studio-surface pl-9 pr-8 text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
           />
           {quickInput && (
@@ -237,6 +271,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
               aria-label="Limpar busca"
               onClick={() => {
                 setQuickInput('');
+                setPendingRef({ chapter: null, startVerse: null });
                 setSearchResults(null);
                 setSearchError(null);
               }}
@@ -249,19 +284,70 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
         <button
           type="submit"
           disabled={searching}
-          className="flex h-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50 whitespace-nowrap"
+          className="flex h-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50 whitespace-nowrap"
         >
           {searching ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : parsedQuickRef ? (
-            `Ir ${parsedQuickRef.book.abbrev} ${parsedQuickRef.chapter}${
+            `Abrir ${parsedQuickRef.book.abbrev} ${parsedQuickRef.chapter}${
               parsedQuickRef.startVerse ? `:${parsedQuickRef.startVerse}` : ''
             }`
+          ) : parsedPendingNumbers ? (
+            <>
+              <Hash className="h-3.5 w-3.5" />
+              Livro ({parsedPendingNumbers.chapter}
+              {parsedPendingNumbers.startVerse ? `:${parsedPendingNumbers.startVerse}` : ''})
+            </>
           ) : (
             'Buscar'
           )}
         </button>
       </form>
+
+      {parsedQuickRef && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-500/35 bg-blue-600/10 px-3 py-2 text-xs">
+          <span className="truncate font-semibold text-blue-900 dark:text-blue-200">
+            {formatBibleReferenceLabel(parsedQuickRef)}
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                openAndFocusRef(
+                  parsedQuickRef.book.id,
+                  parsedQuickRef.chapter,
+                  parsedQuickRef.startVerse
+                )
+              }
+              className="h-8 rounded-lg border border-blue-500/40 bg-studio-panel px-2.5 font-semibold text-blue-700 dark:text-blue-200"
+            >
+              Abrir
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                openAndFocusRef(
+                  parsedQuickRef.book.id,
+                  parsedQuickRef.chapter,
+                  parsedQuickRef.startVerse
+                );
+                if (parsedQuickRef.startVerse) {
+                  handleProjectVerse(
+                    parsedQuickRef.startVerse,
+                    parsedQuickRef.endVerse ?? parsedQuickRef.startVerse,
+                    parsedQuickRef.book.id,
+                    parsedQuickRef.chapter
+                  );
+                }
+              }}
+              className="flex h-8 items-center gap-1 rounded-lg bg-blue-600 px-2.5 font-semibold text-white"
+            >
+              <Play className="h-3 w-3 fill-current" />
+              Projetar
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Row 2: Roomy Book/Chapter Navigation + Translation + Auto-Split */}
       <div className="flex flex-wrap items-center gap-2">
@@ -284,7 +370,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
             onClick={() => setPickerStep((prev) => (prev === 'closed' ? 'book' : 'closed'))}
             className={`flex h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-3.5 text-left transition-colors ${
               pickerStep !== 'closed'
-                ? 'border-blue-500 bg-blue-600/20 text-white'
+                ? 'border-blue-500 bg-blue-600/15 text-blue-900 dark:text-white'
                 : 'border-studio-border bg-studio-surface text-studio-text'
             }`}
           >
@@ -347,11 +433,20 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
       {pickerStep !== 'closed' && (
         <div className="flex max-h-[58vh] flex-col overflow-hidden rounded-2xl border border-blue-500/40 bg-studio-panel shadow-xl">
           <div className="flex items-center justify-between gap-2 border-b border-studio-border p-2.5">
-            <div className="grid flex-1 grid-cols-3 gap-1 rounded-lg bg-studio-bg p-1 text-xs">
+            <div className="grid flex-1 grid-cols-4 gap-1 rounded-lg bg-studio-bg p-1 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setPickerStep('quickref')}
+                className={`h-8 rounded-md font-semibold whitespace-nowrap ${
+                  pickerStep === 'quickref' ? 'bg-blue-600 text-white' : 'text-studio-muted'
+                }`}
+              >
+                Cap./Vers.
+              </button>
               <button
                 type="button"
                 onClick={() => setPickerStep('book')}
-                className={`h-8 rounded-md font-semibold ${
+                className={`h-8 rounded-md font-semibold whitespace-nowrap ${
                   pickerStep === 'book' ? 'bg-blue-600 text-white' : 'text-studio-muted'
                 }`}
               >
@@ -360,20 +455,20 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
               <button
                 type="button"
                 onClick={() => setPickerStep('chapter')}
-                className={`h-8 rounded-md font-semibold ${
+                className={`h-8 rounded-md font-semibold whitespace-nowrap ${
                   pickerStep === 'chapter' ? 'bg-blue-600 text-white' : 'text-studio-muted'
                 }`}
               >
-                Capítulo
+                Cap.
               </button>
               <button
                 type="button"
                 onClick={() => setPickerStep('verse')}
-                className={`h-8 rounded-md font-semibold ${
+                className={`h-8 rounded-md font-semibold whitespace-nowrap ${
                   pickerStep === 'verse' ? 'bg-blue-600 text-white' : 'text-studio-muted'
                 }`}
               >
-                Versículo
+                Vers.
               </button>
             </div>
             <button
@@ -385,6 +480,99 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
               <X className="h-4 w-4" />
             </button>
           </div>
+
+          {pickerStep === 'quickref' && (
+            <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+                    Capítulo
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={pendingRef.chapter ?? ''}
+                    onChange={(e) => {
+                      const d = e.target.value.replace(/[^\d]/g, '').slice(0, 3);
+                      const v = d ? Math.min(150, Number(d)) : null;
+                      setPendingRef((p) => ({ ...p, chapter: v && v >= 1 ? v : null }));
+                    }}
+                    placeholder="Ex: 3"
+                    className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-center font-mono text-sm font-bold text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+                    Versículo (opc.)
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={pendingRef.startVerse ?? ''}
+                    onChange={(e) => {
+                      const d = e.target.value.replace(/[^\d]/g, '').slice(0, 3);
+                      const v = d ? Math.min(200, Number(d)) : null;
+                      setPendingRef((p) => ({ ...p, startVerse: v && v >= 1 ? v : null }));
+                    }}
+                    placeholder="Ex: 16"
+                    className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-center font-mono text-sm font-bold text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
+                  />
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1 rounded-lg bg-studio-bg p-1 text-xs">
+                  {(['ALL', 'AT', 'NT'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setTestament(t)}
+                      className={`h-7 rounded px-2.5 font-semibold ${
+                        testament === t ? 'bg-studio-elevated text-studio-text' : 'text-studio-muted'
+                      }`}
+                    >
+                      {t === 'ALL' ? 'Todos' : t}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={bookSearch}
+                  onChange={(e) => setBookSearch(e.target.value)}
+                  placeholder="Filtrar livro..."
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+              <div className="grid min-h-0 flex-1 grid-cols-2 gap-1.5 overflow-y-auto">
+                {filteredBooks.map((b) => {
+                  const compatible = pendingRef.chapter === null || b.chapters >= pendingRef.chapter;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      disabled={!compatible}
+                      onClick={() => {
+                        openAndFocusRef(
+                          b.id,
+                          pendingRef.chapter ?? 1,
+                          pendingRef.startVerse ?? undefined
+                        );
+                      }}
+                      className={`flex min-h-[42px] items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                        !compatible
+                          ? 'bg-studio-bg text-studio-subtle opacity-40'
+                          : 'bg-studio-elevated text-studio-text active:bg-blue-600 active:text-white'
+                      }`}
+                    >
+                      <span className="truncate">{b.name}</span>
+                      <span className="ml-1.5 font-mono text-[10px] opacity-75 tabular-nums">
+                        {!compatible ? `máx.${b.chapters}` : b.chapters}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {pickerStep === 'book' && (
             <div className="flex min-h-0 flex-1 flex-col p-3">
@@ -611,40 +799,73 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
             <div className="p-6 text-center text-xs text-studio-muted">{searchError}</div>
           ) : (
             <div className="divide-y divide-studio-border-subtle">
-              <div className="flex items-center justify-between bg-studio-panel px-4 py-2.5 text-xs text-studio-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-studio-panel px-4 py-2.5 text-xs text-studio-muted">
                 <span>
-                  {searchResults.length} resultado{searchResults.length === 1 ? '' : 's'} para “{quickInput}”
+                  {(displayedSearchResults ?? []).length} resultado
+                  {(displayedSearchResults ?? []).length === 1 ? '' : 's'} para “{lastSearchQuery || quickInput}”
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchResults(null);
-                    setSearchError(null);
-                  }}
-                  className="font-semibold text-blue-400"
-                >
-                  Voltar ao capítulo
-                </button>
-              </div>
-              {searchResults.map((r) => {
-                const b = getBibleBookById(r.bookId);
-                return (
+                <div className="flex items-center gap-1.5">
+                  {(['ALL', 'AT', 'NT'] as const).map((sc) => (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => setSearchScope(sc)}
+                      className={`h-7 rounded-md px-2 text-[11px] font-semibold ${
+                        searchScope === sc
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-studio-bg text-studio-muted'
+                      }`}
+                    >
+                      {sc === 'ALL' ? 'Todos' : sc}
+                    </button>
+                  ))}
                   <button
-                    key={`${r.bookId}-${r.chapter}-${r.verse}`}
                     type="button"
                     onClick={() => {
-                      setBookId(r.bookId);
-                      setChapter(r.chapter);
                       setSearchResults(null);
-                      handleProjectVerse(r.verse, r.verse, r.bookId, r.chapter);
+                      setSearchError(null);
                     }}
-                    className="flex min-h-[60px] w-full flex-col gap-1.5 px-4 py-3.5 text-left text-studio-body transition-colors hover:bg-studio-elevated active:bg-blue-600/25"
+                    className="ml-1 font-semibold text-blue-600 dark:text-blue-400"
                   >
-                    <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
-                      {b.name} {r.chapter}:{r.verse} · {translation}
-                    </span>
-                    <span className="text-[15px] leading-relaxed text-studio-text">{r.text}</span>
+                    Fechar
                   </button>
+                </div>
+              </div>
+              {(displayedSearchResults ?? []).map((r) => {
+                const b = getBibleBookById(r.bookId);
+                return (
+                  <div
+                    key={`${r.bookId}-${r.chapter}-${r.verse}`}
+                    className="flex min-h-[60px] w-full flex-col gap-2 px-4 py-3.5 text-left"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
+                        {b.name} {r.chapter}:{r.verse} · {translation}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openAndFocusRef(r.bookId, r.chapter, r.verse)}
+                          className="h-8 rounded-lg border border-studio-border bg-studio-panel px-2.5 text-xs font-semibold text-studio-text"
+                        >
+                          Abrir
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            openAndFocusRef(r.bookId, r.chapter, r.verse);
+                            handleProjectVerse(r.verse, r.verse, r.bookId, r.chapter);
+                          }}
+                          className="h-8 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white"
+                        >
+                          Projetar
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-[15px] leading-relaxed text-studio-text">
+                      {renderHighlighted(r.text, lastSearchQuery || quickInput)}
+                    </p>
+                  </div>
                 );
               })}
             </div>
@@ -664,6 +885,7 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                 liveBible.bookId === bookId &&
                 liveBible.chapter === chapter &&
                 liveBible.startVerse === v.verse;
+              const isFocused = focusedVerse === v.verse && !isLive;
               return (
                 <button
                   key={v.verse}
@@ -672,24 +894,39 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
                     else verseRefs.current.delete(v.verse);
                   }}
                   type="button"
-                  onClick={() => handleProjectVerse(v.verse)}
+                  onClick={() => {
+                    setFocusedVerse(v.verse);
+                    handleProjectVerse(v.verse);
+                  }}
                   className={`flex min-h-[60px] w-full items-start gap-3.5 px-4 py-3.5 text-left transition-colors active:bg-blue-600/25 ${
-                    isLive ? 'bg-blue-600/20 text-white' : 'text-studio-body hover:bg-studio-elevated'
+                    isLive
+                      ? 'bg-blue-600/15 text-studio-text'
+                      : isFocused
+                        ? 'bg-blue-500/10 text-studio-text ring-1 ring-inset ring-blue-500/60'
+                        : 'text-studio-text hover:bg-studio-elevated'
                   }`}
                 >
                   <span
                     className={`mt-0.5 flex h-7 min-w-[2rem] shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold tabular-nums ${
-                      isLive ? 'bg-blue-600 text-white' : 'bg-studio-bg text-studio-muted'
+                      isLive
+                        ? 'bg-blue-600 text-white'
+                        : isFocused
+                          ? 'bg-blue-500/25 text-blue-800 dark:text-blue-200'
+                          : 'bg-studio-bg text-studio-muted'
                     }`}
                   >
                     {v.verse}
                   </span>
                   <span className="flex-1 text-[15px] leading-relaxed">{v.text}</span>
-                  {isLive && (
+                  {isLive ? (
                     <span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                       No Ar
                     </span>
-                  )}
+                  ) : isFocused ? (
+                    <span className="shrink-0 rounded-md bg-blue-600 px-2 py-1 text-[10px] font-bold text-white">
+                      Projetar
+                    </span>
+                  ) : null}
                 </button>
               );
             })}

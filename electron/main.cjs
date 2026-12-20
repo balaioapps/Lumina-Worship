@@ -462,7 +462,7 @@ async function startEmbeddedServer() {
                   verse: vIdx + 1,
                   text: String(text).trim(),
                 });
-                if (results.length >= 30) break outer;
+                if (results.length >= 60) break outer;
               }
             }
           }
@@ -480,7 +480,7 @@ async function startEmbeddedServer() {
 
     const slug = TRANSLATION_SLUGS[translation];
     try {
-      const url = `https://bolls.life/v2/find/${slug}?search=${encodeURIComponent(q)}&limit=30`;
+      const url = `https://bolls.life/v2/find/${slug}?search=${encodeURIComponent(q)}&limit=60`;
       const upstream = await fetchWithTimeout(url, {
         'User-Agent': 'LuminaWorship/1.0',
         Accept: 'application/json',

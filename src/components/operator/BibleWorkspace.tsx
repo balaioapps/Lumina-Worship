@@ -5,18 +5,27 @@ import {
   ChevronRight,
   Clock,
   Columns2,
+  CornerDownLeft,
   Grid3X3,
   HardDriveDownload,
+  Hash,
   ListPlus,
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
+  Play,
   Search,
   SplitSquareHorizontal,
   Star,
   X,
 } from 'lucide-react';
-import { BIBLE_BOOKS, getBibleBookById, parseBibleReference } from '../../data/bibleBooks';
+import {
+  BIBLE_BOOKS,
+  formatBibleReferenceLabel,
+  getBibleBookById,
+  parseBibleReference,
+  parsePendingNumbers,
+} from '../../data/bibleBooks';
 import {
   BIBLE_TRANSLATIONS,
   EXTRA_BIBLE_TRANSLATIONS,
@@ -29,6 +38,7 @@ import {
   searchOfflineBible,
 } from '../../data/offlineBible';
 import { useFavorites } from '../../hooks/useFavorites';
+import { getHighlightSegments, normalizeBibleText } from '../../lib/bibleHighlight';
 import { splitBibleTextIntoParts } from '../../lib/biblePagination';
 import { OfflineBibleManagerModal } from './OfflineBibleManagerModal';
 import type { BibleTranslation, BibleVerse, LiveOutputState } from '../../types/worship';
@@ -102,12 +112,31 @@ function getDefaultSecondary(primary: BibleTranslation): BibleTranslation {
   return 'NVI';
 }
 
+interface PendingRefState {
+  chapter: number | null;
+  startVerse: number | null;
+  endVerse: number | null;
+}
+
 function normalizeSearch(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
+  return normalizeBibleText(value);
+}
+
+function renderHighlightedText(text: string, query: string) {
+  const segments = getHighlightSegments(text, query);
+  if (segments.length === 1 && !segments[0].match) return text;
+  return segments.map((seg, idx) =>
+    seg.match ? (
+      <mark
+        key={idx}
+        className="rounded bg-blue-500/25 px-0.5 font-semibold text-blue-950 dark:bg-blue-400/30 dark:text-blue-100"
+      >
+        {seg.text}
+      </mark>
+    ) : (
+      <span key={idx}>{seg.text}</span>
+    )
+  );
 }
 
 export function BibleWorkspace({
@@ -136,16 +165,21 @@ export function BibleWorkspace({
   );
   const [bookId, setBookId] = useState<number>(initialSelection?.bookId ?? 19); // Salmos
   const [chapter, setChapter] = useState<number>(initialSelection?.chapter ?? 23);
-  const [navTab, setNavTab] = useState<'books' | 'chapters' | 'favorites'>('books');
+  const [navTab, setNavTab] = useState<'books' | 'quickref' | 'chapters' | 'favorites'>('books');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [verseGridExpanded, setVerseGridExpanded] = useState(false);
   const [testamentFilter, setTestamentFilter] = useState<'ALL' | 'AT' | 'NT' | 'FAV'>('ALL');
   const [bookFilter, setBookFilter] = useState('');
   const [quickQuery, setQuickQuery] = useState('');
   const [chapterFilter, setChapterFilter] = useState('');
-  const [chapterJumpInput, setChapterJumpInput] = useState('');
-  const [verseJumpInput, setVerseJumpInput] = useState('');
   const [chapterGridFilter, setChapterGridFilter] = useState('');
+  const [pendingRef, setPendingRef] = useState<PendingRefState>({
+    chapter: null,
+    startVerse: null,
+    endVerse: null,
+  });
+  const [keywordScope, setKeywordScope] = useState<'ALL' | 'AT' | 'NT'>('ALL');
+  const [lastKeywordQuery, setLastKeywordQuery] = useState('');
 
   const { favorites, toggleBibleBookFavorite, toggleBibleVerseFavorite } = useFavorites();
   const favoriteBookSet = useMemo(() => new Set(favorites.bibleBooks), [favorites.bibleBooks]);
@@ -172,39 +206,23 @@ export function BibleWorkspace({
 
   const verseRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const quickInputRef = useRef<HTMLInputElement | null>(null);
-  const verseJumpInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingChapterInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeBook = useMemo(() => getBibleBookById(bookId), [bookId]);
   const liveParsedRef = useMemo(() => parseBibleReference(quickQuery), [quickQuery]);
-  const liveRelativeRef = useMemo(() => {
-    const t = quickQuery.trim();
-    const cvMatch = t.match(/^(\d{1,3})\s*[:., ]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?$/);
-    if (cvMatch) {
-      const ch = Number(cvMatch[1]);
-      const startV = Number(cvMatch[2]);
-      const endV = cvMatch[3] ? Number(cvMatch[3]) : undefined;
-      if (ch >= 1 && ch <= activeBook.chapters && startV >= 1) {
-        return {
-          book: activeBook,
-          chapter: ch,
-          startVerse: startV,
-          endVerse: endV && endV >= startV ? endV : undefined,
-        };
-      }
+  const livePendingNumbers = useMemo(() => parsePendingNumbers(quickQuery), [quickQuery]);
+
+  const hasPendingRef = pendingRef.chapter !== null;
+  const activePendingSummary = useMemo(() => {
+    if (pendingRef.chapter === null) return null;
+    if (pendingRef.startVerse && pendingRef.endVerse && pendingRef.endVerse > pendingRef.startVerse) {
+      return `Cap. ${pendingRef.chapter}:${pendingRef.startVerse}-${pendingRef.endVerse}`;
     }
-    return null;
-  }, [quickQuery, activeBook]);
-  const liveSingleNumber = useMemo(() => {
-    const t = quickQuery.trim();
-    if (!/^\d{1,3}$/.test(t)) return null;
-    const n = Number(t);
-    if (n < 1) return null;
-    return {
-      num: n,
-      validChapter: n <= activeBook.chapters,
-      validVerse: verses.some((v) => v.verse === n),
-    };
-  }, [quickQuery, activeBook.chapters, verses]);
+    if (pendingRef.startVerse) {
+      return `Cap. ${pendingRef.chapter}:${pendingRef.startVerse}`;
+    }
+    return `Cap. ${pendingRef.chapter}`;
+  }, [pendingRef]);
 
   const recordRecent = useCallback((bId: number, ch: number, verse?: number) => {
     setRecentPassages((prev) => {
@@ -213,12 +231,15 @@ export function BibleWorkspace({
     });
   }, []);
 
-  const scrollToVerse = useCallback((verseNum: number) => {
+  const scrollToVerse = useCallback((verseNum: number, focusElement = false) => {
     setFocusedVerse(verseNum);
     window.requestAnimationFrame(() => {
       const el = verseRefs.current.get(verseNum);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (focusElement) {
+          el.focus({ preventScroll: true });
+        }
       }
     });
   }, []);
@@ -378,7 +399,7 @@ export function BibleWorkspace({
       clampedStart,
       Math.min(pendingVerseAction.endVerse, verses[verses.length - 1].verse)
     );
-    scrollToVerse(clampedStart);
+    scrollToVerse(clampedStart, !pendingVerseAction.project);
     if (pendingVerseAction.project) {
       projectRange(clampedStart, clampedEnd);
     }
@@ -412,12 +433,13 @@ export function BibleWorkspace({
     (parsed: NonNullable<ReturnType<typeof parseBibleReference>>, projectImmediately: boolean) => {
       setKeywordResults(null);
       setChapterFilter('');
+      setError(null);
       const sameChapter = parsed.book.id === bookId && parsed.chapter === chapter;
       recordRecent(parsed.book.id, parsed.chapter, parsed.startVerse);
 
       if (sameChapter && parsed.startVerse) {
         const endV = parsed.endVerse ?? parsed.startVerse;
-        scrollToVerse(parsed.startVerse);
+        scrollToVerse(parsed.startVerse, !projectImmediately);
         if (projectImmediately) {
           projectRange(parsed.startVerse, endV);
         }
@@ -437,6 +459,53 @@ export function BibleWorkspace({
     [bookId, chapter, projectRange, recordRecent, scrollToVerse]
   );
 
+  const handleBookSelection = useCallback(
+    (book: (typeof BIBLE_BOOKS)[number], fromQuickRefTab = false) => {
+      setKeywordResults(null);
+      setError(null);
+      if (pendingRef.chapter !== null) {
+        if (pendingRef.chapter <= book.chapters) {
+          jumpToParsedRef(
+            {
+              book,
+              chapter: pendingRef.chapter,
+              startVerse: pendingRef.startVerse ?? undefined,
+              endVerse: pendingRef.endVerse ?? undefined,
+            },
+            false
+          );
+          if (!fromQuickRefTab) {
+            setPendingRef({ chapter: null, startVerse: null, endVerse: null });
+          }
+          return;
+        }
+        return;
+      }
+
+      setBookId(book.id);
+      setChapter(1);
+      setSelectedRangeStart(null);
+      if (book.chapters > 1 && !fromQuickRefTab) {
+        setNavTab('chapters');
+      }
+    },
+    [jumpToParsedRef, pendingRef]
+  );
+
+  const handleQuickQueryChange = (value: string) => {
+    setQuickQuery(value);
+    const nums = parsePendingNumbers(value);
+    if (nums) {
+      setPendingRef({
+        chapter: nums.chapter,
+        startVerse: nums.startVerse,
+        endVerse: nums.endVerse,
+      });
+    } else if (!value.trim()) {
+      setPendingRef({ chapter: null, startVerse: null, endVerse: null });
+    }
+  };
+
   const handleQuickSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = quickQuery.trim();
@@ -445,54 +514,37 @@ export function BibleWorkspace({
       return;
     }
 
-    // 1. Instant reference parsing (e.g. "Jo 3 16", "Sl 23:1-3", "Rm 8:28")
+    // 1. Bidirectional reference parsing (e.g. "Jo 3 16", "3:16 jo", "Sl 23", "Jó 42:5")
     const parsedRef = parseBibleReference(trimmed);
     if (parsedRef) {
-      jumpToParsedRef(parsedRef, true);
+      jumpToParsedRef(parsedRef, false);
       return;
     }
 
-    // 1b. Relative chapter:verse inside the currently open book (e.g. "3:16" or "3 16")
-    if (liveRelativeRef) {
-      jumpToParsedRef(liveRelativeRef, true);
+    // 2. Numbers-first input (e.g. "3:16", "3 16", "23"): arm pendingRef & open Cap. / Vers. tab
+    const nums = parsePendingNumbers(trimmed);
+    if (nums) {
+      setPendingRef({
+        chapter: nums.chapter,
+        startVerse: nums.startVerse,
+        endVerse: nums.endVerse,
+      });
+      setSidebarOpen(true);
+      setNavTab('quickref');
+      setError(null);
       return;
     }
 
-    // 2. If user typed just a number while reading a chapter (e.g. "16")
-    if (/^\d+$/.test(trimmed)) {
-      const n = Number(trimmed);
-      if (navTab === 'chapters' && n >= 1 && n <= activeBook.chapters) {
-        setKeywordResults(null);
-        setChapter(n);
-        setSelectedRangeStart(null);
-        recordRecent(bookId, n);
-        setQuickQuery('');
-        return;
-      }
-      if (verses.length > 0 && n >= 1 && n <= verses[verses.length - 1].verse) {
-        setKeywordResults(null);
-        scrollToVerse(n);
-        projectRange(n, n);
-        return;
-      }
-      if (n >= 1 && n <= activeBook.chapters) {
-        setKeywordResults(null);
-        setChapter(n);
-        setSelectedRangeStart(null);
-        recordRecent(bookId, n);
-        setQuickQuery('');
-        return;
-      }
-    }
-
-    // 3. Otherwise perform keyword search across the active translation
+    // 3. Keyword search across active translation (accent-insensitive)
     if (trimmed.length < 3) {
-      setError('Digite uma referência (ex: Jo 3 16, Sl 23) ou palavra com 3+ letras.');
+      setError('Digite uma referência (ex: Jo 3 16, 3:16 jo) ou palavra com 3+ letras.');
       return;
     }
 
     setSearchingKeywords(true);
     setError(null);
+    setKeywordScope('ALL');
+    setLastKeywordQuery(trimmed);
     try {
       const offlineReady = await isTranslationOfflineReady(translation);
       if (offlineReady) {
@@ -549,33 +601,9 @@ export function BibleWorkspace({
       const found = verses.find((v) => v.verse === vNum);
       if (found) {
         setChapterFilter('');
-        scrollToVerse(vNum);
-        projectRange(vNum, vNum);
+        scrollToVerse(vNum, true);
       }
     }
-  };
-
-  const handleDirectChapterJump = (e: React.FormEvent) => {
-    e.preventDefault();
-    const n = Number(chapterJumpInput.trim());
-    if (!Number.isInteger(n) || n < 1 || n > activeBook.chapters) return;
-    setKeywordResults(null);
-    setChapter(n);
-    setSelectedRangeStart(null);
-    recordRecent(bookId, n);
-    setChapterJumpInput('');
-    window.requestAnimationFrame(() => verseJumpInputRef.current?.focus());
-  };
-
-  const handleDirectVerseJump = (e: React.FormEvent) => {
-    e.preventDefault();
-    const n = Number(verseJumpInput.trim());
-    const found = verses.find((v) => v.verse === n);
-    if (!found) return;
-    setKeywordResults(null);
-    setVerseJumpInput('');
-    scrollToVerse(n);
-    projectRange(n, n);
   };
 
   const filteredBooks = useMemo(() => {
@@ -598,6 +626,23 @@ export function BibleWorkspace({
       return bFav - aFav;
     });
   }, [testamentFilter, bookFilter, favoriteBookSet]);
+
+  const displayedKeywordResults = useMemo(() => {
+    if (!keywordResults) return null;
+    if (keywordScope === 'ALL') return keywordResults;
+    return keywordResults.filter((res) => getBibleBookById(res.bookId).testament === keywordScope);
+  }, [keywordResults, keywordScope]);
+
+  const keywordCounts = useMemo(() => {
+    if (!keywordResults) return { all: 0, at: 0, nt: 0 };
+    let at = 0;
+    let nt = 0;
+    for (const res of keywordResults) {
+      if (getBibleBookById(res.bookId).testament === 'AT') at++;
+      else nt++;
+    }
+    return { all: keywordResults.length, at, nt };
+  }, [keywordResults]);
 
   const displayedVerses = useMemo(() => {
     const q = normalizeSearch(chapterFilter);
@@ -626,14 +671,14 @@ export function BibleWorkspace({
           onSubmit={handleQuickSearchSubmit}
           className="flex min-w-[260px] flex-1 items-center gap-2"
         >
-          <div className="relative flex-1 max-w-lg">
+          <div className="relative flex-1 max-w-xl">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-subtle" />
             <input
               ref={quickInputRef}
               type="text"
               value={quickQuery}
-              onChange={(e) => setQuickQuery(e.target.value)}
-              placeholder="Ir direto (ex: Jo 3 16, Sl 119 105, Rm 8:28-30) ou buscar palavra..."
+              onChange={(e) => handleQuickQueryChange(e.target.value)}
+              placeholder="Ex: Jo 3 16, 3:16 jo, 23 (capítulo), ou palavra (ex: amor)..."
               className="h-10 w-full rounded-lg border border-studio-border bg-studio-bg pl-9 pr-8 text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
             />
             {quickQuery && (
@@ -643,6 +688,7 @@ export function BibleWorkspace({
                 onClick={() => {
                   setQuickQuery('');
                   setKeywordResults(null);
+                  setPendingRef({ chapter: null, startVerse: null, endVerse: null });
                   setError(null);
                   quickInputRef.current?.focus();
                 }}
@@ -653,54 +699,26 @@ export function BibleWorkspace({
             )}
           </div>
 
-          {liveParsedRef || liveRelativeRef ? (
+          {liveParsedRef ? (
             <button
               type="submit"
-              className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+              className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
             >
-              Ir: {(liveParsedRef ?? liveRelativeRef)!.book.abbrev}{' '}
-              {(liveParsedRef ?? liveRelativeRef)!.chapter}
-              {(liveParsedRef ?? liveRelativeRef)!.startVerse
-                ? `:${(liveParsedRef ?? liveRelativeRef)!.startVerse}${
-                    (liveParsedRef ?? liveRelativeRef)!.endVerse
-                      ? `-${(liveParsedRef ?? liveRelativeRef)!.endVerse}`
-                      : ''
-                  }`
-                : ''}{' '}
-              ↵
+              Abrir {liveParsedRef.book.abbrev} {liveParsedRef.chapter}
+              {liveParsedRef.startVerse
+                ? `:${liveParsedRef.startVerse}${liveParsedRef.endVerse ? `-${liveParsedRef.endVerse}` : ''}`
+                : ''}
+              <CornerDownLeft className="h-3.5 w-3.5" />
             </button>
-          ) : liveSingleNumber && (liveSingleNumber.validChapter || liveSingleNumber.validVerse) ? (
-            <div className="flex shrink-0 items-center gap-1.5">
-              {liveSingleNumber.validChapter && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setKeywordResults(null);
-                    setChapter(liveSingleNumber.num);
-                    setSelectedRangeStart(null);
-                    recordRecent(bookId, liveSingleNumber.num);
-                    setQuickQuery('');
-                  }}
-                  className="flex h-10 items-center whitespace-nowrap rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
-                >
-                  Cap. {liveSingleNumber.num}
-                </button>
-              )}
-              {liveSingleNumber.validVerse && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setKeywordResults(null);
-                    scrollToVerse(liveSingleNumber.num);
-                    projectRange(liveSingleNumber.num, liveSingleNumber.num);
-                    setQuickQuery('');
-                  }}
-                  className="flex h-10 items-center whitespace-nowrap rounded-lg border border-blue-500/50 bg-blue-600/15 px-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600 hover:text-white dark:text-blue-200"
-                >
-                  Vers. {liveSingleNumber.num}
-                </button>
-              )}
-            </div>
+          ) : livePendingNumbers ? (
+            <button
+              type="submit"
+              className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+            >
+              <Hash className="h-3.5 w-3.5" />
+              Escolher livro ({livePendingNumbers.chapter}
+              {livePendingNumbers.startVerse ? `:${livePendingNumbers.startVerse}` : ''})
+            </button>
           ) : (
             <button
               type="submit"
@@ -737,7 +755,7 @@ export function BibleWorkspace({
                   title={tr.full}
                   onClick={() => handleTranslationSwitch(tr.id)}
                   className={`h-7 rounded-md px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    active ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
+                    active ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-studio-text'
                   }`}
                 >
                   {tr.label}
@@ -835,18 +853,100 @@ export function BibleWorkspace({
         </div>
       </div>
 
+      {/* Instant Preview Action Strip when reference or numbers-first is typed */}
+      {(liveParsedRef || (livePendingNumbers && navTab !== 'quickref')) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-500/30 bg-blue-600/10 px-5 py-2 text-xs">
+          {liveParsedRef ? (
+            <>
+              <span className="font-medium text-blue-900 dark:text-blue-200">
+                Referência detectada:{' '}
+                <strong className="font-bold">
+                  {formatBibleReferenceLabel(liveParsedRef)} · {translation}
+                </strong>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => jumpToParsedRef(liveParsedRef, false)}
+                  className="h-8 rounded-md border border-blue-500/40 bg-studio-panel px-3 font-semibold text-blue-700 hover:bg-blue-600/15 dark:text-blue-200"
+                >
+                  Abrir e destacar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => jumpToParsedRef(liveParsedRef, true)}
+                  className="flex h-8 items-center gap-1 rounded-md bg-blue-600 px-3 font-semibold text-white hover:bg-blue-500"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  Projetar agora
+                </button>
+              </div>
+            </>
+          ) : livePendingNumbers ? (
+            <>
+              <span className="font-medium text-blue-900 dark:text-blue-200">
+                Cap./Vers. armado:{' '}
+                <strong className="font-mono font-bold tabular-nums">
+                  {livePendingNumbers.chapter}
+                  {livePendingNumbers.startVerse ? `:${livePendingNumbers.startVerse}` : ''}
+                  {livePendingNumbers.endVerse ? `-${livePendingNumbers.endVerse}` : ''}
+                </strong>{' '}
+                · selecione qualquer livro compatível
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingRef({
+                      chapter: livePendingNumbers.chapter,
+                      startVerse: livePendingNumbers.startVerse,
+                      endVerse: livePendingNumbers.endVerse,
+                    });
+                    setSidebarOpen(true);
+                    setNavTab('quickref');
+                  }}
+                  className="h-8 rounded-md bg-blue-600 px-3 font-semibold text-white hover:bg-blue-500"
+                >
+                  Escolher livro
+                </button>
+                {livePendingNumbers.chapter <= activeBook.chapters && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      jumpToParsedRef(
+                        {
+                          book: activeBook,
+                          chapter: livePendingNumbers.chapter,
+                          startVerse: livePendingNumbers.startVerse ?? undefined,
+                          endVerse: livePendingNumbers.endVerse ?? undefined,
+                        },
+                        false
+                      )
+                    }
+                    className="h-8 rounded-md border border-blue-500/40 bg-studio-panel px-3 font-semibold text-blue-700 hover:bg-blue-600/15 dark:text-blue-200"
+                  >
+                    Abrir em {activeBook.abbrev} {livePendingNumbers.chapter}
+                    {livePendingNumbers.startVerse ? `:${livePendingNumbers.startVerse}` : ''}
+                  </button>
+                )}
+              </div>
+            </>
+          ) : null}
+        </div>
+      )}
+
       {/* Main Spacious 2-Zone Bible Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Collapsible Left Book & Chapter Navigator */}
+        {/* Collapsible Left Book, QuickRef & Chapter Navigator */}
         {sidebarOpen && (
-          <aside className="flex w-[238px] shrink-0 flex-col border-r border-studio-border bg-studio-panel xl:w-[278px]">
-            {/* Navigator Mode Switch: Livros vs Capítulos vs Favoritos */}
+          <aside className="flex w-[262px] shrink-0 flex-col border-r border-studio-border bg-studio-panel xl:w-[300px]">
+            {/* Navigator Mode Switch: Livros | Cap./Vers. | Capítulos | Fav */}
             <div className="border-b border-studio-border p-3">
-              <div className="grid grid-cols-3 gap-1 rounded-lg bg-studio-bg p-1 text-xs">
+              <div className="grid grid-cols-4 gap-1 rounded-lg bg-studio-bg p-1 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setNavTab('books')}
-                  className={`h-8 rounded-md font-semibold transition-colors ${
+                  className={`h-8 rounded-md font-semibold whitespace-nowrap transition-colors ${
                     navTab === 'books'
                       ? 'bg-blue-600 text-white'
                       : 'text-studio-muted hover:text-studio-text'
@@ -856,8 +956,29 @@ export function BibleWorkspace({
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    setNavTab('quickref');
+                    window.requestAnimationFrame(() => pendingChapterInputRef.current?.focus());
+                  }}
+                  title="Digite capítulo e versículo primeiro e depois clique no livro"
+                  className={`relative h-8 rounded-md font-semibold whitespace-nowrap transition-colors ${
+                    navTab === 'quickref'
+                      ? 'bg-blue-600 text-white'
+                      : hasPendingRef
+                        ? 'bg-blue-500/15 text-blue-700 dark:text-blue-200'
+                        : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  Cap./Vers.
+                  {hasPendingRef && navTab !== 'quickref' && (
+                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-blue-500" />
+                  )}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setNavTab('chapters')}
-                  className={`h-8 rounded-md font-semibold transition-colors ${
+                  title={`Grade de capítulos de ${activeBook.name}`}
+                  className={`h-8 rounded-md font-semibold whitespace-nowrap transition-colors ${
                     navTab === 'chapters'
                       ? 'bg-blue-600 text-white'
                       : 'text-studio-muted hover:text-studio-text'
@@ -868,10 +989,10 @@ export function BibleWorkspace({
                 <button
                   type="button"
                   onClick={() => setNavTab('favorites')}
-                  className={`flex h-8 items-center justify-center gap-1 rounded-md font-semibold transition-colors ${
+                  className={`flex h-8 items-center justify-center gap-0.5 rounded-md font-semibold whitespace-nowrap transition-colors ${
                     navTab === 'favorites'
                       ? 'bg-amber-500 text-slate-950'
-                      : 'text-amber-700 dark:text-amber-300/90 hover:text-amber-900 dark:text-amber-200'
+                      : 'text-amber-700 hover:text-amber-900 dark:text-amber-300/90 dark:hover:text-amber-200'
                   }`}
                 >
                   <Star
@@ -891,6 +1012,20 @@ export function BibleWorkspace({
 
               {navTab === 'books' ? (
                 <div className="mt-2.5 space-y-2">
+                  {activePendingSummary && (
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-blue-500/35 bg-blue-600/10 px-2.5 py-1.5 text-[11px] text-blue-800 dark:text-blue-200">
+                      <span className="font-semibold tabular-nums">
+                        Armado: {activePendingSummary}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPendingRef({ chapter: null, startVerse: null, endVerse: null })}
+                        className="font-medium underline-offset-2 hover:underline"
+                      >
+                        Limpar
+                      </button>
+                    </div>
+                  )}
                   <div className="grid grid-cols-4 gap-1 rounded-md bg-studio-bg p-0.5 text-[11px]">
                     {(['ALL', 'AT', 'NT', 'FAV'] as const).map((t) => (
                       <button
@@ -922,8 +1057,164 @@ export function BibleWorkspace({
                       type="text"
                       value={bookFilter}
                       onChange={(e) => setBookFilter(e.target.value)}
-                      placeholder="Filtrar livro (ex: Salmos, Jo)..."
+                      placeholder="Filtrar livro (ex: Salmos, Jó)..."
                       className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 pr-7 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
+                    />
+                    {bookFilter && (
+                      <button
+                        type="button"
+                        aria-label="Limpar filtro de livros"
+                        onClick={() => setBookFilter('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-studio-subtle hover:text-studio-text"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : navTab === 'quickref' ? (
+                <div className="mt-2.5 space-y-2.5">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+                        Capítulo
+                      </span>
+                      <input
+                        ref={pendingChapterInputRef}
+                        type="text"
+                        inputMode="numeric"
+                        value={pendingRef.chapter ?? ''}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 3);
+                          const val = digits ? Math.min(150, Number(digits)) : null;
+                          setPendingRef((prev) => ({
+                            ...prev,
+                            chapter: val && val >= 1 ? val : null,
+                          }));
+                        }}
+                        placeholder="Ex: 3"
+                        className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-2 text-center font-mono text-sm font-bold text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none tabular-nums"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+                        Versículo
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={pendingRef.startVerse ?? ''}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 3);
+                          const val = digits ? Math.min(200, Number(digits)) : null;
+                          setPendingRef((prev) => ({
+                            ...prev,
+                            startVerse: val && val >= 1 ? val : null,
+                            endVerse:
+                              prev.endVerse && val && prev.endVerse < val ? null : prev.endVerse,
+                          }));
+                        }}
+                        placeholder="Ex: 16"
+                        className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-2 text-center font-mono text-sm font-bold text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none tabular-nums"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+                        Até (opc.)
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={pendingRef.endVerse ?? ''}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 3);
+                          const val = digits ? Math.min(200, Number(digits)) : null;
+                          setPendingRef((prev) => ({
+                            ...prev,
+                            endVerse: val && val >= 1 ? val : null,
+                          }));
+                        }}
+                        placeholder="—"
+                        className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-2 text-center font-mono text-sm font-bold text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none tabular-nums"
+                      />
+                    </label>
+                  </div>
+
+                  {activePendingSummary ? (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-blue-500/35 bg-blue-600/10 px-2.5 py-2 text-[11px] text-blue-900 dark:text-blue-200">
+                      <span className="font-semibold tabular-nums">
+                        Pendente: {activePendingSummary}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {pendingRef.chapter !== null && pendingRef.chapter <= activeBook.chapters && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              jumpToParsedRef(
+                                {
+                                  book: activeBook,
+                                  chapter: pendingRef.chapter!,
+                                  startVerse: pendingRef.startVerse ?? undefined,
+                                  endVerse: pendingRef.endVerse ?? undefined,
+                                },
+                                false
+                              )
+                            }
+                            className="font-bold text-blue-700 hover:underline dark:text-blue-300"
+                          >
+                            Em {activeBook.abbrev}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingRef({ chapter: null, startVerse: null, endVerse: null })
+                          }
+                          className="text-studio-muted hover:text-studio-text"
+                        >
+                          Limpar
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] leading-snug text-studio-muted">
+                      Digite o capítulo e o versículo primeiro. Depois clique em qualquer livro abaixo para abrir e destacar.
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-4 gap-1 rounded-md bg-studio-bg p-0.5 text-[11px]">
+                    {(['ALL', 'AT', 'NT', 'FAV'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTestamentFilter(t)}
+                        className={`flex h-7 items-center justify-center gap-0.5 rounded font-medium transition-colors ${
+                          testamentFilter === t
+                            ? t === 'FAV'
+                              ? 'bg-amber-500/25 text-amber-900 dark:text-amber-200'
+                              : 'bg-studio-elevated text-studio-text'
+                            : 'text-studio-muted hover:text-studio-text'
+                        }`}
+                      >
+                        {t === 'FAV' ? (
+                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                        ) : t === 'ALL' ? (
+                          'Todos'
+                        ) : t === 'AT' ? (
+                          'Antigo'
+                        ) : (
+                          'Novo'
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={bookFilter}
+                      onChange={(e) => setBookFilter(e.target.value)}
+                      placeholder="Filtrar livro compatível..."
+                      className="h-8 w-full rounded-lg border border-studio-border bg-studio-bg px-2.5 pr-7 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                     />
                     {bookFilter && (
                       <button
@@ -949,7 +1240,7 @@ export function BibleWorkspace({
                     <button
                       type="button"
                       onClick={() => setNavTab('books')}
-                      className="shrink-0 text-xs font-medium text-blue-400 hover:text-blue-700 dark:text-blue-300"
+                      className="shrink-0 text-xs font-medium text-blue-600 hover:underline dark:text-blue-300"
                     >
                       Trocar livro
                     </button>
@@ -995,8 +1286,8 @@ export function BibleWorkspace({
               )}
             </div>
 
-            {/* Book List, Chapter Grid, or Favorites */}
-            {navTab === 'books' ? (
+            {/* Book List, QuickRef Book Picker, Chapter Grid, or Favorites */}
+            {navTab === 'books' || navTab === 'quickref' ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
                 {filteredBooks.length === 0 ? (
                   <div className="p-5 text-center text-xs text-studio-muted">
@@ -1009,36 +1300,33 @@ export function BibleWorkspace({
                     {filteredBooks.map((book) => {
                       const active = book.id === bookId;
                       const isFav = favoriteBookSet.has(book.id);
+                      const isCompatible =
+                        pendingRef.chapter === null || book.chapters >= pendingRef.chapter;
+                      const fromQuickRef = navTab === 'quickref';
                       return (
                         <div
                           key={book.id}
                           role="button"
-                          tabIndex={0}
+                          tabIndex={isCompatible ? 0 : -1}
+                          aria-disabled={!isCompatible}
                           onClick={() => {
-                            setKeywordResults(null);
-                            setBookId(book.id);
-                            setChapter(1);
-                            setSelectedRangeStart(null);
-                            if (book.chapters > 1) {
-                              setNavTab('chapters');
-                            }
+                            if (isCompatible) handleBookSelection(book, fromQuickRef);
                           }}
                           onKeyDown={(e) => {
+                            if (!isCompatible) return;
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
-                              setKeywordResults(null);
-                              setBookId(book.id);
-                              setChapter(1);
-                              setSelectedRangeStart(null);
-                              if (book.chapters > 1) {
-                                setNavTab('chapters');
-                              }
+                              handleBookSelection(book, fromQuickRef);
                             }
                           }}
-                          className={`group flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
-                            active
-                              ? 'bg-blue-600/20 font-semibold text-blue-800 dark:text-blue-200 ring-1 ring-inset ring-blue-500/40'
-                              : 'text-studio-body hover:bg-studio-hover hover:text-studio-text'
+                          className={`group flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
+                            !isCompatible
+                              ? 'cursor-not-allowed opacity-40'
+                              : active
+                                ? 'cursor-pointer bg-blue-600/20 font-semibold text-blue-800 ring-1 ring-inset ring-blue-500/40 dark:text-blue-200'
+                                : pendingRef.chapter !== null && fromQuickRef
+                                  ? 'cursor-pointer text-studio-text hover:bg-blue-600/15 hover:text-blue-900 dark:hover:text-blue-100'
+                                  : 'cursor-pointer text-studio-body hover:bg-studio-hover hover:text-studio-text'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2">
@@ -1054,7 +1342,7 @@ export function BibleWorkspace({
                               className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-opacity ${
                                 isFav
                                   ? 'text-amber-400 opacity-100'
-                                  : 'text-studio-subtle opacity-0 hover:text-amber-700 dark:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                                  : 'text-studio-subtle opacity-0 hover:text-amber-500 group-hover:opacity-100 focus:opacity-100'
                               }`}
                             >
                               <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
@@ -1064,8 +1352,12 @@ export function BibleWorkspace({
                             </span>
                             <span className="truncate">{book.name}</span>
                           </span>
-                          <span className="ml-2 shrink-0 font-mono text-[11px] text-studio-subtle tabular-nums">
-                            {book.chapters}
+                          <span className="ml-2 shrink-0 font-mono text-[10px] text-studio-subtle tabular-nums">
+                            {!isCompatible
+                              ? `máx. ${book.chapters}`
+                              : pendingRef.chapter !== null && fromQuickRef
+                                ? `${pendingRef.chapter}${pendingRef.startVerse ? `:${pendingRef.startVerse}` : ''}`
+                                : book.chapters}
                           </span>
                         </div>
                       );
@@ -1269,9 +1561,13 @@ export function BibleWorkspace({
               <BookOpen className="h-4 w-4 shrink-0 text-blue-400" />
 
               {keywordResults !== null ? (
-                <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-studio-text">
-                    Resultados para “{quickQuery}” ({keywordResults.length})
+                    “{lastKeywordQuery || quickQuery}”
+                  </span>
+                  <span className="font-mono text-xs text-studio-muted tabular-nums">
+                    · {(displayedKeywordResults ?? []).length}{' '}
+                    {(displayedKeywordResults ?? []).length === 1 ? 'resultado' : 'resultados'}
                   </span>
                 </div>
               ) : (
@@ -1292,7 +1588,7 @@ export function BibleWorkspace({
                       setSidebarOpen(true);
                       setNavTab('chapters');
                     }}
-                    className="rounded-md bg-studio-elevated px-2 py-0.5 font-mono text-sm font-bold text-blue-300 transition-colors hover:bg-blue-600 hover:text-white tabular-nums"
+                    className="rounded-md bg-studio-elevated px-2 py-0.5 font-mono text-sm font-bold text-blue-700 transition-colors hover:bg-blue-600 hover:text-white dark:text-blue-300 tabular-nums"
                   >
                     {chapter}
                   </button>
@@ -1332,45 +1628,45 @@ export function BibleWorkspace({
               )}
             </div>
 
-            {keywordResults === null && (
-              <div className="flex flex-wrap items-center gap-2">
-                {/* Direct numeric Chapter jump */}
-                <form
-                  onSubmit={handleDirectChapterJump}
-                  className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2 py-0.5"
-                >
-                  <span className="text-[11px] font-medium text-studio-muted">Cap.</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={chapterJumpInput}
-                    onChange={(e) => setChapterJumpInput(e.target.value.replace(/[^\d]/g, ''))}
-                    placeholder={String(chapter)}
-                    aria-label="Ir para o capítulo"
-                    title={`Digite o capítulo (1–${activeBook.chapters}) e pressione Enter`}
-                    className="h-7 w-11 bg-transparent text-center font-mono text-xs font-semibold text-studio-text placeholder-studio-subtle focus:outline-none tabular-nums"
-                  />
-                </form>
-
-                {/* Direct numeric Verse jump */}
-                {verses.length > 0 && (
-                  <form
-                    onSubmit={handleDirectVerseJump}
-                    className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2 py-0.5"
+            {keywordResults !== null ? (
+              <div className="flex items-center gap-1 rounded-lg bg-studio-bg p-1 text-xs">
+                {(
+                  [
+                    { id: 'ALL', label: `Todos (${keywordCounts.all})` },
+                    { id: 'AT', label: `AT (${keywordCounts.at})` },
+                    { id: 'NT', label: `NT (${keywordCounts.nt})` },
+                  ] as const
+                ).map((scope) => (
+                  <button
+                    key={scope.id}
+                    type="button"
+                    aria-pressed={keywordScope === scope.id}
+                    onClick={() => setKeywordScope(scope.id)}
+                    className={`h-7 rounded-md px-2.5 font-semibold tabular-nums transition-colors ${
+                      keywordScope === scope.id
+                        ? 'bg-blue-600 text-white'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
                   >
-                    <span className="text-[11px] font-medium text-studio-muted">Vers.</span>
-                    <input
-                      ref={verseJumpInputRef}
-                      type="text"
-                      inputMode="numeric"
-                      value={verseJumpInput}
-                      onChange={(e) => setVerseJumpInput(e.target.value.replace(/[^\d]/g, ''))}
-                      placeholder="1"
-                      aria-label="Ir para o versículo"
-                      title={`Digite o versículo (1–${verses[verses.length - 1].verse}) e pressione Enter`}
-                      className="h-7 w-11 bg-transparent text-center font-mono text-xs font-semibold text-studio-text placeholder-studio-subtle focus:outline-none tabular-nums"
-                    />
-                  </form>
+                    {scope.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {!sidebarOpen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSidebarOpen(true);
+                      setNavTab('quickref');
+                      window.requestAnimationFrame(() => pendingChapterInputRef.current?.focus());
+                    }}
+                    className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-500/40 bg-blue-600/10 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-600/20 dark:text-blue-200"
+                  >
+                    <Hash className="h-3.5 w-3.5" />
+                    Cap./Vers.
+                  </button>
                 )}
 
                 {verses.length > 0 && (
@@ -1381,7 +1677,7 @@ export function BibleWorkspace({
                         value={chapterFilter}
                         onChange={(e) => setChapterFilter(e.target.value)}
                         onKeyDown={handleChapterFilterKeyDown}
-                        placeholder="Filtrar texto no capítulo..."
+                        placeholder="Filtrar no capítulo..."
                         className="h-8 w-44 rounded-lg border border-studio-border bg-studio-bg px-2.5 pr-7 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                       />
                       {chapterFilter && (
@@ -1489,26 +1785,66 @@ export function BibleWorkspace({
 
             {!loading && keywordResults !== null && (
               <div className="space-y-2.5">
-                {keywordResults.length === 0 ? (
-                  <div className="p-10 text-center text-sm text-studio-subtle">
-                    Nenhum versículo encontrado para essa palavra.
+                {(displayedKeywordResults ?? []).length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-studio-border bg-studio-surface p-10 text-center">
+                    <p className="text-sm text-studio-muted">
+                      {keywordResults.length === 0
+                        ? `Nenhum versículo encontrado para “${lastKeywordQuery || quickQuery}”.`
+                        : `Nenhum resultado no ${keywordScope === 'AT' ? 'Antigo' : 'Novo'} Testamento.`}
+                    </p>
+                    {keywordResults.length === 0 && canManageOffline && (
+                      <button
+                        type="button"
+                        onClick={() => setOfflineModalOpen(true)}
+                        className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-panel px-3.5 text-xs font-semibold text-studio-text hover:border-blue-500/50"
+                      >
+                        <HardDriveDownload className="h-3.5 w-3.5 text-blue-500" />
+                        Baixar {translation} para busca offline completa
+                      </button>
+                    )}
                   </div>
                 ) : (
-                  keywordResults.map((res, idx) => {
+                  (displayedKeywordResults ?? []).map((res, idx) => {
                     const b = getBibleBookById(res.bookId);
                     return (
                       <div
                         key={`${res.bookId}-${res.chapter}-${res.verse}-${idx}`}
-                        className="group flex flex-col gap-2 rounded-xl border border-studio-border-subtle bg-studio-surface p-4 transition-colors hover:border-blue-500/50 hover:bg-studio-hover"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setKeywordResults(null);
+                          setBookId(res.bookId);
+                          setChapter(res.chapter);
+                          setPendingVerseAction({
+                            startVerse: res.verse,
+                            endVerse: res.verse,
+                            project: false,
+                          });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setKeywordResults(null);
+                            setBookId(res.bookId);
+                            setChapter(res.chapter);
+                            setPendingVerseAction({
+                              startVerse: res.verse,
+                              endVerse: res.verse,
+                              project: e.key === 'Enter',
+                            });
+                          }
+                        }}
+                        className="group flex cursor-pointer flex-col gap-2 rounded-xl border border-studio-border-subtle bg-studio-surface p-4 transition-colors hover:border-blue-500/50 hover:bg-studio-hover"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-blue-400">
+                          <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
                             {b.name} {res.chapter}:{res.verse} · {translation}
                           </span>
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setKeywordResults(null);
                                 setBookId(res.bookId);
                                 setChapter(res.chapter);
@@ -1518,13 +1854,14 @@ export function BibleWorkspace({
                                   project: false,
                                 });
                               }}
-                              className="rounded-md border border-studio-border bg-studio-panel px-2.5 py-1 text-[11px] font-medium text-studio-body hover:text-studio-text"
+                              className="h-8 rounded-md border border-studio-border bg-studio-panel px-2.5 text-xs font-medium text-studio-body hover:text-studio-text"
                             >
-                              Abrir capítulo
+                              Abrir
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 onProjectBible({
                                   translation,
                                   bookId: res.bookId,
@@ -1536,13 +1873,15 @@ export function BibleWorkspace({
                                   nextPreview: null,
                                 });
                               }}
-                              className="rounded-md bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-500"
+                              className="h-8 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500"
                             >
                               Projetar
                             </button>
                           </div>
                         </div>
-                        <p className="text-[15px] leading-relaxed text-studio-body">{res.text}</p>
+                        <p className="text-[15px] leading-relaxed text-studio-text">
+                          {renderHighlightedText(res.text, lastKeywordQuery || quickQuery)}
+                        </p>
                       </div>
                     );
                   })
@@ -1557,7 +1896,7 @@ export function BibleWorkspace({
                     Nenhum versículo corresponde a “{chapterFilter}” neste capítulo.
                   </div>
                 ) : (
-                  displayedVerses.map((v) => {
+                  displayedVerses.map((v, idx) => {
                     const isLive =
                       liveBible !== null &&
                       liveBible.bookId === bookId &&
@@ -1590,14 +1929,20 @@ export function BibleWorkspace({
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
                             handleVerseClick(v, e.shiftKey);
+                          } else if (e.key === 'ArrowDown' && idx < displayedVerses.length - 1) {
+                            e.preventDefault();
+                            scrollToVerse(displayedVerses[idx + 1].verse, true);
+                          } else if (e.key === 'ArrowUp' && idx > 0) {
+                            e.preventDefault();
+                            scrollToVerse(displayedVerses[idx - 1].verse, true);
                           }
                         }}
-                        className={`group flex cursor-pointer items-start gap-4 rounded-xl border px-4 py-3.5 text-left transition-all ${
+                        className={`group flex cursor-pointer items-start gap-4 rounded-xl border px-4 py-3.5 text-left transition-all focus:outline-none ${
                           isLive
-                            ? 'border-blue-500 bg-blue-600/20 text-white shadow-sm shadow-blue-950/50'
+                            ? 'border-blue-500 bg-blue-600/15 text-studio-text shadow-sm'
                             : isFocused
-                              ? 'border-blue-400/70 bg-blue-500/12 text-white'
-                              : 'border-studio-border-subtle bg-studio-surface text-studio-body hover:border-studio-muted/50 hover:bg-studio-hover'
+                              ? 'border-blue-500 bg-blue-500/10 text-studio-text ring-2 ring-blue-500/35'
+                              : 'border-studio-border-subtle bg-studio-surface text-studio-text hover:border-studio-muted/50 hover:bg-studio-hover'
                         }`}
                       >
                         <span
@@ -1613,10 +1958,14 @@ export function BibleWorkspace({
                         </span>
 
                         <div className="min-w-0 flex-1 space-y-2">
-                          <p className="text-[15px] leading-relaxed">{v.text}</p>
+                          <p className="text-[15px] leading-relaxed">
+                            {chapterFilter && !/^\d+$/.test(chapterFilter.trim())
+                              ? renderHighlightedText(v.text, chapterFilter)
+                              : v.text}
+                          </p>
                           {secText && (
-                            <p className="border-t border-white/10 pt-2 text-[13px] leading-relaxed text-studio-muted">
-                              <span className="mr-1.5 font-mono text-[11px] font-bold uppercase text-blue-400">
+                            <p className="border-t border-studio-border pt-2 text-[13px] leading-relaxed text-studio-muted">
+                              <span className="mr-1.5 font-mono text-[11px] font-bold uppercase text-blue-600 dark:text-blue-400">
                                 {secondaryTranslation}
                               </span>
                               {secText}
@@ -1625,7 +1974,20 @@ export function BibleWorkspace({
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-                          {!isLive && splitCount > 1 && (
+                          {isFocused && !isLive && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                projectRange(v.verse, v.verse);
+                              }}
+                              className="flex h-8 items-center gap-1 rounded-md bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-500"
+                            >
+                              <Play className="h-3 w-3 fill-current" />
+                              Projetar
+                            </button>
+                          )}
+                          {!isLive && !isFocused && splitCount > 1 && (
                             <span className="font-mono text-[11px] text-studio-muted tabular-nums whitespace-nowrap">
                               {splitCount} slides
                             </span>

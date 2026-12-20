@@ -88,24 +88,24 @@ export interface ParsedBibleReference {
   endVerse?: number;
 }
 
-/**
- * Parses fast Brazilian church scripture shorthand:
- * "Jo 3 16", "Sl 23", "Rm 8:28-30", "1Co 13 4", "Filipenses 4:13"
- */
-export function parseBibleReference(input: string): ParsedBibleReference | null {
-  const cleaned = stripAccents(input);
-  if (!cleaned) return null;
+export interface PendingBibleNumbers {
+  chapter: number;
+  startVerse: number | null;
+  endVerse: number | null;
+}
 
-  const match = cleaned.match(/^([1-3]?\s?[a-z]+)\s+(\d+)(?:[:.\s]+(\d+)(?:\s*[-–]\s*(\d+))?)?$/);
-  if (!match) return null;
+function findBibleBook(rawBookQuery: string): BibleBook | null {
+  const rawCompact = rawBookQuery.toLowerCase().replace(/\s+/g, '').trim();
+  // Explicitly disambiguate accented "jó" (Job) from unaccented "jo" (João)
+  if (rawCompact === 'jó') {
+    return BIBLE_BOOKS.find((b) => b.id === 18) ?? null;
+  }
 
-  const bookQuery = match[1].replace(/\s+/g, ' ').trim();
+  const bookQuery = stripAccents(rawBookQuery).replace(/\s+/g, ' ').trim();
   const bookCompact = bookQuery.replace(/\s+/g, '');
-  const chapter = Number(match[2]);
-  const startVerse = match[3] ? Number(match[3]) : undefined;
-  const endVerse = match[4] ? Number(match[4]) : undefined;
+  if (!bookQuery) return null;
 
-  const book =
+  return (
     BIBLE_BOOKS.find(
       (b) =>
         b.aliases.includes(bookQuery) ||
@@ -116,15 +116,106 @@ export function parseBibleReference(input: string): ParsedBibleReference | null 
       (b) =>
         stripAccents(b.name).startsWith(bookQuery) ||
         b.aliases.some((a) => a.startsWith(bookCompact))
-    );
-
-  if (!book) return null;
-  if (chapter < 1 || chapter > book.chapters) return null;
-
-  return {
-    book,
-    chapter,
-    startVerse,
-    endVerse: endVerse && startVerse && endVerse >= startVerse ? endVerse : undefined,
-  };
+    ) ??
+    null
+  );
 }
+
+/**
+ * Parses standalone chapter/verse input when user types numbers first:
+ * "23", "3:16", "3 16", "3.16", "3,16", "3:16-18"
+ */
+export function parsePendingNumbers(input: string): PendingBibleNumbers | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  const match = trimmed.match(/^(\d{1,3})(?:[:.,\s]+(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?$/);
+  if (!match) return null;
+
+  const chapter = Number(match[1]);
+  if (!Number.isFinite(chapter) || chapter < 1 || chapter > 150) return null;
+
+  const startVerse = match[2] ? Number(match[2]) : null;
+  const rawEndVerse = match[3] ? Number(match[3]) : null;
+  if (startVerse !== null && (!Number.isFinite(startVerse) || startVerse < 1 || startVerse > 200)) {
+    return null;
+  }
+  const endVerse =
+    rawEndVerse !== null &&
+    startVerse !== null &&
+    Number.isFinite(rawEndVerse) &&
+    rawEndVerse >= startVerse &&
+    rawEndVerse <= 200
+      ? rawEndVerse
+      : null;
+
+  return { chapter, startVerse, endVerse };
+}
+
+/**
+ * Parses fast Brazilian church scripture shorthand in both directions:
+ * Book-first: "Jo 3 16", "Jó 42:5", "Sl 23", "Rm 8:28-30", "1Co 13 4", "Filipenses 4:13"
+ * Numbers-first: "3:16 jo", "3 16 jo", "23 sl", "8:28-30 rm", "13 4 1co"
+ */
+export function parseBibleReference(input: string): ParsedBibleReference | null {
+  const trimmed = input.trim().toLowerCase();
+  if (!trimmed) return null;
+
+  // 1) Book-first: "jo 3:16-18", "1 co 13 4", "jó 42"
+  const forwardMatch = trimmed.match(
+    /^([1-3]?\s?[a-zà-öø-ÿ]+)\s+(\d{1,3})(?:[:.,\s]+(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?$/i
+  );
+  if (forwardMatch) {
+    const book = findBibleBook(forwardMatch[1]);
+    const chapter = Number(forwardMatch[2]);
+    const startVerse = forwardMatch[3] ? Number(forwardMatch[3]) : undefined;
+    const endVerse = forwardMatch[4] ? Number(forwardMatch[4]) : undefined;
+
+    if (book && chapter >= 1 && chapter <= book.chapters) {
+      return {
+        book,
+        chapter,
+        startVerse,
+        endVerse: endVerse && startVerse && endVerse >= startVerse ? endVerse : undefined,
+      };
+    }
+  }
+
+  // 2) Numbers-first: "3:16 jo", "3 16 jo", "23 sl", "3:16-18 jó"
+  const reverseMatch = trimmed.match(
+    /^(\d{1,3})(?:[:.,\s]+(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?\s+([1-3]?\s?[a-zà-öø-ÿ]+)$/i
+  );
+  if (reverseMatch) {
+    const chapter = Number(reverseMatch[1]);
+    const startVerse = reverseMatch[2] ? Number(reverseMatch[2]) : undefined;
+    const endVerse = reverseMatch[3] ? Number(reverseMatch[3]) : undefined;
+    const book = findBibleBook(reverseMatch[4]);
+
+    if (book && chapter >= 1 && chapter <= book.chapters) {
+      return {
+        book,
+        chapter,
+        startVerse,
+        endVerse: endVerse && startVerse && endVerse >= startVerse ? endVerse : undefined,
+      };
+    }
+  }
+
+  return null;
+}
+
+export function formatBibleReferenceLabel(ref: {
+  book: BibleBook;
+  chapter: number;
+  startVerse?: number | null;
+  endVerse?: number | null;
+}): string {
+  if (ref.startVerse && ref.endVerse && ref.endVerse > ref.startVerse) {
+    return `${ref.book.name} ${ref.chapter}:${ref.startVerse}-${ref.endVerse}`;
+  }
+  if (ref.startVerse) {
+    return `${ref.book.name} ${ref.chapter}:${ref.startVerse}`;
+  }
+  return `${ref.book.name} ${ref.chapter}`;
+}
+
