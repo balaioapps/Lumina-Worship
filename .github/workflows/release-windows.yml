@@ -65,6 +65,64 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Garantir ícone oficial do Lumina (.ico e .png)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "electron/assets" | Out-Null
+          if (-not (Test-Path "electron/assets/icon.png") -and (Test-Path "public/pwa-512x512.png")) {
+            Copy-Item "public/pwa-512x512.png" "electron/assets/icon.png" -Force
+          }
+          if (-not (Test-Path "electron/assets/icon.ico")) {
+            if (-not (Test-Path "electron/assets/icon.png")) {
+              throw "Nenhum ícone PNG encontrado (electron/assets/icon.png ou public/pwa-512x512.png)."
+            }
+            Add-Type -AssemblyName System.Drawing
+            $src = [System.Drawing.Image]::FromFile((Resolve-Path "electron/assets/icon.png").Path)
+            $sizes = @(16, 24, 32, 48, 64, 128, 256)
+            $pngBlobs = @()
+            foreach ($s in $sizes) {
+              $bmp = New-Object System.Drawing.Bitmap($s, $s)
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+              $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+              $g.Clear([System.Drawing.Color]::Transparent)
+              $g.DrawImage($src, 0, 0, $s, $s)
+              $g.Dispose()
+              $ms = New-Object System.IO.MemoryStream
+              $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+              $pngBlobs += ,$ms.ToArray()
+              $ms.Dispose()
+              $bmp.Dispose()
+            }
+            $src.Dispose()
+            $fs = [System.IO.File]::Create("electron/assets/icon.ico")
+            $bw = New-Object System.IO.BinaryWriter($fs)
+            $bw.Write([uint16]0)
+            $bw.Write([uint16]1)
+            $bw.Write([uint16]$sizes.Count)
+            $offset = 6 + (16 * $sizes.Count)
+            for ($i = 0; $i -lt $sizes.Count; $i++) {
+              $dim = if ($sizes[$i] -ge 256) { 0 } else { $sizes[$i] }
+              $bytes = $pngBlobs[$i]
+              $bw.Write([byte]$dim)
+              $bw.Write([byte]$dim)
+              $bw.Write([byte]0)
+              $bw.Write([byte]0)
+              $bw.Write([uint16]1)
+              $bw.Write([uint16]32)
+              $bw.Write([uint32]$bytes.Length)
+              $bw.Write([uint32]$offset)
+              $offset += $bytes.Length
+            }
+            foreach ($bytes in $pngBlobs) {
+              $bw.Write($bytes)
+            }
+            $bw.Close()
+            $fs.Close()
+          }
+          Write-Host "Ícones prontos:"
+          Get-ChildItem "electron/assets" | Format-Table Name, Length
+
       - name: Gerar instalador .exe e publicar Release no GitHub
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

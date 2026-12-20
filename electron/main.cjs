@@ -1401,7 +1401,9 @@ function openOutputWindow(kind, requestedDisplayId) {
     return getOutputStatus();
   }
 
-  const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
+  const iconPath = fs.existsSync(path.join(__dirname, 'assets', 'icon.png'))
+    ? path.join(__dirname, 'assets', 'icon.png')
+    : path.join(__dirname, '..', 'dist', 'pwa-512x512.png');
   const win = new BrowserWindow({
     x,
     y,
@@ -1483,7 +1485,9 @@ function closeOutputWindow(kind) {
 function createMainWindow() {
   const primary = screen.getPrimaryDisplay();
   const { width, height } = primary.workAreaSize;
-  const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
+  const iconPath = fs.existsSync(path.join(__dirname, 'assets', 'icon.png'))
+    ? path.join(__dirname, 'assets', 'icon.png')
+    : path.join(__dirname, '..', 'dist', 'pwa-512x512.png');
 
   mainWindow = new BrowserWindow({
     width: Math.min(1480, width),

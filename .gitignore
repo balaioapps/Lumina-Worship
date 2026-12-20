@@ -1,7 +1,5 @@
 node_modules/
-build/*
-!build/icon.png
-!build/icon.ico
+build/
 dist/
 coverage/
 .DS_Store
