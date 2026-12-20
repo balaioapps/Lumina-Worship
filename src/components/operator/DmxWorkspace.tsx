@@ -424,7 +424,7 @@ export function DmxWorkspace({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border bg-studio-panel px-6 py-3">
         <div className="flex flex-wrap items-center gap-3">
           {/* Protocol / Driver Selector */}
-          <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
+          <div className="flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
             <button
               type="button"
               onClick={() => {
@@ -492,7 +492,7 @@ export function DmxWorkspace({
         </div>
 
         {/* Sub-tabs for DMX Workspace Navigation */}
-        <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
+        <div className="flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
           <button
             type="button"
             onClick={() => setActiveSubTab('live')}
@@ -552,13 +552,14 @@ export function DmxWorkspace({
           <button
             type="button"
             onClick={() => setActiveSubTab('export')}
-            className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
               activeSubTab === 'export'
                 ? 'bg-blue-600 text-white'
                 : 'text-studio-muted hover:text-studio-text'
             }`}
           >
-            Exportar / IA
+            <Upload className="h-3.5 w-3.5" />
+            Importar / Exportar
           </button>
         </div>
 
@@ -1198,6 +1199,14 @@ export function DmxWorkspace({
                 Adicione projetores PAR LED, barras de LED ou moving heads, defina o canal DMX inicial e o perfil de canais.
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('export')}
+              className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/40 bg-emerald-600/15 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-600/25 dark:text-emerald-300"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Importar Palco (LuzDMX / JSON)
+            </button>
           </div>
 
           {/* Add Fixture Form */}
@@ -1646,7 +1655,7 @@ export function DmxWorkspace({
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 text-xs font-semibold text-studio-text">
                   <Upload className="h-4 w-4 text-emerald-400" />
-                  Importar Configuração da IA (.md / .json)
+                  Importar Palco DMX (LuzDMX JSON / Markdown)
                 </span>
                 <button
                   type="button"
@@ -1674,7 +1683,7 @@ export function DmxWorkspace({
               <textarea
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
-                placeholder="Cole aqui o Markdown gerado pela IA ou a estrutura JSON do palco DMX..."
+                placeholder="Cole aqui o JSON do LuzDMX (luzdmx_stage_v1) ou o Markdown do palco DMX..."
                 className="h-40 w-full rounded-lg border border-studio-border bg-studio-bg p-3 font-mono text-[11px] text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none resize-none"
               />
 
