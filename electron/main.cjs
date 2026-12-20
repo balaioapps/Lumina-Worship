@@ -592,6 +592,7 @@ async function startEmbeddedServer() {
       sendSse(res, 'snapshot', latestRemoteSnapshot);
       broadcastPresence();
     } else {
+      sendSse(res, 'operator_pin', { pin: remotePin });
       sendSse(res, 'presence', { connectedRemotes: remoteStreams.size });
       sendSse(res, 'camera_status', getCameraStatusPayload());
       sendSse(res, 'emet_auth_state', buildEmetAuthSnapshot());
@@ -647,6 +648,7 @@ async function startEmbeddedServer() {
       'PROJECT_MEDIA',
       'MEDIA_CONTROL',
       'PROJECT_PIX',
+      'PROJECT_INSTAGRAM',
       'PROJECT_NOTICE',
       'SET_LOWER_THIRD',
       'TOGGLE_CAROUSEL',

@@ -145,6 +145,22 @@ export interface SermonDeck {
   createdAt: number;
 }
 
+export type PixThemeId =
+  | 'global'
+  | 'esmeralda-dourado'
+  | 'azul-nobre'
+  | 'ouro-sagrado'
+  | 'minimal-escuro'
+  | 'claro-clean';
+
+export type InstagramThemeId =
+  | 'global'
+  | 'insta-vibrante'
+  | 'rosa-editorial'
+  | 'noite-neon'
+  | 'dourado-moderno'
+  | 'minimal-claro';
+
 export interface PixOfferConfig {
   headline: string;
   subtitle: string;
@@ -153,6 +169,19 @@ export interface PixOfferConfig {
   merchantCity: string;
   bankInfo: string;
   verseText: string;
+  themeId?: PixThemeId;
+  customBgMediaId?: string | null;
+  bgOverlayOpacity?: number;
+}
+
+export interface InstagramConfig {
+  handle: string;
+  headline: string;
+  subtitle: string;
+  ctaText: string;
+  themeId?: InstagramThemeId;
+  customBgMediaId?: string | null;
+  bgOverlayOpacity?: number;
 }
 
 export interface CountdownState {
@@ -337,6 +366,10 @@ export type LiveContent =
       config: PixOfferConfig;
     }
   | {
+      kind: 'instagram';
+      config: InstagramConfig;
+    }
+  | {
       kind: 'idle';
     };
 
@@ -428,6 +461,8 @@ export interface RemoteMediaSummary {
   id: string;
   name: string;
   kind: 'image' | 'video';
+  fit?: MediaFitMode;
+  hasThumb?: boolean;
 }
 
 export interface RemoteNoticeSummary {
@@ -511,8 +546,14 @@ export interface RemoteSnapshot {
     configured: boolean;
     headline: string;
   };
+  instagram?: {
+    configured: boolean;
+    handle: string;
+    headline: string;
+  };
   settings: {
     themeId: string;
+    customMediaId?: string | null;
     fontScale: number;
     verticalPosition: LyricVerticalPosition;
     typographyStyle: TypographyStyle;
@@ -587,6 +628,7 @@ export type RemoteCommand =
       patch: Partial<{ playing: boolean; muted: boolean; loop: boolean; restart: boolean }>;
     }
   | { action: 'PROJECT_PIX' }
+  | { action: 'PROJECT_INSTAGRAM' }
   | { action: 'PROJECT_NOTICE'; noticeId: string }
   | {
       action: 'SET_LOWER_THIRD';
@@ -622,6 +664,7 @@ export type RemoteCommand =
         typographyStyle: TypographyStyle;
         scrimOpacity: number;
         logoWatermark: boolean;
+        customMediaId: string | null;
       }>;
     }
   | { action: 'DMX_TRIGGER_SCENE'; sceneId: string }

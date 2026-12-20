@@ -5,8 +5,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const MEDIA_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const MEDIA_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const MAX_MEDIA_BYTES = 250 * 1024 * 1024; // 250 MB
+const MAX_THUMB_BYTES = 250 * 1024; // 250 KB
+const MAX_THUMBS_CACHED = 250;
 
 const EXT_MIME_MAP = {
   '.jpg': 'image/jpeg',
@@ -47,11 +49,7 @@ function safeEqualString(a, b) {
 
 function isLoopbackAddress(addr) {
   const s = String(addr || '');
-  return (
-    s === '127.0.0.1' ||
-    s === '::1' ||
-    s === '::ffff:127.0.0.1'
-  );
+  return s === '127.0.0.1' || s === '::1' || s === '::ffff:127.0.0.1';
 }
 
 function sanitizeDisplayFileName(raw) {
@@ -62,6 +60,12 @@ function sanitizeDisplayFileName(raw) {
     .slice(0, 140)
     .trim();
   return clean || 'midia';
+}
+
+function sanitizeThumbId(raw) {
+  const s = String(raw || '').trim();
+  if (!/^[a-zA-Z0-9_-]{3,80}$/.test(s)) return null;
+  return s;
 }
 
 function resolveAllowedMediaType(rawMime, rawName) {
@@ -95,6 +99,8 @@ function registerRemoteMediaRoutes(app, deps) {
   }
 
   const uploads = new Map();
+  // Lightweight in-memory JPEG thumbnails synced from PC IndexedDB so phones can browse the full gallery
+  const thumbnails = new Map();
 
   const removeUpload = (id) => {
     const entry = uploads.get(id);
@@ -120,13 +126,15 @@ function registerRemoteMediaRoutes(app, deps) {
   if (typeof cleanupTimer.unref === 'function') cleanupTimer.unref();
 
   const isAuthorizedOperatorOrPin = (req) => {
-    if (isLoopbackAddress(req.socket && req.socket.remoteAddress)) return true;
     const pin = String(
       (req.query && req.query.pin) ||
         (req.headers && req.headers['x-lumina-pin']) ||
         ''
     );
-    return safeEqualString(pin, String(getRemotePin() || ''));
+    if (pin && safeEqualString(pin, String(getRemotePin() || ''))) {
+      return true;
+    }
+    return isLoopbackAddress(req.socket && req.socket.remoteAddress);
   };
 
   // Stream raw image/video upload directly to temp disk (safe for large phone videos)
@@ -309,6 +317,70 @@ function registerRemoteMediaRoutes(app, deps) {
       return;
     }
     removeUpload(String(req.params.id || ''));
+    res.json({ ok: true });
+  });
+
+  // Upload a lightweight JPEG thumbnail from PC so connected phones can render real media previews
+  app.post('/api/remote/media-thumb/:id', (req, res) => {
+    if (!isAuthorizedOperatorOrPin(req)) {
+      res.status(401).json({ error: 'Não autorizado.' });
+      return;
+    }
+    const id = sanitizeThumbId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'ID inválido.' });
+      return;
+    }
+    const body = req.body || {};
+    const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl : '';
+    const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) {
+      res.status(400).json({ error: 'Miniatura inválida.' });
+      return;
+    }
+    const mimeType = match[1];
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length === 0 || buffer.length > MAX_THUMB_BYTES) {
+      res.status(413).json({ error: 'Miniatura fora do limite permitido.' });
+      return;
+    }
+    if (thumbnails.size >= MAX_THUMBS_CACHED && !thumbnails.has(id)) {
+      const oldestKey = thumbnails.keys().next().value;
+      if (oldestKey) thumbnails.delete(oldestKey);
+    }
+    thumbnails.set(id, { buffer, mimeType, updatedAt: Date.now() });
+    res.json({ ok: true });
+  });
+
+  // Serve cached thumbnail to connected phones and operator preview
+  app.get('/api/remote/media-thumb/:id', (req, res) => {
+    if (!isAuthorizedOperatorOrPin(req)) {
+      res.status(401).json({ error: 'Não autorizado.' });
+      return;
+    }
+    const id = sanitizeThumbId(req.params.id);
+    if (!id) {
+      res.status(404).end();
+      return;
+    }
+    const entry = thumbnails.get(id);
+    if (!entry) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', entry.mimeType);
+    res.setHeader('Content-Length', String(entry.buffer.length));
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.end(entry.buffer);
+  });
+
+  app.delete('/api/remote/media-thumb/:id', (req, res) => {
+    if (!isAuthorizedOperatorOrPin(req)) {
+      res.status(401).json({ error: 'Não autorizado.' });
+      return;
+    }
+    const id = sanitizeThumbId(req.params.id);
+    if (id) thumbnails.delete(id);
     res.json({ ok: true });
   });
 }

@@ -350,18 +350,19 @@ export function extractMusicMetadataFromRaw(rawText: string): {
   return { musicalKey, bpm };
 }
 
-function splitLongLine(line: string): string[] {
-  const words = line.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= 8) return [line.trim()];
+function splitLongLine(line: string, maxWords = 8): string[] {
+  const clean = line.trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return [clean];
 
   // Try splitting cleanly on punctuation near the middle
-  const mid = Math.floor(line.length / 2);
+  const mid = Math.floor(clean.length / 2);
   let bestSplit = -1;
   let bestDist = Infinity;
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === ',' || line[i] === ';' || line[i] === '!' || line[i] === '?') {
+  for (let i = 0; i < clean.length; i++) {
+    if (clean[i] === ',' || clean[i] === ';' || clean[i] === '!' || clean[i] === '?') {
       const dist = Math.abs(i - mid);
-      if (dist < bestDist && i > 8 && i < line.length - 8) {
+      if (dist < bestDist && i > 6 && i < clean.length - 6) {
         bestDist = dist;
         bestSplit = i + 1;
       }
@@ -369,17 +370,19 @@ function splitLongLine(line: string): string[] {
   }
 
   if (bestSplit > 0) {
-    return [line.slice(0, bestSplit).trim(), line.slice(bestSplit).trim()].filter(Boolean);
+    return [clean.slice(0, bestSplit).trim(), clean.slice(bestSplit).trim()].filter(Boolean);
   }
 
   const half = Math.ceil(words.length / 2);
   return [words.slice(0, half).join(' '), words.slice(half).join(' ')].filter(Boolean);
 }
 
-export type SongSlideDensity = 'short' | 'grouped';
+export type SongSlideDensity = 'short' | 'grouped' | 'full';
 
 const GROUPED_MAX_LINES = 3;
-const GROUPED_MAX_CHARS = 104;
+const GROUPED_MAX_CHARS = 120;
+const FULL_MAX_LINES = 4;
+const FULL_MAX_CHARS = 220;
 
 interface AtomicLyricLine {
   text: string;
@@ -388,11 +391,30 @@ interface AtomicLyricLine {
   stanzaBreakBefore?: boolean;
 }
 
+function isRealSectionLabel(section?: string): boolean {
+  const s = (section ?? '').trim();
+  if (!s) return false;
+  return !/^(slide|parte|bloco|trecho|linha)\s*\d*$/i.test(s);
+}
+
+function normalizeSectionKey(section?: string): string {
+  if (!isRealSectionLabel(section)) return '';
+  return (section ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 /**
- * Groups consecutive atomic lyric lines within the same section/stanza into balanced slides
- * (up to 2-3 phrases / ~104 chars per slide) so churches avoid excessive tiny slides.
+ * Groups consecutive atomic lyric lines into balanced multi-line slides so churches
+ * avoid excessive tiny slides.
+ * - 'grouped': 2–3 lines (~120 chars), breaking on real section headers.
+ * - 'full': up to 4 lines (~220 chars), packing whole stanzas cleanly.
  */
-function buildGroupedSlides(lines: AtomicLyricLine[]): SongSlide[] {
+function buildGroupedSlides(
+  lines: AtomicLyricLine[],
+  mode: 'grouped' | 'full' = 'grouped'
+): SongSlide[] {
+  const maxLines = mode === 'full' ? FULL_MAX_LINES : GROUPED_MAX_LINES;
+  const maxChars = mode === 'full' ? FULL_MAX_CHARS : GROUPED_MAX_CHARS;
+  const respectSectionBreaks = mode === 'grouped';
   const slides: SongSlide[] = [];
   let bucket: AtomicLyricLine[] = [];
   let counter = 0;
@@ -405,10 +427,11 @@ function buildGroupedSlides(lines: AtomicLyricLine[]): SongSlide[] {
       .map((l) => l.chords?.trim())
       .filter(Boolean)
       .join('  ');
+    const meaningfulSection = bucket.find((l) => isRealSectionLabel(l.section))?.section;
     slides.push({
       id: `sl-${Date.now().toString(36)}-${counter}-${Math.random().toString(36).slice(2, 6)}`,
       text: combinedText,
-      section: bucket[0].section,
+      section: meaningfulSection ?? bucket[0].section,
       chords: combinedChords || undefined,
       alignment: 'auto',
     });
@@ -418,16 +441,16 @@ function buildGroupedSlides(lines: AtomicLyricLine[]): SongSlide[] {
   for (const line of lines) {
     if (!line.text.trim()) continue;
     if (bucket.length > 0) {
-      const prevSection = bucket[0].section ?? '';
-      const nextSection = line.section ?? '';
+      const prevSectionKey = normalizeSectionKey(bucket[0].section);
+      const nextSectionKey = normalizeSectionKey(line.section);
+      const realSectionChange =
+        Boolean(prevSectionKey) && Boolean(nextSectionKey) && prevSectionKey !== nextSectionKey;
       const currentChars = bucket.reduce((acc, item) => acc + item.text.length, 0);
       const nextChars = currentChars + line.text.length;
       const shouldFlush =
-        line.stanzaBreakBefore ||
-        prevSection !== nextSection ||
-        bucket.length >= GROUPED_MAX_LINES ||
-        (bucket.length >= 2 && nextChars > 82) ||
-        nextChars > GROUPED_MAX_CHARS;
+        (respectSectionBreaks && (line.stanzaBreakBefore || realSectionChange)) ||
+        bucket.length >= maxLines ||
+        nextChars > maxChars;
       if (shouldFlush) {
         flush();
       }
@@ -439,29 +462,34 @@ function buildGroupedSlides(lines: AtomicLyricLine[]): SongSlide[] {
 }
 
 /**
- * Detects whether an existing song is currently organized with shorter (1-phrase)
- * or grouped (multi-phrase) slides.
+ * Detects whether an existing song is currently organized with shorter (1-phrase),
+ * grouped (2-3 phrases), or full (4 phrases / stanza) slides.
  */
 export function inferSongSlideDensity(slides: SongSlide[]): SongSlideDensity {
   if (slides.length === 0) return 'short';
-  const multiLineCount = slides.filter((s) => s.text.includes('\n')).length;
-  if (multiLineCount / slides.length >= 0.3) return 'grouped';
-  const avgChars =
-    slides.reduce((sum, s) => sum + s.text.replace(/\s+/g, ' ').trim().length, 0) / slides.length;
-  return avgChars >= 50 ? 'grouped' : 'short';
+  const lineCounts = slides.map(
+    (s) => s.text.split('\n').map((l) => l.trim()).filter(Boolean).length
+  );
+  const avgLines = lineCounts.reduce((a, b) => a + b, 0) / slides.length;
+  const maxLines = Math.max(...lineCounts, 1);
+  if (avgLines >= 2.8 || (maxLines >= 4 && avgLines >= 2.2)) return 'full';
+  if (avgLines >= 1.35) return 'grouped';
+  return 'short';
 }
 
 /**
- * Reorganizes an existing song's slides between 'short' (menos frases por slide)
- * and 'grouped' (mais frases por slide, menos slides no total) while keeping
- * section markers and stage chords intact.
+ * Reorganizes an existing song's slides between:
+ * - 'short': 1 crisp phrase per slide (splits lines with 7+ words)
+ * - 'grouped': 2-3 phrases per slide respecting real section headers
+ * - 'full': up to 4 phrases per slide (fewest slides possible)
+ * Preserves section markers and stage chords.
  */
 export function regroupSongSlides(
   slides: SongSlide[],
   density: SongSlideDensity
 ): SongSlide[] {
   const atomic: AtomicLyricLine[] = [];
-  let prevSection: string | undefined;
+  let prevSectionKey = '';
 
   for (const slide of slides) {
     const subLines = slide.text
@@ -471,8 +499,12 @@ export function regroupSongSlides(
       .filter(Boolean);
 
     if (subLines.length === 0) continue;
-    const sectionChanged = prevSection !== undefined && slide.section !== prevSection;
-    prevSection = slide.section;
+    const currentSectionKey = normalizeSectionKey(slide.section);
+    const sectionChanged =
+      Boolean(prevSectionKey) && Boolean(currentSectionKey) && currentSectionKey !== prevSectionKey;
+    if (currentSectionKey) {
+      prevSectionKey = currentSectionKey;
+    }
 
     subLines.forEach((lineText, idx) => {
       atomic.push({
@@ -484,15 +516,15 @@ export function regroupSongSlides(
     });
   }
 
-  if (density === 'grouped') {
-    return buildGroupedSlides(atomic);
+  if (density === 'grouped' || density === 'full') {
+    return buildGroupedSlides(atomic, density);
   }
 
-  // 'short': one crisp phrase per slide, splitting overly long lines
+  // 'short': one crisp phrase per slide, splitting lines with 7+ words
   const output: SongSlide[] = [];
   let counter = 0;
   for (const item of atomic) {
-    const segments = splitLongLine(item.text);
+    const segments = splitLongLine(item.text, 6);
     segments.forEach((seg, segIdx) => {
       if (!seg) return;
       counter++;
@@ -510,9 +542,9 @@ export function regroupSongSlides(
 
 /**
  * Converts pasted or imported raw lyrics into slides optimized for projection.
- * Supports 'short' (menos frases por slide, estilo editorial) and 'grouped'
- * (mais frases por slide, menos slides no total), preserving detected chords
- * on each slide for the Band Stage Return screen.
+ * Supports 'short' (menos frases por slide, estilo editorial), 'grouped'
+ * (2-3 frases por slide), and 'full' (até 4 frases / bloco inteiro), preserving
+ * detected chords on each slide for the Band Stage Return screen.
  */
 export function parseRawLyricsToSlides(
   rawText: string,
@@ -602,8 +634,8 @@ export function parseRawLyricsToSlides(
     pendingStanzaBreak = false;
   }
 
-  if (effectiveDensity === 'grouped') {
-    return buildGroupedSlides(atomicLines);
+  if (effectiveDensity === 'grouped' || effectiveDensity === 'full') {
+    return buildGroupedSlides(atomicLines, effectiveDensity);
   }
 
   const slides: SongSlide[] = [];

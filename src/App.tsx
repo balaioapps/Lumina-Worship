@@ -93,6 +93,7 @@ import {
   broadcastLiveState,
   loadDmxConfig,
   loadEmetOutlines,
+  loadInstagramConfig,
   loadLiveState,
   loadNotices,
   loadPixConfig,
@@ -102,6 +103,7 @@ import {
   parseChurchBackupJson,
   saveDmxConfig,
   saveEmetOutlines,
+  saveInstagramConfig,
   saveNotices,
   savePixConfig,
   saveRecentHistory,
@@ -120,7 +122,6 @@ import {
   loadSermonDecks,
   reorderSermonDeckSlides,
   saveChurchLogoFile,
-  saveCustomMediaFile,
   saveCustomMediaMeta,
   savePresentationMediaFile,
   savePresentationMediaMeta,
@@ -128,6 +129,7 @@ import {
   updatePresentationMediaMeta,
   updateSermonDeckMeta,
 } from './lib/mediaStorage';
+import { generateMediaThumbnailDataUrl } from './lib/mediaThumbnails';
 import {
   parseRawLyricsToSlides,
   regroupSongSlides,
@@ -148,6 +150,7 @@ import type {
   EmetOutlineBlock,
   EmetOutlineBlockKind,
   EmetPairRequest,
+  InstagramConfig,
   LiveCameraState,
   LiveOutputState,
   MediaFitMode,
@@ -209,11 +212,13 @@ function buildRemoteSnapshot(
   mediaList: PresentationMediaItem[],
   noticesList: NoticeItem[],
   pixCfg: PixOfferConfig,
+  instagramCfg: InstagramConfig,
   carouselActive: boolean,
   canPrev: boolean,
   canNext: boolean,
   dmxCfg?: DmxLightingConfig | null,
-  escalasData?: { members: TeamMember[]; rosters: ScheduleRoster[] } | null
+  escalasData?: { members: TeamMember[]; rosters: ScheduleRoster[] } | null,
+  thumbReadyIds?: Set<string>
 ): RemoteSnapshot {
   const activeService =
     servicesList.find((s) => s.id === activeServiceId) ?? servicesList[0] ?? null;
@@ -324,6 +329,8 @@ function buildRemoteSnapshot(
       id: m.id,
       name: m.name,
       kind: m.kind,
+      fit: m.fit,
+      hasThumb: Boolean(thumbReadyIds?.has(m.id)),
     })),
     notices: noticesList.map((n) => ({
       id: n.id,
@@ -335,6 +342,11 @@ function buildRemoteSnapshot(
       configured: Boolean(pixCfg.pixKey.trim()),
       headline: pixCfg.headline || 'Dízimos e Ofertas',
     },
+    instagram: {
+      configured: Boolean(instagramCfg.handle.trim()),
+      handle: instagramCfg.handle.trim(),
+      headline: instagramCfg.headline || 'Siga a nossa Igreja',
+    },
     settings: {
       themeId: state.settings.themeId,
       fontScale: state.settings.fontScale,
@@ -342,6 +354,7 @@ function buildRemoteSnapshot(
       typographyStyle: state.settings.typographyStyle,
       scrimOpacity: state.settings.scrimOpacity,
       logoWatermark: state.settings.logoWatermark,
+      customMediaId: state.settings.customMediaId ?? null,
     },
     ...(dmxCfg
       ? {
@@ -567,6 +580,19 @@ function buildRemoteSnapshot(
     };
   }
 
+  if (state.content.kind === 'instagram') {
+    return {
+      ...sharedBase,
+      modeLabel: 'Instagram Oficial',
+      title: state.content.config.headline,
+      subtitle: 'QR Code Instagram',
+      activeIndex: 0,
+      currentText: state.content.config.handle,
+      nextText: '',
+      cues: [],
+    };
+  }
+
   return {
     ...sharedBase,
     modeLabel: 'Em Espera',
@@ -784,6 +810,53 @@ function OperatorStudio() {
     loadRecentHistory()
   );
   const [pixConfig, setPixConfig] = useState<PixOfferConfig>(() => loadPixConfig());
+  const [instagramConfig, setInstagramConfig] = useState<InstagramConfig>(() =>
+    loadInstagramConfig()
+  );
+  const [operatorRemotePin, setOperatorRemotePin] = useState<string>('');
+  const operatorRemotePinRef = useRef<string>('');
+  const syncedThumbIdsRef = useRef<Set<string>>(new Set());
+  const [thumbReadyIds, setThumbReadyIds] = useState<Set<string>>(() => new Set());
+  const [operatorToast, setOperatorToast] = useState<{
+    kind: 'info' | 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const operatorToastTimerRef = useRef<number | null>(null);
+
+  const showOperatorToast = useCallback(
+    (kind: 'info' | 'success' | 'error', text: string) => {
+      setOperatorToast({ kind, text });
+      if (operatorToastTimerRef.current) {
+        window.clearTimeout(operatorToastTimerRef.current);
+      }
+      operatorToastTimerRef.current = window.setTimeout(() => {
+        setOperatorToast(null);
+      }, 4500);
+    },
+    []
+  );
+
+  // Unified single-source media list combining presentationMedia + any legacy customMedia uploads
+  const unifiedMediaItems = useMemo<PresentationMediaItem[]>(() => {
+    const seen = new Set(presentationMedia.map((m) => m.id));
+    const extras: PresentationMediaItem[] = [];
+    for (const bg of customMedia) {
+      if (!seen.has(bg.id)) {
+        seen.add(bg.id);
+        extras.push({
+          id: bg.id,
+          name: bg.name,
+          kind: bg.kind,
+          mimeType: bg.mimeType,
+          fit: 'cover',
+          includeInCarousel: false,
+          createdAt: bg.createdAt,
+        });
+      }
+    }
+    return [...presentationMedia, ...extras];
+  }, [presentationMedia, customMedia]);
+
   const { favorites } = useFavorites();
   const [lastBackupEvent, setLastBackupEvent] = useState<IncomingBackupSseEvent | null>(null);
   const backupEventSeqRef = useRef(0);
@@ -975,6 +1048,7 @@ function OperatorStudio() {
   useEffect(() => saveNotices(notices), [notices]);
   useEffect(() => saveServices(services), [services]);
   useEffect(() => savePixConfig(pixConfig), [pixConfig]);
+  useEffect(() => saveInstagramConfig(instagramConfig), [instagramConfig]);
   useEffect(() => saveRecentHistory(recentHistory), [recentHistory]);
   useEffect(() => saveEmetOutlines(emetOutlines), [emetOutlines]);
   useEffect(() => {
@@ -1909,14 +1983,16 @@ function OperatorStudio() {
         emetOutlines,
         services,
         activeServiceId,
-        presentationMedia,
+        unifiedMediaItems,
         notices,
         pixConfig,
+        instagramConfig,
         carouselActive,
         canPrevSlide,
         canNextSlide,
         features.director.dmxControls || features.tabs.dmx ? dmxConfig : null,
-        { members: teamMembers, rosters: scheduleRosters }
+        { members: teamMembers, rosters: scheduleRosters },
+        thumbReadyIds
       ),
     [
       liveState,
@@ -1926,9 +2002,10 @@ function OperatorStudio() {
       emetOutlines,
       services,
       activeServiceId,
-      presentationMedia,
+      unifiedMediaItems,
       notices,
       pixConfig,
+      instagramConfig,
       carouselActive,
       canPrevSlide,
       canNextSlide,
@@ -1937,6 +2014,7 @@ function OperatorStudio() {
       dmxConfig,
       teamMembers,
       scheduleRosters,
+      thumbReadyIds,
     ]
   );
   const remoteSnapshotRef = useRef<RemoteSnapshot>(remoteSnapshot);
@@ -2136,7 +2214,7 @@ function OperatorStudio() {
         break;
       }
       case 'PROJECT_MEDIA': {
-        const item = presentationMedia.find((m) => m.id === cmd.mediaId);
+        const item = unifiedMediaItems.find((m) => m.id === cmd.mediaId);
         if (item) handleProjectMedia(item);
         break;
       }
@@ -2145,6 +2223,9 @@ function OperatorStudio() {
         break;
       case 'PROJECT_PIX':
         handleProjectPix();
+        break;
+      case 'PROJECT_INSTAGRAM':
+        handleProjectInstagram();
         break;
       case 'PROJECT_NOTICE': {
         const notice = notices.find((n) => n.id === cmd.noticeId);
@@ -2480,6 +2561,23 @@ function OperatorStudio() {
     onSlide: () => {},
   });
 
+  const ensureOperatorRemotePin = useCallback(async (): Promise<string> => {
+    if (operatorRemotePinRef.current) return operatorRemotePinRef.current;
+    try {
+      const resp = await fetch('/api/remote/info');
+      if (!resp.ok) return '';
+      const data = (await resp.json()) as { pin?: string };
+      if (data.pin) {
+        operatorRemotePinRef.current = data.pin;
+        setOperatorRemotePin(data.pin);
+        return data.pin;
+      }
+    } catch {
+      // ignore transient errors
+    }
+    return '';
+  }, []);
+
   const inFlightRemoteMediaIdsRef = useRef<Set<string>>(new Set());
   const remoteMediaImportRef = useRef<
     (payload: {
@@ -2496,33 +2594,91 @@ function OperatorStudio() {
     if (!payload?.id || inFlightRemoteMediaIdsRef.current.has(payload.id)) return;
     inFlightRemoteMediaIdsRef.current.add(payload.id);
     try {
-      const resp = await fetch(`/api/remote/media/${encodeURIComponent(payload.id)}`);
-      if (!resp.ok) return;
+      const pin = await ensureOperatorRemotePin();
+      const qs = pin ? `?pin=${encodeURIComponent(pin)}` : '';
+      const resp = await fetch(`/api/remote/media/${encodeURIComponent(payload.id)}${qs}`);
+      if (!resp.ok) {
+        inFlightRemoteMediaIdsRef.current.delete(payload.id);
+        showOperatorToast('error', 'Não foi possível baixar a mídia enviada pelo celular.');
+        return;
+      }
       const blob = await resp.blob();
-      const mimeType = payload.mimeType || blob.type || (payload.kind === 'video' ? 'video/mp4' : 'image/jpeg');
+      const mimeType =
+        payload.mimeType || blob.type || (payload.kind === 'video' ? 'video/mp4' : 'image/jpeg');
       const file = new File([blob], payload.name || 'midia', { type: mimeType });
 
+      // Always store in the unified media library so it appears everywhere
+      const saved = await savePresentationMediaFile(file);
+      setPresentationMedia((prev) => [saved, ...prev]);
+
       if (payload.target === 'background') {
-        const saved = await saveCustomMediaFile(file);
-        setCustomMedia((prev) => [saved, ...prev]);
         if (payload.autoProject) {
           handleUpdateSettings({ customMediaId: saved.id });
         }
+        showOperatorToast('success', `Mídia "${saved.name}" recebida do celular.`);
       } else {
-        const saved = await savePresentationMediaFile(file);
-        setPresentationMedia((prev) => [saved, ...prev]);
         if (payload.autoProject) {
           handleProjectMedia(saved);
         }
+        showOperatorToast('success', `Mídia "${saved.name}" recebida do celular.`);
       }
-      await fetch(`/api/remote/media/${encodeURIComponent(payload.id)}`, { method: 'DELETE' }).catch(
-        () => {}
-      );
+
+      await fetch(`/api/remote/media/${encodeURIComponent(payload.id)}${qs}`, {
+        method: 'DELETE',
+      }).catch(() => {});
     } catch {
-      // Allow retry on next reconnect if fetch failed transiently
       inFlightRemoteMediaIdsRef.current.delete(payload.id);
+      showOperatorToast('error', 'Erro de conexão ao importar mídia do celular.');
     }
   };
+
+  // Sync compact JPEG thumbnails to the remote server so phones see real PC media previews
+  useEffect(() => {
+    if (!operatorRemotePin || unifiedMediaItems.length === 0) return;
+    let cancelled = false;
+
+    const syncMissingThumbs = async () => {
+      for (const item of unifiedMediaItems) {
+        if (cancelled) break;
+        if (syncedThumbIdsRef.current.has(item.id)) continue;
+        syncedThumbIdsRef.current.add(item.id);
+        try {
+          const dataUrl = await generateMediaThumbnailDataUrl(item.id, item.kind);
+          if (!dataUrl || cancelled) {
+            syncedThumbIdsRef.current.delete(item.id);
+            continue;
+          }
+          const resp = await fetch(
+            `/api/remote/media-thumb/${encodeURIComponent(item.id)}?pin=${encodeURIComponent(operatorRemotePin)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ dataUrl }),
+            }
+          );
+          if (!resp.ok) {
+            syncedThumbIdsRef.current.delete(item.id);
+            continue;
+          }
+          if (!cancelled) {
+            setThumbReadyIds((prev) => {
+              if (prev.has(item.id)) return prev;
+              const next = new Set(prev);
+              next.add(item.id);
+              return next;
+            });
+          }
+        } catch {
+          syncedThumbIdsRef.current.delete(item.id);
+        }
+      }
+    };
+
+    void syncMissingThumbs();
+    return () => {
+      cancelled = true;
+    };
+  }, [operatorRemotePin, unifiedMediaItems]);
 
   // Subscribe as operator to receive Wi-Fi Mobile Remote commands, presence updates, camera status, and Emet LAN Bridge events
   useEffect(() => {
@@ -2535,8 +2691,10 @@ function OperatorStudio() {
       })
       .catch(() => {});
 
-    const drainPendingRemoteMedia = () => {
-      void fetch('/api/remote/media/pending')
+    const drainPendingRemoteMedia = async () => {
+      const pin = await ensureOperatorRemotePin();
+      const qs = pin ? `?pin=${encodeURIComponent(pin)}` : '';
+      void fetch(`/api/remote/media/pending${qs}`)
         .then((resp) => (resp.ok ? resp.json() : null))
         .then(
           (
@@ -2559,12 +2717,29 @@ function OperatorStudio() {
         .catch(() => {});
     };
 
+    void ensureOperatorRemotePin().then(() => {
+      void drainPendingRemoteMedia();
+    });
+
     const es = new EventSource('/api/remote/events?role=operator');
 
     es.onopen = () => {
       publishRemoteSnapshot(remoteSnapshotRef.current);
-      drainPendingRemoteMedia();
+      void drainPendingRemoteMedia();
     };
+
+    es.addEventListener('operator_pin', (event) => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as { pin?: string };
+        if (data.pin) {
+          operatorRemotePinRef.current = data.pin;
+          setOperatorRemotePin(data.pin);
+          void drainPendingRemoteMedia();
+        }
+      } catch {
+        // ignore
+      }
+    });
 
     es.addEventListener('presence', (event) => {
       try {
@@ -3204,6 +3379,7 @@ function OperatorStudio() {
   const handleRegroupSong = (songId: string, density: SongSlideDensity) => {
     const target = songs.find((s) => s.id === songId);
     if (!target) return;
+    const prevCount = target.slides.length;
     const nextSlides = regroupSongSlides(target.slides, density);
     if (nextSlides.length === 0) return;
 
@@ -3213,6 +3389,20 @@ function OperatorStudio() {
       updatedAt: Date.now(),
     };
     setSongs((prev) => prev.map((song) => (song.id === songId ? updatedSong : song)));
+
+    const modeLabel =
+      density === 'short' ? 'Curto' : density === 'full' ? 'Bloco (4)' : '2–3 linhas';
+    if (nextSlides.length !== prevCount) {
+      showOperatorToast(
+        'success',
+        `Slides reorganizados (${modeLabel}): ${prevCount} → ${nextSlides.length} slides.`
+      );
+    } else {
+      showOperatorToast(
+        'info',
+        `Esta música já está organizada em "${modeLabel}" (${nextSlides.length} slides).`
+      );
+    }
 
     if (liveState.content.kind === 'song' && liveState.content.songId === songId) {
       const liveFirstLine = liveState.content.slide.text.split('\n')[0]?.trim().toLowerCase() ?? '';
@@ -3485,6 +3675,41 @@ function OperatorStudio() {
     }
   };
 
+  const handleProjectInstagram = useCallback(
+    (overrideConfig?: InstagramConfig) => {
+      setCarouselActive(false);
+      const activeConfig = overrideConfig ?? instagramConfig;
+      commitLiveState((prev) => ({
+        ...prev,
+        blackout: false,
+        clearText: false,
+        logoMode: false,
+        countdown: { ...prev.countdown, active: false },
+        content: {
+          kind: 'instagram',
+          config: activeConfig,
+        },
+      }));
+    },
+    [commitLiveState, instagramConfig]
+  );
+
+  const handleUpdateInstagramConfig = (patch: Partial<InstagramConfig>) => {
+    const next = { ...instagramConfig, ...patch };
+    setInstagramConfig(next);
+    if (liveState.content.kind === 'instagram') {
+      commitLiveState((prev) => ({
+        ...prev,
+        content: { kind: 'instagram', config: next },
+      }));
+    }
+  };
+
+  const handleUseMediaAsBackground = (item: PresentationMediaItem) => {
+    const isActive = liveState.settings.customMediaId === item.id;
+    handleUpdateSettings({ customMediaId: isActive ? null : item.id });
+  };
+
   const handleUploadPresentationMedia = async (files: FileList | File[]) => {
     const added: PresentationMediaItem[] = [];
     for (const file of Array.from(files)) {
@@ -3516,8 +3741,44 @@ function OperatorStudio() {
   };
 
   const handleDeletePresentationMedia = async (id: string) => {
-    const updated = await deletePresentationMediaFile(id);
-    setPresentationMedia(updated);
+    const inPres = presentationMedia.some((m) => m.id === id);
+    const inCustom = customMedia.some((m) => m.id === id);
+    if (inPres) {
+      const updated = await deletePresentationMediaFile(id);
+      setPresentationMedia(updated);
+    }
+    if (inCustom) {
+      const updated = await deleteCustomMediaFile(id);
+      setCustomMedia(updated);
+    }
+    syncedThumbIdsRef.current.delete(id);
+    setThumbReadyIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    const pin = operatorRemotePinRef.current;
+    if (pin) {
+      void fetch(
+        `/api/remote/media-thumb/${encodeURIComponent(id)}?pin=${encodeURIComponent(pin)}`,
+        { method: 'DELETE' }
+      ).catch(() => {});
+    }
+    if (liveState.settings.customMediaId === id) {
+      handleUpdateSettings({ customMediaId: null });
+    }
+    if (pixConfig.customBgMediaId === id) {
+      handleUpdatePixConfig({ customBgMediaId: null });
+    }
+    if (instagramConfig.customBgMediaId === id) {
+      handleUpdateInstagramConfig({ customBgMediaId: null });
+    }
+    setSongs((prev) =>
+      prev.map((song) =>
+        song.customMediaId === id ? { ...song, customMediaId: null } : song
+      )
+    );
     setServices((prev) =>
       prev.map((svc) => ({
         ...svc,
@@ -4697,22 +4958,13 @@ function OperatorStudio() {
   };
 
   const handleUploadMedia = async (file: File) => {
-    const saved = await saveCustomMediaFile(file);
-    setCustomMedia((prev) => [saved, ...prev]);
+    const saved = await savePresentationMediaFile(file);
+    setPresentationMedia((prev) => [saved, ...prev]);
     handleUpdateSettings({ customMediaId: saved.id });
   };
 
   const handleDeleteMedia = async (id: string) => {
-    const updated = await deleteCustomMediaFile(id);
-    setCustomMedia(updated);
-    if (liveState.settings.customMediaId === id) {
-      handleUpdateSettings({ customMediaId: null });
-    }
-    setSongs((prev) =>
-      prev.map((song) =>
-        song.customMediaId === id ? { ...song, customMediaId: null } : song
-      )
-    );
+    await handleDeletePresentationMedia(id);
   };
 
   const projectorUrl = `${window.location.origin}${window.location.pathname}?mode=projector`;
@@ -5163,7 +5415,7 @@ function OperatorStudio() {
                 activeServiceId={activeServiceId}
                 selectedSongId={selectedSongId}
                 liveState={liveState}
-                customMedia={customMedia}
+                customMedia={unifiedMediaItems}
                 onSelectSong={setSelectedSongId}
                 onSelectService={setActiveServiceId}
                 onCreateService={handleCreateService}
@@ -5309,10 +5561,11 @@ function OperatorStudio() {
 
         {activeTab === 'media' && (
           <MediaPixWorkspace
-            mediaItems={presentationMedia}
+            mediaItems={unifiedMediaItems}
             sermonDecks={sermonDecks}
             selectedDeckId={selectedDeckId}
             pixConfig={pixConfig}
+            instagramConfig={instagramConfig}
             liveState={liveState}
             onSelectDeck={setSelectedDeckId}
             onSermonDeckImported={handleSermonDeckImported}
@@ -5325,11 +5578,14 @@ function OperatorStudio() {
             onUpdatePresentationMedia={handleUpdatePresentationMedia}
             onDeletePresentationMedia={handleDeletePresentationMedia}
             onProjectMedia={handleProjectMedia}
+            onUseMediaAsBackground={handleUseMediaAsBackground}
             onAddMediaToService={handleAddMediaToService}
             onUpdateLiveVideoControl={handleUpdateLiveVideoControl}
             onUpdatePixConfig={handleUpdatePixConfig}
             onProjectPix={() => handleProjectPix()}
             onAddPixToService={handleAddPixToService}
+            onUpdateInstagramConfig={handleUpdateInstagramConfig}
+            onProjectInstagram={() => handleProjectInstagram()}
           />
         )}
 
@@ -5371,7 +5627,7 @@ function OperatorStudio() {
         {activeTab === 'themes' && (
           <ThemesWorkspace
             settings={liveState.settings}
-            customMedia={customMedia}
+            customMedia={unifiedMediaItems}
             onUpdateSettings={handleUpdateSettings}
             onUploadMedia={handleUploadMedia}
             onDeleteMedia={handleDeleteMedia}
@@ -5848,6 +6104,29 @@ function OperatorStudio() {
               Fechar (Esc)
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Non-blocking Toast Feedback (e.g. phone media received) */}
+      {operatorToast && (
+        <div
+          className={`fixed bottom-4 right-4 z-[80] flex max-w-sm items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-xl backdrop-blur-md ${
+            operatorToast.kind === 'error'
+              ? 'border-rose-500/50 bg-rose-950/90 text-rose-100'
+              : operatorToast.kind === 'success'
+                ? 'border-emerald-500/50 bg-emerald-950/90 text-emerald-100'
+                : 'border-blue-500/50 bg-studio-surface/95 text-studio-text'
+          }`}
+        >
+          <span className="min-w-0 flex-1 leading-snug">{operatorToast.text}</span>
+          <button
+            type="button"
+            onClick={() => setOperatorToast(null)}
+            aria-label="Fechar aviso"
+            className="shrink-0 opacity-75 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 

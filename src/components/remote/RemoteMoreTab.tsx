@@ -5,6 +5,7 @@ import {
   Clock,
   Film,
   Image as ImageIcon,
+  Instagram,
   Lightbulb,
   Loader2,
   Megaphone,
@@ -581,27 +582,57 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
 
         {section === 'media' && (
           <>
-            {/* PIX Offering Card */}
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
-              <div className="min-w-0 flex-1">
-                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-studio-text">
-                  <QrCode className="h-4 w-4 text-blue-400" />
-                  {snapshot?.pix.headline || 'Dízimos e Ofertas (PIX)'}
-                </h3>
-                <p className="mt-0.5 text-xs text-studio-muted">
-                  {snapshot?.pix.configured
-                    ? 'Projetar tela com QR Code PIX da igreja'
-                    : 'Configure a chave PIX no painel do computador'}
-                </p>
+            {/* PIX & Instagram Projection Cards */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-studio-border bg-studio-surface p-3.5">
+                <div className="min-w-0 flex-1">
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-studio-text">
+                    <QrCode className="h-4 w-4 shrink-0 text-emerald-400" />
+                    <span className="truncate">
+                      {snapshot?.pix.headline || 'Dízimos e Ofertas (PIX)'}
+                    </span>
+                  </h3>
+                  <p className="mt-0.5 truncate text-xs text-studio-muted">
+                    {snapshot?.pix.configured
+                      ? 'QR Code PIX da igreja'
+                      : 'Configure no computador'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!snapshot?.pix.configured}
+                  onClick={() => void onSendCommand({ action: 'PROJECT_PIX' })}
+                  className="min-h-[42px] shrink-0 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-40"
+                >
+                  {snapshot?.contentKind === 'pix' ? 'No Ar' : 'PIX'}
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={!snapshot?.pix.configured}
-                onClick={() => void onSendCommand({ action: 'PROJECT_PIX' })}
-                className="min-h-[44px] shrink-0 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-40"
-              >
-                Projetar PIX
-              </button>
+
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-studio-border bg-studio-surface p-3.5">
+                <div className="min-w-0 flex-1">
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-studio-text">
+                    <Instagram className="h-4 w-4 shrink-0 text-pink-400" />
+                    <span className="truncate">
+                      {snapshot?.instagram?.handle
+                        ? `@${snapshot.instagram.handle.replace(/^@+/, '')}`
+                        : 'Instagram'}
+                    </span>
+                  </h3>
+                  <p className="mt-0.5 truncate text-xs text-studio-muted">
+                    {snapshot?.instagram?.configured
+                      ? 'QR Code do perfil'
+                      : 'Informe o @ no computador'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!snapshot?.instagram?.configured}
+                  onClick={() => void onSendCommand({ action: 'PROJECT_INSTAGRAM' })}
+                  className="min-h-[42px] shrink-0 rounded-xl bg-pink-600 px-3.5 text-xs font-semibold text-white hover:bg-pink-500 disabled:opacity-40"
+                >
+                  {snapshot?.contentKind === 'instagram' ? 'No Ar' : 'Insta'}
+                </button>
+              </div>
             </div>
 
             {/* Active Video Controls if video is live */}
@@ -773,43 +804,117 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
               )}
             </div>
 
-            {/* Saved Presentation Media */}
-            <div className="rounded-2xl border border-studio-border bg-studio-surface">
-              <div className="border-b border-studio-border-subtle px-4 py-3 text-xs font-semibold text-studio-body">
-                Imagens & Vídeos Salvos ({snapshot?.mediaItems.length ?? 0})
+            {/* Saved Presentation Media — Unified 2-column 16:9 Thumbnail Grid */}
+            <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-studio-body">
+                  Mídias do Computador ({snapshot?.mediaItems.length ?? 0})
+                </h3>
+                <span className="text-[11px] text-studio-muted">Miniaturas ao vivo</span>
               </div>
               {!snapshot || snapshot.mediaItems.length === 0 ? (
-                <div className="p-6 text-center text-xs text-studio-subtle">
-                  Nenhuma mídia adicionada ainda. Use o botão acima ou a aba Mídia & PIX no computador.
+                <div className="rounded-xl border border-dashed border-studio-border bg-studio-bg p-6 text-center text-xs text-studio-subtle">
+                  Nenhuma mídia adicionada ainda. Envie pelo botão acima ou pela aba Mídia &amp; PIX no computador.
                 </div>
               ) : (
-                <div className="divide-y divide-studio-border-subtle">
+                <div className="grid grid-cols-2 gap-2.5">
                   {snapshot.mediaItems.map((m) => {
                     const isLive = snapshot.activeIds?.mediaId === m.id;
+                    const isBg = snapshot.settings?.customMediaId === m.id;
+                    const thumbUrl =
+                      m.hasThumb && pin
+                        ? `/api/remote/media-thumb/${encodeURIComponent(m.id)}?pin=${encodeURIComponent(pin)}`
+                        : null;
                     return (
-                      <button
+                      <div
                         key={m.id}
-                        type="button"
-                        onClick={() => void onSendCommand({ action: 'PROJECT_MEDIA', mediaId: m.id })}
-                        className={`flex min-h-[54px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
-                          isLive ? 'bg-blue-600/20 text-white' : 'text-studio-body hover:bg-studio-elevated'
+                        className={`flex flex-col overflow-hidden rounded-xl border transition-all ${
+                          isLive
+                            ? 'border-blue-500 ring-2 ring-blue-500/40'
+                            : isBg
+                              ? 'border-emerald-500 ring-1 ring-emerald-500/40'
+                              : 'border-studio-border bg-studio-bg'
                         }`}
                       >
-                        {m.kind === 'video' ? (
-                          <Film className="h-4 w-4 shrink-0 text-blue-400" />
-                        ) : (
-                          <ImageIcon className="h-4 w-4 shrink-0 text-blue-400" />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium">{m.name}</div>
-                          <div className="text-[11px] text-studio-muted">
-                            {m.kind === 'video' ? 'Vídeo em tela cheia' : 'Imagem em tela cheia'}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onSendCommand({ action: 'PROJECT_MEDIA', mediaId: m.id })
+                          }
+                          className="relative aspect-video w-full overflow-hidden bg-slate-950 text-left"
+                        >
+                          {thumbUrl ? (
+                            <img
+                              src={thumbUrl}
+                              alt={m.name}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-slate-400">
+                              {m.kind === 'video' ? (
+                                <Film className="h-6 w-6 text-blue-400" />
+                              ) : (
+                                <ImageIcon className="h-6 w-6 text-blue-400" />
+                              )}
+                              <span className="text-[10px]">
+                                {m.kind === 'video' ? 'Vídeo' : 'Imagem'}
+                              </span>
+                            </div>
+                          )}
+                          <div className="absolute left-1.5 top-1.5 flex items-center gap-1">
+                            {isLive && (
+                              <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shadow">
+                                No Ar
+                              </span>
+                            )}
+                            {isBg && (
+                              <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shadow">
+                                Fundo
+                              </span>
+                            )}
+                          </div>
+                          <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white/90">
+                            {m.kind === 'video' ? 'Vídeo' : 'Foto'}
+                          </span>
+                        </button>
+                        <div className="flex flex-col gap-1.5 p-2">
+                          <p className="truncate text-[11px] font-semibold text-studio-text">
+                            {m.name}
+                          </p>
+                          <div className="grid grid-cols-2 gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void onSendCommand({ action: 'PROJECT_MEDIA', mediaId: m.id })
+                              }
+                              className={`min-h-[30px] rounded-lg px-1.5 text-[10px] font-semibold transition-colors ${
+                                isLive
+                                  ? 'bg-blue-600 text-white'
+                                  : 'bg-blue-600/90 text-white hover:bg-blue-500'
+                              }`}
+                            >
+                              {isLive ? 'No Ar' : 'Projetar'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void onSendCommand({
+                                  action: 'UPDATE_SETTINGS',
+                                  patch: { customMediaId: isBg ? null : m.id },
+                                })
+                              }
+                              className={`min-h-[30px] rounded-lg border px-1.5 text-[10px] font-semibold transition-colors ${
+                                isBg
+                                  ? 'border-emerald-500 bg-emerald-600/20 text-emerald-700 dark:text-emerald-200'
+                                  : 'border-studio-border bg-studio-elevated text-studio-body hover:text-studio-text'
+                              }`}
+                            >
+                              {isBg ? 'Tirar' : 'Fundo'}
+                            </button>
                           </div>
                         </div>
-                        <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">
-                          {isLive ? 'No Ar' : 'Projetar'}
-                        </span>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

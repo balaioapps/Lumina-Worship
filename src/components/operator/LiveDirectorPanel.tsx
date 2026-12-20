@@ -184,7 +184,9 @@ export function LiveDirectorPanel({
               ? 'Carrossel Ativo'
               : liveState.content.kind === 'pix'
                 ? 'Tela PIX'
-                : liveState.content.kind === 'outline'
+                : liveState.content.kind === 'instagram'
+                  ? 'Tela Instagram'
+                  : liveState.content.kind === 'outline'
                   ? `Esboço ${liveState.content.blockIndex + 1}/${liveState.content.totalBlocks}`
                   : liveState.content.kind === 'bible' && liveState.content.emetContext
                     ? `Esboço ${liveState.content.emetContext.blockIndex + 1}/${liveState.content.emetContext.totalBlocks}`
@@ -211,7 +213,9 @@ export function LiveDirectorPanel({
               ? `${liveState.content.mediaKind === 'video' ? 'Vídeo' : 'Imagem'} · ${liveState.content.name}`
               : liveState.content.kind === 'pix'
                 ? `Chave PIX · ${liveState.content.config.pixKey}`
-                : '—';
+                : liveState.content.kind === 'instagram'
+                  ? `Instagram · ${liveState.content.config.handle ? `@${liveState.content.config.handle.replace(/^@+/, '')}` : 'Sem @'}`
+                  : '—';
 
   const isLiveVideo =
     liveState.content.kind === 'media' &&
@@ -408,7 +412,9 @@ export function LiveDirectorPanel({
         {/* Next Slide Cue (compact single-line in compactMonitor mode) */}
         <div className={`border-b border-studio-border px-4 ${compactMonitor ? 'py-2' : 'py-2.5'}`}>
           <div className="text-[11px] font-medium text-studio-muted">
-            {liveState.content.kind === 'media' || liveState.content.kind === 'pix'
+            {liveState.content.kind === 'media' ||
+            liveState.content.kind === 'pix' ||
+            liveState.content.kind === 'instagram'
               ? 'Em Exibição'
               : 'Próximo Slide'}
           </div>

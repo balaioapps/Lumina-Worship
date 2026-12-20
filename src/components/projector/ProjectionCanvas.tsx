@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
+import { getInstagramQrTheme, getPixQrTheme } from '../../data/qrThemes';
 import { getThemeById } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
+import { buildInstagramUrl, formatInstagramDisplay } from '../../lib/instagramLink';
 import { buildPixBrCode } from '../../lib/pixBrCode';
 import { getFreeEditorialSlot, parseKineticSlide } from '../../lib/typographyEngine';
 import type { LiveOutputState, NoticeCategory } from '../../types/worship';
@@ -44,6 +46,7 @@ export function ProjectionCanvas({
   const theme = getThemeById(state.settings.themeId);
   const [liveRemaining, setLiveRemaining] = useState(state.countdown.remainingSeconds);
   const [pixQrDataUrl, setPixQrDataUrl] = useState<string | null>(null);
+  const [instagramQrDataUrl, setInstagramQrDataUrl] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // Resolve full-screen presentation media, sermon slides & church logo directly from IndexedDB
@@ -54,6 +57,13 @@ export function ProjectionCanvas({
         ? state.content.mediaId
         : null;
   const presentationMedia = useCustomMediaUrl(activeMediaId);
+  const qrCustomBgId =
+    state.content.kind === 'pix'
+      ? state.content.config.customBgMediaId ?? null
+      : state.content.kind === 'instagram'
+        ? state.content.config.customBgMediaId ?? null
+        : null;
+  const qrCustomBg = useCustomMediaUrl(qrCustomBgId);
   const churchLogo = useCustomMediaUrl(state.settings.churchLogoId);
 
   // Countdown tick
@@ -104,6 +114,36 @@ export function ProjectionCanvas({
       cancelled = true;
     };
   }, [pixPayload]);
+
+  // Generate offline Instagram profile QR code whenever Instagram slide is active
+  const instagramUrl =
+    state.content.kind === 'instagram' ? buildInstagramUrl(state.content.config.handle) : '';
+
+  useEffect(() => {
+    if (!instagramUrl) {
+      setInstagramQrDataUrl(null);
+      return;
+    }
+    let cancelled = false;
+    void QRCode.toDataURL(instagramUrl, {
+      width: 520,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#090C10',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (!cancelled) setInstagramQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setInstagramQrDataUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [instagramUrl]);
 
   // Sync full-screen video playback state (play/pause/restart)
   const mediaPlaying = state.content.kind === 'media' ? state.content.playing : false;
@@ -374,115 +414,349 @@ export function ProjectionCanvas({
     // Official PIX Offering Screen
     if (state.content.kind === 'pix') {
       const { config } = state.content;
+      const qrTheme = getPixQrTheme(config.themeId);
+      const hasCustomBg = Boolean(qrCustomBg.url);
+      const useLightText = hasCustomBg ? true : !qrTheme.isLight;
+      const showThemedBackdrop = hasCustomBg || qrTheme.id !== 'global';
+      const overlayAlpha = Math.max(0.15, Math.min(0.88, config.bgOverlayOpacity ?? 0.55));
       return (
-        <div
-          key={contentKey}
-          className={`flex h-full w-full items-center justify-between gap-[5cqw] px-[8cqw] py-[6cqw] ${lineAnimClass}`}
-        >
-          <div className="flex min-w-0 flex-1 flex-col items-start text-left">
-            <span
-              className="font-display-sans font-extrabold uppercase tracking-[0.24em] text-blue-300"
-              style={{ fontSize: `${(1.55 * fontScale).toFixed(2)}cqw` }}
-            >
-              CONTRIBUIÇÃO VIA PIX
-            </span>
-            <h2
-              className={`font-editorial-serif italic font-bold text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.5)] ${serifAnimClass}`}
-              style={{
-                fontSize: `${(6.1 * fontScale).toFixed(2)}cqw`,
-                lineHeight: 1.05,
-                marginTop: '1cqw',
-              }}
-            >
-              {config.headline || 'Dízimos e Ofertas'}
-            </h2>
-            {config.subtitle && (
-              <p
-                className="font-display-sans font-medium text-white/85"
-                style={{
-                  fontSize: `${(2.15 * fontScale).toFixed(2)}cqw`,
-                  lineHeight: 1.35,
-                  marginTop: '1.4cqw',
-                  maxWidth: '48cqw',
-                }}
-              >
-                {config.subtitle}
-              </p>
-            )}
-
-            <div
-              className="mt-[2.8cqw] rounded-[1.2cqw] border border-white/15 bg-black/45 px-[2.4cqw] py-[1.6cqw] backdrop-blur-md"
-              style={{ maxWidth: '50cqw' }}
-            >
-              <div
-                className="font-display-sans font-bold uppercase tracking-[0.18em] text-blue-300/90"
-                style={{ fontSize: `${(1.25 * fontScale).toFixed(2)}cqw` }}
-              >
-                CHAVE PIX
-              </div>
-              <div
-                className="mt-[0.4cqw] break-all font-mono font-bold text-white tabular-nums"
-                style={{ fontSize: `${(2.85 * fontScale).toFixed(2)}cqw` }}
-              >
-                {config.pixKey || 'Chave não configurada'}
-              </div>
-              {config.merchantName && (
+        <div key={contentKey} className={`relative flex h-full w-full items-center ${lineAnimClass}`}>
+          {showThemedBackdrop && (
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              {!hasCustomBg && (
                 <div
-                  className="mt-[0.5cqw] font-display-sans font-medium text-white/80"
-                  style={{ fontSize: `${(1.55 * fontScale).toFixed(2)}cqw` }}
-                >
-                  {config.merchantName}
-                </div>
-              )}
-              {config.bankInfo && (
-                <div
-                  className="mt-[0.3cqw] font-display-sans text-white/65"
-                  style={{ fontSize: `${(1.35 * fontScale).toFixed(2)}cqw` }}
-                >
-                  {config.bankInfo}
-                </div>
-              )}
-            </div>
-
-            {config.verseText && (
-              <p
-                className="mt-[2.4cqw] font-editorial-serif italic text-white/80"
-                style={{
-                  fontSize: `${(1.95 * fontScale).toFixed(2)}cqw`,
-                  lineHeight: 1.35,
-                  maxWidth: '48cqw',
-                }}
-              >
-                {config.verseText}
-              </p>
-            )}
-          </div>
-
-          {/* High-contrast White QR Code Card */}
-          <div className="flex shrink-0 flex-col items-center">
-            <div className="rounded-[2cqw] bg-white p-[2cqw] shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
-              {pixQrDataUrl ? (
-                <img
-                  src={pixQrDataUrl}
-                  alt="QR Code PIX"
-                  className="block"
-                  style={{ width: '26cqw', height: '26cqw' }}
+                  className="absolute inset-0"
+                  style={{ background: qrTheme.backgroundCss }}
                 />
-              ) : (
+              )}
+              {hasCustomBg &&
+                (qrCustomBg.kind === 'video' ? (
+                  <video
+                    src={qrCustomBg.url ?? undefined}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={qrCustomBg.url ?? undefined}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                ))}
+              {hasCustomBg && (
                 <div
-                  className="flex items-center justify-center bg-slate-100 text-center font-medium text-slate-600"
-                  style={{ width: '26cqw', height: '26cqw', fontSize: '1.5cqw' }}
-                >
-                  Informe uma chave PIX
-                </div>
+                  className="absolute inset-0"
+                  style={{ backgroundColor: `rgba(5, 8, 14, ${overlayAlpha})` }}
+                />
               )}
             </div>
-            <span
-              className="mt-[1.4cqw] font-display-sans font-bold uppercase tracking-[0.2em] text-white/75"
-              style={{ fontSize: `${(1.3 * fontScale).toFixed(2)}cqw` }}
-            >
-              ESCANEIE COM O APP DO BANCO
-            </span>
+          )}
+
+          <div className="relative z-10 flex h-full w-full items-center justify-between gap-[5cqw] px-[8cqw] py-[6cqw]">
+            <div className="flex min-w-0 flex-1 flex-col items-start text-left">
+              <span
+                className="font-display-sans font-extrabold uppercase tracking-[0.24em]"
+                style={{
+                  fontSize: `${(1.55 * fontScale).toFixed(2)}cqw`,
+                  color: hasCustomBg ? '#6ee7b7' : qrTheme.accentHex,
+                }}
+              >
+                CONTRIBUIÇÃO VIA PIX
+              </span>
+              <h2
+                className={`font-editorial-serif italic font-bold drop-shadow-[0_6px_28px_rgba(0,0,0,0.42)] ${serifAnimClass}`}
+                style={{
+                  fontSize: `${(6.1 * fontScale).toFixed(2)}cqw`,
+                  lineHeight: 1.05,
+                  marginTop: '1cqw',
+                  color: useLightText ? '#FFFFFF' : qrTheme.headlineColor,
+                }}
+              >
+                {config.headline || 'Dízimos e Ofertas'}
+              </h2>
+              {config.subtitle && (
+                <p
+                  className="font-display-sans font-medium"
+                  style={{
+                    fontSize: `${(2.15 * fontScale).toFixed(2)}cqw`,
+                    lineHeight: 1.35,
+                    marginTop: '1.4cqw',
+                    maxWidth: '48cqw',
+                    color: useLightText ? 'rgba(255,255,255,0.88)' : qrTheme.subtitleColor,
+                  }}
+                >
+                  {config.subtitle}
+                </p>
+              )}
+
+              <div
+                className="mt-[2.8cqw] rounded-[1.2cqw] border px-[2.4cqw] py-[1.6cqw] backdrop-blur-md"
+                style={{
+                  maxWidth: '50cqw',
+                  backgroundColor: hasCustomBg ? 'rgba(0,0,0,0.52)' : qrTheme.cardBgCss,
+                  borderColor: hasCustomBg ? 'rgba(255,255,255,0.22)' : qrTheme.cardBorderCss,
+                }}
+              >
+                <div
+                  className="font-display-sans font-bold uppercase tracking-[0.18em]"
+                  style={{
+                    fontSize: `${(1.25 * fontScale).toFixed(2)}cqw`,
+                    color: hasCustomBg ? '#6ee7b7' : qrTheme.accentHex,
+                  }}
+                >
+                  CHAVE PIX
+                </div>
+                <div
+                  className="mt-[0.4cqw] break-all font-mono font-bold tabular-nums"
+                  style={{
+                    fontSize: `${(2.85 * fontScale).toFixed(2)}cqw`,
+                    color: useLightText ? '#FFFFFF' : '#0f172a',
+                  }}
+                >
+                  {config.pixKey || 'Chave não configurada'}
+                </div>
+                {config.merchantName && (
+                  <div
+                    className="mt-[0.5cqw] font-display-sans font-medium"
+                    style={{
+                      fontSize: `${(1.55 * fontScale).toFixed(2)}cqw`,
+                      color: useLightText ? 'rgba(255,255,255,0.82)' : 'rgba(30,41,59,0.85)',
+                    }}
+                  >
+                    {config.merchantName}
+                  </div>
+                )}
+                {config.bankInfo && (
+                  <div
+                    className="mt-[0.3cqw] font-display-sans"
+                    style={{
+                      fontSize: `${(1.35 * fontScale).toFixed(2)}cqw`,
+                      color: useLightText ? 'rgba(255,255,255,0.68)' : 'rgba(51,65,85,0.75)',
+                    }}
+                  >
+                    {config.bankInfo}
+                  </div>
+                )}
+              </div>
+
+              {config.verseText && (
+                <p
+                  className="mt-[2.4cqw] font-editorial-serif italic"
+                  style={{
+                    fontSize: `${(1.95 * fontScale).toFixed(2)}cqw`,
+                    lineHeight: 1.35,
+                    maxWidth: '48cqw',
+                    color: useLightText ? 'rgba(255,255,255,0.82)' : 'rgba(51,65,85,0.85)',
+                  }}
+                >
+                  {config.verseText}
+                </p>
+              )}
+            </div>
+
+            {/* High-contrast White QR Code Card */}
+            <div className="flex shrink-0 flex-col items-center">
+              <div
+                className="rounded-[2.4cqw] p-[0.45cqw] shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+                style={{
+                  background: qrTheme.qrFrameCss,
+                }}
+              >
+                <div className="rounded-[2cqw] bg-white p-[1.9cqw]">
+                  {pixQrDataUrl ? (
+                    <img
+                      src={pixQrDataUrl}
+                      alt="QR Code PIX"
+                      className="block"
+                      style={{ width: '25.5cqw', height: '25.5cqw' }}
+                    />
+                  ) : (
+                    <div
+                      className="flex items-center justify-center bg-slate-100 text-center font-medium text-slate-600"
+                      style={{ width: '25.5cqw', height: '25.5cqw', fontSize: '1.5cqw' }}
+                    >
+                      Informe uma chave PIX
+                    </div>
+                  )}
+                </div>
+              </div>
+              <span
+                className="mt-[1.4cqw] font-display-sans font-bold uppercase tracking-[0.2em]"
+                style={{
+                  fontSize: `${(1.3 * fontScale).toFixed(2)}cqw`,
+                  color: useLightText ? 'rgba(255,255,255,0.8)' : 'rgba(30,41,59,0.75)',
+                }}
+              >
+                ESCANEIE COM O APP DO BANCO
+              </span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Instagram QR Code Screen
+    if (state.content.kind === 'instagram') {
+      const { config } = state.content;
+      const qrTheme = getInstagramQrTheme(config.themeId);
+      const hasCustomBg = Boolean(qrCustomBg.url);
+      const useLightText = hasCustomBg ? true : !qrTheme.isLight;
+      const showThemedBackdrop = hasCustomBg || qrTheme.id !== 'global';
+      const overlayAlpha = Math.max(0.15, Math.min(0.88, config.bgOverlayOpacity ?? 0.52));
+      const displayHandle = formatInstagramDisplay(config.handle);
+      return (
+        <div key={contentKey} className={`relative flex h-full w-full items-center ${lineAnimClass}`}>
+          {showThemedBackdrop && (
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              {!hasCustomBg && (
+                <div
+                  className="absolute inset-0"
+                  style={{ background: qrTheme.backgroundCss }}
+                />
+              )}
+              {hasCustomBg &&
+                (qrCustomBg.kind === 'video' ? (
+                  <video
+                    src={qrCustomBg.url ?? undefined}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={qrCustomBg.url ?? undefined}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                ))}
+              {hasCustomBg && (
+                <div
+                  className="absolute inset-0"
+                  style={{ backgroundColor: `rgba(8, 6, 14, ${overlayAlpha})` }}
+                />
+              )}
+            </div>
+          )}
+
+          <div className="relative z-10 flex h-full w-full items-center justify-between gap-[5cqw] px-[8cqw] py-[6cqw]">
+            <div className="flex min-w-0 flex-1 flex-col items-start text-left">
+              <span
+                className="font-display-sans font-extrabold uppercase tracking-[0.24em]"
+                style={{
+                  fontSize: `${(1.55 * fontScale).toFixed(2)}cqw`,
+                  color: hasCustomBg ? '#f9a8d4' : qrTheme.accentHex,
+                }}
+              >
+                INSTAGRAM OFICIAL
+              </span>
+              <h2
+                className={`font-editorial-serif italic font-bold drop-shadow-[0_6px_28px_rgba(0,0,0,0.42)] ${serifAnimClass}`}
+                style={{
+                  fontSize: `${(6.1 * fontScale).toFixed(2)}cqw`,
+                  lineHeight: 1.05,
+                  marginTop: '1cqw',
+                  color: useLightText ? '#FFFFFF' : qrTheme.headlineColor,
+                }}
+              >
+                {config.headline || 'Siga a nossa Igreja'}
+              </h2>
+              {config.subtitle && (
+                <p
+                  className="font-display-sans font-medium"
+                  style={{
+                    fontSize: `${(2.15 * fontScale).toFixed(2)}cqw`,
+                    lineHeight: 1.35,
+                    marginTop: '1.4cqw',
+                    maxWidth: '48cqw',
+                    color: useLightText ? 'rgba(255,255,255,0.88)' : qrTheme.subtitleColor,
+                  }}
+                >
+                  {config.subtitle}
+                </p>
+              )}
+
+              <div
+                className="mt-[2.8cqw] rounded-[1.2cqw] border px-[2.6cqw] py-[1.7cqw] backdrop-blur-md"
+                style={{
+                  maxWidth: '50cqw',
+                  backgroundColor: hasCustomBg ? 'rgba(0,0,0,0.52)' : qrTheme.cardBgCss,
+                  borderColor: hasCustomBg ? 'rgba(244,114,182,0.4)' : qrTheme.cardBorderCss,
+                }}
+              >
+                <div
+                  className="font-display-sans font-bold uppercase tracking-[0.18em]"
+                  style={{
+                    fontSize: `${(1.25 * fontScale).toFixed(2)}cqw`,
+                    color: hasCustomBg ? '#f9a8d4' : qrTheme.accentHex,
+                  }}
+                >
+                  NOSSO PERFIL
+                </div>
+                <div
+                  className="mt-[0.4cqw] break-all font-display-sans font-extrabold"
+                  style={{
+                    fontSize: `${(3.6 * fontScale).toFixed(2)}cqw`,
+                    lineHeight: 1.1,
+                    color: useLightText ? '#FFFFFF' : '#0f172a',
+                  }}
+                >
+                  {displayHandle || '@suaigreja'}
+                </div>
+                {config.ctaText && (
+                  <div
+                    className="mt-[0.7cqw] font-display-sans"
+                    style={{
+                      fontSize: `${(1.45 * fontScale).toFixed(2)}cqw`,
+                      color: useLightText ? 'rgba(255,255,255,0.78)' : 'rgba(51,65,85,0.78)',
+                    }}
+                  >
+                    {config.ctaText}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* High-contrast White QR Code Card with Theme Frame */}
+            <div className="flex shrink-0 flex-col items-center">
+              <div
+                className="rounded-[2.4cqw] p-[0.55cqw] shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+                style={{
+                  background: qrTheme.qrFrameCss,
+                }}
+              >
+                <div className="rounded-[2cqw] bg-white p-[1.9cqw]">
+                  {instagramQrDataUrl ? (
+                    <img
+                      src={instagramQrDataUrl}
+                      alt={`QR Code Instagram ${displayHandle}`}
+                      className="block"
+                      style={{ width: '25.5cqw', height: '25.5cqw' }}
+                    />
+                  ) : (
+                    <div
+                      className="flex items-center justify-center bg-slate-100 text-center font-medium text-slate-600"
+                      style={{ width: '25.5cqw', height: '25.5cqw', fontSize: '1.5cqw' }}
+                    >
+                      Informe o @ da igreja
+                    </div>
+                  )}
+                </div>
+              </div>
+              <span
+                className="mt-[1.4cqw] font-display-sans font-bold uppercase tracking-[0.2em]"
+                style={{
+                  fontSize: `${(1.3 * fontScale).toFixed(2)}cqw`,
+                  color: useLightText ? 'rgba(255,255,255,0.82)' : 'rgba(30,41,59,0.75)',
+                }}
+              >
+                APONTE A CÂMERA DO CELULAR
+              </span>
+            </div>
           </div>
         </div>
       );

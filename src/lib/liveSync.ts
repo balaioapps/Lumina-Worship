@@ -4,6 +4,7 @@ import { DEFAULT_SONGS } from '../data/defaultSongs';
 import type {
   DmxLightingConfig,
   EmetOutline,
+  InstagramConfig,
   LiveOutputState,
   NoticeItem,
   PixOfferConfig,
@@ -20,6 +21,7 @@ export const NOTICES_STORAGE_KEY = 'lumina_notices_v1';
 export const SERVICE_STORAGE_KEY = 'lumina_service_order_v1';
 export const SERVICES_STORAGE_KEY = 'lumina_services_v2';
 export const PIX_CONFIG_STORAGE_KEY = 'lumina_pix_config_v1';
+export const INSTAGRAM_CONFIG_STORAGE_KEY = 'lumina_instagram_config_v1';
 export const RECENT_HISTORY_STORAGE_KEY = 'lumina_recent_history_v1';
 export const EMET_OUTLINES_STORAGE_KEY = 'lumina_emet_outlines_v1';
 export const DMX_CONFIG_STORAGE_KEY = 'lumina_dmx_config_v1';
@@ -32,6 +34,19 @@ export const DEFAULT_PIX_CONFIG: PixOfferConfig = {
   merchantCity: 'SAO PAULO',
   bankInfo: 'Banco do Brasil · Ag 0001 · CC 12345-6',
   verseText: '“Cada um contribua segundo propôs no seu coração.” — 2 Coríntios 9:7',
+  themeId: 'esmeralda-dourado',
+  customBgMediaId: null,
+  bgOverlayOpacity: 0.55,
+};
+
+export const DEFAULT_INSTAGRAM_CONFIG: InstagramConfig = {
+  handle: '',
+  headline: 'Siga a nossa Igreja',
+  subtitle: 'Aponte a câmera do celular e acompanhe nosso perfil no Instagram',
+  ctaText: 'Agenda da semana · Fotos · Avisos · Transmissões',
+  themeId: 'insta-vibrante',
+  customBgMediaId: null,
+  bgOverlayOpacity: 0.52,
 };
 
 function todayIsoDate(): string {
@@ -244,6 +259,25 @@ export function loadPixConfig(): PixOfferConfig {
 export function savePixConfig(config: PixOfferConfig) {
   try {
     localStorage.setItem(PIX_CONFIG_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadInstagramConfig(): InstagramConfig {
+  try {
+    const raw = localStorage.getItem(INSTAGRAM_CONFIG_STORAGE_KEY);
+    if (!raw) return DEFAULT_INSTAGRAM_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<InstagramConfig>;
+    return { ...DEFAULT_INSTAGRAM_CONFIG, ...parsed };
+  } catch {
+    return DEFAULT_INSTAGRAM_CONFIG;
+  }
+}
+
+export function saveInstagramConfig(config: InstagramConfig) {
+  try {
+    localStorage.setItem(INSTAGRAM_CONFIG_STORAGE_KEY, JSON.stringify(config));
   } catch {
     // ignore
   }

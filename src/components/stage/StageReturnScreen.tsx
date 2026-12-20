@@ -316,6 +316,11 @@ export function StageReturnScreen() {
     currentLabel = 'Dízimos e Ofertas · PIX';
     currentText = `${liveState.content.config.headline} — ${liveState.content.config.pixKey}`;
     nextText = liveState.content.config.merchantName;
+  } else if (liveState.content.kind === 'instagram') {
+    const cleanHandle = liveState.content.config.handle.replace(/^@+/, '');
+    currentLabel = 'Instagram Oficial';
+    currentText = `${liveState.content.config.headline} — ${cleanHandle ? `@${cleanHandle}` : '@suaigreja'}`;
+    nextText = 'QR Code no telão';
   }
 
   return (

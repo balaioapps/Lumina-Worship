@@ -252,45 +252,75 @@ export function SongsWorkspace({
       case 1:
         return {
           label: 'Mini',
-          gridClass: 'grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-7',
-          padClass: 'p-2',
-          textClass: 'line-clamp-2 text-[10px] leading-tight',
+          minWidthPx: 120,
+          gapPx: 8,
+          cardPadPx: 8,
+          cardFontPx: 10,
+          cardClamp: 2,
+          listPadY: 6,
+          listPadX: 12,
+          listFontPx: 12,
+          listEmphasisPx: 14,
           showFooter: false,
           showActions: false,
         };
       case 2:
         return {
           label: 'Pequeno',
-          gridClass: 'grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
-          padClass: 'p-2.5',
-          textClass: 'line-clamp-3 text-[11px] leading-snug',
+          minWidthPx: 162,
+          gapPx: 10,
+          cardPadPx: 10,
+          cardFontPx: 11.5,
+          cardClamp: 3,
+          listPadY: 8,
+          listPadX: 14,
+          listFontPx: 13.5,
+          listEmphasisPx: 16,
           showFooter: false,
           showActions: true,
         };
       case 4:
         return {
           label: 'Grande',
-          gridClass: 'grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3',
-          padClass: 'p-4',
-          textClass: 'line-clamp-4 text-[14px] leading-snug',
+          minWidthPx: 290,
+          gapPx: 14,
+          cardPadPx: 16,
+          cardFontPx: 15,
+          cardClamp: 4,
+          listPadY: 16,
+          listPadX: 20,
+          listFontPx: 17,
+          listEmphasisPx: 21,
           showFooter: true,
           showActions: true,
         };
       case 5:
         return {
           label: 'Amplo',
-          gridClass: 'grid-cols-1 gap-4 md:grid-cols-2',
-          padClass: 'p-5',
-          textClass: 'line-clamp-5 text-[16px] leading-snug',
+          minWidthPx: 375,
+          gapPx: 16,
+          cardPadPx: 20,
+          cardFontPx: 18,
+          cardClamp: 5,
+          listPadY: 20,
+          listPadX: 24,
+          listFontPx: 20,
+          listEmphasisPx: 24,
           showFooter: true,
           showActions: true,
         };
       default:
         return {
           label: 'Médio',
-          gridClass: 'grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
-          padClass: 'p-3.5',
-          textClass: 'line-clamp-3 text-[12px] leading-snug',
+          minWidthPx: 218,
+          gapPx: 12,
+          cardPadPx: 13,
+          cardFontPx: 13,
+          cardClamp: 4,
+          listPadY: 12,
+          listPadX: 16,
+          listFontPx: 15,
+          listEmphasisPx: 18,
           showFooter: true,
           showActions: true,
         };
@@ -1158,7 +1188,7 @@ export function SongsWorkspace({
               </div>
 
               <div className="flex flex-wrap shrink-0 items-center gap-2">
-                {/* 2-Mode Song Slide Density Switcher */}
+                {/* 3-Mode Song Slide Density Switcher */}
                 {onRegroupSong && (
                   <div
                     className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5"
@@ -1168,26 +1198,38 @@ export function SongsWorkspace({
                     <button
                       type="button"
                       onClick={() => onRegroupSong(selectedSong.id, 'short')}
-                      title="Organizar com menos frases por slide (frases curtas e rápidas)"
-                      className={`flex h-7 items-center rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      title="Organizar com 1 frase curta por slide (divide frases longas)"
+                      className={`flex h-7 items-center rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap ${
                         currentSongDensity === 'short'
-                          ? 'bg-studio-elevated text-studio-text'
+                          ? 'bg-blue-600 text-white'
                           : 'text-studio-muted hover:text-studio-text'
                       }`}
                     >
-                      Menos frases
+                      1 linha
                     </button>
                     <button
                       type="button"
                       onClick={() => onRegroupSong(selectedSong.id, 'grouped')}
-                      title="Agrupar mais frases no mesmo slide para reduzir a quantidade de slides"
-                      className={`flex h-7 items-center rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      title="Agrupar 2 a 3 frases no mesmo slide respeitando as seções"
+                      className={`flex h-7 items-center rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap ${
                         currentSongDensity === 'grouped'
-                          ? 'bg-studio-elevated text-studio-text'
+                          ? 'bg-blue-600 text-white'
                           : 'text-studio-muted hover:text-studio-text'
                       }`}
                     >
-                      Mais frases
+                      2–3 linhas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRegroupSong(selectedSong.id, 'full')}
+                      title="Agrupar até 4 frases / estrofe inteira para reduzir ao máximo os slides"
+                      className={`flex h-7 items-center rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                        currentSongDensity === 'full'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      Bloco (4)
                     </button>
                   </div>
                 )}
@@ -1224,47 +1266,50 @@ export function SongsWorkspace({
                   </button>
                 </div>
 
-                {/* Adjustable Block Size Control (visible in Grid/Block Preview) */}
-                {deckView === 'grid' && (
-                  <div
-                    className="flex h-8 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-bg px-2 text-xs text-studio-muted"
-                    aria-label="Tamanho dos blocos de pré-visualização"
+                {/* Adjustable Block / Row Size Control (works in BOTH List and Grid views) */}
+                <div
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-bg px-2 text-xs text-studio-muted"
+                  aria-label="Tamanho dos blocos e letras"
+                  title={
+                    deckView === 'grid'
+                      ? 'Ajustar o tamanho dos blocos na grade'
+                      : 'Ajustar o tamanho das linhas e letras na lista'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => setBlockSize((v) => Math.max(1, v - 1))}
+                    disabled={blockSize <= 1}
+                    title="Diminuir tamanho (caber mais slides)"
+                    aria-label="Diminuir tamanho"
+                    className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-elevated disabled:opacity-35"
                   >
-                    <button
-                      type="button"
-                      onClick={() => setBlockSize((v) => Math.max(1, v - 1))}
-                      disabled={blockSize <= 1}
-                      title="Diminuir blocos (caber mais slides)"
-                      aria-label="Diminuir blocos"
-                      className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-elevated disabled:opacity-35"
-                    >
-                      <Minus className="h-3 w-3" />
-                    </button>
-                    <input
-                      type="range"
-                      min={1}
-                      max={5}
-                      step={1}
-                      value={blockSize}
-                      onChange={(e) => setBlockSize(Number(e.target.value))}
-                      aria-label="Escala dos blocos"
-                      className="h-1 w-16 cursor-pointer accent-blue-600"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setBlockSize((v) => Math.min(5, v + 1))}
-                      disabled={blockSize >= 5}
-                      title="Aumentar blocos"
-                      aria-label="Aumentar blocos"
-                      className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-elevated disabled:opacity-35"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                    <span className="hidden min-w-[3.4rem] text-center text-[11px] font-medium text-studio-body sm:inline">
-                      {blockScaleMeta.label}
-                    </span>
-                  </div>
-                )}
+                    <Minus className="h-3 w-3" />
+                  </button>
+                  <input
+                    type="range"
+                    min={1}
+                    max={5}
+                    step={1}
+                    value={blockSize}
+                    onChange={(e) => setBlockSize(Number(e.target.value))}
+                    aria-label="Escala dos blocos"
+                    className="h-1.5 w-20 cursor-pointer accent-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setBlockSize((v) => Math.min(5, v + 1))}
+                    disabled={blockSize >= 5}
+                    title="Aumentar tamanho"
+                    aria-label="Aumentar tamanho"
+                    className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-elevated disabled:opacity-35"
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                  <span className="min-w-[3.4rem] text-center text-[11px] font-medium text-studio-body">
+                    {blockScaleMeta.label}
+                  </span>
+                </div>
 
                 {onAddSlide && (
                   <button
@@ -1590,7 +1635,10 @@ export function SongsWorkspace({
                               onProjectSlide(selectedSong, idx);
                             }
                           }}
-                          className={`group flex w-full cursor-pointer items-center justify-between gap-4 rounded-lg border px-4 py-3 text-left transition-all ${
+                          style={{
+                            padding: `${blockScaleMeta.listPadY}px ${blockScaleMeta.listPadX}px`,
+                          }}
+                          className={`group flex w-full cursor-pointer items-center justify-between gap-4 rounded-lg border text-left transition-all ${
                             dragOverSlideIndex === idx && dragSlideIndex !== idx
                               ? 'border-blue-400 bg-blue-600/15 ring-1 ring-blue-400/50'
                               : isLive
@@ -1660,10 +1708,11 @@ export function SongsWorkspace({
                                   </div>
                                 )}
                                 <div
+                                  style={{ fontSize: `${blockScaleMeta.listFontPx}px` }}
                                   className={
                                     slide.text.includes('\n')
-                                      ? 'whitespace-pre-line text-[14px] font-semibold leading-snug text-studio-text'
-                                      : 'truncate text-[15px]'
+                                      ? 'whitespace-pre-line font-semibold leading-snug text-studio-text'
+                                      : 'truncate'
                                   }
                                 >
                                   {slide.text.includes('\n') ? (
@@ -1677,7 +1726,8 @@ export function SongsWorkspace({
                                       )}
                                       {layout.emphasisWord && (
                                         <span
-                                          className={`font-editorial-serif text-[18px] italic font-bold ${
+                                          style={{ fontSize: `${blockScaleMeta.listEmphasisPx}px` }}
+                                          className={`font-editorial-serif italic font-bold ${
                                             isLive ? 'text-blue-800 dark:text-blue-200' : 'text-blue-400/95'
                                           }`}
                                         >
@@ -1752,8 +1802,14 @@ export function SongsWorkspace({
                   })}
                 </div>
               ) : (
-                /* 16:9 Visual Thumbnail Grid (ProPresenter Style) — Adjustable Block Size */
-                <div className={`grid ${blockScaleMeta.gridClass}`}>
+                /* 16:9 Visual Thumbnail Grid (ProPresenter Style) — Container-Responsive Adjustable Block Size */
+                <div
+                  className="grid"
+                  style={{
+                    gridTemplateColumns: `repeat(auto-fill, minmax(${blockScaleMeta.minWidthPx}px, 1fr))`,
+                    gap: `${blockScaleMeta.gapPx}px`,
+                  }}
+                >
                   {selectedSong.slides.map((slide, idx) => {
                     const isLive =
                       liveSlideId === slide.id &&
@@ -1812,7 +1868,7 @@ export function SongsWorkspace({
                             onProjectSlide(selectedSong, idx);
                           }
                         }}
-                        className={`group relative flex aspect-video cursor-pointer flex-col justify-between overflow-hidden rounded-lg border transition-all ${blockScaleMeta.padClass} ${
+                        className={`group relative flex aspect-video cursor-pointer flex-col justify-between overflow-hidden rounded-lg border transition-all ${
                           dragOverSlideIndex === idx && dragSlideIndex !== idx
                             ? 'border-blue-400 ring-2 ring-blue-400/70'
                             : isLive
@@ -1820,6 +1876,7 @@ export function SongsWorkspace({
                               : 'border-studio-border hover:border-studio-muted/60'
                         }`}
                         style={{
+                          padding: `${blockScaleMeta.cardPadPx}px`,
                           background: `radial-gradient(ellipse at 25% 20%, ${resolvedSongTheme.glowColor}88 0%, ${resolvedSongTheme.midColor} 48%, ${resolvedSongTheme.baseColor} 100%)`,
                         }}
                       >
@@ -1930,7 +1987,19 @@ export function SongsWorkspace({
                             </div>
                           ) : (
                             <p
-                              className={`${blockScaleMeta.textClass} ${
+                              style={{
+                                fontSize: `${
+                                  slide.text.includes('\n')
+                                    ? Math.max(9.5, blockScaleMeta.cardFontPx * 0.86)
+                                    : blockScaleMeta.cardFontPx
+                                }px`,
+                                lineHeight: 1.25,
+                                display: '-webkit-box',
+                                WebkitLineClamp: blockScaleMeta.cardClamp,
+                                WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden',
+                              }}
+                              className={`${
                                 slide.text.includes('\n') ? 'whitespace-pre-line font-semibold' : ''
                               } text-white drop-shadow ${
                                 slide.text.includes('\n')
