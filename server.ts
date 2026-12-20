@@ -22,6 +22,16 @@ const { registerBackupTransferRoutes } = require('./electron/backupTransferRoute
     }
   ) => void;
 };
+const { registerRemoteMediaRoutes } = require('./electron/remoteMediaRoutes.cjs') as {
+  registerRemoteMediaRoutes: (
+    app: express.Express,
+    deps: {
+      getRemotePin: () => string;
+      operatorStreams: Set<Response>;
+      sendSse: (res: Response, event: string, data: unknown) => void;
+    }
+  ) => void;
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1433,6 +1443,13 @@ async function startServer() {
   registerBackupTransferRoutes(app, {
     getPort: () => PORT,
     getLanUrls,
+    operatorStreams,
+    sendSse,
+  });
+
+  // Direct mobile remote media upload (images & videos streamed to temp disk)
+  registerRemoteMediaRoutes(app, {
+    getRemotePin: () => remotePin,
     operatorStreams,
     sendSse,
   });

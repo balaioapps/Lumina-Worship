@@ -10,6 +10,7 @@ const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
 const { registerBackupTransferRoutes } = require('./backupTransferRoutes.cjs');
+const { registerRemoteMediaRoutes } = require('./remoteMediaRoutes.cjs');
 
 let autoUpdater = null;
 try {
@@ -1349,6 +1350,12 @@ async function startEmbeddedServer() {
     sendSse,
   });
 
+  registerRemoteMediaRoutes(serverApp, {
+    getRemotePin: () => remotePin,
+    operatorStreams,
+    sendSse,
+  });
+
   try {
     const udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     udpSocket.on('error', () => {});
@@ -1539,21 +1546,91 @@ function resolveTargetDisplay(kind, requestedDisplayId) {
   return externals[1] || externals[0] || primary;
 }
 
+function applyOutputWindowPresentation(win, kind, bounds, isSecondary) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    if (win.isMinimized()) win.restore();
+  } catch {
+    // ignore
+  }
+  if (isSecondary) {
+    // On Windows, a borderless topmost window sized to exact display bounds stays visible
+    // even when the operator window is minimized or loses focus (unlike exclusive fullscreen).
+    try {
+      if (win.isFullScreen()) win.setFullScreen(false);
+    } catch {
+      // ignore
+    }
+    try {
+      win.setSkipTaskbar(true);
+    } catch {
+      // ignore
+    }
+    try {
+      win.setMinimizable(false);
+    } catch {
+      // ignore
+    }
+    try {
+      win.setBounds(bounds);
+    } catch {
+      // ignore
+    }
+    try {
+      win.setAlwaysOnTop(true, kind === 'projector' ? 'screen-saver' : 'floating');
+    } catch {
+      // ignore
+    }
+    try {
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    } catch {
+      // ignore
+    }
+    win.showInactive();
+  } else {
+    try {
+      win.setBounds(bounds);
+    } catch {
+      // ignore
+    }
+    win.setFullScreen(true);
+    win.show();
+  }
+}
+
+function keepSecondaryOutputsVisible() {
+  for (const win of [projectorWindow, stageWindow]) {
+    if (!win || win.isDestroyed() || win.__luminaClosing || !win.__luminaIsSecondary) continue;
+    if (win.isMinimized() || !win.isVisible()) {
+      applyOutputWindowPresentation(
+        win,
+        win.__luminaKind || 'projector',
+        win.__luminaBounds,
+        true
+      );
+    } else if (win.__luminaKind === 'projector') {
+      try {
+        win.setAlwaysOnTop(true, 'screen-saver');
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
 function openOutputWindow(kind, requestedDisplayId) {
   const targetDisplay = resolveTargetDisplay(kind, requestedDisplayId);
   const { x, y, width, height } = targetDisplay.bounds;
+  const bounds = { x, y, width, height };
   const isSecondary = targetDisplay.id !== screen.getPrimaryDisplay().id;
 
   const existing = kind === 'projector' ? projectorWindow : stageWindow;
   if (existing && !existing.isDestroyed()) {
-    existing.setFullScreen(false);
-    existing.setBounds({ x, y, width, height });
-    existing.setFullScreen(true);
-    if (isSecondary) {
-      existing.showInactive();
-    } else {
-      existing.show();
-    }
+    existing.__luminaIsSecondary = isSecondary;
+    existing.__luminaBounds = bounds;
+    existing.__luminaKind = kind;
+    existing.__luminaClosing = false;
+    applyOutputWindowPresentation(existing, kind, bounds, isSecondary);
     if (kind === 'projector') projectorDisplayId = targetDisplay.id;
     else stageDisplayId = targetDisplay.id;
     notifyOutputsChanged();
@@ -1573,15 +1650,28 @@ function openOutputWindow(kind, requestedDisplayId) {
     backgroundColor: '#000000',
     frame: false,
     autoHideMenuBar: true,
-    fullscreen: true,
+    fullscreen: !isSecondary,
+    fullscreenable: true,
+    enableLargerThanScreen: true,
+    resizable: !isSecondary,
+    movable: !isSecondary,
+    minimizable: !isSecondary,
+    maximizable: !isSecondary,
+    skipTaskbar: isSecondary,
     show: false,
-    alwaysOnTop: kind === 'projector' && isSecondary,
+    alwaysOnTop: isSecondary,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
+
+  win.__luminaIsSecondary = isSecondary;
+  win.__luminaBounds = bounds;
+  win.__luminaKind = kind;
+  win.__luminaClosing = false;
 
   win.setMenuBarVisibility(false);
   win.loadURL(`${appBaseUrl}/?mode=${kind}`);
@@ -1591,20 +1681,28 @@ function openOutputWindow(kind, requestedDisplayId) {
     if (input.type === 'keyDown' && input.key === 'Escape') {
       event.preventDefault();
       if (!win.isDestroyed()) {
+        win.__luminaClosing = true;
         win.close();
       }
     }
   });
 
+  win.on('close', () => {
+    win.__luminaClosing = true;
+  });
+
+  // Prevent OS/taskbar minimize gestures (e.g. minimizing operator or Win+D) from hiding the live 2nd-screen output
+  win.on('minimize', () => {
+    if (win.__luminaClosing || !win.__luminaIsSecondary) return;
+    setImmediate(() => {
+      if (!win.isDestroyed() && !win.__luminaClosing) {
+        applyOutputWindowPresentation(win, kind, win.__luminaBounds || bounds, true);
+      }
+    });
+  });
+
   win.once('ready-to-show', () => {
-    win.setBounds({ x, y, width, height });
-    win.setFullScreen(true);
-    // Keep keyboard focus on the Operator window when projecting to 2nd monitor!
-    if (isSecondary) {
-      win.showInactive();
-    } else {
-      win.show();
-    }
+    applyOutputWindowPresentation(win, kind, bounds, isSecondary);
   });
 
   win.on('closed', () => {
@@ -1616,7 +1714,7 @@ function openOutputWindow(kind, requestedDisplayId) {
       stageDisplayId = null;
     }
     notifyOutputsChanged();
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
       mainWindow.focus();
     }
   });
@@ -1636,6 +1734,7 @@ function openOutputWindow(kind, requestedDisplayId) {
 function closeOutputWindow(kind) {
   const target = kind === 'projector' ? projectorWindow : stageWindow;
   if (target && !target.isDestroyed()) {
+    target.__luminaClosing = true;
     target.close();
   }
   return getOutputStatus();
@@ -1661,6 +1760,7 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -1695,10 +1795,24 @@ function createMainWindow() {
   mainWindow.setMenuBarVisibility(false);
   mainWindow.loadURL(appBaseUrl);
 
+  // Keep secondary projector & stage return windows alive and visible when operator minimizes/hides main window
+  mainWindow.on('minimize', () => {
+    setImmediate(keepSecondaryOutputsVisible);
+  });
+  mainWindow.on('hide', () => {
+    setImmediate(keepSecondaryOutputsVisible);
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
-    if (projectorWindow && !projectorWindow.isDestroyed()) projectorWindow.close();
-    if (stageWindow && !stageWindow.isDestroyed()) stageWindow.close();
+    if (projectorWindow && !projectorWindow.isDestroyed()) {
+      projectorWindow.__luminaClosing = true;
+      projectorWindow.close();
+    }
+    if (stageWindow && !stageWindow.isDestroyed()) {
+      stageWindow.__luminaClosing = true;
+      stageWindow.close();
+    }
   });
 }
 
@@ -1984,6 +2098,11 @@ async function runUpdateCheck() {
   }
   return updaterState;
 }
+
+// Keep live projection, countdowns, DMX, and Wi-Fi sync running smoothly even when operator minimizes the window
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 app.whenReady().then(async () => {
   if (!IS_DEV) {

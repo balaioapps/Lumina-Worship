@@ -2480,6 +2480,50 @@ function OperatorStudio() {
     onSlide: () => {},
   });
 
+  const inFlightRemoteMediaIdsRef = useRef<Set<string>>(new Set());
+  const remoteMediaImportRef = useRef<
+    (payload: {
+      id: string;
+      name: string;
+      mimeType: string;
+      kind: 'image' | 'video';
+      target: 'presentation' | 'background';
+      autoProject: boolean;
+    }) => Promise<void>
+  >(async () => {});
+
+  remoteMediaImportRef.current = async (payload) => {
+    if (!payload?.id || inFlightRemoteMediaIdsRef.current.has(payload.id)) return;
+    inFlightRemoteMediaIdsRef.current.add(payload.id);
+    try {
+      const resp = await fetch(`/api/remote/media/${encodeURIComponent(payload.id)}`);
+      if (!resp.ok) return;
+      const blob = await resp.blob();
+      const mimeType = payload.mimeType || blob.type || (payload.kind === 'video' ? 'video/mp4' : 'image/jpeg');
+      const file = new File([blob], payload.name || 'midia', { type: mimeType });
+
+      if (payload.target === 'background') {
+        const saved = await saveCustomMediaFile(file);
+        setCustomMedia((prev) => [saved, ...prev]);
+        if (payload.autoProject) {
+          handleUpdateSettings({ customMediaId: saved.id });
+        }
+      } else {
+        const saved = await savePresentationMediaFile(file);
+        setPresentationMedia((prev) => [saved, ...prev]);
+        if (payload.autoProject) {
+          handleProjectMedia(saved);
+        }
+      }
+      await fetch(`/api/remote/media/${encodeURIComponent(payload.id)}`, { method: 'DELETE' }).catch(
+        () => {}
+      );
+    } catch {
+      // Allow retry on next reconnect if fetch failed transiently
+      inFlightRemoteMediaIdsRef.current.delete(payload.id);
+    }
+  };
+
   // Subscribe as operator to receive Wi-Fi Mobile Remote commands, presence updates, camera status, and Emet LAN Bridge events
   useEffect(() => {
     void fetch('/api/camera/status')
@@ -2491,10 +2535,35 @@ function OperatorStudio() {
       })
       .catch(() => {});
 
+    const drainPendingRemoteMedia = () => {
+      void fetch('/api/remote/media/pending')
+        .then((resp) => (resp.ok ? resp.json() : null))
+        .then(
+          (
+            data: {
+              items?: Array<{
+                id: string;
+                name: string;
+                mimeType: string;
+                kind: 'image' | 'video';
+                target: 'presentation' | 'background';
+                autoProject: boolean;
+              }>;
+            } | null
+          ) => {
+            for (const item of data?.items ?? []) {
+              void remoteMediaImportRef.current(item);
+            }
+          }
+        )
+        .catch(() => {});
+    };
+
     const es = new EventSource('/api/remote/events?role=operator');
 
     es.onopen = () => {
       publishRemoteSnapshot(remoteSnapshotRef.current);
+      drainPendingRemoteMedia();
     };
 
     es.addEventListener('presence', (event) => {
@@ -2597,6 +2666,24 @@ function OperatorStudio() {
     };
     es.addEventListener('backup_status', handleBackupSse);
     es.addEventListener('backup_received', handleBackupSse);
+
+    es.addEventListener('media_uploaded', (event) => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as {
+          id: string;
+          name: string;
+          mimeType: string;
+          kind: 'image' | 'video';
+          target: 'presentation' | 'background';
+          autoProject: boolean;
+        };
+        if (data && typeof data.id === 'string') {
+          void remoteMediaImportRef.current(data);
+        }
+      } catch {
+        // ignore
+      }
+    });
 
     return () => {
       es.close();

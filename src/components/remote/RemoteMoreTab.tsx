@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BellRing,
   Check,
@@ -6,6 +6,7 @@ import {
   Film,
   Image as ImageIcon,
   Lightbulb,
+  Loader2,
   Megaphone,
   Minus,
   Palette,
@@ -16,6 +17,7 @@ import {
   RotateCcw,
   Timer,
   Tv,
+  Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -35,6 +37,7 @@ import type {
 interface RemoteMoreTabProps {
   snapshot: RemoteSnapshot | null;
   onSendCommand: (cmd: RemoteCommand) => Promise<void> | void;
+  pin?: string;
   forcedSection?: MoreSection;
 }
 
@@ -48,7 +51,7 @@ function formatClock(totalSeconds: number): string {
   return `${neg ? '+' : ''}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function RemoteMoreTab({ snapshot, onSendCommand, forcedSection }: RemoteMoreTabProps) {
+export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: RemoteMoreTabProps) {
   const [localSection, setLocalSection] = useState<MoreSection>('stage');
   const section = forcedSection ?? localSection;
   const setSection = setLocalSection;
@@ -59,6 +62,114 @@ export function RemoteMoreTab({ snapshot, onSendCommand, forcedSection }: Remote
   const [lowerBody, setLowerBody] = useState('');
   const [themeFilter, setThemeFilter] = useState<BackgroundFilterKey>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Direct mobile media upload state
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadTarget, setUploadTarget] = useState<'presentation' | 'background'>('presentation');
+  const [uploadAutoProject, setUploadAutoProject] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadFileLabel, setUploadFileLabel] = useState('');
+  const [uploadFeedback, setUploadFeedback] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const handleUploadFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0 || uploadingMedia) return;
+    if (!pin) {
+      setUploadFeedback({
+        kind: 'error',
+        text: 'Conecte o celular ao computador com o PIN antes de enviar mídias.',
+      });
+      return;
+    }
+
+    const files = Array.from(fileList);
+    setUploadingMedia(true);
+    setUploadFeedback(null);
+    setUploadProgress(0);
+
+    let sentCount = 0;
+    let lastError = '';
+
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      setUploadFileLabel(
+        files.length > 1 ? `(${i + 1}/${files.length}) ${file.name}` : file.name
+      );
+      setUploadProgress(0);
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          const params = new URLSearchParams({
+            pin,
+            fileName: file.name || 'midia',
+            target: uploadTarget,
+            autoProject: uploadAutoProject && i === files.length - 1 ? '1' : '0',
+          });
+          xhr.open('POST', `/api/remote/media/upload?${params.toString()}`);
+          xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+              setUploadProgress(Math.round((ev.loaded / ev.total) * 100));
+            }
+          };
+
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+              return;
+            }
+            try {
+              const errData = JSON.parse(xhr.responseText) as { error?: string };
+              reject(new Error(errData.error || 'Falha ao enviar o arquivo.'));
+            } catch {
+              reject(new Error(`Erro ${xhr.status} ao enviar o arquivo.`));
+            }
+          };
+
+          xhr.onerror = () => reject(new Error('Falha de rede Wi-Fi durante o envio.'));
+          xhr.send(file);
+        });
+        sentCount += 1;
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'Não foi possível enviar a mídia.';
+      }
+    }
+
+    setUploadingMedia(false);
+    setUploadFileLabel('');
+    setUploadProgress(0);
+    if (uploadInputRef.current) {
+      uploadInputRef.current.value = '';
+    }
+
+    if (sentCount > 0 && !lastError) {
+      setUploadFeedback({
+        kind: 'success',
+        text:
+          uploadTarget === 'background'
+            ? sentCount === 1
+              ? 'Fundo enviado para o computador com sucesso!'
+              : `${sentCount} fundos enviados para o computador!`
+            : sentCount === 1
+              ? uploadAutoProject
+                ? 'Mídia enviada e projetada no telão!'
+                : 'Mídia enviada para o computador com sucesso!'
+              : `${sentCount} mídias enviadas para o computador!`,
+      });
+    } else if (sentCount > 0 && lastError) {
+      setUploadFeedback({
+        kind: 'error',
+        text: `${sentCount} enviada(s). Erro em outra mídia: ${lastError}`,
+      });
+    } else if (lastError) {
+      setUploadFeedback({ kind: 'error', text: lastError });
+    }
+  };
 
   const pt = snapshot?.preacherTimer;
   const cd = snapshot?.countdown;
@@ -554,6 +665,114 @@ export function RemoteMoreTab({ snapshot, onSendCommand, forcedSection }: Remote
               </div>
             )}
 
+            {/* Direct Upload from Phone */}
+            <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-studio-text">
+                    <Upload className="h-4 w-4 text-blue-400" />
+                    Enviar Mídia do Celular
+                  </h3>
+                  <p className="mt-0.5 text-xs text-studio-muted">
+                    Fotos e vídeos enviados direto para a biblioteca do PC via Wi-Fi
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-studio-border bg-studio-bg p-1">
+                <button
+                  type="button"
+                  disabled={uploadingMedia}
+                  onClick={() => setUploadTarget('presentation')}
+                  className={`min-h-[38px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                    uploadTarget === 'presentation'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  Tela Cheia / Avisos
+                </button>
+                <button
+                  type="button"
+                  disabled={uploadingMedia}
+                  onClick={() => setUploadTarget('background')}
+                  className={`min-h-[38px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                    uploadTarget === 'background'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  Fundo de Letra
+                </button>
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-studio-border bg-studio-bg px-3 py-2.5 text-xs text-studio-body">
+                <span>Projetar automaticamente após enviar</span>
+                <input
+                  type="checkbox"
+                  checked={uploadAutoProject}
+                  disabled={uploadingMedia}
+                  onChange={(e) => setUploadAutoProject(e.target.checked)}
+                  className="h-4 w-4 accent-blue-600"
+                />
+              </label>
+
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                className="hidden"
+                onChange={(e) => void handleUploadFiles(e.target.files)}
+              />
+
+              <button
+                type="button"
+                disabled={uploadingMedia || !pin}
+                onClick={() => uploadInputRef.current?.click()}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
+              >
+                {uploadingMedia ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Enviando {uploadProgress}%...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-4 w-4" />
+                    Selecionar Foto ou Vídeo
+                  </>
+                )}
+              </button>
+
+              {uploadingMedia && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-studio-muted">
+                    <span className="truncate pr-2">{uploadFileLabel || 'Enviando...'}</span>
+                    <span className="font-mono tabular-nums">{uploadProgress}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-studio-bg">
+                    <div
+                      className="h-full bg-blue-500 transition-all duration-150"
+                      style={{ width: `${Math.max(4, uploadProgress)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {uploadFeedback && (
+                <div
+                  className={`rounded-xl border px-3 py-2 text-xs ${
+                    uploadFeedback.kind === 'success'
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                      : 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-200'
+                  }`}
+                >
+                  {uploadFeedback.text}
+                </div>
+              )}
+            </div>
+
             {/* Saved Presentation Media */}
             <div className="rounded-2xl border border-studio-border bg-studio-surface">
               <div className="border-b border-studio-border-subtle px-4 py-3 text-xs font-semibold text-studio-body">
@@ -561,7 +780,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand, forcedSection }: Remote
               </div>
               {!snapshot || snapshot.mediaItems.length === 0 ? (
                 <div className="p-6 text-center text-xs text-studio-subtle">
-                  Nenhuma mídia adicionada ainda na aba Mídia & PIX do computador.
+                  Nenhuma mídia adicionada ainda. Use o botão acima ou a aba Mídia & PIX no computador.
                 </div>
               ) : (
                 <div className="divide-y divide-studio-border-subtle">

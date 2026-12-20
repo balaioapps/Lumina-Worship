@@ -1759,11 +1759,11 @@ export function MobileRemoteScreen() {
       case 'emet':
         return serviceTabContent;
       case 'notices':
-        return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} forcedSection="stage" />;
+        return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} pin={pin} forcedSection="stage" />;
       case 'media':
-        return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} forcedSection="media" />;
+        return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} pin={pin} forcedSection="media" />;
       case 'themes':
-        return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} forcedSection="visual" />;
+        return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} pin={pin} forcedSection="visual" />;
       case 'escalas':
         return <RemoteEscalasTab snapshot={snapshot} onSendCommand={sendCommand} />;
       case 'camera':
