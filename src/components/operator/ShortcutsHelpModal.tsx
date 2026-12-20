@@ -5,7 +5,7 @@ interface ShortcutsHelpModalProps {
   onClose: () => void;
 }
 
-const NAVIGATION_SHORTCUTS = [
+export const NAVIGATION_SHORTCUTS = [
   { keys: ['↓', '→', 'PgDn'], label: 'Avançar para o próximo slide' },
   { keys: ['↑', '←', 'PgUp'], label: 'Voltar para o slide anterior' },
   { keys: ['1', '–', '9'], label: 'Saltar direto para o slide 1 a 9 da projeção ativa' },
@@ -13,7 +13,7 @@ const NAVIGATION_SHORTCUTS = [
   { keys: ['Esc'], label: 'Fechar janelas, sair do palco ou da prévia expandida' },
 ];
 
-const OUTPUT_SHORTCUTS = [
+export const OUTPUT_SHORTCUTS = [
   { keys: ['F5'], label: 'Abrir ou fechar a tela do Projetor no 2º monitor' },
   { keys: ['Ctrl + K'], label: 'Abrir Busca Rápida Global (músicas, Bíblia e comandos)' },
   { keys: ['P'], label: 'Projetar tela de Ofertas / PIX em 1 toque' },
@@ -21,6 +21,13 @@ const OUTPUT_SHORTCUTS = [
   { keys: ['C'], label: 'Limpar Texto (manter somente o fundo visual)' },
   { keys: ['L'], label: 'Tela de Espera / Logo da igreja' },
   { keys: ['?'], label: 'Abrir ou fechar este guia de atalhos' },
+];
+
+export const EMET_PC_SHORTCUTS = [
+  { keys: ['Ctrl + K'], label: 'Busca unificada (versículo, Strong, esboço, série ou Spurgeon)' },
+  { keys: ['→', 'Espaço', 'PgDn'], label: 'Próximo bloco no Modo Púlpito' },
+  { keys: ['←', 'PgUp'], label: 'Bloco anterior no Modo Púlpito' },
+  { keys: ['Esc'], label: 'Fechar busca rápida, prévia ou sair do Modo Púlpito' },
 ];
 
 export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {

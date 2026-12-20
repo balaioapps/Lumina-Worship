@@ -2,18 +2,12 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
-  DownloadCloud,
   ExternalLink,
   Monitor,
   MonitorOff,
   Radio,
 } from 'lucide-react';
-import type {
-  DesktopDisplay,
-  DesktopOutputStatus,
-  DesktopUpdateState,
-} from '../../types/desktop';
-import { DesktopUpdaterModal } from './DesktopUpdaterModal';
+import type { DesktopDisplay, DesktopOutputStatus } from '../../types/desktop';
 
 interface DesktopOutputsControlProps {
   projectorUrl: string;
@@ -29,11 +23,9 @@ export function DesktopOutputsControl({
   stageUrl,
   isBasicMode = false,
   showStageOutput,
-  showUpdates,
   collapsed = false,
 }: DesktopOutputsControlProps) {
   const canShowStage = showStageOutput ?? !isBasicMode;
-  const canShowUpdates = showUpdates ?? !isBasicMode;
   const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
   const isDesktop = Boolean(desktop?.isDesktop);
 
@@ -46,14 +38,6 @@ export function DesktopOutputsControl({
     projectorDisplayId: null,
     stageDisplayId: null,
   });
-  const [updateState, setUpdateState] = useState<DesktopUpdateState>({
-    status: 'unconfigured',
-    currentVersion: '1.0.0',
-    repo: '',
-    hasToken: false,
-    isPortable: false,
-  });
-  const [showUpdaterModal, setShowUpdaterModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState<'projector' | 'stage' | null>(null);
 
   useEffect(() => {
@@ -75,18 +59,13 @@ export function DesktopOutputsControl({
 
     void desktop.getDisplays().then(applyDisplays);
     void desktop.getOutputs().then(setStatus);
-    void desktop.getUpdateState?.().then((s) => {
-      if (s) setUpdateState(s);
-    });
 
     const unsubDisplays = desktop.onDisplaysChanged(applyDisplays);
     const unsubOutputs = desktop.onOutputsChanged(setStatus);
-    const unsubUpdater = desktop.onUpdateStateChanged?.(setUpdateState);
 
     return () => {
       unsubDisplays();
       unsubOutputs();
-      unsubUpdater?.();
     };
   }, [desktop]);
 
@@ -101,89 +80,60 @@ export function DesktopOutputsControl({
   };
 
   if (isDesktop && desktop) {
-    const hasUpdateReady =
-      updateState.status === 'available' || updateState.status === 'downloaded';
-
     if (collapsed) {
       return (
-        <>
-          <div className="flex flex-col items-center gap-2 border-t border-studio-border p-2.5">
+        <div className="flex flex-col items-center gap-2 border-t border-studio-border p-2.5">
+          <button
+            type="button"
+            onClick={() =>
+              void (status.projectorOpen
+                ? desktop.closeOutput('projector')
+                : desktop.openOutput('projector', selectedProjectorId)
+              ).then(setStatus)
+            }
+            title={
+              status.projectorOpen
+                ? 'Fechar Projetor (F5)'
+                : 'Projetar no 2º Monitor (F5)'
+            }
+            className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+              status.projectorOpen
+                ? 'border border-rose-500/60 bg-rose-600/20 text-rose-800 dark:text-rose-200 hover:bg-rose-600/30'
+                : 'bg-blue-600 text-white hover:bg-blue-500'
+            }`}
+          >
+            {status.projectorOpen ? (
+              <MonitorOff className="h-4 w-4" />
+            ) : (
+              <Monitor className="h-4 w-4" />
+            )}
+          </button>
+
+          {canShowStage && (
             <button
               type="button"
               onClick={() =>
-                void (status.projectorOpen
-                  ? desktop.closeOutput('projector')
-                  : desktop.openOutput('projector', selectedProjectorId)
+                void (status.stageOpen
+                  ? desktop.closeOutput('stage')
+                  : desktop.openOutput('stage', selectedStageId)
                 ).then(setStatus)
               }
-              title={
-                status.projectorOpen
-                  ? 'Fechar Projetor (F5)'
-                  : 'Projetar no 2º Monitor (F5)'
-              }
-              className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
-                status.projectorOpen
-                  ? 'border border-rose-500/60 bg-rose-600/20 text-rose-800 dark:text-rose-200 hover:bg-rose-600/30'
-                  : 'bg-blue-600 text-white hover:bg-blue-500'
+              title={status.stageOpen ? 'Fechar Retorno Palco' : 'Abrir Retorno de Palco'}
+              className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
+                status.stageOpen
+                  ? 'border-amber-500/60 bg-amber-600/20 text-amber-900 dark:text-amber-200 hover:bg-amber-600/30'
+                  : 'border-studio-border bg-studio-surface text-amber-400 hover:bg-studio-elevated'
               }`}
             >
-              {status.projectorOpen ? (
-                <MonitorOff className="h-4 w-4" />
-              ) : (
-                <Monitor className="h-4 w-4" />
-              )}
+              <Radio className="h-4 w-4" />
             </button>
-
-            {canShowStage && (
-              <button
-                type="button"
-                onClick={() =>
-                  void (status.stageOpen
-                    ? desktop.closeOutput('stage')
-                    : desktop.openOutput('stage', selectedStageId)
-                  ).then(setStatus)
-                }
-                title={status.stageOpen ? 'Fechar Retorno Palco' : 'Abrir Retorno de Palco'}
-                className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
-                  status.stageOpen
-                    ? 'border-amber-500/60 bg-amber-600/20 text-amber-900 dark:text-amber-200 hover:bg-amber-600/30'
-                    : 'border-studio-border bg-studio-surface text-amber-400 hover:bg-studio-elevated'
-                }`}
-              >
-                <Radio className="h-4 w-4" />
-              </button>
-            )}
-
-            {(canShowUpdates || hasUpdateReady) && (
-              <button
-                type="button"
-                onClick={() => setShowUpdaterModal(true)}
-                title={`Atualizações (v${updateState.currentVersion})`}
-                className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
-                  hasUpdateReady
-                    ? 'border-blue-500/60 bg-blue-500/15 text-blue-700 dark:text-blue-300 hover:bg-blue-500/25'
-                    : 'border-studio-border bg-studio-surface text-studio-muted hover:bg-studio-elevated hover:text-studio-text'
-                }`}
-              >
-                <DownloadCloud className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          {showUpdaterModal && (
-            <DesktopUpdaterModal
-              updateState={updateState}
-              onUpdateState={setUpdateState}
-              onClose={() => setShowUpdaterModal(false)}
-            />
           )}
-        </>
+        </div>
       );
     }
 
     return (
-      <>
-        <div className="border-t border-studio-border p-3.5 space-y-3">
+      <div className="border-t border-studio-border p-3.5 space-y-3">
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-medium text-studio-muted">Monitores Detectados</span>
             <span className="font-mono text-studio-subtle tabular-nums">{displays.length} tela(s)</span>
@@ -268,46 +218,7 @@ export function DesktopOutputsControl({
             </div>
           )}
 
-          {/* GitHub Auto-Update Trigger (always shown in Advanced, or in Basic only when update is ready) */}
-          {(canShowUpdates || hasUpdateReady) && (
-            <div className="border-t border-studio-border-subtle pt-2.5">
-              <button
-                type="button"
-                onClick={() => setShowUpdaterModal(true)}
-                className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                  hasUpdateReady
-                    ? 'border-blue-500/60 bg-blue-500/15 text-blue-800 dark:text-blue-200 hover:bg-blue-500/25'
-                    : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text'
-                }`}
-              >
-                <span className="flex items-center gap-2 truncate">
-                  <DownloadCloud
-                    className={`h-3.5 w-3.5 shrink-0 ${hasUpdateReady ? 'text-blue-400' : 'text-studio-muted'}`}
-                  />
-                  {updateState.status === 'downloaded'
-                    ? `Instalar v${updateState.availableVersion}`
-                    : updateState.status === 'available'
-                      ? `Nova v${updateState.availableVersion}`
-                      : updateState.status === 'downloading'
-                        ? `Baixando ${updateState.downloadPercent ?? 0}%`
-                        : 'Atualizações'}
-                </span>
-                <span className="font-mono text-[10px] text-studio-muted tabular-nums">
-                  v{updateState.currentVersion}
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {showUpdaterModal && (
-          <DesktopUpdaterModal
-            updateState={updateState}
-            onUpdateState={setUpdateState}
-            onClose={() => setShowUpdaterModal(false)}
-          />
-        )}
-      </>
+      </div>
     );
   }
 

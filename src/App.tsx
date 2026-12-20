@@ -18,12 +18,14 @@ import {
   X,
   Monitor,
   MonitorOff,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightOpen,
   Search,
+  Sun,
 } from 'lucide-react';
-import { AppearancePopover } from './components/operator/AppearancePopover';
+import type { DesktopUpdateState } from './types/desktop';
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
 import { DmxWorkspace } from './components/operator/DmxWorkspace';
@@ -858,8 +860,21 @@ function OperatorStudio() {
   const [emetPendingRequests, setEmetPendingRequests] = useState<EmetPairRequest[]>([]);
   const [emetAuthorizedClients, setEmetAuthorizedClients] = useState<EmetAuthorizedDevice[]>([]);
   const [emetAuthBusyId, setEmetAuthBusyId] = useState<string | null>(null);
+  const [desktopUpdateState, setDesktopUpdateState] = useState<DesktopUpdateState | null>(null);
   const [editingSong, setEditingSong] = useState<Song | null | undefined>(undefined);
   const [inlineFullscreen, setInlineFullscreen] = useState(false);
+
+  useEffect(() => {
+    const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
+    if (!desktop?.isDesktop) return;
+    void desktop.getUpdateState?.().then((s) => {
+      if (s) setDesktopUpdateState(s);
+    });
+    const unsub = desktop.onUpdateStateChanged?.(setDesktopUpdateState);
+    return () => {
+      unsub?.();
+    };
+  }, []);
   const [activeBibleChapter, setActiveBibleChapter] = useState<ActiveBibleChapter | null>(null);
   const [bibleJump, setBibleJump] = useState<{
     bookId: number;
@@ -4295,13 +4310,19 @@ function OperatorStudio() {
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
+              const showSettingsUpdateDot =
+                item.id === 'settings' &&
+                (desktopUpdateState?.status === 'available' ||
+                  desktopUpdateState?.status === 'downloaded');
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  title={item.label}
-                  className={`flex h-9 w-full items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                  title={
+                    showSettingsUpdateDot ? `${item.label} · Atualização disponível` : item.label
+                  }
+                  className={`relative flex h-9 w-full items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                     sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
                   } ${
                     active
@@ -4315,6 +4336,13 @@ function OperatorStudio() {
                     }`}
                   />
                   {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  {showSettingsUpdateDot && (
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500 ${
+                        sidebarCollapsed ? 'absolute right-2 top-2' : 'ml-auto'
+                      }`}
+                    />
+                  )}
                 </button>
               );
             })}
@@ -4605,14 +4633,30 @@ function OperatorStudio() {
               </button>
             </div>
 
-            {/* Unified Appearance, Theme (Dark/Light), Zoom & Panels Popover */}
-            <AppearancePopover
-              prefs={uiPrefs}
-              isFullscreen={isFullscreen}
-              onUpdatePrefs={updateUiPrefs}
-              onResetLayout={resetUiLayout}
-              onToggleFullscreen={() => void toggleFullscreen()}
-            />
+            {/* Compact 1-click Theme Toggle (full layout & zoom live in Settings -> Aparência) */}
+            <button
+              type="button"
+              onClick={() =>
+                updateUiPrefs({ theme: uiPrefs.theme === 'dark' ? 'light' : 'dark' })
+              }
+              title={
+                uiPrefs.theme === 'dark'
+                  ? 'Alternar para tema claro'
+                  : 'Alternar para tema escuro'
+              }
+              aria-label={
+                uiPrefs.theme === 'dark'
+                  ? 'Alternar para tema claro'
+                  : 'Alternar para tema escuro'
+              }
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
+            >
+              {uiPrefs.theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4 text-blue-600" />
+              )}
+            </button>
 
             {/* Quick button to reopen Monitor panel if collapsed */}
             {uiPrefs.rightCollapsed && (
@@ -4898,6 +4942,21 @@ function OperatorStudio() {
             isBasicMode={isBasicMode}
             onUpdateBasicModeConfig={handleUpdateBasicModeConfig}
             onSwitchToBasicMode={() => handleSetOperatorMode('basic')}
+            uiPrefs={uiPrefs}
+            isFullscreen={isFullscreen}
+            onUpdateUiPrefs={updateUiPrefs}
+            onResetLayout={resetUiLayout}
+            onToggleFullscreen={() => void toggleFullscreen()}
+            emetPendingRequests={emetPendingRequests}
+            emetAuthorizedClients={emetAuthorizedClients}
+            onAuthorizeEmet={handleAuthorizeEmet}
+            onRevokeEmet={handleRevokeEmet}
+            onOpenRemoteModal={() => {
+              setRemoteModalDefaultHttps(false);
+              setShowRemoteModal(true);
+            }}
+            desktopUpdateState={desktopUpdateState}
+            onDesktopUpdateState={setDesktopUpdateState}
           />
         )}
       </main>

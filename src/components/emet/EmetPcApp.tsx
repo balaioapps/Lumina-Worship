@@ -17,6 +17,7 @@ import {
 import { useUiPreferences } from '../../hooks/useUiPreferences';
 import { getBibleBookById, parseBibleReference } from '../../data/bibleBooks';
 import {
+  EMET_PC_PREFS_SYNC_EVENT,
   loadEmetPrefs,
   saveEmetPrefs,
   type EmetReaderPrefs,
@@ -110,8 +111,15 @@ export function EmetPcApp({
     const onExternalSync = () => {
       setStudio(loadEmetStudioState());
     };
+    const onPrefsSync = () => {
+      setReaderPrefs(loadEmetPrefs());
+    };
     window.addEventListener(EMET_PC_STUDIO_SYNC_EVENT, onExternalSync);
-    return () => window.removeEventListener(EMET_PC_STUDIO_SYNC_EVENT, onExternalSync);
+    window.addEventListener(EMET_PC_PREFS_SYNC_EVENT, onPrefsSync);
+    return () => {
+      window.removeEventListener(EMET_PC_STUDIO_SYNC_EVENT, onExternalSync);
+      window.removeEventListener(EMET_PC_PREFS_SYNC_EVENT, onPrefsSync);
+    };
   }, []);
 
   useEffect(() => {

@@ -171,10 +171,18 @@ export function loadEmetPrefs(): EmetReaderPrefs {
   }
 }
 
-export function saveEmetPrefs(prefs: EmetReaderPrefs): void {
+export const EMET_PC_PREFS_SYNC_EVENT = 'emet-pc-prefs-sync';
+
+export function saveEmetPrefs(
+  prefs: EmetReaderPrefs,
+  options?: { notifyExternal?: boolean }
+): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    if (options?.notifyExternal) {
+      window.dispatchEvent(new CustomEvent(EMET_PC_PREFS_SYNC_EVENT));
+    }
   } catch {
     // ignore quota errors
   }
@@ -209,6 +217,25 @@ function openEmetDb(): Promise<IDBDatabase> {
     };
   });
   return dbPromise;
+}
+
+/**
+ * Safely clears only the temporary decompressed Bible/Strong/commentary read cache.
+ * Never touches user sermons, series, schedule, notes, highlights, or bookmarks.
+ */
+export async function clearEmetReadCache(): Promise<void> {
+  try {
+    const db = await openEmetDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // ignore if IndexedDB is unavailable
+  }
 }
 
 async function readCachedText(key: string): Promise<string | null> {

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
+  BookOpen,
   Check,
   Church,
   Copy,
@@ -12,9 +13,12 @@ import {
   FolderArchive,
   HardDrive,
   Image as ImageIcon,
+  Keyboard,
   Lightbulb,
   Music,
+  Palette,
   RefreshCw,
+  ShieldCheck,
   SlidersHorizontal,
   Star,
   Upload,
@@ -22,8 +26,18 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
+import type { UiPreferences } from '../../hooks/useUiPreferences';
 import type { BasicModeConfig } from '../../lib/basicModeConfig';
+import type { DesktopUpdateState } from '../../types/desktop';
+import type { EmetAuthorizedDevice, EmetPairRequest } from '../../types/worship';
 import { BasicModeSettingsPanel } from './BasicModeSettingsPanel';
+import {
+  AppearanceSettingsPanel,
+  EmetSettingsPanel,
+  RemoteDevicesSettingsPanel,
+  ShortcutsSettingsPanel,
+  SystemStorageSettingsPanel,
+} from './SettingsSubPanels';
 import {
   createBackupArchive,
   DEFAULT_BACKUP_SELECTION,
@@ -81,9 +95,30 @@ interface SettingsWorkspaceProps {
   isBasicMode: boolean;
   onUpdateBasicModeConfig: (next: BasicModeConfig) => void;
   onSwitchToBasicMode: () => void;
+  uiPrefs: UiPreferences;
+  isFullscreen: boolean;
+  onUpdateUiPrefs: (patch: Partial<UiPreferences>) => void;
+  onResetLayout: () => void;
+  onToggleFullscreen: () => void;
+  emetPendingRequests: EmetPairRequest[];
+  emetAuthorizedClients: EmetAuthorizedDevice[];
+  onAuthorizeEmet: (requestId: string, approved: boolean) => Promise<void>;
+  onRevokeEmet: (clientId: string) => Promise<void>;
+  onOpenRemoteModal: () => void;
+  desktopUpdateState: DesktopUpdateState | null;
+  onDesktopUpdateState: (state: DesktopUpdateState) => void;
+  initialSection?: SettingsSection;
 }
 
-type SettingsSection = 'backup' | 'basic-mode' | 'church';
+export type SettingsSection =
+  | 'church'
+  | 'appearance'
+  | 'basic-mode'
+  | 'emet'
+  | 'shortcuts'
+  | 'remote'
+  | 'backup'
+  | 'system';
 type WifiMode = 'send' | 'receive';
 
 const CATEGORY_META: Array<{
@@ -146,8 +181,21 @@ export function SettingsWorkspace({
   isBasicMode,
   onUpdateBasicModeConfig,
   onSwitchToBasicMode,
+  uiPrefs,
+  isFullscreen,
+  onUpdateUiPrefs,
+  onResetLayout,
+  onToggleFullscreen,
+  emetPendingRequests,
+  emetAuthorizedClients,
+  onAuthorizeEmet,
+  onRevokeEmet,
+  onOpenRemoteModal,
+  desktopUpdateState,
+  onDesktopUpdateState,
+  initialSection = 'backup',
 }: SettingsWorkspaceProps) {
-  const [section, setSection] = useState<SettingsSection>('backup');
+  const [section, setSection] = useState<SettingsSection>(initialSection);
   const [selection, setSelection] = useState<BackupCategorySelection>(DEFAULT_BACKUP_SELECTION);
   const [summary, setSummary] = useState<BackupInventorySummary | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(true);
@@ -633,57 +681,107 @@ export function SettingsWorkspace({
 
   const busy = Boolean(progress && progress.stage !== 'done') || startingWifi || restoring;
 
+  const hasUpdateReady =
+    desktopUpdateState?.status === 'available' || desktopUpdateState?.status === 'downloaded';
+
+  const navGroups: Array<{
+    label: string;
+    items: Array<{
+      id: SettingsSection;
+      label: string;
+      icon: typeof DatabaseBackup;
+      badgeCount?: number;
+      showDot?: boolean;
+    }>;
+  }> = [
+    {
+      label: 'Igreja e Interface',
+      items: [
+        { id: 'church', label: 'Geral e igreja', icon: Church },
+        { id: 'appearance', label: 'Aparência', icon: Palette },
+        { id: 'basic-mode', label: 'Modo Básico', icon: SlidersHorizontal },
+      ],
+    },
+    {
+      label: 'Estudo e Operação',
+      items: [
+        { id: 'emet', label: 'Emet PC e Bíblia', icon: BookOpen },
+        { id: 'shortcuts', label: 'Atalhos e guia rápido', icon: Keyboard },
+      ],
+    },
+    {
+      label: 'Segurança e Dados',
+      items: [
+        {
+          id: 'remote',
+          label: 'Dispositivos remotos',
+          icon: ShieldCheck,
+          badgeCount: emetPendingRequests.length,
+        },
+        { id: 'backup', label: 'Backup e transferência', icon: DatabaseBackup },
+        {
+          id: 'system',
+          label: 'Sistema e armazenamento',
+          icon: HardDrive,
+          showDot: hasUpdateReady,
+        },
+      ],
+    },
+  ];
+
   return (
     <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-studio-bg">
-      {/* Internal Category Sidebar (ready to host future migrated settings) */}
-      <aside className="flex w-56 shrink-0 flex-col border-r border-studio-border bg-studio-rail p-4">
+      {/* Internal Grouped Category Sidebar */}
+      <aside className="flex w-60 shrink-0 flex-col border-r border-studio-border bg-studio-rail p-4">
         <div className="mb-4 px-2">
           <h2 className="text-sm font-semibold text-studio-text">Configurações</h2>
-          <p className="mt-0.5 text-xs text-studio-muted">Sistema e dados locais</p>
+          <p className="mt-0.5 text-xs text-studio-muted">Preferências e manutenção</p>
         </div>
 
-        <nav className="space-y-1">
-          <button
-            type="button"
-            onClick={() => setSection('backup')}
-            className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition-colors whitespace-nowrap ${
-              section === 'backup'
-                ? 'bg-studio-elevated text-blue-700 dark:text-blue-300'
-                : 'text-studio-body hover:bg-studio-hover hover:text-studio-text'
-            }`}
-          >
-            <DatabaseBackup className="h-4 w-4 shrink-0" />
-            Backup e transferência
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('basic-mode')}
-            className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition-colors whitespace-nowrap ${
-              section === 'basic-mode'
-                ? 'bg-studio-elevated text-blue-700 dark:text-blue-300'
-                : 'text-studio-body hover:bg-studio-hover hover:text-studio-text'
-            }`}
-          >
-            <SlidersHorizontal className="h-4 w-4 shrink-0" />
-            Modo Básico
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('church')}
-            className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition-colors whitespace-nowrap ${
-              section === 'church'
-                ? 'bg-studio-elevated text-blue-700 dark:text-blue-300'
-                : 'text-studio-body hover:bg-studio-hover hover:text-studio-text'
-            }`}
-          >
-            <Church className="h-4 w-4 shrink-0" />
-            Geral e igreja
-          </button>
+        <nav className="flex-1 space-y-5 overflow-y-auto">
+          {navGroups.map((group) => (
+            <div key={group.label} className="space-y-1">
+              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-studio-subtle">
+                {group.label}
+              </div>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = section === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSection(item.id)}
+                    className={`flex h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-xs font-medium transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-studio-elevated text-blue-700 dark:text-blue-300'
+                        : 'text-studio-body hover:bg-studio-hover hover:text-studio-text'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.badgeCount && item.badgeCount > 0 ? (
+                      <span className="font-mono text-[11px] font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                        {item.badgeCount}
+                      </span>
+                    ) : item.showDot ? (
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"
+                        title="Atualização disponível"
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
-        <div className="mt-auto border-t border-studio-border-subtle pt-3 px-2">
+        <div className="mt-3 border-t border-studio-border-subtle pt-3 px-2">
           <p className="text-[11px] leading-relaxed text-studio-subtle">
-            Espaço organizado para centralizar novas preferências do Lumina em atualizações futuras.
+            Preferências de aparência e leitura são salvas neste computador.
           </p>
         </div>
       </aside>
@@ -1363,6 +1461,40 @@ export function SettingsWorkspace({
                 </div>
               </form>
             </>
+          )}
+
+          {section === 'appearance' && (
+            <AppearanceSettingsPanel
+              prefs={uiPrefs}
+              isFullscreen={isFullscreen}
+              onUpdatePrefs={onUpdateUiPrefs}
+              onResetLayout={onResetLayout}
+              onToggleFullscreen={onToggleFullscreen}
+            />
+          )}
+
+          {section === 'emet' && <EmetSettingsPanel />}
+
+          {section === 'shortcuts' && <ShortcutsSettingsPanel />}
+
+          {section === 'remote' && (
+            <RemoteDevicesSettingsPanel
+              pendingRequests={emetPendingRequests}
+              authorizedClients={emetAuthorizedClients}
+              onAuthorize={onAuthorizeEmet}
+              onRevoke={onRevokeEmet}
+              onOpenRemoteModal={onOpenRemoteModal}
+            />
+          )}
+
+          {section === 'system' && (
+            <SystemStorageSettingsPanel
+              summary={summary}
+              loadingSummary={loadingSummary}
+              onRefreshSummary={refreshSummary}
+              desktopUpdateState={desktopUpdateState}
+              onDesktopUpdateState={onDesktopUpdateState}
+            />
           )}
         </div>
       </div>
