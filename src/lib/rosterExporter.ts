@@ -47,16 +47,23 @@ export function formatRosterWhatsApp(roster: ScheduleRoster, members: TeamMember
   return text;
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
   const memberMap = new Map(members.map((m) => [m.id, m]));
-  const win = window.open('', '_blank');
-  if (!win) return;
 
   let html = `<!DOCTYPE html>
   <html lang="pt-BR">
   <head>
     <meta charset="utf-8">
-    <title>${roster.title} - Equipe de Mídia | Lumina Worship</title>
+    <title>${escapeHtml(roster.title)} - Equipe de Mídia | Lumina Worship</title>
     <style>
       body { font-family: 'Plus Jakarta Sans', Arial, sans-serif; background: #fff; color: #111; padding: 32px; }
       h1 { font-size: 24px; margin-bottom: 4px; color: #0f172a; }
@@ -71,8 +78,8 @@ export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
     </style>
   </head>
   <body>
-    <h1>${roster.title}</h1>
-    <div class="subtitle">Lumina Worship — Escala Exclusiva da Equipe de Mídia · Gerada em ${new Date().toLocaleDateString('pt-BR')}</div>
+    <h1>${escapeHtml(roster.title)}</h1>
+    <div class="subtitle">Lumina Worship — Escala Exclusiva da Equipe de Mídia · Gerada em ${escapeHtml(new Date().toLocaleDateString('pt-BR'))}</div>
   `;
 
   for (const day of roster.days) {
@@ -84,8 +91,8 @@ export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
     });
     html += `
       <div class="day-card">
-        <div class="day-title">${day.serviceName} — ${formattedDate}</div>
-        ${day.notes ? `<div style="font-size:12px; font-style:italic; color:#64748b; margin-bottom:10px;">Obs. técnica: ${day.notes}</div>` : ''}
+        <div class="day-title">${escapeHtml(day.serviceName)} — ${escapeHtml(formattedDate)}</div>
+        ${day.notes ? `<div style="font-size:12px; font-style:italic; color:#64748b; margin-bottom:10px;">Obs. técnica: ${escapeHtml(day.notes)}</div>` : ''}
     `;
 
     const entries = Object.entries(day.assignments).filter(
@@ -100,8 +107,8 @@ export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
           .join(', ');
         html += `
           <div class="role-row">
-            <div class="role-name">${role}:</div>
-            <div class="role-members">${names}</div>
+            <div class="role-name">${escapeHtml(role)}:</div>
+            <div class="role-members">${escapeHtml(names)}</div>
           </div>
         `;
       }
@@ -114,10 +121,28 @@ export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
   </body>
   </html>`;
 
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  setTimeout(() => {
-    win.print();
-  }, 400);
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentWindow?.document;
+  if (doc) {
+    doc.open();
+    doc.write(html);
+    doc.close();
+    window.setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        window.setTimeout(() => iframe.remove(), 1500);
+      }
+    }, 200);
+  } else {
+    iframe.remove();
+  }
 }

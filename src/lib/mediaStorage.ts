@@ -60,7 +60,7 @@ export function loadCustomMediaMeta(): CustomMediaBg[] {
   }
 }
 
-function saveCustomMediaMeta(list: CustomMediaBg[]) {
+export function saveCustomMediaMeta(list: CustomMediaBg[]) {
   try {
     localStorage.setItem(META_KEY, JSON.stringify(list));
   } catch {
@@ -88,6 +88,16 @@ export async function saveCustomMediaFile(file: File): Promise<CustomMediaBg> {
 
 export async function loadCustomMediaObjectUrl(id: string): Promise<string | null> {
   try {
+    const blob = await loadMediaBlob(id);
+    if (!blob) return null;
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
+}
+
+export async function loadMediaBlob(id: string): Promise<Blob | null> {
+  try {
     const db = await openMediaDb();
     const blob = await new Promise<Blob | undefined>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
@@ -95,11 +105,39 @@ export async function loadCustomMediaObjectUrl(id: string): Promise<string | nul
       req.onsuccess = () => resolve(req.result as Blob | undefined);
       req.onerror = () => reject(req.error);
     });
-    if (!blob) return null;
-    return URL.createObjectURL(blob);
+    return blob ?? null;
   } catch {
     return null;
   }
+}
+
+export async function listMediaBlobSizes(ids: string[]): Promise<Record<string, number>> {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+  const sizes: Record<string, number> = {};
+  if (uniqueIds.length === 0) return sizes;
+  try {
+    const db = await openMediaDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      for (const id of uniqueIds) {
+        const req = store.get(id);
+        req.onsuccess = () => {
+          const blob = req.result as Blob | undefined;
+          sizes[id] = blob ? blob.size : 0;
+        };
+        req.onerror = () => {
+          sizes[id] = 0;
+        };
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // ignore read failures
+  }
+  return sizes;
 }
 
 export async function deleteCustomMediaFile(id: string): Promise<CustomMediaBg[]> {
@@ -124,7 +162,7 @@ export function loadPresentationMediaMeta(): PresentationMediaItem[] {
   }
 }
 
-function savePresentationMediaMeta(list: PresentationMediaItem[]) {
+export function savePresentationMediaMeta(list: PresentationMediaItem[]) {
   try {
     localStorage.setItem(PRESENTATION_META_KEY, JSON.stringify(list));
   } catch {

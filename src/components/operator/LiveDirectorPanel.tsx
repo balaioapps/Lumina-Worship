@@ -82,6 +82,10 @@ interface LiveDirectorPanelProps {
   onToggleCompactMonitor?: () => void;
   onCollapsePanel?: () => void;
   isBasicMode?: boolean;
+  showQuickSearchAndShortcuts?: boolean;
+  showLowerThirdAndAlerts?: boolean;
+  showCountdownAndPix?: boolean;
+  showCarouselControls?: boolean;
 }
 
 const QUICK_STAGE_PRESETS = ['Repetir refrão', 'Baixar dinâmica', 'Pastor subindo'];
@@ -128,7 +132,20 @@ export function LiveDirectorPanel({
   onToggleCompactMonitor,
   onCollapsePanel,
   isBasicMode = false,
+  showQuickSearchAndShortcuts,
+  showLowerThirdAndAlerts,
+  showCountdownAndPix,
+  showCarouselControls,
 }: LiveDirectorPanelProps) {
+  const canShowSearchAndShortcuts = showQuickSearchAndShortcuts ?? !isBasicMode;
+  const canShowLowerThirdAndAlerts = showLowerThirdAndAlerts ?? !isBasicMode;
+  const canShowCountdownAndPix = showCountdownAndPix ?? !isBasicMode;
+  const canShowCarouselControls = showCarouselControls ?? !isBasicMode;
+  const hasAnyExtraDirectorBlock =
+    canShowSearchAndShortcuts ||
+    canShowLowerThirdAndAlerts ||
+    canShowCountdownAndPix ||
+    Boolean(dmxControl);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [stageAlertOpen, setStageAlertOpen] = useState(false);
   const [quickStageDraft, setQuickStageDraft] = useState('');
@@ -314,7 +331,7 @@ export function LiveDirectorPanel({
         )}
 
         {/* Active Carousel Quick Stop (Advanced Mode) */}
-        {!isBasicMode && carouselActive && onStopCarousel && (
+        {canShowCarouselControls && carouselActive && onStopCarousel && (
           <button
             type="button"
             onClick={onStopCarousel}
@@ -520,9 +537,9 @@ export function LiveDirectorPanel({
           </div>
         )}
 
-        {!isBasicMode && (
+        {hasAnyExtraDirectorBlock && (
           <div className="space-y-2 border-t border-studio-border-subtle pt-2.5">
-            {(onOpenQuickSearch || onOpenShortcutsHelp) && (
+            {canShowSearchAndShortcuts && (onOpenQuickSearch || onOpenShortcutsHelp) && (
               <div className="flex items-center gap-1.5">
                 {onOpenQuickSearch && (
                   <button
@@ -552,37 +569,44 @@ export function LiveDirectorPanel({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={onOpenQuickLowerThird ?? onToggleLowerThird}
-                className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition-colors ${
-                  liveState.lowerThird.active
-                    ? 'border-amber-500/70 bg-amber-500/18 text-amber-800 dark:text-amber-200'
-                    : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text'
-                }`}
-              >
-                <Megaphone className="h-3.5 w-3.5" />
-                Rodapé
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleCountdown}
-                className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition-colors ${
-                  liveState.countdown.active
-                    ? 'border-blue-500/70 bg-blue-600/18 text-blue-700 dark:text-blue-200'
-                    : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text'
-                }`}
-              >
-                <Clock className="h-3.5 w-3.5" />
-                Contagem
-              </button>
-            </div>
-
-            {(onProjectPix || onSendStageAlert) && (
+            {(canShowLowerThirdAndAlerts || canShowCountdownAndPix) && (
               <div className="grid grid-cols-2 gap-1.5">
-                {onProjectPix && (
+                {canShowLowerThirdAndAlerts && (
+                  <button
+                    type="button"
+                    onClick={onOpenQuickLowerThird ?? onToggleLowerThird}
+                    className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition-colors ${
+                      liveState.lowerThird.active
+                        ? 'border-amber-500/70 bg-amber-500/18 text-amber-800 dark:text-amber-200'
+                        : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text'
+                    }`}
+                  >
+                    <Megaphone className="h-3.5 w-3.5" />
+                    Rodapé
+                  </button>
+                )}
+
+                {canShowCountdownAndPix && (
+                  <button
+                    type="button"
+                    onClick={onToggleCountdown}
+                    className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition-colors ${
+                      liveState.countdown.active
+                        ? 'border-blue-500/70 bg-blue-600/18 text-blue-700 dark:text-blue-200'
+                        : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated hover:text-studio-text'
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    Contagem
+                  </button>
+                )}
+              </div>
+            )}
+
+            {((canShowCountdownAndPix && onProjectPix) ||
+              (canShowLowerThirdAndAlerts && onSendStageAlert)) && (
+              <div className="grid grid-cols-2 gap-1.5">
+                {canShowCountdownAndPix && onProjectPix && (
                   <button
                     type="button"
                     disabled={!pixConfigured}
@@ -603,7 +627,7 @@ export function LiveDirectorPanel({
                   </button>
                 )}
 
-                {onSendStageAlert && (
+                {canShowLowerThirdAndAlerts && onSendStageAlert && (
                   <button
                     type="button"
                     onClick={() => setStageAlertOpen((v) => !v)}
@@ -620,7 +644,7 @@ export function LiveDirectorPanel({
               </div>
             )}
 
-            {stageAlertOpen && onSendStageAlert && (
+            {canShowLowerThirdAndAlerts && stageAlertOpen && onSendStageAlert && (
               <div className="space-y-2 rounded-lg border border-amber-500/35 bg-studio-surface p-2.5">
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_STAGE_PRESETS.map((preset) => (
@@ -714,7 +738,7 @@ export function LiveDirectorPanel({
         )}
 
         {/* Active Lower-Third indicator with auto-hide timer (Advanced Mode) */}
-        {!isBasicMode && liveState.lowerThird.active && (
+        {canShowLowerThirdAndAlerts && liveState.lowerThird.active && (
           <div className="mt-2 rounded-lg border border-amber-500/45 bg-amber-500/12 p-2.5">
             <div className="flex items-center justify-between text-[11px] font-semibold text-amber-800 dark:text-amber-300">
               <span className="truncate">{liveState.lowerThird.title}</span>
@@ -742,7 +766,7 @@ export function LiveDirectorPanel({
         )}
 
         {/* Active Stage Alert indicator (Advanced Mode) */}
-        {!isBasicMode && liveState.stageAlert?.active && (
+        {canShowLowerThirdAndAlerts && liveState.stageAlert?.active && (
           <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5">
             <div className="flex items-center justify-between text-[11px] font-semibold text-amber-800 dark:text-amber-300">
               <span className="flex items-center gap-1.5">

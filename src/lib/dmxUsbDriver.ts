@@ -1,5 +1,8 @@
+import { DMX_PROFILE_CHANNEL_COUNT } from '../data/defaultDmx';
 import type {
+  DmxCalibrationMultipliers,
   DmxDriverMode,
+  DmxGroupCalibration,
   DmxLightingConfig,
   DmxRgbwValues,
   DmxZone,
@@ -36,12 +39,24 @@ export interface DmxDriverRuntimeState {
   fps: number;
   lastError: string | null;
   renderedZones: Record<string, DmxRgbwValues>;
-  universePreview: number[]; // first 48 channels for quick monitor
+  universePreview: number[]; // channels 1..N covering all patched fixtures (min 48, up to 512)
+}
+
+export interface ResolvedZoneCalibration {
+  r: number;
+  g: number;
+  b: number;
+  w: number;
 }
 
 function clampByte(v: number): number {
   if (!Number.isFinite(v)) return 0;
   return Math.max(0, Math.min(255, Math.round(v)));
+}
+
+function clampMultiplier(v: number | undefined, fallback = 1): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(0, Math.min(2, v));
 }
 
 function sleep(ms: number): Promise<void> {
@@ -71,70 +86,162 @@ export function describeSerialPort(port: SerialPortLike): string {
   return `Interface DMX USB (${vid}:${pid})`;
 }
 
+/**
+ * Resolves the combined calibration multipliers for a fixture/zone:
+ * Global RGBW calibration (0..255 normalized to 0..1)
+ * × Group calibration multiplier (if zone.group matches config.groupCalibrations)
+ * × Per-zone calibration override (if zone.calibration is defined)
+ */
+export function resolveZoneCalibration(
+  zone: DmxZone,
+  globalCalibration?: { r: number; g: number; b: number; w: number },
+  groupCalibrations?: Record<string, DmxGroupCalibration>
+): ResolvedZoneCalibration {
+  const gR = clampMultiplier((globalCalibration?.r ?? 255) / 255, 1);
+  const gG = clampMultiplier((globalCalibration?.g ?? 255) / 255, 1);
+  const gB = clampMultiplier((globalCalibration?.b ?? 255) / 255, 1);
+  const gW = clampMultiplier((globalCalibration?.w ?? 255) / 255, 1);
+
+  let grp: DmxCalibrationMultipliers | undefined;
+  if (zone.group && groupCalibrations) {
+    grp = groupCalibrations[zone.group];
+    if (!grp) {
+      const lower = zone.group.toLowerCase();
+      const matchedKey = Object.keys(groupCalibrations).find(
+        (k) => k.toLowerCase() === lower || groupCalibrations[k]?.label?.toLowerCase() === lower
+      );
+      if (matchedKey) grp = groupCalibrations[matchedKey];
+    }
+  }
+
+  const zCal = zone.calibration;
+
+  return {
+    r: gR * clampMultiplier(grp?.r, 1) * clampMultiplier(zCal?.r, 1),
+    g: gG * clampMultiplier(grp?.g, 1) * clampMultiplier(zCal?.g, 1),
+    b: gB * clampMultiplier(grp?.b, 1) * clampMultiplier(zCal?.b, 1),
+    w: gW * clampMultiplier(grp?.w, 1) * clampMultiplier(zCal?.w, 1),
+  };
+}
+
+export function getHighestPatchedChannel(zones: DmxZone[]): number {
+  let maxCh = 48;
+  for (const zone of zones) {
+    const chCount = DMX_PROFILE_CHANNEL_COUNT[zone.profile] ?? 5;
+    const endCh = Math.min(512, Math.max(1, Math.round(zone.startAddress)) + chCount - 1);
+    if (endCh > maxCh) maxCh = endCh;
+  }
+  return Math.min(512, Math.ceil(maxCh / 8) * 8);
+}
+
 export function computeEffectiveZoneValues(
   zones: DmxZone[],
   rawZones: Record<string, DmxRgbwValues>,
   masterDimmer: number,
-  blackout: boolean
+  blackout: boolean,
+  globalCalibration?: { r: number; g: number; b: number; w: number },
+  groupCalibrations?: Record<string, DmxGroupCalibration>
 ): Record<string, DmxRgbwValues> {
   const masterFactor = blackout ? 0 : Math.max(0, Math.min(1, masterDimmer / 255));
   const out: Record<string, DmxRgbwValues> = {};
   for (const zone of zones) {
-    const src = rawZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0 };
+    const src = rawZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
     if (!zone.enabled) {
-      out[zone.id] = { dimmer: 0, r: 0, g: 0, b: 0, w: 0 };
+      out[zone.id] = { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
       continue;
     }
+    const cal = resolveZoneCalibration(zone, globalCalibration, groupCalibrations);
     out[zone.id] = {
       dimmer: clampByte(src.dimmer * masterFactor),
-      r: clampByte(src.r),
-      g: clampByte(src.g),
-      b: clampByte(src.b),
-      w: clampByte(src.w),
+      r: clampByte(src.r * cal.r),
+      g: clampByte(src.g * cal.g),
+      b: clampByte(src.b * cal.b),
+      w: clampByte(src.w * cal.w),
+      strobe: blackout ? 0 : clampByte(src.strobe ?? 0),
     };
   }
   return out;
 }
 
+/**
+ * Builds the 512-channel DMX universe frame from effective (already calibrated) zone values.
+ *
+ * Supported fixture profiles:
+ * - `rgb-3ch` (`3ch (RGB)`): CH1=R*dim, CH2=G*dim, CH3=B*dim (no dimmer channel, no white)
+ * - `rgbw-4ch` (`4ch (RGBW)`): CH1=R*dim, CH2=G*dim, CH3=B*dim, CH4=W*dim
+ * - `dimmer-rgbw-5ch` (`5ch (Dimmer + RGBW)`): CH1=Dim, CH2=R, CH3=G, CH4=B, CH5=W
+ * - `dimmer-rgb-00-strobe-7ch` (`7ch (Dimmer + RGB + 0 + 0 + Strobe)`):
+ *     CH1=Dim, CH2=R, CH3=G, CH4=B, CH5=0 (FIXED_ZERO), CH6=0 (FIXED_ZERO), CH7=Strobe
+ * - `par-7ch` (legacy 7ch PAR LED): CH1=Dim, CH2=R, CH3=G, CH4=B, CH5=W, CH6=Strobe, CH7=0
+ *
+ * Shared DMX addresses (e.g. Altar 1 & Altar 4 on CH 1; Altar 2 & Altar 3 on CH 17)
+ * are merged using HTP (Highest Takes Precedence) while keeping FIXED_ZERO channels strictly locked at 0.
+ */
 export function buildDmxUniverse(
   zones: DmxZone[],
   effectiveZones: Record<string, DmxRgbwValues>
 ): Uint8Array {
   const universe = new Uint8Array(512);
+  const fixedZeroMask = new Uint8Array(512);
+
   for (const zone of zones) {
     if (!zone.enabled) continue;
     const vals = effectiveZones[zone.id];
     if (!vals) continue;
+
     const baseIdx = Math.max(0, Math.min(511, Math.round(zone.startAddress) - 1));
-    const writeCh = (offset: number, val: number) => {
+    const writeHtp = (offset: number, val: number) => {
+      const idx = baseIdx + offset;
+      if (idx >= 0 && idx < 512 && fixedZeroMask[idx] === 0) {
+        const clamped = clampByte(val);
+        if (clamped > universe[idx]) {
+          universe[idx] = clamped;
+        }
+      }
+    };
+    const lockFixedZero = (offset: number) => {
       const idx = baseIdx + offset;
       if (idx >= 0 && idx < 512) {
-        universe[idx] = clampByte(val);
+        fixedZeroMask[idx] = 1;
+        universe[idx] = 0;
       }
     };
 
-    if (zone.profile === 'rgbw-4ch') {
-      // Scale RGBW channels directly by dimmer when fixture has no dedicated dimmer channel
+    if (zone.profile === 'rgb-3ch') {
       const scale = Math.max(0, Math.min(1, vals.dimmer / 255));
-      writeCh(0, vals.r * scale);
-      writeCh(1, vals.g * scale);
-      writeCh(2, vals.b * scale);
-      writeCh(3, vals.w * scale);
+      writeHtp(0, vals.r * scale);
+      writeHtp(1, vals.g * scale);
+      writeHtp(2, vals.b * scale);
+    } else if (zone.profile === 'rgbw-4ch') {
+      const scale = Math.max(0, Math.min(1, vals.dimmer / 255));
+      writeHtp(0, vals.r * scale);
+      writeHtp(1, vals.g * scale);
+      writeHtp(2, vals.b * scale);
+      writeHtp(3, vals.w * scale);
     } else if (zone.profile === 'dimmer-rgbw-5ch') {
-      writeCh(0, vals.dimmer);
-      writeCh(1, vals.r);
-      writeCh(2, vals.g);
-      writeCh(3, vals.b);
-      writeCh(4, vals.w);
+      writeHtp(0, vals.dimmer);
+      writeHtp(1, vals.r);
+      writeHtp(2, vals.g);
+      writeHtp(3, vals.b);
+      writeHtp(4, vals.w);
+    } else if (zone.profile === 'dimmer-rgb-00-strobe-7ch') {
+      // 7ch: Dimmer, R, G, B, FIXED_ZERO (0), FIXED_ZERO (0), Strobe
+      writeHtp(0, vals.dimmer);
+      writeHtp(1, vals.r);
+      writeHtp(2, vals.g);
+      writeHtp(3, vals.b);
+      lockFixedZero(4);
+      lockFixedZero(5);
+      writeHtp(6, vals.strobe ?? 0);
     } else {
-      // par-7ch: CH1 Dimmer, CH2 R, CH3 G, CH4 B, CH5 W, CH6 Strobe (0), CH7 Macro (0)
-      writeCh(0, vals.dimmer);
-      writeCh(1, vals.r);
-      writeCh(2, vals.g);
-      writeCh(3, vals.b);
-      writeCh(4, vals.w);
-      writeCh(5, 0);
-      writeCh(6, 0);
+      // Legacy par-7ch: CH1 Dimmer, CH2 R, CH3 G, CH4 B, CH5 W, CH6 Strobe, CH7 Macro (0)
+      writeHtp(0, vals.dimmer);
+      writeHtp(1, vals.r);
+      writeHtp(2, vals.g);
+      writeHtp(3, vals.b);
+      writeHtp(4, vals.w);
+      writeHtp(5, vals.strobe ?? 0);
+      lockFixedZero(6);
     }
   }
   return universe;
@@ -198,6 +305,7 @@ class DmxUsbEngine {
   getRuntimeState(): DmxDriverRuntimeState {
     const zones = this.config?.zones ?? [];
     const universe = buildDmxUniverse(zones, this.currentZones);
+    const previewLen = getHighestPatchedChannel(zones);
     const now = performance.now();
     const recentFrames = this.frameTimestamps.filter((ts) => now - ts < 1000).length;
     return {
@@ -207,7 +315,7 @@ class DmxUsbEngine {
       fps: this.connectionStatus === 'connected' ? recentFrames : 0,
       lastError: this.lastError,
       renderedZones: { ...this.currentZones },
-      universePreview: Array.from(universe.slice(0, 48)),
+      universePreview: Array.from(universe.slice(0, previewLen)),
     };
   }
 
@@ -220,7 +328,9 @@ class DmxUsbEngine {
       nextConfig.zones,
       nextConfig.liveValues,
       nextConfig.masterDimmer,
-      nextConfig.blackout
+      nextConfig.blackout,
+      nextConfig.rgbCalibration,
+      nextConfig.groupCalibrations
     );
 
     this.targetZones = effectiveTarget;
@@ -231,6 +341,19 @@ class DmxUsbEngine {
         Object.entries(effectiveTarget).map(([k, v]) => [k, { ...v }])
       );
       this.currentMaster = this.targetMaster;
+    } else {
+      // Keep currentZones aligned with active patch: init new zones and prune deleted ones
+      const activeIds = new Set(nextConfig.zones.map((z) => z.id));
+      for (const existingId of Object.keys(this.currentZones)) {
+        if (!activeIds.has(existingId)) {
+          delete this.currentZones[existingId];
+        }
+      }
+      for (const zone of nextConfig.zones) {
+        if (!this.currentZones[zone.id] && effectiveTarget[zone.id]) {
+          this.currentZones[zone.id] = { ...effectiveTarget[zone.id] };
+        }
+      }
     }
 
     if (nextConfig.driverMode === 'simulation' && this.port) {
@@ -243,6 +366,7 @@ class DmxUsbEngine {
 
   private ensureEngineLoop() {
     if (this.tickIntervalId !== null) return;
+    if (typeof window === 'undefined') return;
     this.lastTickMs = performance.now();
     this.tickIntervalId = window.setInterval(() => {
       this.stepCrossfade();
@@ -272,21 +396,25 @@ class DmxUsbEngine {
 
     const nextCurrent: Record<string, DmxRgbwValues> = {};
     for (const zone of this.config.zones) {
-      const curr = this.currentZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0 };
-      const tgt = this.targetZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0 };
+      const curr = this.currentZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+      const tgt = this.targetZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+      // Strobe snaps directly to target to avoid accidental slow strobe sweeps during crossfade
+      const targetStrobe = clampByte(tgt.strobe ?? 0);
       const updated: DmxRgbwValues = {
         dimmer: stepVal(curr.dimmer, tgt.dimmer),
         r: stepVal(curr.r, tgt.r),
         g: stepVal(curr.g, tgt.g),
         b: stepVal(curr.b, tgt.b),
         w: stepVal(curr.w, tgt.w),
+        strobe: targetStrobe,
       };
       if (
         updated.dimmer !== curr.dimmer ||
         updated.r !== curr.r ||
         updated.g !== curr.g ||
         updated.b !== curr.b ||
-        updated.w !== curr.w
+        updated.w !== curr.w ||
+        (updated.strobe ?? 0) !== (curr.strobe ?? 0)
       ) {
         changed = true;
       }
@@ -303,31 +431,38 @@ class DmxUsbEngine {
       if (activeChase && activeChase.active) {
         const timeSec = now / 1000;
         const freq = (activeChase.speedBpm / 60) * Math.PI * 2;
-        const chasedZones: Record<string, DmxRgbwValues> = {};
+        const chasedZones: Record<string, DmxRgbwValues> = { ...nextCurrent };
         const enabledZones = this.config.zones.filter((z) => z.enabled);
 
         enabledZones.forEach((zone, idx) => {
-          const base = nextCurrent[zone.id] ?? { dimmer: 200, r: 200, g: 150, b: 100, w: 100 };
+          const base = nextCurrent[zone.id] ?? { dimmer: 200, r: 200, g: 150, b: 100, w: 100, strobe: 0 };
+          const cal = resolveZoneCalibration(
+            zone,
+            this.config?.rgbCalibration,
+            this.config?.groupCalibrations
+          );
           let modR = base.r;
           let modG = base.g;
           let modB = base.b;
           let modDim = base.dimmer;
+          const modStrobe = base.strobe ?? 0;
 
           if (activeChase.effect === 'rainbow') {
             const phase = timeSec * freq + idx * 0.8;
-            modR = Math.round(127.5 * (Math.sin(phase) + 1));
-            modG = Math.round(127.5 * (Math.sin(phase + 2.094) + 1));
-            modB = Math.round(127.5 * (Math.sin(phase + 4.188) + 1));
+            modR = clampByte(127.5 * (Math.sin(phase) + 1) * cal.r);
+            modG = clampByte(127.5 * (Math.sin(phase + 2.094) + 1) * cal.g);
+            modB = clampByte(127.5 * (Math.sin(phase + 4.188) + 1) * cal.b);
           } else if (activeChase.effect === 'pulse') {
             const wave = (Math.sin(timeSec * freq) + 1) / 2;
-            modDim = Math.round(60 + wave * 195);
+            const masterFactor = Math.max(0, Math.min(1, this.currentMaster / 255));
+            modDim = Math.round((60 + wave * 195) * masterFactor);
           } else if (activeChase.effect === 'wave') {
             const wave = (Math.sin(timeSec * freq - idx * 0.7) + 1) / 2;
-            modR = Math.round(base.r * (0.3 + 0.7 * wave));
-            modB = Math.round(base.b * (1.3 - 0.7 * wave));
+            modR = clampByte(base.r * (0.3 + 0.7 * wave));
+            modB = clampByte(base.b * (1.3 - 0.7 * wave));
           } else if (activeChase.effect === 'strobe-sweep') {
             const step = Math.floor(timeSec * (activeChase.speedBpm / 15)) % Math.max(1, enabledZones.length);
-            modDim = step === idx ? 255 : Math.round(base.dimmer * 0.2);
+            modDim = step === idx ? Math.round(this.currentMaster) : Math.round(base.dimmer * 0.2);
           }
 
           chasedZones[zone.id] = {
@@ -336,6 +471,7 @@ class DmxUsbEngine {
             g: modG,
             b: modB,
             w: base.w,
+            strobe: modStrobe,
           };
         });
         finalZones = chasedZones;
@@ -362,6 +498,7 @@ class DmxUsbEngine {
           g: Math.round(vals.g),
           b: Math.round(vals.b),
           w: Math.round(vals.w),
+          strobe: Math.round(vals.strobe ?? 0),
         };
       }
       const universe = buildDmxUniverse(this.config.zones, roundedZones);

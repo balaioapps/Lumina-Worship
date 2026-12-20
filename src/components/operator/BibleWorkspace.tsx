@@ -71,6 +71,8 @@ interface BibleWorkspaceProps {
   }) => void;
   onToggleAutoSplit: () => void;
   isBasicMode?: boolean;
+  showCompareAndSplit?: boolean;
+  showOfflineManager?: boolean;
 }
 
 interface KeywordSearchResult {
@@ -116,7 +118,11 @@ export function BibleWorkspace({
   onChapterLoaded,
   onToggleAutoSplit,
   isBasicMode = false,
+  showCompareAndSplit,
+  showOfflineManager,
 }: BibleWorkspaceProps) {
+  const canCompareAndSplit = showCompareAndSplit ?? !isBasicMode;
+  const canManageOffline = showOfflineManager ?? !isBasicMode;
   const [translation, setTranslation] = useState<BibleTranslation>(
     initialSelection?.translation ?? 'NVI'
   );
@@ -650,7 +656,7 @@ export function BibleWorkspace({
             </select>
           </div>
 
-          {!isBasicMode && (
+          {canCompareAndSplit && (
             <>
               <button
                 type="button"
@@ -694,22 +700,24 @@ export function BibleWorkspace({
                   ))}
                 </select>
               )}
-
-              <button
-                type="button"
-                onClick={() => setOfflineModalOpen(true)}
-                title="Baixar Bíblias completas para leitura e busca 100% offline"
-                className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs font-medium text-studio-body transition-colors hover:border-blue-500/50 hover:bg-studio-elevated hover:text-studio-text"
-              >
-                <HardDriveDownload className="h-3.5 w-3.5 text-blue-400" />
-                Offline
-                {offlineReadyCount > 0 && (
-                  <span className="font-mono text-[11px] font-bold text-blue-700 dark:text-blue-300 tabular-nums">
-                    ({offlineReadyCount})
-                  </span>
-                )}
-              </button>
             </>
+          )}
+
+          {canManageOffline && (
+            <button
+              type="button"
+              onClick={() => setOfflineModalOpen(true)}
+              title="Baixar Bíblias completas para leitura e busca 100% offline"
+              className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs font-medium text-studio-body transition-colors hover:border-blue-500/50 hover:bg-studio-elevated hover:text-studio-text"
+            >
+              <HardDriveDownload className="h-3.5 w-3.5 text-blue-400" />
+              Offline
+              {offlineReadyCount > 0 && (
+                <span className="font-mono text-[11px] font-bold text-blue-700 dark:text-blue-300 tabular-nums">
+                  ({offlineReadyCount})
+                </span>
+              )}
+            </button>
           )}
         </div>
       </div>
@@ -1493,7 +1501,7 @@ export function BibleWorkspace({
         </div>
       </div>
 
-      {!isBasicMode && (
+      {canManageOffline && (
         <OfflineBibleManagerModal
           open={offlineModalOpen}
           activeTranslation={translation}

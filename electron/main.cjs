@@ -9,6 +9,7 @@ const http = require('node:http');
 const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
+const { registerBackupTransferRoutes } = require('./backupTransferRoutes.cjs');
 
 let autoUpdater = null;
 try {
@@ -1180,6 +1181,13 @@ async function startEmbeddedServer() {
       sendSse(op, 'command', command);
     }
     res.json({ ok: true, delivered: operatorStreams.size > 0 });
+  });
+
+  registerBackupTransferRoutes(serverApp, {
+    getPort: () => boundPort,
+    getLanUrls,
+    operatorStreams,
+    sendSse,
   });
 
   try {

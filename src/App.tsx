@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookMarked,
   BookOpen,
   Camera,
   FileText,
@@ -9,6 +10,7 @@ import {
   Megaphone,
   Music,
   Palette,
+  Settings,
   ShieldCheck,
   Smartphone,
   Users,
@@ -25,6 +27,8 @@ import { AppearancePopover } from './components/operator/AppearancePopover';
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
 import { DmxWorkspace } from './components/operator/DmxWorkspace';
+import { EmetPcApp } from './components/emet/EmetPcApp';
+import { EmetPulpitReturnScreen } from './components/emet/EmetPulpitReturnScreen';
 import { EmetImportModal } from './components/operator/EmetImportModal';
 import { EmetOutlineWorkspace } from './components/operator/EmetOutlineWorkspace';
 import { EscalasWorkspace, MEDIA_TEAM_ROLES } from './components/operator/EscalasWorkspace';
@@ -38,6 +42,10 @@ import { QuickCommandModal, type QuickCommandAction } from './components/operato
 import { QuickLowerThirdModal } from './components/operator/QuickLowerThirdModal';
 import { RemoteControlModal } from './components/operator/RemoteControlModal';
 import { ServiceShareModal } from './components/operator/ServiceShareModal';
+import {
+  SettingsWorkspace,
+  type IncomingBackupSseEvent,
+} from './components/operator/SettingsWorkspace';
 import { ShortcutsHelpModal } from './components/operator/ShortcutsHelpModal';
 import { SongEditorModal } from './components/operator/SongEditorModal';
 import { SongsWorkspace } from './components/operator/SongsWorkspace';
@@ -50,11 +58,29 @@ import { getBibleBookById, parseBibleReference } from './data/bibleBooks';
 import { normalizeBibleTranslation } from './data/bibleTranslations';
 import { fetchBibleChapter } from './data/offlineBible';
 import { useCustomMediaUrl } from './hooks/useCustomMediaUrl';
+import { useFavorites } from './hooks/useFavorites';
 import {
   applyThemeToDocument,
   getDefaultUiPreferences,
   useUiPreferences,
 } from './hooks/useUiPreferences';
+import {
+  mapEmetToLuminaTranslation,
+  type EmetTranslationId,
+} from './lib/emetDataLoader';
+import type {
+  LiveWorkspaceBackupSnapshot,
+  RestoredBackupResult,
+} from './lib/backupArchive';
+import {
+  BASIC_MODE_STORAGE_KEY,
+  BASIC_MODE_SYNC_EVENT,
+  loadBasicModeConfig,
+  resolveOperatorFeatures,
+  sanitizeBasicModeConfig,
+  saveBasicModeConfig,
+  type BasicModeConfig,
+} from './lib/basicModeConfig';
 import { splitBibleTextIntoParts } from './lib/biblePagination';
 import { dmxUsbEngine, type DmxDriverRuntimeState } from './lib/dmxUsbDriver';
 import { midiEngine, type MidiEngineRuntimeState } from './lib/midiEngine';
@@ -62,7 +88,6 @@ import { extractBibleReferencesFromText, formatBibleRefLabel } from './lib/emetP
 import {
   SYNC_CHANNEL_NAME,
   broadcastLiveState,
-  exportChurchBackupJson,
   loadDmxConfig,
   loadEmetOutlines,
   loadLiveState,
@@ -93,7 +118,10 @@ import {
   reorderSermonDeckSlides,
   saveChurchLogoFile,
   saveCustomMediaFile,
+  saveCustomMediaMeta,
   savePresentationMediaFile,
+  savePresentationMediaMeta,
+  saveSermonDecks,
   updatePresentationMediaMeta,
   updateSermonDeckMeta,
 } from './lib/mediaStorage';
@@ -134,7 +162,16 @@ import type {
 } from './types/worship';
 import type { DesktopDisplay, DesktopOutputStatus } from './types/desktop';
 
-type OperatorTab = 'songs' | 'bible' | 'emet' | 'notices' | 'media' | 'themes' | 'escalas' | 'dmx';
+type OperatorTab =
+  | 'songs'
+  | 'bible'
+  | 'emet'
+  | 'notices'
+  | 'media'
+  | 'themes'
+  | 'escalas'
+  | 'dmx'
+  | 'settings';
 type OperatorMode = 'basic' | 'advanced';
 
 interface ActiveBibleChapter {
@@ -506,9 +543,45 @@ function buildRemoteSnapshot(
 }
 
 function OperatorStudio() {
+  const [activeApp, setActiveApp] = useState<'lumina' | 'emet-pc'>('lumina');
   const [operatorMode, setOperatorMode] = useState<OperatorMode>('basic');
   const [activeTab, setActiveTab] = useState<OperatorTab>('songs');
   const isBasicMode = operatorMode === 'basic';
+  const [basicModeConfig, setBasicModeConfig] = useState<BasicModeConfig>(() =>
+    loadBasicModeConfig()
+  );
+  const features = useMemo(
+    () => resolveOperatorFeatures(isBasicMode, basicModeConfig),
+    [isBasicMode, basicModeConfig]
+  );
+
+  const handleUpdateBasicModeConfig = useCallback((next: BasicModeConfig) => {
+    const clean = sanitizeBasicModeConfig(next);
+    setBasicModeConfig(clean);
+    saveBasicModeConfig(clean);
+  }, []);
+
+  useEffect(() => {
+    const onSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<BasicModeConfig>).detail;
+      if (detail) {
+        setBasicModeConfig(sanitizeBasicModeConfig(detail));
+      } else {
+        setBasicModeConfig(loadBasicModeConfig());
+      }
+    };
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === BASIC_MODE_STORAGE_KEY) {
+        setBasicModeConfig(loadBasicModeConfig());
+      }
+    };
+    window.addEventListener(BASIC_MODE_SYNC_EVENT, onSync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(BASIC_MODE_SYNC_EVENT, onSync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const { prefs: uiPrefs, updatePrefs: updateUiPrefs, resetLayout: resetUiLayout } =
     useUiPreferences({ applyZoom: true });
@@ -614,10 +687,41 @@ function OperatorStudio() {
 
   const handleSetOperatorMode = (nextMode: OperatorMode) => {
     setOperatorMode(nextMode);
-    if (nextMode === 'basic' && activeTab !== 'songs' && activeTab !== 'bible') {
-      setActiveTab('songs');
+    if (nextMode === 'basic' && activeTab !== 'settings') {
+      if (!basicModeConfig.tabs[activeTab]) {
+        const order: Exclude<OperatorTab, 'settings'>[] = [
+          'songs',
+          'bible',
+          'emet',
+          'notices',
+          'media',
+          'themes',
+          'escalas',
+          'dmx',
+        ];
+        const fallback = order.find((tab) => basicModeConfig.tabs[tab]) ?? 'settings';
+        setActiveTab(fallback);
+      }
     }
   };
+
+  useEffect(() => {
+    if (!isBasicMode || activeTab === 'settings') return;
+    if (!features.tabs[activeTab]) {
+      const order: Exclude<OperatorTab, 'settings'>[] = [
+        'songs',
+        'bible',
+        'emet',
+        'notices',
+        'media',
+        'themes',
+        'escalas',
+        'dmx',
+      ];
+      const fallback = order.find((tab) => features.tabs[tab]) ?? 'settings';
+      setActiveTab(fallback);
+    }
+  }, [isBasicMode, activeTab, features.tabs]);
   const [songs, setSongs] = useState<Song[]>(() => loadSongs());
   const [notices, setNotices] = useState<NoticeItem[]>(() => loadNotices());
   const [services, setServices] = useState<WorshipService[]>(() => loadServices(loadSongs()));
@@ -643,6 +747,9 @@ function OperatorStudio() {
     loadRecentHistory()
   );
   const [pixConfig, setPixConfig] = useState<PixOfferConfig>(() => loadPixConfig());
+  const { favorites } = useFavorites();
+  const [lastBackupEvent, setLastBackupEvent] = useState<IncomingBackupSseEvent | null>(null);
+  const backupEventSeqRef = useRef(0);
 
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
     try {
@@ -861,7 +968,7 @@ function OperatorStudio() {
         setDmxConfig((prev) => {
           const nextLive = { ...prev.liveValues };
           for (const zone of prev.zones) {
-            nextLive[zone.id] = { dimmer: 255, r: 255, g: 255, b: 255, w: 255 };
+            nextLive[zone.id] = { dimmer: 255, r: 255, g: 255, b: 255, w: 255, strobe: 0 };
           }
           return {
             ...prev,
@@ -873,12 +980,15 @@ function OperatorStudio() {
           };
         });
       } else if (actionId === 'action-master-dimmer') {
-        setDmxConfig((prev) => ({ ...prev, masterDimmer: value * 2 }));
+        setDmxConfig((prev) => ({
+          ...prev,
+          masterDimmer: Math.max(0, Math.min(255, Math.round((value / 127) * 255))),
+        }));
       } else if (actionId.startsWith('scene-')) {
-        const sceneId = actionId.replace('scene-', '');
+        const sceneId = actionId.slice(6);
         handleTriggerDmxScene(sceneId);
       } else if (actionId.startsWith('chase-')) {
-        const chaseId = actionId.replace('chase-', '');
+        const chaseId = actionId.slice(6);
         setDmxConfig((prev) => ({
           ...prev,
           activeChaseId: prev.activeChaseId === chaseId ? null : chaseId,
@@ -896,20 +1006,20 @@ function OperatorStudio() {
   useEffect(() => {
     if (prevProjBlackoutRef.current === liveState.blackout) return;
     prevProjBlackoutRef.current = liveState.blackout;
-    if (!isBasicMode && dmxConfig.syncWithBlackout) {
+    if (features.director.dmxAutomation && dmxConfig.syncWithBlackout) {
       setDmxConfig((prev) => ({ ...prev, blackout: liveState.blackout }));
     }
-  }, [liveState.blackout, isBasicMode, dmxConfig.syncWithBlackout]);
+  }, [liveState.blackout, features.director.dmxAutomation, dmxConfig.syncWithBlackout]);
 
-  // Auto-sync DMX Scene when entering Wait / Logo Mode (Advanced Mode only)
+  // Auto-sync DMX Scene when entering Wait / Logo Mode
   const prevProjLogoModeRef = useRef(liveState.logoMode);
   useEffect(() => {
     const enteredLogo = !prevProjLogoModeRef.current && liveState.logoMode;
     prevProjLogoModeRef.current = liveState.logoMode;
-    if (enteredLogo && !isBasicMode && dmxConfig.logoSceneId) {
+    if (enteredLogo && features.director.dmxAutomation && dmxConfig.logoSceneId) {
       handleTriggerDmxScene(dmxConfig.logoSceneId);
     }
-  }, [liveState.logoMode, isBasicMode, dmxConfig.logoSceneId, handleTriggerDmxScene]);
+  }, [liveState.logoMode, features.director.dmxAutomation, dmxConfig.logoSceneId, handleTriggerDmxScene]);
 
   // Auto-hide lower third when timer expires
   useEffect(() => {
@@ -1190,6 +1300,29 @@ function OperatorStudio() {
     [commitLiveState, recordRecentItem]
   );
 
+  // Forward verse projection directly from Emet PC study reader
+  const handleProjectFromEmetPc = useCallback(
+    (
+      bookId: number,
+      chapter: number,
+      verse: number,
+      text: string,
+      translation: EmetTranslationId
+    ) => {
+      const book = getBibleBookById(bookId);
+      handleProjectBible({
+        translation: mapEmetToLuminaTranslation(translation),
+        bookId: book.id,
+        bookName: book.name,
+        chapter,
+        startVerse: verse,
+        endVerse: verse,
+        text,
+      });
+    },
+    [handleProjectBible]
+  );
+
   // Song slide projection handler (auto-pauses pre-service carousel + records recent history)
   const handleProjectSlide = useCallback(
     (song: Song, slideIndex: number) => {
@@ -1239,7 +1372,7 @@ function OperatorStudio() {
         };
       });
 
-      if (!isBasicMode && song.dmxSceneId && isSongStartOrSwitch) {
+      if (features.director.dmxAutomation && song.dmxSceneId && isSongStartOrSwitch) {
         handleTriggerDmxScene(song.dmxSceneId);
       }
 
@@ -1252,7 +1385,7 @@ function OperatorStudio() {
         projectedAt: Date.now(),
       });
     },
-    [commitLiveState, recordRecentItem, isBasicMode, handleTriggerDmxScene]
+    [commitLiveState, recordRecentItem, features.director.dmxAutomation, handleTriggerDmxScene]
   );
 
   // Sermon slide deck projection handler
@@ -1738,7 +1871,7 @@ function OperatorStudio() {
         carouselActive,
         canPrevSlide,
         canNextSlide,
-        isBasicMode ? null : dmxConfig
+        features.director.dmxControls || features.tabs.dmx ? dmxConfig : null
       ),
     [
       liveState,
@@ -1754,7 +1887,8 @@ function OperatorStudio() {
       carouselActive,
       canPrevSlide,
       canNextSlide,
-      isBasicMode,
+      features.director.dmxControls,
+      features.tabs.dmx,
       dmxConfig,
     ]
   );
@@ -2079,10 +2213,10 @@ function OperatorStudio() {
         handleUpdateSettings(cmd.patch);
         break;
       case 'DMX_TRIGGER_SCENE':
-        if (!isBasicMode) handleTriggerDmxScene(cmd.sceneId);
+        if (features.director.dmxControls || features.tabs.dmx) handleTriggerDmxScene(cmd.sceneId);
         break;
       case 'DMX_TOGGLE_BLACKOUT':
-        if (!isBasicMode) handleToggleDmxBlackout();
+        if (features.director.dmxControls || features.tabs.dmx) handleToggleDmxBlackout();
         break;
     }
   };
@@ -2199,6 +2333,23 @@ function OperatorStudio() {
       }
     });
 
+    const handleBackupSse = (event: Event) => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as Omit<
+          IncomingBackupSseEvent,
+          'eventSeq'
+        >;
+        if (data && typeof data.sessionId === 'string' && typeof data.status === 'string') {
+          backupEventSeqRef.current += 1;
+          setLastBackupEvent({ ...data, eventSeq: backupEventSeqRef.current });
+        }
+      } catch {
+        // ignore
+      }
+    };
+    es.addEventListener('backup_status', handleBackupSse);
+    es.addEventListener('backup_received', handleBackupSse);
+
     return () => {
       es.close();
     };
@@ -2207,6 +2358,8 @@ function OperatorStudio() {
   // Global keyboard shortcuts for fast live worship operation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Never intercept typing/navigation when the independent Emet PC study app is focused
+      if (activeApp === 'emet-pc') return;
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
@@ -2312,7 +2465,7 @@ function OperatorStudio() {
         return;
       }
 
-      if (!isBasicMode && e.key === '?') {
+      if (features.director.quickSearchAndShortcuts && e.key === '?') {
         e.preventDefault();
         setShowShortcutsHelp((v) => !v);
         return;
@@ -2342,14 +2495,14 @@ function OperatorStudio() {
         }
       }
 
-      if (!isBasicMode && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (features.director.dmxControls && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         handleJumpCue(Number(e.key) - 1);
         return;
       }
 
       if (
-        !isBasicMode &&
+        features.director.countdownAndPix &&
         e.key.toLowerCase() === 'p' &&
         !e.ctrlKey &&
         !e.metaKey &&
@@ -2396,7 +2549,9 @@ function OperatorStudio() {
     songs,
     pixConfig.pixKey,
     commitLiveState,
-    isBasicMode,
+    features.director.quickSearchAndShortcuts,
+    features.director.dmxControls,
+    features.director.countdownAndPix,
     showOnlineModal,
     showRemoteModal,
     showCameraModal,
@@ -2407,6 +2562,7 @@ function OperatorStudio() {
     pendingEmetDraft,
     editingSong,
     inlineFullscreen,
+    activeApp,
   ]);
 
   // Song management handlers
@@ -2764,8 +2920,116 @@ function OperatorStudio() {
   };
 
   // Full church backup export / import
+  const backupSnapshot = useMemo<LiveWorkspaceBackupSnapshot>(
+    () => ({
+      songs,
+      services,
+      notices,
+      pixConfig,
+      emetOutlines,
+      teamMembers,
+      scheduleRosters,
+      dmxConfig,
+      favorites,
+      customMedia,
+      presentationMedia,
+      sermonDecks,
+      churchSettings: {
+        themeId: liveState.settings.themeId,
+        customMediaId: liveState.settings.customMediaId,
+        motionSpeed: liveState.settings.motionSpeed,
+        scrimOpacity: liveState.settings.scrimOpacity,
+        fontScale: liveState.settings.fontScale,
+        verticalPosition: liveState.settings.verticalPosition,
+        textShadowStrength: liveState.settings.textShadowStrength,
+        autoSplitLongVerses: liveState.settings.autoSplitLongVerses,
+        typographyStyle: liveState.settings.typographyStyle,
+        churchName: liveState.settings.churchName,
+        churchSubtitle: liveState.settings.churchSubtitle,
+        churchLogoId: liveState.settings.churchLogoId,
+        showChurchNameWithLogo: liveState.settings.showChurchNameWithLogo,
+        logoWatermark: liveState.settings.logoWatermark,
+      },
+      basicModeConfig,
+    }),
+    [
+      songs,
+      services,
+      notices,
+      pixConfig,
+      emetOutlines,
+      teamMembers,
+      scheduleRosters,
+      dmxConfig,
+      favorites,
+      customMedia,
+      presentationMedia,
+      sermonDecks,
+      liveState.settings,
+      basicModeConfig,
+    ]
+  );
+
+  const handleApplyRestoredBackup = useCallback(
+    (result: RestoredBackupResult) => {
+      setSongs(result.songs);
+      setSelectedSongId((prev) =>
+        result.songs.some((s) => s.id === prev) ? prev : (result.songs[0]?.id ?? '')
+      );
+      setServices(result.services);
+      setActiveServiceId((prev) =>
+        result.services.some((s) => s.id === prev) ? prev : (result.services[0]?.id ?? '')
+      );
+      setNotices(result.notices);
+      setCarouselNoticeIds(result.notices.map((n) => n.id));
+      setPixConfig(result.pixConfig);
+      setEmetOutlines(result.emetOutlines);
+      setSelectedOutlineId((prev) =>
+        result.emetOutlines.some((o) => o.id === prev)
+          ? prev
+          : (result.emetOutlines[0]?.id ?? null)
+      );
+      setTeamMembers(result.teamMembers);
+      setScheduleRosters(result.scheduleRosters);
+      setDmxConfig(result.dmxConfig);
+
+      setCustomMedia(result.customMedia);
+      saveCustomMediaMeta(result.customMedia);
+      setPresentationMedia(result.presentationMedia);
+      savePresentationMediaMeta(result.presentationMedia);
+      setSermonDecks(result.sermonDecks);
+      saveSermonDecks(result.sermonDecks);
+      setSelectedDeckId((prev) =>
+        result.sermonDecks.some((d) => d.id === prev)
+          ? prev
+          : (result.sermonDecks[0]?.id ?? null)
+      );
+
+      try {
+        localStorage.setItem('lumina-worship-favorites-v1', JSON.stringify(result.favorites));
+        window.dispatchEvent(
+          new CustomEvent('lumina:favorites-updated', { detail: result.favorites })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+
+      if (result.basicModeConfig) {
+        const clean = sanitizeBasicModeConfig(result.basicModeConfig);
+        setBasicModeConfig(clean);
+        saveBasicModeConfig(clean);
+      }
+
+      commitLiveState((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, ...result.churchSettings },
+      }));
+    },
+    [commitLiveState]
+  );
+
   const handleExportFullBackup = () => {
-    exportChurchBackupJson({ songs, services, notices, pixConfig });
+    setActiveTab('settings');
   };
 
   const handleImportFullBackup = (rawJson: string): string => {
@@ -2993,6 +3257,22 @@ function OperatorStudio() {
     }
     if (options.projectCoverNow) {
       handleProjectOutlineBlock(outline, 0);
+    }
+  };
+
+  // Receive outline directly from integrated Emet PC studio into Esboço Emet tab
+  const handleSendOutlineFromEmetPc = (
+    outline: EmetOutline,
+    options: { addToService: boolean; openInLumina: boolean }
+  ) => {
+    setEmetOutlines((prev) => [outline, ...prev.filter((o) => o.id !== outline.id)]);
+    setSelectedOutlineId(outline.id);
+    if (options.addToService) {
+      handleAddOutlineToService(outline);
+    }
+    if (options.openInLumina) {
+      setActiveTab('emet');
+      setActiveApp('lumina');
     }
   };
 
@@ -3952,10 +4232,11 @@ function OperatorStudio() {
     { id: 'themes', label: 'Temas & Fundos', icon: Palette },
     { id: 'escalas', label: 'Escalas de Mídia', icon: Users },
     { id: 'dmx', label: 'Iluminação DMX', icon: Lightbulb },
+    { id: 'settings', label: 'Configurações', icon: Settings },
   ];
 
   const visibleNavItems = isBasicMode
-    ? navItems.filter((item) => item.id === 'songs' || item.id === 'bible')
+    ? navItems.filter((item) => item.id === 'settings' || features.tabs[item.id])
     : navItems;
   const activeTabMeta = navItems.find((item) => item.id === activeTab) ?? navItems[0];
 
@@ -3964,7 +4245,14 @@ function OperatorStudio() {
   ).length;
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-studio-bg text-studio-text">
+    <>
+    <div
+      className={
+        activeApp === 'emet-pc'
+          ? 'hidden'
+          : 'flex h-screen w-screen overflow-hidden bg-studio-bg text-studio-text'
+      }
+    >
       {/* Left Navigation Rail (pinned brand header + scrollable nav & outputs) */}
       <nav
         style={{ width: sidebarCollapsed ? 64 : uiPrefs.leftSidebarWidth }}
@@ -4031,64 +4319,87 @@ function OperatorStudio() {
               );
             })}
 
-            <div className="space-y-1.5 border-t border-studio-border-subtle pt-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setOnlineSearchQuery('');
-                  setShowOnlineModal(true);
-                }}
-                title="Buscar Letras Online"
-                className={`flex h-9 w-full items-center rounded-lg border border-blue-500/35 bg-blue-600/10 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600/18 dark:text-blue-300 whitespace-nowrap ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
-                }`}
-              >
-                <Globe className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-                {!sidebarCollapsed && <span className="truncate">Buscar Letras Online</span>}
-              </button>
+            {(features.chrome.onlineSearch || features.chrome.remoteControl || !sidebarCollapsed) && (
+              <div className="space-y-1.5 border-t border-studio-border-subtle pt-2.5">
+                {features.chrome.onlineSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOnlineSearchQuery('');
+                      setShowOnlineModal(true);
+                    }}
+                    title="Buscar Letras Online"
+                    className={`flex h-9 w-full items-center rounded-lg border border-blue-500/35 bg-blue-600/10 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600/18 dark:text-blue-300 whitespace-nowrap ${
+                      sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+                    }`}
+                  >
+                    <Globe className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                    {!sidebarCollapsed && <span className="truncate">Buscar Letras Online</span>}
+                  </button>
+                )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setRemoteModalDefaultHttps(false);
-                  setShowRemoteModal(true);
-                }}
-                title={
-                  connectedRemotes > 0
-                    ? `Controle Remoto (${connectedRemotes} conectado)`
-                    : 'Controle Remoto & Câmera do Celular'
-                }
-                className={`relative flex h-9 w-full items-center rounded-lg border border-studio-border bg-studio-surface text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text whitespace-nowrap ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-2 px-3'
-                }`}
-              >
-                <span className={`flex min-w-0 items-center ${sidebarCollapsed ? '' : 'gap-2.5'}`}>
-                  <Smartphone className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-                  {!sidebarCollapsed && <span className="truncate">Controle Remoto</span>}
-                </span>
-                {connectedRemotes > 0 &&
-                  (sidebarCollapsed ? (
-                    <span className="absolute right-1.5 top-1 font-mono text-[10px] font-bold text-blue-600 dark:text-blue-400 tabular-nums">
-                      {connectedRemotes}
+                {features.chrome.remoteControl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemoteModalDefaultHttps(false);
+                      setShowRemoteModal(true);
+                    }}
+                    title={
+                      connectedRemotes > 0
+                        ? `Controle Remoto (${connectedRemotes} conectado)`
+                        : 'Controle Remoto & Câmera do Celular'
+                    }
+                    className={`relative flex h-9 w-full items-center rounded-lg border border-studio-border bg-studio-surface text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text whitespace-nowrap ${
+                      sidebarCollapsed ? 'justify-center px-0' : 'justify-between gap-2 px-3'
+                    }`}
+                  >
+                    <span className={`flex min-w-0 items-center ${sidebarCollapsed ? '' : 'gap-2.5'}`}>
+                      <Smartphone className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                      {!sidebarCollapsed && <span className="truncate">Controle Remoto</span>}
                     </span>
-                  ) : (
-                    <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
-                      {connectedRemotes}
-                    </span>
-                  ))}
-              </button>
+                    {connectedRemotes > 0 &&
+                      (sidebarCollapsed ? (
+                        <span className="absolute right-1.5 top-1 font-mono text-[10px] font-bold text-blue-600 dark:text-blue-400 tabular-nums">
+                          {connectedRemotes}
+                        </span>
+                      ) : (
+                        <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+                          {connectedRemotes}
+                        </span>
+                      ))}
+                  </button>
+                )}
 
-              {/* In-app PWA Offline Install Button */}
-              {!sidebarCollapsed && <PWAInstallButton />}
-            </div>
+                {/* In-app PWA Offline Install Button */}
+                {!sidebarCollapsed && <PWAInstallButton />}
+              </div>
+            )}
           </div>
 
           {/* Dedicated Second Monitor / Stage Output Launchers + Desktop Updater */}
           <div className="shrink-0">
+            {features.chrome.emetPcButton && (
+              <div className={`border-t border-studio-border-subtle ${sidebarCollapsed ? 'p-2' : 'px-2.5 pt-2.5 pb-1'}`}>
+                <button
+                  type="button"
+                  onClick={() => setActiveApp('emet-pc')}
+                  title="Abrir Emet PC — Bíblia de Estudos"
+                  className={`flex h-8 w-full items-center rounded-lg border border-transparent text-xs font-medium text-studio-muted transition-colors hover:border-amber-600/25 hover:bg-amber-500/[0.08] hover:text-amber-800 dark:hover:border-amber-400/25 dark:hover:text-amber-300 whitespace-nowrap ${
+                    sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-2.5'
+                  }`}
+                >
+                  <BookMarked className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                  {!sidebarCollapsed && <span className="truncate">Emet PC · Estudos</span>}
+                </button>
+              </div>
+            )}
             <DesktopOutputsControl
               projectorUrl={projectorUrl}
               stageUrl={stageUrl}
               isBasicMode={isBasicMode}
+              showStageOutput={features.chrome.stageOutput}
+              showUpdates={features.chrome.updates}
               collapsed={sidebarCollapsed}
             />
           </div>
@@ -4117,99 +4428,109 @@ function OperatorStudio() {
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-studio-border bg-studio-rail px-4">
           {/* Zone 1: Instant Músicas <-> Bíblia Switcher + Universal Quick Search */}
           <div className="flex min-w-0 items-center gap-2">
-            <div
-              role="tablist"
-              aria-label="Troca rápida entre Músicas e Bíblia"
-              className="flex shrink-0 items-center gap-1 rounded-lg bg-studio-elevated p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'songs'}
-                onClick={() => setActiveTab('songs')}
-                title="Músicas & Ordem do Culto (Alt+1)"
-                className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'songs'
-                    ? 'bg-studio-surface text-studio-text shadow-sm'
-                    : 'text-studio-muted hover:text-studio-text'
-                }`}
+            {(features.tabs.songs || features.tabs.bible) && (
+              <div
+                role="tablist"
+                aria-label="Troca rápida entre Músicas e Bíblia"
+                className="flex shrink-0 items-center gap-1 rounded-lg bg-studio-elevated p-1"
               >
-                <Music className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                Músicas
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'bible'}
-                onClick={() => setActiveTab('bible')}
-                title="Bíblia Sagrada (Alt+2)"
-                className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'bible'
-                    ? 'bg-studio-surface text-studio-text shadow-sm'
-                    : 'text-studio-muted hover:text-studio-text'
-                }`}
-              >
-                <BookOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                Bíblia
-              </button>
-            </div>
+                {features.tabs.songs && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'songs'}
+                    onClick={() => setActiveTab('songs')}
+                    title="Músicas & Ordem do Culto (Alt+1)"
+                    className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      activeTab === 'songs'
+                        ? 'bg-studio-surface text-studio-text shadow-sm'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    <Music className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                    Músicas
+                  </button>
+                )}
+                {features.tabs.bible && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'bible'}
+                    onClick={() => setActiveTab('bible')}
+                    title="Bíblia Sagrada (Alt+2)"
+                    className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      activeTab === 'bible'
+                        ? 'bg-studio-surface text-studio-text shadow-sm'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                    Bíblia
+                  </button>
+                )}
+              </div>
+            )}
 
             {activeTab !== 'songs' && activeTab !== 'bible' && (
               <span className="hidden truncate text-xs font-semibold text-studio-text md:inline">
-                / {activeTabMeta.label}
+                {(features.tabs.songs || features.tabs.bible) ? `/ ${activeTabMeta.label}` : activeTabMeta.label}
               </span>
             )}
 
-            <button
-              type="button"
-              onClick={() => setShowQuickCommand(true)}
-              title="Busca rápida de músicas, versículos e ações (Ctrl+K)"
-              className="flex h-8 items-center gap-2 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-muted transition-colors hover:border-blue-500/45 hover:text-studio-text whitespace-nowrap"
-            >
-              <Search className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden lg:inline">Buscar música ou versículo...</span>
-              <kbd className="hidden font-mono text-[10px] text-studio-subtle sm:inline">Ctrl+K</kbd>
-            </button>
+            {features.chrome.quickSearch && (
+              <button
+                type="button"
+                onClick={() => setShowQuickCommand(true)}
+                title="Busca rápida de músicas, versículos e ações (Ctrl+K)"
+                className="flex h-8 items-center gap-2 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-muted transition-colors hover:border-blue-500/45 hover:text-studio-text whitespace-nowrap"
+              >
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden lg:inline">Buscar música ou versículo...</span>
+                <kbd className="hidden font-mono text-[10px] text-studio-subtle sm:inline">Ctrl+K</kbd>
+              </button>
+            )}
           </div>
 
           {/* Zone 2 & 3: Clear Camera + Projector Actions + Mode & Appearance */}
           <div className="flex shrink-0 items-center gap-2">
             {/* Clear Live Camera Button */}
-            <button
-              type="button"
-              onClick={() => setShowCameraModal(true)}
-              title={
-                liveState.liveCamera?.active
-                  ? 'Câmera ao Vivo está NO AR no telão — clique para configurar ou parar'
-                  : cameraFeedStatus.active
-                    ? 'Câmera conectada e pronta — clique para projetar no telão'
-                    : 'Projetar Câmera ao Vivo (Celular Wi-Fi ou Webcam do PC)'
-              }
-              className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
-                liveState.liveCamera?.active
-                  ? 'border-rose-500 bg-rose-600 text-white hover:bg-rose-500'
-                  : cameraFeedStatus.active
-                    ? 'border-emerald-600/60 bg-emerald-600/15 text-emerald-800 hover:bg-emerald-600/25 dark:text-emerald-200'
-                    : 'border-studio-border bg-studio-bg text-studio-body hover:border-blue-500/50 hover:text-studio-text'
-              }`}
-            >
-              <Camera
-                className={`h-3.5 w-3.5 shrink-0 ${
+            {features.chrome.camera && (
+              <button
+                type="button"
+                onClick={() => setShowCameraModal(true)}
+                title={
                   liveState.liveCamera?.active
-                    ? 'text-white'
+                    ? 'Câmera ao Vivo está NO AR no telão — clique para configurar ou parar'
                     : cameraFeedStatus.active
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-blue-600 dark:text-blue-400'
+                      ? 'Câmera conectada e pronta — clique para projetar no telão'
+                      : 'Projetar Câmera ao Vivo (Celular Wi-Fi ou Webcam do PC)'
+                }
+                className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  liveState.liveCamera?.active
+                    ? 'border-rose-500 bg-rose-600 text-white hover:bg-rose-500'
+                    : cameraFeedStatus.active
+                      ? 'border-emerald-600/60 bg-emerald-600/15 text-emerald-800 hover:bg-emerald-600/25 dark:text-emerald-200'
+                      : 'border-studio-border bg-studio-bg text-studio-body hover:border-blue-500/50 hover:text-studio-text'
                 }`}
-              />
-              <span>
-                {liveState.liveCamera?.active
-                  ? 'Câmera NO AR'
-                  : cameraFeedStatus.active
-                    ? 'Câmera Pronta'
-                    : 'Câmera'}
-              </span>
-            </button>
+              >
+                <Camera
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    liveState.liveCamera?.active
+                      ? 'text-white'
+                      : cameraFeedStatus.active
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-blue-600 dark:text-blue-400'
+                  }`}
+                />
+                <span>
+                  {liveState.liveCamera?.active
+                    ? 'Câmera NO AR'
+                    : cameraFeedStatus.active
+                      ? 'Câmera Pronta'
+                      : 'Câmera'}
+                </span>
+              </button>
+            )}
 
             {/* Dominant Primary CTA: Projector Output */}
             <button
@@ -4333,7 +4654,7 @@ function OperatorStudio() {
                 onUpdateSlideText={handleUpdateSlideText}
                 onUpdateSongVisuals={handleUpdateSongVisuals}
                 dmxScenes={
-                  !isBasicMode
+                  features.tabs.dmx || features.director.dmxAutomation || features.director.dmxControls
                     ? dmxConfig.scenes.map(({ id, name, accentHex }) => ({ id, name, accentHex }))
                     : []
                 }
@@ -4357,6 +4678,12 @@ function OperatorStudio() {
                 onDeleteSlide={handleDeleteSlide}
                 onAddSlide={handleAddSlide}
                 isBasicMode={isBasicMode}
+                showImportAndBackup={features.editing.importAndBackup}
+                showServiceDuplicateShare={features.editing.serviceDuplicateShare}
+                showSongVisualBar={features.editing.songVisualBar}
+                showSlideEditing={features.editing.slideEditing}
+                showChords={features.editing.showChords}
+                showSlideInspector={features.editing.slideInspector}
               />
             )}
 
@@ -4369,6 +4696,8 @@ function OperatorStudio() {
                 onChapterLoaded={setActiveBibleChapter}
                 onToggleAutoSplit={handleToggleAutoSplit}
                 isBasicMode={isBasicMode}
+                showCompareAndSplit={features.editing.bibleCompareAndSplit}
+                showOfflineManager={features.editing.bibleOffline}
               />
             )}
 
@@ -4521,7 +4850,7 @@ function OperatorStudio() {
           />
         )}
 
-        {!isBasicMode && activeTab === 'dmx' && (
+        {features.tabs.dmx && activeTab === 'dmx' && (
           <DmxWorkspace
             config={dmxConfig}
             runtime={dmxRuntime}
@@ -4556,6 +4885,19 @@ function OperatorStudio() {
             onCancelLearn={() => {
               midiEngine.cancelLearn();
             }}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsWorkspace
+            snapshot={backupSnapshot}
+            onApplyRestoredBackup={handleApplyRestoredBackup}
+            onUpdateChurchInfo={(patch) => handleUpdateSettings(patch)}
+            lastBackupEvent={lastBackupEvent}
+            basicModeConfig={basicModeConfig}
+            isBasicMode={isBasicMode}
+            onUpdateBasicModeConfig={handleUpdateBasicModeConfig}
+            onSwitchToBasicMode={() => handleSetOperatorMode('basic')}
           />
         )}
       </main>
@@ -4651,7 +4993,7 @@ function OperatorStudio() {
           onClearLowerThird={() => handleToggleLowerThird(null)}
           onOpenShortcutsHelp={() => setShowShortcutsHelp(true)}
           dmxControl={
-            !isBasicMode
+            features.director.dmxControls
               ? {
                   blackout: dmxConfig.blackout,
                   activeSceneId: dmxConfig.activeSceneId,
@@ -4662,7 +5004,7 @@ function OperatorStudio() {
                   })),
                   onTriggerScene: handleTriggerDmxScene,
                   onToggleBlackout: handleToggleDmxBlackout,
-                  onOpenConsole: () => setActiveTab('dmx'),
+                  onOpenConsole: features.tabs.dmx ? () => setActiveTab('dmx') : undefined,
                 }
               : undefined
           }
@@ -4678,6 +5020,10 @@ function OperatorStudio() {
           }
           onCollapsePanel={() => updateUiPrefs({ rightCollapsed: true })}
           isBasicMode={isBasicMode}
+          showQuickSearchAndShortcuts={features.director.quickSearchAndShortcuts}
+          showLowerThirdAndAlerts={features.director.lowerThirdAndAlerts}
+          showCountdownAndPix={features.director.countdownAndPix}
+          showCarouselControls={features.director.carouselControls}
         />
       )}
         </div>
@@ -4836,8 +5182,8 @@ function OperatorStudio() {
         }}
       />
 
-      {/* Quick Lower Third Modal (Nursery / Vehicle Plate / Custom, Advanced Mode) */}
-      {!isBasicMode && (
+      {/* Quick Lower Third Modal (Nursery / Vehicle Plate / Custom) */}
+      {features.director.lowerThirdAndAlerts && (
         <QuickLowerThirdModal
           open={showQuickLowerThird}
           liveState={liveState}
@@ -4848,8 +5194,8 @@ function OperatorStudio() {
         />
       )}
 
-      {/* Keyboard Shortcuts Help Modal (?, Advanced Mode) */}
-      {!isBasicMode && (
+      {/* Keyboard Shortcuts Help Modal (?) */}
+      {features.director.quickSearchAndShortcuts && (
         <ShortcutsHelpModal
           open={showShortcutsHelp}
           onClose={() => setShowShortcutsHelp(false)}
@@ -4959,6 +5305,16 @@ function OperatorStudio() {
       {/* Discreet Offline Indicator (only appears when internet drops) */}
       <OfflineIndicator />
     </div>
+    {activeApp === 'emet-pc' && (
+      <EmetPcApp
+        luminaOutlines={emetOutlines}
+        onBackToLumina={() => setActiveApp('lumina')}
+        onProjectVerse={handleProjectFromEmetPc}
+        onSendOutlineToLumina={handleSendOutlineFromEmetPc}
+        onProjectOutlineBlock={handleProjectOutlineBlock}
+      />
+    )}
+    </>
   );
 }
 
@@ -4981,6 +5337,10 @@ export default function App() {
 
   if (mode === 'remote') {
     return <MobileRemoteScreen />;
+  }
+
+  if (mode === 'pulpit') {
+    return <EmetPulpitReturnScreen />;
   }
 
   return <OperatorStudio />;

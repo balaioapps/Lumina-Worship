@@ -6,8 +6,22 @@ import http from 'node:http';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import selfsigned from 'selfsigned';
+
+const require = createRequire(import.meta.url);
+const { registerBackupTransferRoutes } = require('./electron/backupTransferRoutes.cjs') as {
+  registerBackupTransferRoutes: (
+    app: express.Express,
+    deps: {
+      getPort: () => number;
+      getLanUrls: (port: number, protocol?: 'http' | 'https') => string[];
+      operatorStreams: Set<Response>;
+      sendSse: (res: Response, event: string, data: unknown) => void;
+    }
+  ) => void;
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1239,6 +1253,14 @@ async function startServer() {
       sendSse(op, 'command', command);
     }
     res.json({ ok: true, delivered: operatorStreams.size > 0 });
+  });
+
+  // LAN Wi-Fi full backup transfer (send / receive with temporary 6-digit code)
+  registerBackupTransferRoutes(app, {
+    getPort: () => PORT,
+    getLanUrls,
+    operatorStreams,
+    sendSse,
   });
 
   // Start lightweight UDP broadcast discovery responder for instant auto-detection by Emet

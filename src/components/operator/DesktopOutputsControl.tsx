@@ -19,6 +19,8 @@ interface DesktopOutputsControlProps {
   projectorUrl: string;
   stageUrl: string;
   isBasicMode?: boolean;
+  showStageOutput?: boolean;
+  showUpdates?: boolean;
   collapsed?: boolean;
 }
 
@@ -26,8 +28,12 @@ export function DesktopOutputsControl({
   projectorUrl,
   stageUrl,
   isBasicMode = false,
+  showStageOutput,
+  showUpdates,
   collapsed = false,
 }: DesktopOutputsControlProps) {
+  const canShowStage = showStageOutput ?? !isBasicMode;
+  const canShowUpdates = showUpdates ?? !isBasicMode;
   const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
   const isDesktop = Boolean(desktop?.isDesktop);
 
@@ -128,7 +134,7 @@ export function DesktopOutputsControl({
               )}
             </button>
 
-            {!isBasicMode && (
+            {canShowStage && (
               <button
                 type="button"
                 onClick={() =>
@@ -148,7 +154,7 @@ export function DesktopOutputsControl({
               </button>
             )}
 
-            {(!isBasicMode || hasUpdateReady) && (
+            {(canShowUpdates || hasUpdateReady) && (
               <button
                 type="button"
                 onClick={() => setShowUpdaterModal(true)}
@@ -227,7 +233,7 @@ export function DesktopOutputsControl({
           </div>
 
           {/* Stage Return Native Display Selector (Advanced Mode only) */}
-          {!isBasicMode && (
+          {canShowStage && (
             <div className="space-y-1.5 border-t border-studio-border-subtle pt-2.5">
               <label className="block text-[11px] text-studio-muted">Retorno de Palco</label>
               <select
@@ -263,7 +269,7 @@ export function DesktopOutputsControl({
           )}
 
           {/* GitHub Auto-Update Trigger (always shown in Advanced, or in Basic only when update is ready) */}
-          {(!isBasicMode || hasUpdateReady) && (
+          {(canShowUpdates || hasUpdateReady) && (
             <div className="border-t border-studio-border-subtle pt-2.5">
               <button
                 type="button"
@@ -318,7 +324,7 @@ export function DesktopOutputsControl({
         >
           <Monitor className="h-4 w-4" />
         </a>
-        {!isBasicMode && (
+        {canShowStage && (
           <a
             href={stageUrl}
             target="_blank"
@@ -364,7 +370,7 @@ export function DesktopOutputsControl({
         </button>
       </div>
 
-      {!isBasicMode && (
+      {canShowStage && (
         <div className="flex items-center gap-1.5">
           <a
             href={stageUrl}

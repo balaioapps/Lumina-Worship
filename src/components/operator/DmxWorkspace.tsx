@@ -31,6 +31,7 @@ import {
 import type { MidiEngineRuntimeState } from '../../lib/midiEngine';
 import {
   isWebSerialSupported,
+  resolveZoneCalibration,
   type DmxDriverRuntimeState,
 } from '../../lib/dmxUsbDriver';
 import type {
@@ -77,14 +78,18 @@ const COLOR_CHIPS: Array<{
 
 const SCENE_ACCENTS = ['#2563EB', '#F59E0B', '#EA580C', '#6366F1', '#10B981', '#EC4899', '#E2E8F0'];
 
-function formatZoneVisualRgb(vals: DmxRgbwValues, blackout: boolean, cal: { r: number; g: number; b: number; w: number }): { cssColor: string; pct: number } {
+function formatZoneVisualRgb(
+  vals: DmxRgbwValues,
+  blackout: boolean,
+  cal?: { r: number; g: number; b: number; w: number }
+): { cssColor: string; pct: number } {
   if (blackout || vals.dimmer <= 1) {
     return { cssColor: 'rgb(18, 22, 29)', pct: 0 };
   }
   const factor = Math.max(0, Math.min(1, vals.dimmer / 255));
-  const calR = cal.r / 255;
-  const calG = cal.g / 255;
-  const calB = cal.b / 255;
+  const calR = cal ? cal.r : 1;
+  const calG = cal ? cal.g : 1;
+  const calB = cal ? cal.b : 1;
   const r = Math.min(255, Math.round((vals.r * calR + vals.w * calR * 0.85) * factor));
   const g = Math.min(255, Math.round((vals.g * calG + vals.w * calG * 0.82) * factor));
   const b = Math.min(255, Math.round((vals.b * calB + vals.w * calB * 0.72) * factor));
@@ -135,6 +140,7 @@ export function DmxWorkspace({
   // Import text area state
   const [importText, setImportText] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [copiedMarkdown, setCopiedMarkdown] = useState(false);
   const importFileRef = useRef<HTMLInputElement | null>(null);
 
   const webSerialAvailable = isWebSerialSupported();
@@ -194,6 +200,7 @@ export function DmxWorkspace({
         nextLive[zoneId] = {
           dimmer: cur.dimmer < 20 ? 220 : cur.dimmer,
           ...chip,
+          strobe: cur.strobe ?? 0,
         };
       }
       return {
@@ -280,7 +287,10 @@ export function DmxWorkspace({
     const newZone: DmxZone = {
       id,
       name,
-      startAddress: Math.max(1, Math.min(506, newFixtureAddress)),
+      startAddress: Math.max(
+        1,
+        Math.min(513 - DMX_PROFILE_CHANNEL_COUNT[newFixtureProfile], newFixtureAddress)
+      ),
       profile: newFixtureProfile,
       enabled: true,
     };
@@ -356,7 +366,7 @@ export function DmxWorkspace({
     onUpdateConfig((prev) => {
       const nextLive = { ...prev.liveValues };
       for (const zone of prev.zones) {
-        nextLive[zone.id] = { dimmer: 255, r: 255, g: 255, b: 255, w: 255 };
+        nextLive[zone.id] = { dimmer: 255, r: 255, g: 255, b: 255, w: 255, strobe: 0 };
       }
       return {
         ...prev,
@@ -381,7 +391,7 @@ export function DmxWorkspace({
   };
 
   const handleImportConfig = () => {
-    const parsed = parseDmxMarkdownOrJson(importText);
+    const parsed = parseDmxMarkdownOrJson(importText, config);
     if (!parsed) {
       setImportStatus('Erro: O texto ou arquivo não pôde ser interpretado. Cole um Markdown ou JSON válido.');
       return;
@@ -611,9 +621,15 @@ export function DmxWorkspace({
       <div className="border-b border-studio-border bg-studio-rail px-6 py-3">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {config.zones.map((zone) => {
-            const live = runtime.renderedZones[zone.id] ??
-              config.liveValues[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0 };
-            const visual = formatZoneVisualRgb(live, config.blackout || !zone.enabled, calibration);
+            const rendered = runtime.renderedZones[zone.id];
+            const live = rendered ??
+              config.liveValues[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+            // runtime.renderedZones already has global + group + per-zone calibration applied;
+            // only apply resolveZoneCalibration when falling back to raw config.liveValues.
+            const visualCal = rendered
+              ? undefined
+              : resolveZoneCalibration(zone, calibration, config.groupCalibrations);
+            const visual = formatZoneVisualRgb(live, config.blackout || !zone.enabled, visualCal);
             const selected = selectedScope === zone.id;
             return (
               <button
@@ -1035,7 +1051,9 @@ export function DmxWorkspace({
                   onClick={() => setShowDmxMonitor((v) => !v)}
                   className="text-[11px] font-medium text-blue-400 hover:underline"
                 >
-                  {showDmxMonitor ? 'Ocultar Canais' : 'Ver CH 01–32'}
+                  {showDmxMonitor
+                    ? 'Ocultar Canais'
+                    : `Ver CH 01–${String(runtime.universePreview.length).padStart(2, '0')}`}
                 </button>
               </div>
 
@@ -1058,10 +1076,10 @@ export function DmxWorkspace({
               {showDmxMonitor && (
                 <div className="border-t border-studio-border-subtle pt-3">
                   <div className="mb-1.5 text-[10px] font-medium text-studio-muted">
-                    Saída ao vivo (CH 01–32)
+                    Saída ao vivo (CH 01–{String(runtime.universePreview.length).padStart(2, '0')})
                   </div>
-                  <div className="grid grid-cols-8 gap-1">
-                    {runtime.universePreview.slice(0, 32).map((val, idx) => (
+                  <div className="grid max-h-56 grid-cols-8 gap-1 overflow-y-auto pr-0.5">
+                    {runtime.universePreview.map((val, idx) => (
                       <div
                         key={idx}
                         className="rounded border border-studio-border-subtle bg-studio-bg py-1 text-center font-mono tabular-nums"
@@ -1185,7 +1203,7 @@ export function DmxWorkspace({
               <input
                 type="number"
                 min={1}
-                max={506}
+                max={513 - DMX_PROFILE_CHANNEL_COUNT[newFixtureProfile]}
                 value={newFixtureAddress}
                 onChange={(e) => setNewFixtureAddress(Number(e.target.value) || 1)}
                 className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
@@ -1246,11 +1264,17 @@ export function DmxWorkspace({
                     <input
                       type="number"
                       min={1}
-                      max={506}
+                      max={513 - DMX_PROFILE_CHANNEL_COUNT[zone.profile]}
                       value={zone.startAddress}
                       onChange={(e) =>
                         handleUpdateZone(zone.id, {
-                          startAddress: Math.max(1, Math.min(506, Number(e.target.value) || 1)),
+                          startAddress: Math.max(
+                            1,
+                            Math.min(
+                              513 - DMX_PROFILE_CHANNEL_COUNT[zone.profile],
+                              Number(e.target.value) || 1
+                            )
+                          ),
                         })
                       }
                       className="h-8 w-full rounded border border-studio-border bg-studio-bg px-2 font-mono text-xs text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
@@ -1397,7 +1421,7 @@ export function DmxWorkspace({
                       {active ? 'Chase Rodando' : 'Disparar Chase'}
                     </button>
                     <span className="font-mono text-[10px] text-studio-subtle">
-                      {active ? 'Ativo 60Hz' : 'Em espera'}
+                      {active ? 'Ativo ~30Hz' : 'Em espera'}
                     </span>
                   </div>
                 </div>
@@ -1585,11 +1609,12 @@ export function DmxWorkspace({
                   type="button"
                   onClick={() => {
                     void navigator.clipboard.writeText(exportDmxMarkdown(config));
-                    alert('Markdown copiado para a área de transferência!');
+                    setCopiedMarkdown(true);
+                    window.setTimeout(() => setCopiedMarkdown(false), 2000);
                   }}
                   className="text-xs font-medium text-blue-400 hover:underline"
                 >
-                  Copiar Texto
+                  {copiedMarkdown ? 'Copiado!' : 'Copiar Texto'}
                 </button>
               </div>
               <textarea

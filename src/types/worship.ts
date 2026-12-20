@@ -642,7 +642,23 @@ export interface EmetAuthorizedDevice {
 }
 
 export type DmxDriverMode = 'simulation' | 'open-dmx-ftdi' | 'enttec-pro';
-export type DmxFixtureProfile = 'rgbw-4ch' | 'dimmer-rgbw-5ch' | 'par-7ch';
+export type DmxFixtureProfile =
+  | 'rgb-3ch'
+  | 'rgbw-4ch'
+  | 'dimmer-rgbw-5ch'
+  | 'dimmer-rgb-00-strobe-7ch'
+  | 'par-7ch';
+
+export interface DmxCalibrationMultipliers {
+  r: number; // multiplier 0..1 (e.g. 0.25, 1.0)
+  g: number; // multiplier 0..1
+  b: number; // multiplier 0..1
+  w?: number; // multiplier 0..1 (default 1.0)
+}
+
+export interface DmxGroupCalibration extends DmxCalibrationMultipliers {
+  label?: string;
+}
 
 export interface DmxRgbwValues {
   dimmer: number; // 0..255
@@ -650,6 +666,7 @@ export interface DmxRgbwValues {
   g: number; // 0..255
   b: number; // 0..255
   w: number; // 0..255
+  strobe?: number; // 0..255 (default 0; drives channel S on 7ch fixtures)
 }
 
 export interface DmxZone {
@@ -658,6 +675,21 @@ export interface DmxZone {
   startAddress: number; // 1..512
   profile: DmxFixtureProfile;
   enabled: boolean;
+  group?: string; // e.g. 'altar' | 'uSurround'
+  calibration?: DmxCalibrationMultipliers; // optional per-zone multiplier override
+}
+
+export interface DmxCustomColorPad {
+  id: string;
+  label: string;
+  hex: string;
+  r: number; // 0..255 (preserved raw/calibrated pad value)
+  g: number; // 0..255
+  b: number; // 0..255
+  w?: number; // 0..255
+  dimmer?: number; // 0..255
+  strobe?: number; // 0..255
+  zones?: Record<string, Partial<DmxRgbwValues>>;
 }
 
 export interface DmxScene {
@@ -680,6 +712,8 @@ export interface DmxChase {
 }
 
 export interface DmxLightingConfig {
+  formatVersion?: string; // e.g. 'luzdmx_stage_v1'
+  universe?: number; // default 1
   driverMode: DmxDriverMode;
   blackout: boolean;
   masterDimmer: number; // 0..255
@@ -698,6 +732,8 @@ export interface DmxLightingConfig {
     b: number; // 0..255
     w: number; // 0..255
   };
+  groupCalibrations?: Record<string, DmxGroupCalibration>;
+  customColorPads?: DmxCustomColorPad[];
   midiEnabled: boolean;
   midiMappings: Record<string, { type: 'cc' | 'note'; number: number }>;
 }

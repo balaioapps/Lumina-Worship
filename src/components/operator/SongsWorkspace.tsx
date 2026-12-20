@@ -96,6 +96,12 @@ interface SongsWorkspaceProps {
   onDeleteSlide?: (songId: string, slideId: string) => void;
   onAddSlide?: (songId: string, section?: string) => string;
   isBasicMode?: boolean;
+  showImportAndBackup?: boolean;
+  showServiceDuplicateShare?: boolean;
+  showSongVisualBar?: boolean;
+  showSlideEditing?: boolean;
+  showChords?: boolean;
+  showSlideInspector?: boolean;
 }
 
 const TYPOGRAPHY_LABELS: { id: TypographyStyle; label: string }[] = [
@@ -153,7 +159,19 @@ export function SongsWorkspace({
   onDeleteSlide,
   onAddSlide,
   isBasicMode = false,
+  showImportAndBackup,
+  showServiceDuplicateShare,
+  showSongVisualBar,
+  showSlideEditing,
+  showChords,
+  showSlideInspector,
 }: SongsWorkspaceProps) {
+  const canImportAndBackup = showImportAndBackup ?? !isBasicMode;
+  const canDuplicateShare = showServiceDuplicateShare ?? !isBasicMode;
+  const canShowVisualBar = showSongVisualBar ?? !isBasicMode;
+  const canEditSlides = showSlideEditing ?? !isBasicMode;
+  const canShowChords = showChords ?? !isBasicMode;
+  const canShowInspector = showSlideInspector ?? !isBasicMode;
   const [listMode, setListMode] = useState<'songs' | 'service'>('songs');
   const [deckView, setDeckView] = useState<'list' | 'grid'>('list');
   const [search, setSearch] = useState('');
@@ -513,7 +531,7 @@ export function SongsWorkspace({
               </div>
 
               {/* Batch Import / Full Church Backup Row (Advanced Mode) */}
-              {!isBasicMode && (
+              {canImportAndBackup && (
                 <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-studio-muted">
                   <button
                     type="button"
@@ -527,7 +545,7 @@ export function SongsWorkspace({
                   <button
                     type="button"
                     onClick={onExportFullBackup}
-                    title="Baixar backup completo (músicas, cultos, avisos e PIX)"
+                    title="Abrir Configurações → Backup completo com mídias e transferência Wi-Fi"
                     className="flex items-center gap-1 transition-colors hover:text-studio-text"
                   >
                     <Download className="h-3 w-3" />
@@ -586,7 +604,7 @@ export function SongsWorkspace({
                 </button>
                 {activeService && (
                   <>
-                    {!isBasicMode && (
+                    {canDuplicateShare && (
                       <button
                         type="button"
                         onClick={() => onDuplicateService(activeService.id)}
@@ -623,7 +641,7 @@ export function SongsWorkspace({
                 )}
               </div>
 
-              {!isBasicMode && activeService && (
+              {canDuplicateShare && activeService && (
                 <button
                   type="button"
                   onClick={() => onOpenShareService(activeService.id)}
@@ -1097,7 +1115,7 @@ export function SongsWorkspace({
             )}
 
             {/* Per-Song Automatic Theme & Typography Link Bar (Advanced Mode) */}
-            {!isBasicMode && (
+            {canShowVisualBar && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border-subtle bg-studio-rail px-6 py-2">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-2 text-xs text-studio-muted">
@@ -1208,7 +1226,7 @@ export function SongsWorkspace({
             )}
 
             {/* Inline Kinetic Emphasis & Alignment Quick-Bar (Advanced Mode) */}
-            {!isBasicMode && inspectedSlide && inspectedLayout && (
+            {canShowInspector && inspectedSlide && inspectedLayout && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border-subtle bg-studio-panel px-6 py-2.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className="mr-1 text-xs text-studio-muted">
@@ -1312,10 +1330,10 @@ export function SongsWorkspace({
                           }}
                           role="button"
                           tabIndex={0}
-                          draggable={!isBasicMode && Boolean(onReorderSlides) && !isEditing}
+                          draggable={canEditSlides && Boolean(onReorderSlides) && !isEditing}
                           onDragStart={() => setDragSlideIndex(idx)}
                           onDragOver={(e) => {
-                            if (isBasicMode || dragSlideIndex === null) return;
+                            if (!canEditSlides || dragSlideIndex === null) return;
                             e.preventDefault();
                             if (dragOverSlideIndex !== idx) setDragOverSlideIndex(idx);
                           }}
@@ -1323,7 +1341,7 @@ export function SongsWorkspace({
                             if (dragOverSlideIndex === idx) setDragOverSlideIndex(null);
                           }}
                           onDrop={(e) => {
-                            if (isBasicMode || dragSlideIndex === null || !onReorderSlides) return;
+                            if (!canEditSlides || dragSlideIndex === null || !onReorderSlides) return;
                             e.preventDefault();
                             if (dragSlideIndex !== idx) {
                               onReorderSlides(selectedSong.id, dragSlideIndex, idx);
@@ -1358,7 +1376,7 @@ export function SongsWorkspace({
                           }`}
                         >
                           <div className="flex min-w-0 flex-1 items-baseline gap-3">
-                            {!isBasicMode && onReorderSlides && (
+                            {canEditSlides && onReorderSlides && (
                               <GripVertical
                                 className="h-3.5 w-3.5 shrink-0 self-center cursor-grab text-studio-subtle opacity-60 group-hover:opacity-100"
                                 aria-hidden="true"
@@ -1413,7 +1431,7 @@ export function SongsWorkspace({
                               </div>
                             ) : (
                               <div className="min-w-0 flex-1">
-                                {!isBasicMode && slide.chords && (
+                                {canShowChords && slide.chords && (
                                   <div className="mb-0.5 truncate font-mono text-[11px] font-semibold tracking-wide text-amber-700 dark:text-amber-300/90">
                                     {slide.chords}
                                   </div>
@@ -1446,7 +1464,7 @@ export function SongsWorkspace({
 
                           {!isEditing && (
                             <div className="flex shrink-0 items-center gap-1.5 text-[11px]">
-                              {!isBasicMode && onDuplicateSlide && (
+                              {canEditSlides && onDuplicateSlide && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1459,7 +1477,7 @@ export function SongsWorkspace({
                                   <Copy className="h-3.5 w-3.5" />
                                 </button>
                               )}
-                              {!isBasicMode && onDeleteSlide && selectedSong.slides.length > 1 && (
+                              {canEditSlides && onDeleteSlide && selectedSong.slides.length > 1 && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1522,10 +1540,10 @@ export function SongsWorkspace({
                         }}
                         role="button"
                         tabIndex={0}
-                        draggable={!isBasicMode && Boolean(onReorderSlides) && !isEditing}
+                        draggable={canEditSlides && Boolean(onReorderSlides) && !isEditing}
                         onDragStart={() => setDragSlideIndex(idx)}
                         onDragOver={(e) => {
-                          if (isBasicMode || dragSlideIndex === null) return;
+                          if (!canEditSlides || dragSlideIndex === null) return;
                           e.preventDefault();
                           if (dragOverSlideIndex !== idx) setDragOverSlideIndex(idx);
                         }}
@@ -1533,7 +1551,7 @@ export function SongsWorkspace({
                           if (dragOverSlideIndex === idx) setDragOverSlideIndex(null);
                         }}
                         onDrop={(e) => {
-                          if (isBasicMode || dragSlideIndex === null || !onReorderSlides) return;
+                          if (!canEditSlides || dragSlideIndex === null || !onReorderSlides) return;
                           e.preventDefault();
                           if (dragSlideIndex !== idx) {
                             onReorderSlides(selectedSong.id, dragSlideIndex, idx);
@@ -1593,7 +1611,7 @@ export function SongsWorkspace({
                                 Ao Vivo
                               </span>
                             )}
-                            {!isEditing && !isBasicMode && onDuplicateSlide && (
+                            {!isEditing && canEditSlides && onDuplicateSlide && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1606,7 +1624,7 @@ export function SongsWorkspace({
                                 <Copy className="h-3 w-3" />
                               </button>
                             )}
-                            {!isEditing && !isBasicMode && onDeleteSlide && selectedSong.slides.length > 1 && (
+                            {!isEditing && canEditSlides && onDeleteSlide && selectedSong.slides.length > 1 && (
                               <button
                                 type="button"
                                 onClick={(e) => {

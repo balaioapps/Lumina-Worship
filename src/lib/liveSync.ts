@@ -296,6 +296,19 @@ export function loadDmxConfig(): DmxLightingConfig {
     return {
       ...defaults,
       ...parsed,
+      formatVersion: parsed.formatVersion || defaults.formatVersion,
+      universe: typeof parsed.universe === 'number' && parsed.universe >= 1 ? parsed.universe : 1,
+      rgbCalibration: {
+        ...defaults.rgbCalibration,
+        ...(parsed.rgbCalibration ?? {}),
+      },
+      groupCalibrations:
+        parsed.groupCalibrations && typeof parsed.groupCalibrations === 'object'
+          ? parsed.groupCalibrations
+          : defaults.groupCalibrations,
+      customColorPads: Array.isArray(parsed.customColorPads)
+        ? parsed.customColorPads
+        : defaults.customColorPads,
       zones: Array.isArray(parsed.zones) && parsed.zones.length > 0 ? parsed.zones : defaults.zones,
       scenes:
         Array.isArray(parsed.scenes) && parsed.scenes.length > 0 ? parsed.scenes : defaults.scenes,
