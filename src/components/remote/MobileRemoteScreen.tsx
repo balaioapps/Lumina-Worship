@@ -14,34 +14,57 @@ import {
   Image as ImageIcon,
   KeyRound,
   Layers,
+  Lightbulb,
   ListMusic,
   Loader2,
   Lock,
+  LogOut,
+  Megaphone,
+  Menu,
   Monitor,
   MonitorOff,
   Moon,
   Music,
+  Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   QrCode,
   Radio,
   RefreshCw,
   Search,
+  Settings,
   ShieldAlert,
   SkipForward,
-  SlidersHorizontal,
   Sparkles,
   Square,
   Sun,
+  Users,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useUiPreferences } from '../../hooks/useUiPreferences';
+import { startCameraBroadcaster } from '../../lib/liveCameraRtc';
 import type { RemoteCommand, RemoteSnapshot, ServiceItem } from '../../types/worship';
 import { RemoteBibleTab } from './RemoteBibleTab';
+import { RemoteDmxTab } from './RemoteDmxTab';
+import { RemoteEscalasTab } from './RemoteEscalasTab';
 import { RemoteMoreTab } from './RemoteMoreTab';
 
-type RemoteTab = 'live' | 'service' | 'songs' | 'bible' | 'camera' | 'more';
+type RemoteTab =
+  | 'live'
+  | 'songs'
+  | 'bible'
+  | 'emet'
+  | 'notices'
+  | 'media'
+  | 'themes'
+  | 'escalas'
+  | 'camera'
+  | 'dmx'
+  | 'settings';
 type ServiceSubTab = 'order' | 'outlines' | 'sermons';
 
 interface OnlineLyricHit {
@@ -81,7 +104,8 @@ export function MobileRemoteScreen() {
   const [sending, setSending] = useState(false);
 
   const [activeTab, setActiveTab] = useState<RemoteTab>('live');
-  const [desktopRightTab, setDesktopRightTab] = useState<Exclude<RemoteTab, 'live'>>('service');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [serviceSubTab, setServiceSubTab] = useState<ServiceSubTab>('order');
 
   // Songs tab state
@@ -216,6 +240,7 @@ export function MobileRemoteScreen() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const [cameraProjectMode, setCameraProjectMode] = useState<'fullscreen' | 'background'>('fullscreen');
+  const [cameraQualityPreset, setCameraQualityPreset] = useState<'smooth' | 'hd'>('smooth');
   const [remoteHttpsUrl, setRemoteHttpsUrl] = useState<string | null>(null);
   const [copiedHelper, setCopiedHelper] = useState<'flag' | 'origin' | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -227,7 +252,7 @@ export function MobileRemoteScreen() {
     window.location.hostname !== 'localhost' &&
     window.location.hostname !== '127.0.0.1';
 
-  const isCameraTabOpen = activeTab === 'camera' || desktopRightTab === 'camera';
+  const isCameraTabOpen = activeTab === 'camera';
 
   useEffect(() => {
     if (!isInsecureLanContext || !isCameraTabOpen || !pin) return;
@@ -327,11 +352,17 @@ export function MobileRemoteScreen() {
         }
 
         const primaryVideoConstraints: MediaTrackConstraints = targetDeviceId
-          ? { deviceId: { exact: targetDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+          ? {
+              deviceId: { exact: targetDeviceId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30, max: 60 },
+            }
           : {
               facingMode: { ideal: targetFacing },
               width: { ideal: 1280 },
               height: { ideal: 720 },
+              frameRate: { ideal: 30, max: 60 },
             };
 
         let stream: MediaStream;
@@ -426,13 +457,31 @@ export function MobileRemoteScreen() {
     };
   }, [cameraStream]);
 
-  // Continuously push adaptive JPEG frames to the local Lumina relay whenever phone camera is active
+  // Stream phone camera at 30-60 FPS over LAN WebRTC with an adaptive low-latency MJPEG fallback
   useEffect(() => {
     if (!cameraActive || !cameraStream || !pin) return;
     let cancelled = false;
+    let mjpegListeners = 1;
+    let rtcConnectedPeers = 0;
+
+    const rtcHandle = startCameraBroadcaster({
+      stream: cameraStream,
+      source: 'remote',
+      label: 'Celular (Wi-Fi)',
+      pin,
+      maxBitrateBps: cameraQualityPreset === 'hd' ? 4_000_000 : 2_600_000,
+      onStatsChange: (stats) => {
+        mjpegListeners = stats.mjpegListeners;
+        rtcConnectedPeers = stats.rtcConnectedPeers;
+      },
+    });
+
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const frameUrl = `/api/camera/frame?source=remote&pin=${encodeURIComponent(pin)}&label=${encodeURIComponent('Celular (Wi-Fi)')}`;
+    const maxWidth = cameraQualityPreset === 'hd' ? 960 : 720;
+    const jpegQuality = cameraQualityPreset === 'hd' ? 0.76 : 0.66;
+    const targetFrameMs = 33; // ~30 FPS fallback target
 
     const captureBlob = (): Promise<Blob | null> =>
       new Promise((resolve) => {
@@ -441,7 +490,6 @@ export function MobileRemoteScreen() {
           resolve(null);
           return;
         }
-        const maxWidth = 960;
         const scale = Math.min(1, maxWidth / video.videoWidth);
         const w = Math.max(2, Math.round(video.videoWidth * scale));
         const h = Math.max(2, Math.round(video.videoHeight * scale));
@@ -450,28 +498,44 @@ export function MobileRemoteScreen() {
           canvas.height = h;
         }
         ctx.drawImage(video, 0, 0, w, h);
-        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.74);
+        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', jpegQuality);
       });
 
     const pump = async () => {
+      let sentInitialSnapshot = false;
       while (!cancelled) {
+        // When WebRTC is actively feeding all viewers and no MJPEG <img> is listening, skip JPEG encoding
+        if (sentInitialSnapshot && rtcConnectedPeers > 0 && mjpegListeners === 0) {
+          await new Promise((r) => window.setTimeout(r, 400));
+          continue;
+        }
+
         const started = performance.now();
         try {
           const blob = await captureBlob();
           if (cancelled) break;
           if (blob && blob.size > 0) {
-            await fetch(frameUrl, {
+            const resp = await fetch(frameUrl, {
               method: 'POST',
               headers: { 'Content-Type': 'image/jpeg' },
               body: blob,
             });
+            sentInitialSnapshot = true;
+            if (resp.ok) {
+              const data = (await resp.json().catch(() => null)) as { mjpegListeners?: number } | null;
+              if (data && typeof data.mjpegListeners === 'number') {
+                mjpegListeners = data.mjpegListeners;
+              }
+            }
           }
         } catch {
           // Transient Wi-Fi blip — retry smoothly on next tick
         }
         const elapsed = performance.now() - started;
-        const delay = Math.max(40, 66 - elapsed);
-        await new Promise((r) => window.setTimeout(r, delay));
+        const delay = Math.max(0, targetFrameMs - elapsed);
+        if (delay > 0) {
+          await new Promise((r) => window.setTimeout(r, delay));
+        }
       }
     };
 
@@ -479,12 +543,13 @@ export function MobileRemoteScreen() {
 
     return () => {
       cancelled = true;
+      rtcHandle.stop();
       void fetch(`/api/camera/stop?source=remote&pin=${encodeURIComponent(pin)}`, {
         method: 'POST',
         keepalive: true,
       }).catch(() => {});
     };
-  }, [cameraActive, cameraStream, pin]);
+  }, [cameraActive, cameraStream, pin, cameraQualityPreset]);
 
   const handleFlipCamera = () => {
     const nextFacing = cameraFacing === 'environment' ? 'user' : 'environment';
@@ -1425,6 +1490,31 @@ export function MobileRemoteScreen() {
             </button>
           </div>
 
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setCameraQualityPreset('smooth')}
+              className={`flex h-8 items-center justify-center gap-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                cameraQualityPreset === 'smooth'
+                  ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-studio-border bg-studio-panel text-studio-muted hover:text-studio-text'
+              }`}
+            >
+              Fluidez (30+ FPS)
+            </button>
+            <button
+              type="button"
+              onClick={() => setCameraQualityPreset('hd')}
+              className={`flex h-8 items-center justify-center gap-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                cameraQualityPreset === 'hd'
+                  ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-studio-border bg-studio-panel text-studio-muted hover:text-studio-text'
+              }`}
+            >
+              Alta Nitidez (HD)
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handleToggleProjectCamera}
@@ -1509,155 +1599,373 @@ export function MobileRemoteScreen() {
     </div>
   );
 
-  const mobileTabs: { id: RemoteTab; label: string; icon: typeof Radio }[] = [
+  const sidebarNavItems: Array<{ id: RemoteTab; label: string; icon: typeof Radio }> = [
     { id: 'live', label: 'Ao Vivo', icon: Radio },
-    { id: 'service', label: 'Culto', icon: ListMusic },
-    { id: 'songs', label: 'Músicas', icon: Music },
-    { id: 'bible', label: 'Bíblia', icon: BookOpen },
-    { id: 'camera', label: 'Câmera', icon: Camera },
-    { id: 'more', label: 'Mais', icon: SlidersHorizontal },
-  ];
-
-  const desktopTabs: { id: Exclude<RemoteTab, 'live'>; label: string; icon: typeof ListMusic }[] = [
-    { id: 'service', label: 'Culto & Esboços', icon: ListMusic },
-    { id: 'songs', label: 'Músicas', icon: Music },
+    { id: 'songs', label: 'Músicas & Culto', icon: Music },
     { id: 'bible', label: 'Bíblia Sagrada', icon: BookOpen },
-    { id: 'camera', label: 'Câmera', icon: Camera },
-    { id: 'more', label: 'Palco & Temas', icon: SlidersHorizontal },
+    { id: 'emet', label: 'Esboço Emet', icon: FileText },
+    { id: 'notices', label: 'Avisos & Palco', icon: Megaphone },
+    { id: 'media', label: 'Mídia & PIX', icon: ImageIcon },
+    { id: 'themes', label: 'Temas & Fundos', icon: Palette },
+    { id: 'escalas', label: 'Escalas de Mídia', icon: Users },
+    { id: 'camera', label: 'Câmera ao Vivo', icon: Camera },
+    { id: 'dmx', label: 'Iluminação DMX', icon: Lightbulb },
+    { id: 'settings', label: 'Configurações', icon: Settings },
   ];
 
-  const renderRightWorkspace = (tab: Exclude<RemoteTab, 'live'>) => {
-    if (tab === 'service') return serviceTabContent;
-    if (tab === 'songs') return songsTabContent;
-    if (tab === 'bible') {
-      return <RemoteBibleTab snapshot={snapshot} onSendCommand={sendCommand} />;
+  const handleSelectModule = (tab: RemoteTab) => {
+    setActiveTab(tab);
+    setDrawerOpen(false);
+    if (tab === 'emet') {
+      setServiceSubTab('outlines');
+    } else if (tab === 'songs') {
+      setServiceSubTab('order');
     }
-    if (tab === 'camera') return cameraTabContent;
-    return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} />;
   };
 
-  return (
-    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-studio-bg text-studio-text">
-      {/* Compact Sticky Header (48px) */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-panel/95 px-3.5 backdrop-blur-md">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-bold text-studio-text">
-            {snapshot?.title || 'Lumina Worship'}
-          </div>
-          <div className="truncate text-[10px] text-studio-muted">
-            {snapshot?.subtitle || 'Aguardando painel do operador'}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
-              connected
-                ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400'
-                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+  const activeModuleMeta =
+    sidebarNavItems.find((item) => item.id === activeTab) ?? sidebarNavItems[0];
+
+  const settingsTabContent = (
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto pb-2 pr-0.5">
+      <div className="rounded-2xl border border-studio-border bg-studio-surface p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-studio-text">Aparência neste Celular</h3>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (uiPrefs.theme !== 'dark') toggleTheme();
+            }}
+            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition-colors ${
+              uiPrefs.theme === 'dark'
+                ? 'border-blue-500 bg-blue-600/15 text-blue-700 dark:text-blue-300'
+                : 'border-studio-border bg-studio-bg text-studio-body'
             }`}
           >
-            {connected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">
-              {connected ? 'Conectado' : 'Reconectando'}
+            <Moon className="h-4 w-4" />
+            Tema Escuro
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (uiPrefs.theme !== 'light') toggleTheme();
+            }}
+            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition-colors ${
+              uiPrefs.theme === 'light'
+                ? 'border-blue-500 bg-blue-600/15 text-blue-700 dark:text-blue-300'
+                : 'border-studio-border bg-studio-bg text-studio-body'
+            }`}
+          >
+            <Sun className="h-4 w-4" />
+            Tema Claro
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-studio-border bg-studio-surface p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-studio-text">Conexão com o Computador</h3>
+        <div className="space-y-1.5 text-xs text-studio-muted">
+          <div className="flex items-center justify-between">
+            <span>Status</span>
+            <span className={`font-semibold ${connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+              {connected ? 'Conectado via Wi-Fi' : 'Reconectando...'}
             </span>
-          </span>
-          {!connected && (
-            <button
-              type="button"
-              onClick={() => connectStream(pin)}
-              aria-label="Reconectar"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-body"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </button>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>PIN atual</span>
+            <span className="font-mono font-semibold text-studio-text tabular-nums">{pin || '—'}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Palco DMX</span>
+            <span className="font-medium text-studio-text">
+              {snapshot?.dmx ? `${snapshot.dmx.zones.length} refletores sincronizados` : 'Indisponível no PC'}
+            </span>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => connectStream(pin)}
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-studio-text"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Reconectar
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (esRef.current) {
+                esRef.current.close();
+                esRef.current = null;
+              }
+              setConnected(false);
+              setPin('');
+              setPinInput('');
+              setSnapshot(null);
+            }}
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-600/10 text-xs font-semibold text-rose-700 dark:text-rose-300"
+          >
+            <LogOut className="h-4 w-4" />
+            Trocar PIN
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-studio-border bg-studio-surface p-4 space-y-2 text-xs text-studio-muted">
+        <h3 className="text-sm font-semibold text-studio-text">Uso em Equipe</h3>
+        <p>
+          Vários celulares podem ficar conectados ao mesmo tempo neste PIN — por exemplo, um operador cuidando da projeção/câmera e outro na aba <strong className="text-studio-text">Iluminação DMX</strong>.
+        </p>
+      </div>
+    </div>
+  );
+
+  const renderActiveWorkspace = (tab: RemoteTab) => {
+    switch (tab) {
+      case 'live':
+        return liveCockpit;
+      case 'songs':
+        return (
+          <div className="flex h-full min-h-0 flex-col gap-3">
+            <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-studio-border bg-studio-surface p-1">
+              <button
+                type="button"
+                onClick={() => setServiceSubTab('order')}
+                className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold ${
+                  serviceSubTab === 'order' ? 'bg-blue-600 text-white' : 'text-studio-muted'
+                }`}
+              >
+                <ListMusic className="h-3.5 w-3.5" />
+                Ordem do Culto
+              </button>
+              <button
+                type="button"
+                onClick={() => setServiceSubTab('sermons')}
+                className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold ${
+                  serviceSubTab === 'sermons' ? 'bg-blue-600 text-white' : 'text-studio-muted'
+                }`}
+              >
+                <Music className="h-3.5 w-3.5" />
+                Biblioteca
+              </button>
+            </div>
+            <div className="min-h-0 flex-1">
+              {serviceSubTab === 'order' ? serviceTabContent : songsTabContent}
+            </div>
+          </div>
+        );
+      case 'bible':
+        return <RemoteBibleTab snapshot={snapshot} onSendCommand={sendCommand} />;
+      case 'emet':
+        return serviceTabContent;
+      case 'notices':
+        return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} forcedSection="stage" />;
+      case 'media':
+        return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} forcedSection="media" />;
+      case 'themes':
+        return <RemoteMoreTab snapshot={snapshot} onSendCommand={sendCommand} forcedSection="visual" />;
+      case 'escalas':
+        return <RemoteEscalasTab snapshot={snapshot} onSendCommand={sendCommand} />;
+      case 'camera':
+        return cameraTabContent;
+      case 'dmx':
+        return <RemoteDmxTab snapshot={snapshot} onSendCommand={sendCommand} />;
+      case 'settings':
+        return settingsTabContent;
+    }
+  };
+
+  const renderSidebarList = (collapsed: boolean, isDrawer: boolean) => (
+    <div className={`space-y-1 ${collapsed ? 'p-2' : 'p-2.5'}`}>
+      {sidebarNavItems.map((item) => {
+        const Icon = item.icon;
+        const active = activeTab === item.id;
+        const isCameraLive = item.id === 'camera' && (cameraActive || cameraProjectingOnTelao);
+        const isDmxBlackout = item.id === 'dmx' && Boolean(snapshot?.dmx?.blackout);
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => handleSelectModule(item.id)}
+            title={item.label}
+            className={`relative flex min-h-[44px] w-full items-center rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
+              collapsed ? 'justify-center px-0' : 'gap-3 px-3'
+            } ${
+              active
+                ? 'bg-blue-600/12 text-blue-700 font-semibold dark:bg-blue-600/18 dark:text-blue-300'
+                : 'text-studio-body hover:bg-studio-elevated hover:text-studio-text'
+            }`}
+          >
+            <Icon
+              className={`h-4 w-4 shrink-0 ${
+                active
+                  ? 'text-blue-600 dark:text-blue-400'
+                  : isDmxBlackout
+                    ? 'text-rose-500'
+                    : 'text-studio-muted'
+              }`}
+            />
+            {(!collapsed || isDrawer) && (
+              <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
+            )}
+            {isCameraLive && (
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full bg-rose-500 ${
+                  collapsed && !isDrawer ? 'absolute right-2 top-2' : ''
+                }`}
+              />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div className="flex h-dvh w-screen overflow-hidden bg-studio-bg text-studio-text">
+      {/* Desktop / Wide Tablet Collapsible Left Sidebar (mirrors PC app) */}
+      <aside
+        className={`hidden min-h-0 shrink-0 flex-col border-r border-studio-border bg-studio-rail transition-[width] duration-150 lg:flex ${
+          sidebarCollapsed ? 'w-16' : 'w-56'
+        }`}
+      >
+        <div
+          className={`flex h-12 shrink-0 items-center border-b border-studio-border ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3.5'
+          }`}
+        >
+          {!sidebarCollapsed && (
+            <span className="text-sm font-bold tracking-tight text-studio-text whitespace-nowrap">
+              Lumina <span className="font-editorial-serif italic text-blue-600 dark:text-blue-400">Remoto</span>
+            </span>
           )}
           <button
             type="button"
-            onClick={toggleTheme}
-            title={uiPrefs.theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
-            aria-label={uiPrefs.theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            aria-label={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
           >
-            {uiPrefs.theme === 'dark' ? (
-              <Sun className="h-4 w-4 text-amber-400" />
-            ) : (
-              <Moon className="h-4 w-4 text-blue-600" />
-            )}
+            {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           </button>
         </div>
-      </header>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {renderSidebarList(sidebarCollapsed, false)}
+        </div>
+      </aside>
 
-      {/* Mobile Single-Column Content (< lg) */}
-      <main className="min-h-0 flex-1 overflow-hidden p-3 lg:hidden">
-        {activeTab === 'live'
-          ? liveCockpit
-          : renderRightWorkspace(activeTab)}
-      </main>
+      {/* Mobile Slide-Over Drawer Overlay */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <button
+            type="button"
+            aria-label="Fechar menu"
+            onClick={() => setDrawerOpen(false)}
+            className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+          />
+          <aside className="relative z-10 flex h-full w-[272px] max-w-[82vw] flex-col border-r border-studio-border bg-studio-rail shadow-2xl">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-studio-border px-4">
+              <span className="text-base font-bold tracking-tight text-studio-text whitespace-nowrap">
+                Lumina <span className="font-editorial-serif italic text-blue-600 dark:text-blue-400">Worship</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Fechar menu lateral"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto py-1">
+              {renderSidebarList(false, true)}
+            </div>
+          </aside>
+        </div>
+      )}
 
-      {/* Desktop / Wide Tablet Two-Column Layout (>= lg) */}
-      <main className="mx-auto hidden min-h-0 w-full max-w-6xl flex-1 gap-4 overflow-hidden p-4 lg:grid lg:grid-cols-12">
-        <section className="min-h-0 lg:col-span-5">{liveCockpit}</section>
-        <section className="flex min-h-0 flex-col gap-3 lg:col-span-7">
-          <div className="grid shrink-0 grid-cols-5 gap-1 rounded-xl border border-studio-border bg-studio-surface p-1">
-            {desktopTabs.map((t) => {
-              const Icon = t.icon;
-              const active = desktopRightTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setDesktopRightTab(t.id)}
-                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold whitespace-nowrap transition-colors ${
-                    active ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-studio-text'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{t.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="min-h-0 flex-1">{renderRightWorkspace(desktopRightTab)}</div>
-        </section>
-      </main>
-
-      {/* Mobile Sticky Bottom Tab Bar (58px + safe area — 6 ergonomic columns) */}
-      <nav
-        aria-label="Navegação do controle remoto"
-        className="grid h-[58px] shrink-0 grid-cols-6 items-center border-t border-studio-border bg-studio-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
-      >
-        {mobileTabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          const isCameraLive = tab.id === 'camera' && (cameraActive || cameraProjectingOnTelao);
-          return (
+      {/* Main Column */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Compact Sticky Header (48px — stays well below 15% mobile height cap) */}
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-panel/95 px-2.5 backdrop-blur-md">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 transition-colors ${
-                active
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-studio-muted hover:text-studio-text'
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Abrir menu de módulos"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-studio-text hover:bg-studio-elevated lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-bold text-studio-text">
+                {activeModuleMeta.label}
+              </div>
+              <div className="truncate text-[10px] text-studio-muted">
+                {snapshot?.title || 'Aguardando painel do operador'}
+              </div>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {activeTab !== 'dmx' && snapshot?.dmx && (
+              <button
+                type="button"
+                onClick={() => handleSelectModule('dmx')}
+                title="Abrir mesa Palco DMX"
+                aria-label="Abrir mesa Palco DMX"
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                  snapshot.dmx.blackout
+                    ? 'border-rose-500/60 bg-rose-600/15 text-rose-600 dark:text-rose-300'
+                    : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated'
+                }`}
+              >
+                <Lightbulb className="h-4 w-4" />
+              </button>
+            )}
+            <span
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                connected
+                  ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400'
+                  : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
               }`}
             >
-              {active && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0 h-[2.5px] w-7 rounded-full bg-blue-600 dark:bg-blue-400"
-                />
-              )}
-              <span className="relative">
-                <Icon className="h-5 w-5" />
-                {isCameraLive && (
-                  <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-studio-panel" />
-                )}
+              {connected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">
+                {connected ? 'Conectado' : 'Reconectando'}
               </span>
-              <span className="text-[10px] font-semibold tracking-tight">{tab.label}</span>
+            </span>
+            {!connected && (
+              <button
+                type="button"
+                onClick={() => connectStream(pin)}
+                aria-label="Reconectar"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-body"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={uiPrefs.theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
+              aria-label={uiPrefs.theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
+            >
+              {uiPrefs.theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4 text-blue-600" />
+              )}
             </button>
-          );
-        })}
-      </nav>
+          </div>
+        </header>
+
+        {/* Workspace Content */}
+        <main className="min-h-0 flex-1 overflow-hidden p-3 lg:p-4">
+          <div className="mx-auto h-full w-full max-w-5xl min-h-0">
+            {renderActiveWorkspace(activeTab)}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

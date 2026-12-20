@@ -11,7 +11,6 @@ import {
   History,
   Keyboard,
   Layers,
-  Lightbulb,
   Maximize2,
   Megaphone,
   Minimize2,
@@ -29,9 +28,11 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import type { DmxDriverRuntimeState } from '../../lib/dmxUsbDriver';
 import { extractTokensAndMarkup } from '../../lib/typographyEngine';
-import type { LiveOutputState, RecentHistoryItem } from '../../types/worship';
+import type { DmxLightingConfig, LiveOutputState, RecentHistoryItem } from '../../types/worship';
 import { ProjectionCanvas } from '../projector/ProjectionCanvas';
+import { DmxMiniStageMonitor } from './DmxMiniStageMonitor';
 
 interface LiveDirectorPanelProps {
   liveState: LiveOutputState;
@@ -65,13 +66,17 @@ interface LiveDirectorPanelProps {
   pixConfigured?: boolean;
   onSendStageAlert?: (message: string | null) => void;
   dmxControl?: {
-    blackout: boolean;
-    activeSceneId: string | null;
-    scenes: Array<{ id: string; name: string; accentHex: string }>;
+    config: DmxLightingConfig;
+    runtime: DmxDriverRuntimeState;
+    stageMonitorVisible: boolean;
+    onToggleStageMonitor: () => void;
+    selectedScope: string;
+    onSelectScope: (scope: string) => void;
     onTriggerScene: (sceneId: string) => void;
     onToggleBlackout: () => void;
     onOpenConsole?: () => void;
   };
+  localCameraStream?: MediaStream | null;
   cameraFeedReady?: boolean;
   cameraFeedSource?: 'remote' | 'local';
   onOpenCameraModal?: () => void;
@@ -122,6 +127,7 @@ export function LiveDirectorPanel({
   pixConfigured = false,
   onSendStageAlert,
   dmxControl,
+  localCameraStream = null,
   cameraFeedReady = false,
   cameraFeedSource = 'remote',
   onOpenCameraModal,
@@ -144,8 +150,7 @@ export function LiveDirectorPanel({
   const hasAnyExtraDirectorBlock =
     canShowSearchAndShortcuts ||
     canShowLowerThirdAndAlerts ||
-    canShowCountdownAndPix ||
-    Boolean(dmxControl);
+    canShowCountdownAndPix;
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [stageAlertOpen, setStageAlertOpen] = useState(false);
   const [quickStageDraft, setQuickStageDraft] = useState('');
@@ -286,6 +291,7 @@ export function LiveDirectorPanel({
             state={liveState}
             customMediaUrl={customMediaUrl}
             customMediaKind={customMediaKind}
+            localCameraStream={localCameraStream}
             isPreview
           />
         </div>
@@ -383,21 +389,37 @@ export function LiveDirectorPanel({
         )}
       </div>
 
-      {/* Next Slide Cue (compact single-line in compactMonitor mode) */}
-      <div className={`shrink-0 border-b border-studio-border px-4 ${compactMonitor ? 'py-2' : 'py-3'}`}>
-        <div className="text-[11px] font-medium text-studio-muted">
-          {liveState.content.kind === 'media' || liveState.content.kind === 'pix'
-            ? 'Em Exibição'
-            : 'Próximo Slide'}
-        </div>
-        <p className={`mt-0.5 text-xs leading-relaxed text-studio-body ${compactMonitor ? 'truncate' : 'line-clamp-2'}`}>
-          {nextSlidePreview}
-        </p>
-      </div>
+      {/* Scrollable Lower Stack: DMX Stage Monitor (2nd Monitor) + Next Cue + Output Controls */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {dmxControl && (
+          <DmxMiniStageMonitor
+            config={dmxControl.config}
+            runtime={dmxControl.runtime}
+            visible={dmxControl.stageMonitorVisible}
+            onToggleVisible={dmxControl.onToggleStageMonitor}
+            selectedScope={dmxControl.selectedScope}
+            onSelectScope={dmxControl.onSelectScope}
+            onTriggerScene={dmxControl.onTriggerScene}
+            onToggleBlackout={dmxControl.onToggleBlackout}
+            onOpenConsole={dmxControl.onOpenConsole}
+          />
+        )}
 
-      {/* Master Output Controls */}
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3.5">
-        <div className="mb-1.5 text-[11px] font-medium text-studio-muted">Controles de Saída</div>
+        {/* Next Slide Cue (compact single-line in compactMonitor mode) */}
+        <div className={`border-b border-studio-border px-4 ${compactMonitor ? 'py-2' : 'py-2.5'}`}>
+          <div className="text-[11px] font-medium text-studio-muted">
+            {liveState.content.kind === 'media' || liveState.content.kind === 'pix'
+              ? 'Em Exibição'
+              : 'Próximo Slide'}
+          </div>
+          <p className={`mt-0.5 text-xs leading-relaxed text-studio-body ${compactMonitor ? 'truncate' : 'line-clamp-2'}`}>
+            {nextSlidePreview}
+          </p>
+        </div>
+
+        {/* Master Output Controls */}
+        <div className="space-y-2 p-3.5">
+          <div className="mb-1.5 text-[11px] font-medium text-studio-muted">Controles de Saída</div>
 
         {/* Clear 3-button essential row/stack */}
         <button
@@ -689,51 +711,6 @@ export function LiveDirectorPanel({
                 </form>
               </div>
             )}
-
-            {dmxControl && (
-              <div className="space-y-2 rounded-lg border border-studio-border bg-studio-surface p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={dmxControl.onOpenConsole}
-                    className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-body hover:text-studio-text"
-                  >
-                    <Lightbulb className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                    Iluminação DMX
-                  </button>
-                  <button
-                    type="button"
-                    onClick={dmxControl.onToggleBlackout}
-                    className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                      dmxControl.blackout
-                        ? 'border-rose-500 bg-rose-600 text-white'
-                        : 'border-studio-border bg-studio-elevated text-studio-body hover:text-rose-600 dark:hover:text-rose-300'
-                    }`}
-                  >
-                    {dmxControl.blackout ? 'Blackout ATIVO' : 'Apagar Luzes'}
-                  </button>
-                </div>
-                <select
-                  value={dmxControl.activeSceneId ?? '__manual__'}
-                  onChange={(e) => {
-                    if (e.target.value !== '__manual__') {
-                      dmxControl.onTriggerScene(e.target.value);
-                    }
-                  }}
-                  aria-label="Cena de iluminação DMX ativa"
-                  className="h-8 w-full rounded-md border border-studio-border bg-studio-bg px-2 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
-                >
-                  <option value="__manual__" disabled>
-                    Ajuste manual / faders
-                  </option>
-                  {dmxControl.scenes.map((sc) => (
-                    <option key={sc.id} value={sc.id}>
-                      {sc.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
           </div>
         )}
 
@@ -831,6 +808,7 @@ export function LiveDirectorPanel({
               ))}
             </div>
           )}
+        </div>
         </div>
       </div>
 

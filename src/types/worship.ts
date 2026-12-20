@@ -108,6 +108,8 @@ export interface ThemePreset {
   vignetteStrength: number;
   minimal?: boolean;
   collection?: 'cmg';
+  /** Optional bundled 16:9 photographic artwork blended with live atmospheric FX */
+  backdropImageUrl?: string;
 }
 
 export interface CustomMediaBg {
@@ -519,8 +521,34 @@ export interface RemoteSnapshot {
   };
   dmx?: {
     blackout: boolean;
+    masterDimmer: number;
+    fadeSeconds: number;
     activeSceneId: string | null;
-    scenes: Array<{ id: string; name: string; accentHex: string }>;
+    activeChaseId: string | null;
+    syncWithBlackout: boolean;
+    logoSceneId: string | null;
+    bibleSceneId?: string | null;
+    sermonSceneId?: string | null;
+    noticeSceneId?: string | null;
+    zones: DmxZone[];
+    liveValues: Record<string, DmxRgbwValues>;
+    scenes: Array<{
+      id: string;
+      name: string;
+      description?: string;
+      accentHex: string;
+      fadeSeconds: number;
+      masterDimmer: number;
+      builtin?: boolean;
+    }>;
+    chases: DmxChase[];
+    customColorPads?: DmxCustomColorPad[];
+    rgbCalibration: { r: number; g: number; b: number; w: number };
+    groupCalibrations?: Record<string, DmxGroupCalibration>;
+  };
+  escalas?: {
+    members: TeamMember[];
+    rosters: ScheduleRoster[];
   };
 }
 
@@ -597,7 +625,49 @@ export type RemoteCommand =
       }>;
     }
   | { action: 'DMX_TRIGGER_SCENE'; sceneId: string }
-  | { action: 'DMX_TOGGLE_BLACKOUT' };
+  | { action: 'DMX_TOGGLE_BLACKOUT' }
+  | { action: 'DMX_SET_MASTER'; value: number }
+  | { action: 'DMX_SET_FADE'; seconds: number }
+  | {
+      action: 'DMX_SET_SCOPE_COLOR';
+      scope: string;
+      values: Partial<DmxRgbwValues>;
+    }
+  | { action: 'DMX_SAVE_SCENE'; name: string; accentHex: string; description?: string }
+  | { action: 'DMX_UPDATE_SCENE'; sceneId: string }
+  | { action: 'DMX_DELETE_SCENE'; sceneId: string }
+  | { action: 'DMX_TOGGLE_CHASE'; chaseId: string }
+  | {
+      action: 'DMX_SAVE_CHASE';
+      chase: {
+        id?: string;
+        name: string;
+        effect: DmxChase['effect'];
+        speedBpm: number;
+        primaryColor?: { r: number; g: number; b: number };
+        secondaryColor?: { r: number; g: number; b: number };
+        targetScope?: string;
+        activate?: boolean;
+      };
+    }
+  | { action: 'DMX_DELETE_CHASE'; chaseId: string }
+  | {
+      action: 'DMX_SET_AUTOMATION';
+      patch: Partial<{
+        syncWithBlackout: boolean;
+        logoSceneId: string | null;
+        bibleSceneId: string | null;
+        sermonSceneId: string | null;
+        noticeSceneId: string | null;
+      }>;
+    }
+  | {
+      action: 'ESCALAS_TOGGLE_ASSIGNMENT';
+      rosterId: string;
+      dayId: string;
+      role: string;
+      memberId: string;
+    };
 
 export interface ServiceItem {
   id: string;
@@ -614,6 +684,8 @@ export interface ServiceItem {
     verse: number;
     translation: BibleTranslation;
   };
+  /** Optional linked DMX lighting scene triggered automatically when this service item goes live */
+  dmxSceneId?: string;
 }
 
 export interface WorshipService {
@@ -675,7 +747,12 @@ export interface DmxZone {
   startAddress: number; // 1..512
   profile: DmxFixtureProfile;
   enabled: boolean;
-  group?: string; // e.g. 'altar' | 'uSurround'
+  group?: string; // e.g. 'Altar' | 'Laterais' | 'Fundo'
+  stageZone?: string; // e.g. 'ALTAR' | 'LEFT_SIDE' | 'BACK' | 'RIGHT_SIDE'
+  position?: {
+    x: number; // 0..1 normalized stage width (left -> right)
+    y: number; // 0..1 normalized stage depth (back -> front/altar)
+  };
   calibration?: DmxCalibrationMultipliers; // optional per-zone multiplier override
 }
 
@@ -709,6 +786,12 @@ export interface DmxChase {
   speedBpm: number;
   effect: 'rainbow' | 'pulse' | 'wave' | 'strobe-sweep';
   active: boolean;
+  /** Optional primary RGB color (0..255) for wave/pulse/strobe-sweep effects */
+  primaryColor?: { r: number; g: number; b: number };
+  /** Optional secondary RGB color (0..255) to blend with primaryColor */
+  secondaryColor?: { r: number; g: number; b: number };
+  /** Optional scope: 'all' (default) or 'group:<name>' */
+  targetScope?: string;
 }
 
 export interface DmxLightingConfig {
@@ -721,6 +804,9 @@ export interface DmxLightingConfig {
   fadeSeconds: number;
   syncWithBlackout: boolean;
   logoSceneId: string | null;
+  bibleSceneId?: string | null;
+  sermonSceneId?: string | null;
+  noticeSceneId?: string | null;
   zones: DmxZone[];
   scenes: DmxScene[];
   liveValues: Record<string, DmxRgbwValues>;

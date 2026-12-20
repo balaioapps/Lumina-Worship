@@ -11,6 +11,7 @@ export interface UiPreferences {
   leftCollapsed: boolean;
   rightCollapsed: boolean;
   compactMonitor: boolean;
+  showDmxStageMonitor: boolean;
 }
 
 const STORAGE_KEY = 'lumina_ui_prefs_v1';
@@ -38,6 +39,7 @@ export function getDefaultUiPreferences(): UiPreferences {
     leftCollapsed: legacyCollapsed,
     rightCollapsed: false,
     compactMonitor: isCompactLaptop && typeof window !== 'undefined' && window.innerHeight < 800,
+    showDmxStageMonitor: true,
   };
 }
 
@@ -75,6 +77,10 @@ function loadPreferences(): UiPreferences {
         typeof parsed.compactMonitor === 'boolean'
           ? parsed.compactMonitor
           : defaults.compactMonitor,
+      showDmxStageMonitor:
+        typeof parsed.showDmxStageMonitor === 'boolean'
+          ? parsed.showDmxStageMonitor
+          : defaults.showDmxStageMonitor,
     };
   } catch {
     return defaults;

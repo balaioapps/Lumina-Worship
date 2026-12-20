@@ -1,4 +1,8 @@
 import type { BackgroundEffect, ThemePreset } from '../types/worship';
+import crossGloriaDouradaImg from '../assets/images/cross_gloria_dourada_1797799955847.jpg';
+import crossCalvarioImg from '../assets/images/cross_calvario_1797799956594.jpg';
+import crossAzulCelestialImg from '../assets/images/cross_azul_celestial_1797799959239.jpg';
+import crossMinimalLedImg from '../assets/images/cross_minimal_led_clean.jpg';
 
 export type BackgroundFilterKey = 'all' | 'cmg' | BackgroundEffect;
 
@@ -39,6 +43,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fde68a',
     cloudOpacity: 0.62,
     vignetteStrength: 0.72,
+    backdropImageUrl: crossGloriaDouradaImg,
   },
   {
     id: 'cmg-cruz-calvario',
@@ -52,6 +57,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fcd34d',
     cloudOpacity: 0.68,
     vignetteStrength: 0.76,
+    backdropImageUrl: crossCalvarioImg,
   },
   {
     id: 'cmg-cruz-azul-celestial',
@@ -65,6 +71,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#93c5fd',
     cloudOpacity: 0.6,
     vignetteStrength: 0.7,
+    backdropImageUrl: crossAzulCelestialImg,
   },
   {
     id: 'cmg-cruz-minimal-led',
@@ -78,6 +85,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#e2e8f0',
     cloudOpacity: 0.45,
     vignetteStrength: 0.74,
+    backdropImageUrl: crossMinimalLedImg,
   },
 
   // 2. Fogo & Avivamento (3 fundos)

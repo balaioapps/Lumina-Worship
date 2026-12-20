@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LiveCameraState, MediaFitMode } from '../../types/worship';
+import { LiveCameraView } from '../projector/LiveCameraView';
 
 export interface CameraFeedStatus {
   active: boolean;
@@ -290,10 +291,12 @@ export function LiveCameraModal({
                 <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-studio-border bg-studio-bg">
                   {phoneReady ? (
                     <>
-                      <img
-                        src={`/api/camera/stream?preview=phone-${feedStatus.updatedAt}`}
+                      <LiveCameraView
+                        sessionId={`preview-phone`}
+                        source="remote"
+                        fit="cover"
+                        mirror={Boolean(liveCamera.mirror)}
                         alt="Prévia da câmera do celular"
-                        className={`h-full w-full object-cover ${liveCamera.mirror ? '-scale-x-100' : ''}`}
                       />
                       <div className="absolute left-2 top-2 flex items-center gap-1.5 rounded bg-emerald-600/90 px-2 py-0.5 text-[10px] font-bold text-white">
                         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />

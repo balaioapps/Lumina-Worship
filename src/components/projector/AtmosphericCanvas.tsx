@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BackgroundEffect, ThemePreset } from '../../types/worship';
 
 interface AtmosphericCanvasProps {
@@ -51,6 +51,7 @@ interface TargetVisuals {
   cloudOpacity: number;
   vignetteStrength: number;
   motionSpeed: number;
+  hasBackdropImage: boolean;
 }
 
 const ALL_EFFECTS: BackgroundEffect[] = [
@@ -99,6 +100,13 @@ export function AtmosphericCanvas({
 }: AtmosphericCanvasProps) {
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const backdropMotionRef = useRef<HTMLDivElement | null>(null);
+  const [failedBackdropUrl, setFailedBackdropUrl] = useState<string | null>(null);
+
+  const activeBackdropUrl =
+    theme.backdropImageUrl && theme.backdropImageUrl !== failedBackdropUrl
+      ? theme.backdropImageUrl
+      : null;
 
   const targetRef = useRef<TargetVisuals>({
     effect: theme.effect ?? 'fog',
@@ -109,6 +117,7 @@ export function AtmosphericCanvas({
     cloudOpacity: theme.minimal ? 0.08 : theme.cloudOpacity,
     vignetteStrength: theme.vignetteStrength,
     motionSpeed,
+    hasBackdropImage: Boolean(activeBackdropUrl),
   });
 
   useEffect(() => {
@@ -121,8 +130,9 @@ export function AtmosphericCanvas({
       cloudOpacity: theme.minimal ? 0.08 : theme.cloudOpacity,
       vignetteStrength: theme.vignetteStrength,
       motionSpeed,
+      hasBackdropImage: Boolean(activeBackdropUrl),
     };
-  }, [theme, motionSpeed]);
+  }, [theme, motionSpeed, activeBackdropUrl]);
 
   useEffect(() => {
     const baseCanvas = baseCanvasRef.current;
@@ -556,26 +566,40 @@ export function AtmosphericCanvas({
       t: number,
       weight: number
     ) => {
+      const [br, bg, bb] = current.baseRgb.map(Math.round);
+      const [mr, mg, mb] = current.midRgb.map(Math.round);
       const [gr, gg, gb] = current.glowRgb.map(Math.round);
       const [ar, ag, ab] = current.accentRgb.map(Math.round);
       const cx = w * 0.5;
-      const cy = h * 0.42;
-      const breath = 0.88 + 0.12 * Math.sin(t * 0.65);
+      const cy = h * 0.36;
+      const breath = 0.88 + 0.12 * Math.sin(t * 0.52);
+      const hasPhoto = targetRef.current.hasBackdropImage;
+
+      // Subtle slow cinema push/drift on the photographic cross plate
+      if (backdropMotionRef.current) {
+        const scale = 1.04 + 0.032 * (0.5 + 0.5 * Math.sin(t * 0.18));
+        const tx = Math.sin(t * 0.14) * 0.9;
+        const ty = Math.cos(t * 0.11) * 0.5;
+        backdropMotionRef.current.style.transform = `translate3d(${tx.toFixed(2)}%, ${ty.toFixed(2)}%, 0) scale(${scale.toFixed(4)})`;
+      }
 
       ctx.save();
+
+      // 1. Soft atmospheric god rays fanning behind the cross intersection
       ctx.globalCompositeOperation = 'screen';
-
-      // 1. Radiating volumetric glory beams originating behind the cross intersection
-      const rayCount = isPreview ? 10 : 16;
+      const rayCount = isPreview ? 8 : 14;
+      const rayStrength = hasPhoto ? 0.62 : 1.0;
       for (let i = 0; i < rayCount; i++) {
-        const angle = (i / rayCount) * Math.PI * 2 + t * 0.035;
-        const spread = 0.065 + 0.025 * Math.sin(t * 0.4 + i * 1.3);
-        const rayLen = Math.max(w, h) * 0.85;
-        const alpha = (0.045 + 0.035 * Math.sin(t * 0.7 + i * 2.1)) * weight * breath;
+        const angle = (i / rayCount) * Math.PI * 2 + Math.sin(t * 0.08 + i * 0.7) * 0.08 + t * 0.018;
+        const spread = 0.055 + 0.035 * Math.sin(t * 0.31 + i * 1.47);
+        const rayLen = Math.max(w, h) * 0.88;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 0.48 + i * 2.13);
+        const alpha = (0.032 + 0.042 * pulse) * weight * breath * rayStrength;
 
-        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rayLen);
-        grad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(alpha * 2.4).toFixed(3)})`);
-        grad.addColorStop(0.4, `rgba(${gr}, ${gg}, ${gb}, ${(alpha * 1.1).toFixed(3)})`);
+        const grad = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.015, cx, cy, rayLen);
+        grad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(alpha * 2.2).toFixed(3)})`);
+        grad.addColorStop(0.32, `rgba(${gr}, ${gg}, ${gb}, ${(alpha * 0.95).toFixed(3)})`);
+        grad.addColorStop(0.75, `rgba(${mr}, ${mg}, ${mb}, ${(alpha * 0.25).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
 
         ctx.fillStyle = grad;
@@ -587,61 +611,130 @@ export function AtmosphericCanvas({
         ctx.fill();
       }
 
-      // 2. Soft backlit aura behind cross center
-      const auraR = Math.min(w, h) * 0.48 * breath;
+      // 2. Soft breathing backlit halo bloom behind the cross intersection
+      const auraR = Math.min(w, h) * (hasPhoto ? 0.42 : 0.52) * breath;
       const aura = ctx.createRadialGradient(cx, cy, 0, cx, cy, auraR);
-      aura.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(0.34 * weight).toFixed(3)})`);
-      aura.addColorStop(0.35, `rgba(${gr}, ${gg}, ${gb}, ${(0.22 * weight).toFixed(3)})`);
+      aura.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${((hasPhoto ? 0.16 : 0.36) * weight).toFixed(3)})`);
+      aura.addColorStop(0.38, `rgba(${gr}, ${gg}, ${gb}, ${((hasPhoto ? 0.11 : 0.22) * weight).toFixed(3)})`);
       aura.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
       ctx.fillStyle = aura;
       ctx.beginPath();
       ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
       ctx.fill();
 
-      // 3. Architectural luminous cross (outer soft glow + crisp inner core)
-      const vTop = h * 0.11;
-      const vBottom = h * 0.89;
-      const vWidth = Math.max(8, w * 0.028);
-      const hHalf = Math.min(w * 0.2, h * 0.34);
-      const hHeight = Math.max(8, h * 0.042);
+      // 3. Fallback silhouette cross (only drawn when no photographic artwork is loaded)
+      if (!hasPhoto) {
+        ctx.globalCompositeOperation = 'source-over';
+        const vTop = h * 0.11;
+        const vBottom = h * 0.85;
+        const vWidth = Math.max(8, w * 0.026);
+        const hHalf = Math.min(w * 0.135, h * 0.24);
+        const hHeight = Math.max(8, h * 0.044);
 
-      // Soft outer halo bars
-      const vGlowGrad = ctx.createLinearGradient(cx, vTop, cx, vBottom);
-      vGlowGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, 0)`);
-      vGlowGrad.addColorStop(0.28, `rgba(${ar}, ${ag}, ${ab}, ${(0.38 * weight * breath).toFixed(3)})`);
-      vGlowGrad.addColorStop(0.5, `rgba(${gr}, ${gg}, ${gb}, ${(0.32 * weight * breath).toFixed(3)})`);
-      vGlowGrad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
-      ctx.fillStyle = vGlowGrad;
-      ctx.fillRect(cx - vWidth * 1.45, vTop, vWidth * 2.9, vBottom - vTop);
+        // Rim-lit silhouette outline
+        ctx.shadowColor = `rgba(${ar}, ${ag}, ${ab}, ${(0.72 * weight * breath).toFixed(3)})`;
+        ctx.shadowBlur = isPreview ? 10 : 28;
+        ctx.fillStyle = `rgba(${br}, ${bg}, ${bb}, ${(0.92 * weight).toFixed(3)})`;
+        ctx.fillRect(cx - vWidth * 0.5, vTop, vWidth, vBottom - vTop);
+        ctx.fillRect(cx - hHalf, cy - hHeight * 0.5, hHalf * 2, hHeight);
+        ctx.shadowBlur = 0;
 
-      const hGlowGrad = ctx.createLinearGradient(cx - hHalf, cy, cx + hHalf, cy);
-      hGlowGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, 0)`);
-      hGlowGrad.addColorStop(0.3, `rgba(${ar}, ${ag}, ${ab}, ${(0.36 * weight * breath).toFixed(3)})`);
-      hGlowGrad.addColorStop(0.5, `rgba(${ar}, ${ag}, ${ab}, ${(0.44 * weight * breath).toFixed(3)})`);
-      hGlowGrad.addColorStop(0.7, `rgba(${ar}, ${ag}, ${ab}, ${(0.36 * weight * breath).toFixed(3)})`);
-      hGlowGrad.addColorStop(1, `rgba(${ar}, ${ag}, ${ab}, 0)`);
-      ctx.fillStyle = hGlowGrad;
-      ctx.fillRect(cx - hHalf * 1.15, cy - hHeight * 1.35, hHalf * 2.3, hHeight * 2.7);
+        // Crisp subtle rim highlight
+        ctx.strokeStyle = `rgba(${ar}, ${ag}, ${ab}, ${(0.36 * weight * breath).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1, w * 0.0014);
+        ctx.strokeRect(cx - vWidth * 0.5, vTop, vWidth, vBottom - vTop);
+        ctx.strokeRect(cx - hHalf, cy - hHeight * 0.5, hHalf * 2, hHeight);
+      }
 
-      // Defined luminous cross silhouette
-      const coreAlpha = (0.42 * weight * breath).toFixed(3);
-      ctx.fillStyle = `rgba(${ar}, ${ag}, ${ab}, ${coreAlpha})`;
-      ctx.fillRect(cx - vWidth * 0.45, vTop + h * 0.04, vWidth * 0.9, vBottom - vTop - h * 0.08);
-      ctx.fillRect(cx - hHalf, cy - hHeight * 0.42, hHalf * 2, hHeight * 0.84);
+      // 4. Multi-plane drifting dense fog & smoke banks (depth parallax in front of cross)
+      const fogPuffs = isPreview ? 8 : 14;
+      for (let i = 0; i < fogPuffs; i++) {
+        const isGround = i < Math.ceil(fogPuffs * 0.65);
+        const direction = i % 2 === 0 ? 1 : -1;
+        const speed = isGround ? 0.022 + (i % 4) * 0.007 : 0.015 + (i % 3) * 0.006;
+        const rawX = (i * 0.23 + t * speed * direction) % 1.5;
+        const fx = ((rawX + 1.5) % 1.5) - 0.25;
+        const fy = isGround
+          ? 0.68 + ((i * 0.13) % 0.26) + Math.sin(t * 0.25 + i) * 0.035
+          : 0.26 + ((i * 0.19) % 0.44) + Math.cos(t * 0.2 + i * 1.3) * 0.04;
+        const rx = w * (isGround ? 0.28 + (i % 3) * 0.09 : 0.22 + (i % 3) * 0.08);
+        const ry = h * (isGround ? 0.22 + (i % 2) * 0.07 : 0.16 + (i % 2) * 0.06);
 
-      // Subtle rising dust motes around the cross
-      const moteCount = isPreview ? 12 : 28;
+        ctx.save();
+        ctx.translate(fx * w, fy * h);
+        ctx.scale(1, ry / rx);
+
+        // Alternate subtle tinted mist (screen) and dense smoky veil (source-over) for real depth
+        const isBrightWisp = i % 3 === 0;
+        ctx.globalCompositeOperation = isBrightWisp ? 'screen' : 'source-over';
+        const fogAlpha = (isBrightWisp ? (isGround ? 0.17 : 0.1) : isGround ? 0.22 : 0.085) * weight;
+        const fg = ctx.createRadialGradient(0, 0, rx * 0.05, 0, 0, rx);
+        if (isBrightWisp) {
+          fg.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, ${fogAlpha.toFixed(3)})`);
+          fg.addColorStop(0.45, `rgba(${ar}, ${ag}, ${ab}, ${(fogAlpha * 0.45).toFixed(3)})`);
+          fg.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+        } else {
+          fg.addColorStop(0, `rgba(${mr}, ${mg}, ${mb}, ${fogAlpha.toFixed(3)})`);
+          fg.addColorStop(0.55, `rgba(${br}, ${bg}, ${bb}, ${(fogAlpha * 0.58).toFixed(3)})`);
+          fg.addColorStop(1, `rgba(${br}, ${bg}, ${bb}, 0)`);
+        }
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 5. Rising dust motes & out-of-focus bokeh illuminated by the central light rays
+      ctx.globalCompositeOperation = 'screen';
+      const moteCount = isPreview ? 18 : 48;
       for (let i = 0; i < moteCount; i++) {
         const p = particles[i % particles.length];
-        const py = (((p.y - t * p.speedY * 0.65) % 1.1) + 1.1) % 1.1 - 0.05;
-        const px = 0.25 + p.x * 0.5 + Math.sin(t * 0.5 + p.phase) * 0.025;
-        const r = Math.max(1, p.radius * w * 0.45);
-        const alpha = p.alpha * 0.55 * weight;
-        ctx.fillStyle = `rgba(${ar}, ${ag}, ${ab}, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(px * w, py * h, r, 0, Math.PI * 2);
-        ctx.fill();
+        const py = (((p.y - t * p.speedY * (p.bokeh ? 0.42 : 0.68)) % 1.12) + 1.12) % 1.12 - 0.06;
+        const px = p.x + Math.sin(t * 0.36 + p.phase) * p.driftAmp * 1.4;
+        // Particles glow brighter when drifting inside the central backlight cone behind the cross
+        const dx = px - 0.5;
+        const dy = py - 0.36;
+        const distFromLight = Math.sqrt(dx * dx + dy * dy);
+        const lightBoost = Math.max(0.28, 1.35 - distFromLight * 1.9);
+        const twinkle = 0.65 + 0.35 * Math.sin(t * 1.4 + p.phase * 2.1);
+
+        if (p.bokeh) {
+          const r = Math.max(4, p.radius * w * 1.35);
+          const alpha = p.alpha * 0.24 * lightBoost * twinkle * weight;
+          const bgGrad = ctx.createRadialGradient(px * w, py * h, 0, px * w, py * h, r);
+          bgGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${alpha.toFixed(3)})`);
+          bgGrad.addColorStop(0.55, `rgba(${gr}, ${gg}, ${gb}, ${(alpha * 0.38).toFixed(3)})`);
+          bgGrad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+          ctx.fillStyle = bgGrad;
+          ctx.beginPath();
+          ctx.arc(px * w, py * h, r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const r = Math.max(0.9, p.radius * w * 0.48);
+          const alpha = Math.min(0.88, p.alpha * 0.62 * lightBoost * twinkle * weight);
+          ctx.fillStyle = `rgba(${Math.min(255, ar + 25)}, ${Math.min(255, ag + 20)}, ${Math.min(255, ab + 15)}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(px * w, py * h, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
+
+      // 6. Gentle optical depth-of-field edge darkening around the perimeter
+      ctx.globalCompositeOperation = 'source-over';
+      const dofGrad = ctx.createRadialGradient(
+        w * 0.5,
+        h * 0.4,
+        Math.min(w, h) * 0.24,
+        w * 0.5,
+        h * 0.48,
+        Math.max(w, h) * 0.68
+      );
+      dofGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      dofGrad.addColorStop(0.62, `rgba(${br}, ${bg}, ${bb}, ${(0.22 * weight).toFixed(3)})`);
+      dofGrad.addColorStop(1, `rgba(0, 0, 0, ${(0.72 * weight).toFixed(3)})`);
+      ctx.fillStyle = dofGrad;
+      ctx.fillRect(0, 0, w, h);
 
       ctx.restore();
     };
@@ -1202,11 +1295,46 @@ export function AtmosphericCanvas({
         style={{ filter: 'blur(18px) saturate(1.12)', transform: 'scale(1.08)' }}
       />
 
-      {/* Layer 2: Crisp 60fps generative FX overlay (rays, particles, aurora, starfield, geometric) */}
+      {/* Layer 1.5: Bundled 16:9 photorealistic backlit artwork (cross themes) with slow cinema drift */}
+      <div
+        ref={backdropMotionRef}
+        className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700 ease-out will-change-transform ${
+          activeBackdropUrl && !customMediaUrl ? 'opacity-100' : 'opacity-0'
+        }`}
+        style={{ transform: 'scale(1.04)' }}
+      >
+        {activeBackdropUrl && (
+          <img
+            key={activeBackdropUrl}
+            src={activeBackdropUrl}
+            alt={theme.name}
+            referrerPolicy="no-referrer"
+            onError={() => setFailedBackdropUrl(activeBackdropUrl)}
+            className="h-full w-full object-cover object-center"
+          />
+        )}
+      </div>
+
+      {/* Layer 2: Crisp 60fps generative FX overlay (fog parallax, volumetric rays, particles, aurora, etc.) */}
       <canvas
         ref={fxCanvasRef}
         className="pointer-events-none absolute inset-0 h-full w-full object-cover"
       />
+
+      {/* Layer 2.5: Subtle optical depth-of-field edge blur for cross themes */}
+      {theme.effect === 'cross' && !customMediaUrl && (
+        <div
+          className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+          style={{
+            backdropFilter: isPreview ? 'blur(2px)' : 'blur(6px)',
+            WebkitBackdropFilter: isPreview ? 'blur(2px)' : 'blur(6px)',
+            maskImage:
+              'radial-gradient(ellipse 68% 66% at 50% 42%, transparent 48%, rgba(0,0,0,0.85) 100%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 68% 66% at 50% 42%, transparent 48%, rgba(0,0,0,0.85) 100%)',
+          }}
+        />
+      )}
 
       {/* Smooth cross-fading custom media overlay (video or image) */}
       <div

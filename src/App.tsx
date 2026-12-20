@@ -70,6 +70,7 @@ import {
   mapEmetToLuminaTranslation,
   type EmetTranslationId,
 } from './lib/emetDataLoader';
+import { startCameraBroadcaster } from './lib/liveCameraRtc';
 import type {
   LiveWorkspaceBackupSnapshot,
   RestoredBackupResult,
@@ -132,8 +133,10 @@ import type {
   BibleTranslation,
   BibleVerse,
   CustomMediaBg,
+  DmxChase,
   DmxDriverMode,
   DmxLightingConfig,
+  DmxRgbwValues,
   EmetAuthorizedDevice,
   EmetBibleRef,
   EmetOutline,
@@ -204,7 +207,8 @@ function buildRemoteSnapshot(
   carouselActive: boolean,
   canPrev: boolean,
   canNext: boolean,
-  dmxCfg?: DmxLightingConfig | null
+  dmxCfg?: DmxLightingConfig | null,
+  escalasData?: { members: TeamMember[]; rosters: ScheduleRoster[] } | null
 ): RemoteSnapshot {
   const activeService =
     servicesList.find((s) => s.id === activeServiceId) ?? servicesList[0] ?? null;
@@ -338,12 +342,38 @@ function buildRemoteSnapshot(
       ? {
           dmx: {
             blackout: dmxCfg.blackout,
+            masterDimmer: dmxCfg.masterDimmer,
+            fadeSeconds: dmxCfg.fadeSeconds,
             activeSceneId: dmxCfg.activeSceneId,
+            activeChaseId: dmxCfg.activeChaseId,
+            syncWithBlackout: dmxCfg.syncWithBlackout,
+            logoSceneId: dmxCfg.logoSceneId,
+            bibleSceneId: dmxCfg.bibleSceneId ?? null,
+            sermonSceneId: dmxCfg.sermonSceneId ?? null,
+            noticeSceneId: dmxCfg.noticeSceneId ?? null,
+            zones: dmxCfg.zones,
+            liveValues: dmxCfg.liveValues,
             scenes: dmxCfg.scenes.map((sc) => ({
               id: sc.id,
               name: sc.name,
+              description: sc.description,
               accentHex: sc.accentHex,
+              fadeSeconds: sc.fadeSeconds,
+              masterDimmer: sc.masterDimmer,
+              builtin: sc.builtin,
             })),
+            chases: dmxCfg.chases,
+            customColorPads: dmxCfg.customColorPads,
+            rgbCalibration: dmxCfg.rgbCalibration,
+            groupCalibrations: dmxCfg.groupCalibrations,
+          },
+        }
+      : {}),
+    ...(escalasData
+      ? {
+          escalas: {
+            members: escalasData.members,
+            rosters: escalasData.rosters,
           },
         }
       : {}),
@@ -886,6 +916,7 @@ function OperatorStudio() {
   const [dmxRuntime, setDmxRuntime] = useState<DmxDriverRuntimeState>(() =>
     dmxUsbEngine.getRuntimeState()
   );
+  const [selectedDmxScope, setSelectedDmxScope] = useState<string>('all');
 
   const channelRef = useRef<BroadcastChannel | null>(null);
   const liveStateRef = useRef<LiveOutputState>(liveState);
@@ -1348,9 +1379,6 @@ function OperatorStudio() {
 
       setCarouselActive(false);
       setSelectedSongId(song.id);
-      const prevContent = liveStateRef.current.content;
-      const isSongStartOrSwitch =
-        clamped === 0 || prevContent.kind !== 'song' || prevContent.songId !== song.id;
 
       commitLiveState((prev) => {
         const nextSettings: ProjectionSettings = { ...prev.settings };
@@ -1387,10 +1415,6 @@ function OperatorStudio() {
         };
       });
 
-      if (features.director.dmxAutomation && song.dmxSceneId && isSongStartOrSwitch) {
-        handleTriggerDmxScene(song.dmxSceneId);
-      }
-
       recordRecentItem({
         id: `rec-song-${song.id}`,
         kind: 'song',
@@ -1400,7 +1424,7 @@ function OperatorStudio() {
         projectedAt: Date.now(),
       });
     },
-    [commitLiveState, recordRecentItem, features.director.dmxAutomation, handleTriggerDmxScene]
+    [commitLiveState, recordRecentItem]
   );
 
   // Sermon slide deck projection handler
@@ -1886,7 +1910,8 @@ function OperatorStudio() {
         carouselActive,
         canPrevSlide,
         canNextSlide,
-        features.director.dmxControls || features.tabs.dmx ? dmxConfig : null
+        features.director.dmxControls || features.tabs.dmx ? dmxConfig : null,
+        { members: teamMembers, rosters: scheduleRosters }
       ),
     [
       liveState,
@@ -1905,6 +1930,8 @@ function OperatorStudio() {
       features.director.dmxControls,
       features.tabs.dmx,
       dmxConfig,
+      teamMembers,
+      scheduleRosters,
     ]
   );
   const remoteSnapshotRef = useRef<RemoteSnapshot>(remoteSnapshot);
@@ -2232,6 +2259,207 @@ function OperatorStudio() {
         break;
       case 'DMX_TOGGLE_BLACKOUT':
         if (features.director.dmxControls || features.tabs.dmx) handleToggleDmxBlackout();
+        break;
+      case 'DMX_SET_MASTER':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          const clamped = Math.max(0, Math.min(255, Math.round(Number(cmd.value) || 0)));
+          setDmxConfig((prev) => ({ ...prev, masterDimmer: clamped }));
+        }
+        break;
+      case 'DMX_SET_FADE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          const clamped = Math.max(0, Math.min(10, Number(cmd.seconds) || 0));
+          setDmxConfig((prev) => ({ ...prev, fadeSeconds: clamped }));
+        }
+        break;
+      case 'DMX_SET_SCOPE_COLOR':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+          setDmxConfig((prev) => {
+            const targetZones = prev.zones.filter((z) => {
+              if (!z.enabled) return false;
+              if (cmd.scope === 'all') return true;
+              if (cmd.scope.startsWith('group:')) {
+                return (z.group || 'Geral') === cmd.scope.slice(6);
+              }
+              return z.id === cmd.scope;
+            });
+            if (targetZones.length === 0) return prev;
+            const nextLive: Record<string, DmxRgbwValues> = { ...prev.liveValues };
+            for (const z of targetZones) {
+              const cur = nextLive[z.id] ?? { dimmer: 255, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+              nextLive[z.id] = {
+                ...cur,
+                ...(typeof cmd.values.dimmer === 'number'
+                  ? { dimmer: clampByte(cmd.values.dimmer) }
+                  : {}),
+                ...(typeof cmd.values.r === 'number' ? { r: clampByte(cmd.values.r) } : {}),
+                ...(typeof cmd.values.g === 'number' ? { g: clampByte(cmd.values.g) } : {}),
+                ...(typeof cmd.values.b === 'number' ? { b: clampByte(cmd.values.b) } : {}),
+                ...(typeof cmd.values.w === 'number' ? { w: clampByte(cmd.values.w) } : {}),
+                ...(typeof cmd.values.strobe === 'number'
+                  ? { strobe: clampByte(cmd.values.strobe) }
+                  : {}),
+              };
+            }
+            return { ...prev, activeSceneId: null, liveValues: nextLive };
+          });
+        }
+        break;
+      case 'DMX_SAVE_SCENE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          const trimmed = cmd.name.trim();
+          if (!trimmed) break;
+          setDmxConfig((prev) => {
+            const sceneZones: Record<string, DmxRgbwValues> = {};
+            for (const z of prev.zones) {
+              const cur = prev.liveValues[z.id] ?? { dimmer: 255, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+              sceneZones[z.id] = { ...cur };
+            }
+            const id = `scene-${Date.now().toString(36)}`;
+            return {
+              ...prev,
+              activeSceneId: id,
+              scenes: [
+                ...prev.scenes,
+                {
+                  id,
+                  name: trimmed,
+                  ...(cmd.description?.trim() ? { description: cmd.description.trim() } : {}),
+                  accentHex: cmd.accentHex || '#3b82f6',
+                  fadeSeconds: prev.fadeSeconds,
+                  masterDimmer: prev.masterDimmer,
+                  zones: sceneZones,
+                },
+              ],
+            };
+          });
+        }
+        break;
+      case 'DMX_UPDATE_SCENE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => {
+            const sceneZones: Record<string, DmxRgbwValues> = {};
+            for (const z of prev.zones) {
+              const cur = prev.liveValues[z.id] ?? { dimmer: 255, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+              sceneZones[z.id] = { ...cur };
+            }
+            return {
+              ...prev,
+              scenes: prev.scenes.map((sc) =>
+                sc.id === cmd.sceneId
+                  ? {
+                      ...sc,
+                      fadeSeconds: prev.fadeSeconds,
+                      masterDimmer: prev.masterDimmer,
+                      zones: sceneZones,
+                    }
+                  : sc
+              ),
+            };
+          });
+        }
+        break;
+      case 'DMX_DELETE_SCENE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => {
+            const target = prev.scenes.find((s) => s.id === cmd.sceneId);
+            if (!target || target.builtin) return prev;
+            return {
+              ...prev,
+              activeSceneId: prev.activeSceneId === cmd.sceneId ? null : prev.activeSceneId,
+              logoSceneId: prev.logoSceneId === cmd.sceneId ? null : prev.logoSceneId,
+              bibleSceneId: prev.bibleSceneId === cmd.sceneId ? null : prev.bibleSceneId,
+              sermonSceneId: prev.sermonSceneId === cmd.sceneId ? null : prev.sermonSceneId,
+              noticeSceneId: prev.noticeSceneId === cmd.sceneId ? null : prev.noticeSceneId,
+              scenes: prev.scenes.filter((s) => s.id !== cmd.sceneId),
+            };
+          });
+        }
+        break;
+      case 'DMX_TOGGLE_CHASE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => {
+            const nextId = prev.activeChaseId === cmd.chaseId ? null : cmd.chaseId;
+            return {
+              ...prev,
+              activeChaseId: nextId,
+              chases: prev.chases.map((c) => ({ ...c, active: c.id === nextId })),
+            };
+          });
+        }
+        break;
+      case 'DMX_SAVE_CHASE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          const trimmed = cmd.chase.name.trim();
+          if (!trimmed) break;
+          setDmxConfig((prev) => {
+            const id = cmd.chase.id || `chase-${Date.now().toString(36)}`;
+            const saved: DmxChase = {
+              id,
+              name: trimmed,
+              effect: cmd.chase.effect,
+              speedBpm: Math.max(10, Math.min(240, Math.round(cmd.chase.speedBpm || 80))),
+              active: Boolean(cmd.chase.activate),
+              ...(cmd.chase.primaryColor ? { primaryColor: cmd.chase.primaryColor } : {}),
+              ...(cmd.chase.secondaryColor ? { secondaryColor: cmd.chase.secondaryColor } : {}),
+              ...(cmd.chase.targetScope ? { targetScope: cmd.chase.targetScope } : {}),
+            };
+            const exists = prev.chases.some((c) => c.id === id);
+            const nextList = exists
+              ? prev.chases.map((c) => (c.id === id ? saved : c))
+              : [...prev.chases, saved];
+            const nextActiveId = cmd.chase.activate ? id : prev.activeChaseId;
+            return {
+              ...prev,
+              activeChaseId: nextActiveId,
+              chases: nextList.map((c) => ({ ...c, active: c.id === nextActiveId })),
+            };
+          });
+        }
+        break;
+      case 'DMX_DELETE_CHASE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => ({
+            ...prev,
+            activeChaseId: prev.activeChaseId === cmd.chaseId ? null : prev.activeChaseId,
+            chases: prev.chases.filter((c) => c.id !== cmd.chaseId),
+          }));
+        }
+        break;
+      case 'DMX_SET_AUTOMATION':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => ({
+            ...prev,
+            ...cmd.patch,
+          }));
+        }
+        break;
+      case 'ESCALAS_TOGGLE_ASSIGNMENT':
+        setScheduleRosters((prev) =>
+          prev.map((roster) => {
+            if (roster.id !== cmd.rosterId) return roster;
+            return {
+              ...roster,
+              updatedAt: Date.now(),
+              days: roster.days.map((day) => {
+                if (day.id !== cmd.dayId) return day;
+                const current = day.assignments[cmd.role] ?? [];
+                const exists = current.includes(cmd.memberId);
+                const nextIds = exists
+                  ? current.filter((id) => id !== cmd.memberId)
+                  : [...current, cmd.memberId];
+                const nextAssignments = { ...day.assignments };
+                if (nextIds.length > 0) {
+                  nextAssignments[cmd.role] = nextIds;
+                } else {
+                  delete nextAssignments[cmd.role];
+                }
+                return { ...day, assignments: nextAssignments };
+              }),
+            };
+          })
+        );
         break;
     }
   };
@@ -3768,10 +3996,109 @@ function OperatorStudio() {
     }
   };
 
+  const handleUpdateServiceItemScene = useCallback(
+    (serviceItemId: string, dmxSceneId: string | undefined) => {
+      mutateActiveServiceItems((prev) =>
+        prev.map((item) => (item.id === serviceItemId ? { ...item, dmxSceneId } : item))
+      );
+    },
+    [mutateActiveServiceItems]
+  );
+
   const activeService = useMemo(
     () => services.find((s) => s.id === activeServiceId) ?? services[0] ?? null,
     [services, activeServiceId]
   );
+
+  // Unified DMX Worship Automation: triggers only when content/moment changes (never on slide-to-slide stepping)
+  // Priority: 1) Active Service Item scene > 2) Song default scene > 3) Automatic Moment Rule > Keep current
+  const dmxAutomationContextRef = useRef({
+    activeService,
+    songs,
+    dmxConfig,
+  });
+  dmxAutomationContextRef.current = { activeService, songs, dmxConfig };
+
+  const liveContentIdentityKey = useMemo(() => {
+    const c = liveState.content;
+    switch (c.kind) {
+      case 'song':
+        return `song:${c.songId}`;
+      case 'bible':
+        return `bible:${c.bookId}:${c.chapter}`;
+      case 'outline':
+        return `outline:${c.outlineId}`;
+      case 'sermon':
+        return `sermon:${c.deckId}`;
+      case 'notice':
+        return `notice:${c.noticeId}`;
+      case 'media':
+        return `media:${c.mediaId}`;
+      case 'pix':
+        return 'pix';
+      default:
+        return 'idle';
+    }
+  }, [liveState.content]);
+
+  const prevDmxContentIdentityRef = useRef<string>(liveContentIdentityKey);
+  useEffect(() => {
+    if (prevDmxContentIdentityRef.current === liveContentIdentityKey) return;
+    prevDmxContentIdentityRef.current = liveContentIdentityKey;
+    if (!features.director.dmxAutomation) return;
+    if (liveState.blackout || liveState.logoMode) return;
+
+    const c = liveState.content;
+    if (c.kind === 'idle') return;
+
+    const { activeService: svc, songs: allSongs, dmxConfig: cfg } = dmxAutomationContextRef.current;
+    const items = svc?.items ?? [];
+
+    // 1) Per-item lighting scene in the active Service Order
+    const matchedItem = items.find((item) => {
+      if (item.type === 'song' && c.kind === 'song') return item.refId === c.songId;
+      if (item.type === 'bible' && c.kind === 'bible' && item.bibleMeta) {
+        return item.bibleMeta.bookId === c.bookId && item.bibleMeta.chapter === c.chapter;
+      }
+      if (item.type === 'outline' && c.kind === 'outline') return item.refId === c.outlineId;
+      if (item.type === 'sermon' && c.kind === 'sermon') return item.refId === c.deckId;
+      if (item.type === 'media' && c.kind === 'media') {
+        return (item.mediaId ?? item.refId) === c.mediaId;
+      }
+      if (item.type === 'pix' && c.kind === 'pix') return true;
+      if (item.type === 'notice' && c.kind === 'notice') return item.refId === c.noticeId;
+      return false;
+    });
+    if (matchedItem?.dmxSceneId) {
+      handleTriggerDmxScene(matchedItem.dmxSceneId);
+      return;
+    }
+
+    // 2) Song-specific linked scene
+    if (c.kind === 'song') {
+      const song = allSongs.find((s) => s.id === c.songId);
+      if (song?.dmxSceneId) {
+        handleTriggerDmxScene(song.dmxSceneId);
+      }
+      return;
+    }
+
+    // 3) Automatic Moment Rules
+    if (c.kind === 'bible' && cfg.bibleSceneId) {
+      handleTriggerDmxScene(cfg.bibleSceneId);
+    } else if ((c.kind === 'outline' || c.kind === 'sermon') && cfg.sermonSceneId) {
+      handleTriggerDmxScene(cfg.sermonSceneId);
+    } else if ((c.kind === 'notice' || c.kind === 'pix' || c.kind === 'media') && cfg.noticeSceneId) {
+      handleTriggerDmxScene(cfg.noticeSceneId);
+    }
+  }, [
+    liveContentIdentityKey,
+    liveState.blackout,
+    liveState.logoMode,
+    liveState.content,
+    features.director.dmxAutomation,
+    handleTriggerDmxScene,
+  ]);
 
   const nextServiceItem = useMemo<ServiceItem | null>(() => {
     const items = activeService?.items ?? [];
@@ -4070,8 +4397,17 @@ function OperatorStudio() {
           localCameraStream.getTracks().forEach((t) => t.stop());
         }
         const constraints: MediaTrackConstraints = deviceId
-          ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-          : { width: { ideal: 1280 }, height: { ideal: 720 } };
+          ? {
+              deviceId: { exact: deviceId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30, max: 60 },
+            }
+          : {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30, max: 60 },
+            };
 
         let stream: MediaStream;
         try {
@@ -4115,10 +4451,24 @@ function OperatorStudio() {
     [localCameraStream]
   );
 
-  // Pump local PC webcam frames to local MJPEG relay so Projector & Operator Monitor display it simultaneously without Windows DirectShow lock
+  // Broadcast local PC webcam at 30-60 FPS via LAN WebRTC + low-latency MJPEG fallback so Projector & Operator display it smoothly
   useEffect(() => {
     if (!localCameraActive || !localCameraStream) return;
     let cancelled = false;
+    let mjpegListeners = 1;
+    let rtcConnectedPeers = 0;
+
+    const rtcHandle = startCameraBroadcaster({
+      stream: localCameraStream,
+      source: 'local',
+      label: 'Câmera do PC',
+      maxBitrateBps: 4_000_000,
+      onStatsChange: (stats) => {
+        mjpegListeners = stats.mjpegListeners;
+        rtcConnectedPeers = stats.rtcConnectedPeers;
+      },
+    });
+
     const video = document.createElement('video');
     video.srcObject = localCameraStream;
     video.muted = true;
@@ -4144,28 +4494,43 @@ function OperatorStudio() {
           canvas.height = h;
         }
         ctx.drawImage(video, 0, 0, w, h);
-        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.78);
+        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.72);
       });
 
     const pump = async () => {
+      let sentInitialSnapshot = false;
       while (!cancelled) {
+        if (sentInitialSnapshot && rtcConnectedPeers > 0 && mjpegListeners === 0) {
+          await new Promise((r) => window.setTimeout(r, 400));
+          continue;
+        }
+
         const started = performance.now();
         try {
           const blob = await captureBlob();
           if (cancelled) break;
           if (blob && blob.size > 0) {
-            await fetch(frameUrl, {
+            const resp = await fetch(frameUrl, {
               method: 'POST',
               headers: { 'Content-Type': 'image/jpeg' },
               body: blob,
             });
+            sentInitialSnapshot = true;
+            if (resp.ok) {
+              const data = (await resp.json().catch(() => null)) as { mjpegListeners?: number } | null;
+              if (data && typeof data.mjpegListeners === 'number') {
+                mjpegListeners = data.mjpegListeners;
+              }
+            }
           }
         } catch {
           // retry smoothly
         }
         const elapsed = performance.now() - started;
-        const delay = Math.max(36, 55 - elapsed);
-        await new Promise((r) => window.setTimeout(r, delay));
+        const delay = Math.max(0, 33 - elapsed);
+        if (delay > 0) {
+          await new Promise((r) => window.setTimeout(r, delay));
+        }
       }
     };
 
@@ -4173,6 +4538,7 @@ function OperatorStudio() {
 
     return () => {
       cancelled = true;
+      rtcHandle.stop();
       video.srcObject = null;
       void fetch('/api/camera/stop?source=local', { method: 'POST', keepalive: true }).catch(() => {});
     };
@@ -4716,6 +5082,11 @@ function OperatorStudio() {
                 }
                 onMoveServiceItem={handleMoveServiceItem}
                 onOpenServiceItem={handleOpenServiceItem}
+                onUpdateServiceItemScene={
+                  features.tabs.dmx || features.director.dmxAutomation || features.director.dmxControls
+                    ? handleUpdateServiceItemScene
+                    : undefined
+                }
                 onTransposeSong={handleTransposeSong}
                 onReorderSlides={handleReorderSlides}
                 onDuplicateSlide={handleDuplicateSlide}
@@ -4899,6 +5270,8 @@ function OperatorStudio() {
             config={dmxConfig}
             runtime={dmxRuntime}
             midiRuntime={midiRuntime}
+            selectedScope={selectedDmxScope}
+            onSelectScope={setSelectedDmxScope}
             onUpdateConfig={setDmxConfig}
             onTriggerScene={handleTriggerDmxScene}
             onToggleBlackout={handleToggleDmxBlackout}
@@ -5054,19 +5427,20 @@ function OperatorStudio() {
           dmxControl={
             features.director.dmxControls
               ? {
-                  blackout: dmxConfig.blackout,
-                  activeSceneId: dmxConfig.activeSceneId,
-                  scenes: dmxConfig.scenes.map(({ id, name, accentHex }) => ({
-                    id,
-                    name,
-                    accentHex,
-                  })),
+                  config: dmxConfig,
+                  runtime: dmxRuntime,
+                  stageMonitorVisible: uiPrefs.showDmxStageMonitor,
+                  onToggleStageMonitor: () =>
+                    updateUiPrefs({ showDmxStageMonitor: !uiPrefs.showDmxStageMonitor }),
+                  selectedScope: selectedDmxScope,
+                  onSelectScope: setSelectedDmxScope,
                   onTriggerScene: handleTriggerDmxScene,
                   onToggleBlackout: handleToggleDmxBlackout,
                   onOpenConsole: features.tabs.dmx ? () => setActiveTab('dmx') : undefined,
                 }
               : undefined
           }
+          localCameraStream={localCameraStream}
           cameraFeedReady={cameraFeedStatus.active}
           cameraFeedSource={cameraFeedStatus.source}
           onOpenCameraModal={() => setShowCameraModal(true)}
@@ -5331,6 +5705,7 @@ function OperatorStudio() {
             state={liveState}
             customMediaUrl={customMediaResolved.url}
             customMediaKind={customMediaResolved.kind}
+            localCameraStream={localCameraStream}
           />
           <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2">
             <button

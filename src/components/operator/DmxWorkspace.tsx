@@ -17,7 +17,6 @@ import {
   Trash2,
   Unplug,
   Upload,
-  Wand2,
 } from 'lucide-react';
 import {
   DMX_PROFILE_CHANNEL_COUNT,
@@ -34,6 +33,8 @@ import {
   resolveZoneCalibration,
   type DmxDriverRuntimeState,
 } from '../../lib/dmxUsbDriver';
+import { DmxColorWheel } from '../shared/DmxColorWheel';
+import { DmxMotionCreator } from '../shared/DmxMotionCreator';
 import type {
   DmxChase,
   DmxDriverMode,
@@ -48,6 +49,8 @@ interface DmxWorkspaceProps {
   config: DmxLightingConfig;
   runtime: DmxDriverRuntimeState;
   midiRuntime: MidiEngineRuntimeState;
+  selectedScope?: string;
+  onSelectScope?: (scope: string) => void;
   onUpdateConfig: (updater: (prev: DmxLightingConfig) => DmxLightingConfig) => void;
   onTriggerScene: (sceneId: string) => void;
   onToggleBlackout: () => void;
@@ -110,6 +113,8 @@ export function DmxWorkspace({
   config,
   runtime,
   midiRuntime,
+  selectedScope: controlledScope,
+  onSelectScope,
   onUpdateConfig,
   onTriggerScene,
   onToggleBlackout,
@@ -121,21 +126,19 @@ export function DmxWorkspace({
   onCancelLearn,
 }: DmxWorkspaceProps) {
   const [activeSubTab, setActiveSubTab] = useState<'live' | 'calibration' | 'fixtures' | 'chases' | 'midi' | 'export'>('live');
-  const [selectedScope, setSelectedScope] = useState<'all' | string>('all');
+  const [localScope, setLocalScope] = useState<string>('all');
+  const selectedScope = controlledScope ?? localScope;
+  const setSelectedScope = onSelectScope ?? setLocalScope;
   const [creatingScene, setCreatingScene] = useState(false);
   const [newSceneName, setNewSceneName] = useState('');
   const [newSceneAccent, setNewSceneAccent] = useState('#2563EB');
   const [showDmxMonitor, setShowDmxMonitor] = useState(false);
+  const [showFineFaders, setShowFineFaders] = useState(false);
 
   // New Fixture Form State
   const [newFixtureName, setNewFixtureName] = useState('');
   const [newFixtureAddress, setNewFixtureAddress] = useState(1);
   const [newFixtureProfile, setNewFixtureProfile] = useState<DmxFixtureProfile>('dimmer-rgbw-5ch');
-
-  // New Chase Form State
-  const [newChaseName, setNewChaseName] = useState('');
-  const [newChaseBpm, setNewChaseBpm] = useState(120);
-  const [newChaseEffect, setNewChaseEffect] = useState<DmxChase['effect']>('rainbow');
 
   // Import text area state
   const [importText, setImportText] = useState('');
@@ -149,31 +152,70 @@ export function DmxWorkspace({
 
   const calibration = config.rgbCalibration ?? { r: 255, g: 255, b: 255, w: 255 };
 
-  const effectiveTargetZones = useMemo(() => {
-    if (selectedScope !== 'all') {
-      return config.zones.filter((z) => z.id === selectedScope);
+  // Distinct stage groups (e.g. Altar, Laterais, Fundo)
+  const stageGroups = useMemo(() => {
+    const map = new Map<string, DmxZone[]>();
+    for (const z of config.zones) {
+      const grp = z.group?.trim() || 'Geral';
+      const arr = map.get(grp) ?? [];
+      arr.push(z);
+      map.set(grp, arr);
     }
-    return config.zones;
+    return Array.from(map.entries()).map(([name, zones]) => ({ name, zones }));
+  }, [config.zones]);
+
+  const activeColorPalette = useMemo(
+    () =>
+      config.customColorPads && config.customColorPads.length > 0
+        ? config.customColorPads.map((pad) => ({
+            label: pad.label,
+            hex: pad.hex,
+            values: {
+              r: pad.r,
+              g: pad.g,
+              b: pad.b,
+              w: pad.w ?? 0,
+              strobe: pad.strobe ?? 0,
+            },
+          }))
+        : COLOR_CHIPS,
+    [config.customColorPads]
+  );
+
+  const resolveScopeZoneIds = (zones: DmxZone[], scope: string): string[] => {
+    if (scope === 'all') {
+      return zones.filter((z) => z.enabled).map((z) => z.id);
+    }
+    if (scope.startsWith('group:')) {
+      const targetGroup = scope.slice(6).toLowerCase();
+      return zones
+        .filter((z) => z.enabled && (z.group?.trim() || 'Geral').toLowerCase() === targetGroup)
+        .map((z) => z.id);
+    }
+    return zones.some((z) => z.id === scope) ? [scope] : [];
+  };
+
+  const effectiveTargetZones = useMemo(() => {
+    if (selectedScope === 'all') return config.zones;
+    if (selectedScope.startsWith('group:')) {
+      const targetGroup = selectedScope.slice(6).toLowerCase();
+      return config.zones.filter((z) => (z.group?.trim() || 'Geral').toLowerCase() === targetGroup);
+    }
+    return config.zones.filter((z) => z.id === selectedScope);
   }, [config.zones, selectedScope]);
 
   const displayedValues: DmxRgbwValues = useMemo(() => {
-    const scopeZones =
-      selectedScope === 'all'
-        ? config.zones.filter((z) => z.enabled)
-        : config.zones.filter((z) => z.id === selectedScope);
-    const first = scopeZones[0] ?? config.zones[0];
+    const enabledInScope = effectiveTargetZones.filter((z) => z.enabled);
+    const first = enabledInScope[0] ?? effectiveTargetZones[0] ?? config.zones[0];
     if (!first) return { dimmer: 255, r: 255, g: 200, b: 120, w: 180 };
     return config.liveValues[first.id] ?? { dimmer: 200, r: 255, g: 200, b: 120, w: 150 };
-  }, [config.zones, config.liveValues, selectedScope]);
+  }, [config.zones, config.liveValues, effectiveTargetZones]);
 
   const handleFaderChange = (channel: keyof DmxRgbwValues, value: number) => {
     const clamped = Math.max(0, Math.min(255, Math.round(value)));
     onUpdateConfig((prev) => {
       const nextLive = { ...prev.liveValues };
-      const targets =
-        selectedScope === 'all'
-          ? prev.zones.filter((z) => z.enabled).map((z) => z.id)
-          : [selectedScope];
+      const targets = resolveScopeZoneIds(prev.zones, selectedScope);
 
       for (const zoneId of targets) {
         const cur = nextLive[zoneId] ?? { dimmer: 255, r: 0, g: 0, b: 0, w: 0 };
@@ -187,13 +229,11 @@ export function DmxWorkspace({
     });
   };
 
-  const handleApplyColorChip = (chip: Omit<DmxRgbwValues, 'dimmer'>) => {
+  const handleApplyColorChip = (chip: Omit<DmxRgbwValues, 'dimmer'>, targetOverrideScope?: string) => {
+    const scopeToUse = targetOverrideScope ?? selectedScope;
     onUpdateConfig((prev) => {
       const nextLive = { ...prev.liveValues };
-      const targets =
-        selectedScope === 'all'
-          ? prev.zones.filter((z) => z.enabled).map((z) => z.id)
-          : [selectedScope];
+      const targets = resolveScopeZoneIds(prev.zones, scopeToUse);
 
       for (const zoneId of targets) {
         const cur = nextLive[zoneId] ?? { dimmer: 220, r: 0, g: 0, b: 0, w: 0 };
@@ -202,6 +242,23 @@ export function DmxWorkspace({
           ...chip,
           strobe: cur.strobe ?? 0,
         };
+      }
+      return {
+        ...prev,
+        activeSceneId: null,
+        liveValues: nextLive,
+      };
+    });
+  };
+
+  const handleGroupDimmerChange = (groupName: string, dimmerValue: number) => {
+    const clamped = Math.max(0, Math.min(255, Math.round(dimmerValue)));
+    onUpdateConfig((prev) => {
+      const nextLive = { ...prev.liveValues };
+      const targets = resolveScopeZoneIds(prev.zones, `group:${groupName}`);
+      for (const zoneId of targets) {
+        const cur = nextLive[zoneId] ?? { dimmer: 255, r: 255, g: 220, b: 165, w: 120 };
+        nextLive[zoneId] = { ...cur, dimmer: clamped };
       }
       return {
         ...prev,
@@ -313,23 +370,41 @@ export function DmxWorkspace({
     }));
   };
 
-  const handleAddChase = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = newChaseName.trim();
-    if (!name) return;
-    const id = `chase-${Date.now().toString(36)}`;
+  const handleSaveChase = (payload: {
+    id?: string;
+    name: string;
+    effect: DmxChase['effect'];
+    speedBpm: number;
+    primaryColor?: { r: number; g: number; b: number };
+    secondaryColor?: { r: number; g: number; b: number };
+    targetScope?: string;
+    activate?: boolean;
+  }) => {
+    const id = payload.id || `chase-${Date.now().toString(36)}`;
     const newChase: DmxChase = {
       id,
-      name,
-      speedBpm: newChaseBpm,
-      effect: newChaseEffect,
-      active: false,
+      name: payload.name.trim() || 'Movimento',
+      speedBpm: payload.speedBpm,
+      effect: payload.effect,
+      active: Boolean(payload.activate),
+      ...(payload.primaryColor ? { primaryColor: payload.primaryColor } : {}),
+      ...(payload.secondaryColor ? { secondaryColor: payload.secondaryColor } : {}),
+      ...(payload.targetScope ? { targetScope: payload.targetScope } : {}),
     };
-    onUpdateConfig((prev) => ({
-      ...prev,
-      chases: [...prev.chases, newChase],
-    }));
-    setNewChaseName('');
+    onUpdateConfig((prev) => {
+      const exists = prev.chases.some((c) => c.id === id);
+      const nextChases = exists
+        ? prev.chases.map((c) => (c.id === id ? newChase : payload.activate ? { ...c, active: false } : c))
+        : [
+            ...prev.chases.map((c) => (payload.activate ? { ...c, active: false } : c)),
+            newChase,
+          ];
+      return {
+        ...prev,
+        activeChaseId: payload.activate ? id : prev.activeChaseId,
+        chases: nextChases,
+      };
+    });
   };
 
   const handleToggleChase = (chaseId: string) => {
@@ -622,58 +697,7 @@ export function DmxWorkspace({
         </div>
       )}
 
-      {/* Live Visual Stage Fixture Monitor */}
-      <div className="border-b border-studio-border bg-studio-rail px-6 py-3">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {config.zones.map((zone) => {
-            const rendered = runtime.renderedZones[zone.id];
-            const live = rendered ??
-              config.liveValues[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
-            // runtime.renderedZones already has global + group + per-zone calibration applied;
-            // only apply resolveZoneCalibration when falling back to raw config.liveValues.
-            const visualCal = rendered
-              ? undefined
-              : resolveZoneCalibration(zone, calibration, config.groupCalibrations);
-            const visual = formatZoneVisualRgb(live, config.blackout || !zone.enabled, visualCal);
-            const selected = selectedScope === zone.id;
-            return (
-              <button
-                key={zone.id}
-                type="button"
-                onClick={() => setSelectedScope(selected ? 'all' : zone.id)}
-                className={`flex items-center gap-3 rounded-xl border p-2.5 text-left transition-colors ${
-                  selected
-                    ? 'border-blue-500 bg-studio-elevated'
-                    : 'border-studio-border-subtle bg-studio-rail hover:border-studio-border'
-                } ${!zone.enabled ? 'opacity-45' : ''}`}
-              >
-                <div
-                  className="h-9 w-9 shrink-0 rounded-lg border border-white/15 transition-colors"
-                  style={{
-                    backgroundColor: visual.cssColor,
-                    boxShadow:
-                      visual.pct > 8 ? `0 0 18px ${visual.cssColor}` : 'inset 0 0 8px rgba(0,0,0,0.6)',
-                  }}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-semibold text-studio-text">{zone.name}</span>
-                    <span className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-300 tabular-nums">
-                      {visual.pct}%
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex items-center justify-between font-mono text-[10px] text-studio-subtle tabular-nums">
-                    <span>{channelRangeLabel(zone)}</span>
-                    <span>{zone.enabled ? `DMX ${Math.round(live.dimmer)}` : 'Inativa'}</span>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Sub-Tab 1: Mesa ao Vivo & Cenas */}
+      {/* Sub-Tab 1: Mesa ao Vivo & Cenas (Stage PAR monitor now lives cleanly below the Projector preview) */}
       {activeSubTab === 'live' && (
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto xl:grid-cols-[1fr_340px]">
           {/* Left/Center Console: Quick Scenes + RGBW Faders */}
@@ -819,6 +843,124 @@ export function DmxWorkspace({
               </div>
             </section>
 
+            {/* Quick Group Scene Builder (Altar / Laterais / Fundo) */}
+            {stageGroups.length > 0 && (
+              <section className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-sm font-semibold text-studio-text">
+                      <Lightbulb className="h-4 w-4 text-amber-400" />
+                      Montar Cena por Grupo
+                    </h2>
+                    <p className="text-xs text-studio-muted">
+                      Combine cores e brilho por setor do palco em 1 clique e clique em <strong>Salvar Cena Atual</strong> acima para guardar.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCreatingScene(true)}
+                    className="flex h-7 items-center gap-1 rounded-lg border border-blue-500/40 bg-blue-600/12 px-2.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-600/20 dark:text-blue-300 whitespace-nowrap"
+                  >
+                    <Save className="h-3 w-3" />
+                    Salvar combinação
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {stageGroups.map(({ name, zones: grpZones }) => {
+                    const sampleZone = grpZones.find((z) => z.enabled) ?? grpZones[0];
+                    const rendered = sampleZone ? runtime.renderedZones[sampleZone.id] : undefined;
+                    const live = rendered ??
+                      (sampleZone ? config.liveValues[sampleZone.id] : undefined) ?? {
+                        dimmer: 0,
+                        r: 0,
+                        g: 0,
+                        b: 0,
+                        w: 0,
+                        strobe: 0,
+                      };
+                    const visualCal =
+                      rendered || !sampleZone
+                        ? undefined
+                        : resolveZoneCalibration(sampleZone, calibration, config.groupCalibrations);
+                    const visual = formatZoneVisualRgb(live, config.blackout, visualCal);
+                    const groupScopeKey = `group:${name}`;
+                    const isGroupActive = selectedScope === groupScopeKey;
+                    const groupDimmer = sampleZone
+                      ? config.liveValues[sampleZone.id]?.dimmer ?? 0
+                      : 0;
+
+                    return (
+                      <div
+                        key={name}
+                        className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 transition-colors ${
+                          isGroupActive
+                            ? 'border-blue-500/60 bg-studio-elevated'
+                            : 'border-studio-border-subtle bg-studio-bg'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedScope(isGroupActive ? 'all' : groupScopeKey)}
+                          className="flex min-w-[116px] items-center gap-2 text-left"
+                          title={`Selecionar grupo ${name} nos faders`}
+                        >
+                          <span
+                            className="h-4 w-4 shrink-0 rounded-full border border-white/25"
+                            style={{
+                              backgroundColor: visual.cssColor,
+                              boxShadow: visual.pct > 8 ? `0 0 8px ${visual.cssColor}` : undefined,
+                            }}
+                          />
+                          <span className="min-w-0">
+                            <span className="block truncate text-xs font-semibold text-studio-text">
+                              {name}
+                            </span>
+                            <span className="block font-mono text-[10px] text-studio-muted tabular-nums">
+                              {grpZones.length} PAR · {visual.pct}%
+                            </span>
+                          </span>
+                        </button>
+
+                        <div className="flex flex-1 flex-wrap items-center gap-1.5">
+                          {activeColorPalette.map((chip) => (
+                            <button
+                              key={`${name}-${chip.label}`}
+                              type="button"
+                              onClick={() => handleApplyColorChip(chip.values, groupScopeKey)}
+                              title={`${name}: ${chip.label}`}
+                              className="flex h-6 items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2 text-[10px] font-medium text-studio-body transition-colors hover:border-blue-500/50 hover:bg-studio-elevated hover:text-studio-text whitespace-nowrap"
+                            >
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
+                                style={{ backgroundColor: chip.hex }}
+                              />
+                              <span>{chip.label}</span>
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex w-32 shrink-0 items-center gap-2">
+                          <input
+                            type="range"
+                            min={0}
+                            max={255}
+                            value={groupDimmer}
+                            onChange={(e) => handleGroupDimmerChange(name, Number(e.target.value))}
+                            aria-label={`Intensidade do grupo ${name}`}
+                            className="min-w-0 flex-1 cursor-pointer accent-blue-500"
+                          />
+                          <span className="w-8 text-right font-mono text-[10px] font-semibold text-studio-body tabular-nums">
+                            {Math.round((groupDimmer / 255) * 100)}%
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             {/* RGBW & Master Dimmer Faders Section */}
             <section className="rounded-xl border border-studio-border bg-studio-panel p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -831,50 +973,97 @@ export function DmxWorkspace({
                     Ajuste fino ao vivo para{' '}
                     <span className="font-medium text-studio-text">
                       {selectedScope === 'all'
-                        ? `todas as ${effectiveTargetZones.filter((z) => z.enabled).length} zonas ativas`
-                        : effectiveTargetZones[0]?.name || 'zona'}
+                        ? `todos os ${effectiveTargetZones.filter((z) => z.enabled).length} refletores ativos`
+                        : selectedScope.startsWith('group:')
+                          ? `grupo ${selectedScope.slice(6)} (${effectiveTargetZones.length} PAR)`
+                          : effectiveTargetZones[0]?.name || 'refletor'}
                     </span>
-                    .
+                    . Clique em um LED no mapa à direita para isolar um refletor.
                   </p>
                 </div>
 
-                {/* Zone Scope Switcher */}
-                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedScope('all')}
-                    className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                      selectedScope === 'all'
-                        ? 'bg-blue-600 text-white'
-                        : 'text-studio-muted hover:text-studio-text'
-                    }`}
-                  >
-                    Todas
-                  </button>
-                  {config.zones.map((z) => (
+                {/* Clean Group Tabs + Individual Fixture Selector */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
                     <button
-                      key={z.id}
                       type="button"
-                      onClick={() => setSelectedScope(z.id)}
+                      onClick={() => setSelectedScope('all')}
                       className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                        selectedScope === z.id
-                          ? 'bg-studio-elevated text-studio-text'
+                        selectedScope === 'all'
+                          ? 'bg-blue-600 text-white'
                           : 'text-studio-muted hover:text-studio-text'
                       }`}
                     >
-                      {z.name}
+                      Todos
                     </button>
-                  ))}
+                    {stageGroups.map(({ name }) => {
+                      const key = `group:${name}`;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setSelectedScope(key)}
+                          className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                            selectedScope === key
+                              ? 'bg-blue-600 text-white'
+                              : 'text-studio-muted hover:text-studio-text'
+                          }`}
+                        >
+                          {name}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <select
+                    value={
+                      selectedScope !== 'all' && !selectedScope.startsWith('group:')
+                        ? selectedScope
+                        : '__group__'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== '__group__') {
+                        setSelectedScope(e.target.value);
+                      }
+                    }}
+                    aria-label="Selecionar refletor individual"
+                    className="h-9 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
+                  >
+                    <option value="__group__">Refletor individual...</option>
+                    {config.zones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name} ({channelRangeLabel(z)})
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              {/* 6 Precision Sliders */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                {/* Master Geral */}
-                <div className="flex flex-col items-center rounded-xl border border-blue-500/30 bg-studio-bg p-3">
-                  <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">Master Palco</span>
-                  <span className="mt-1 font-mono text-base font-bold text-studio-text tabular-nums">
-                    {Math.round((config.masterDimmer / 255) * 100)}%
+              {/* Visual Color Wheel + Quick Palette + Brightness (Primary Intuitive Control) */}
+              <div className="space-y-4">
+                <DmxColorWheel
+                  value={displayedValues}
+                  customPads={config.customColorPads}
+                  showDimmer
+                  showWhite
+                  size={184}
+                  onChangeColor={(rgb) =>
+                    handleApplyColorChip({
+                      r: rgb.r,
+                      g: rgb.g,
+                      b: rgb.b,
+                      w: rgb.w ?? displayedValues.w,
+                      strobe: displayedValues.strobe ?? 0,
+                    })
+                  }
+                  onChangeDimmer={(dim) => handleFaderChange('dimmer', dim)}
+                  onChangeWhite={(w) => handleFaderChange('w', w)}
+                />
+
+                {/* Master Dimmer Bar */}
+                <div className="flex flex-wrap items-center gap-3 border-t border-studio-border-subtle pt-3">
+                  <span className="text-xs font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap">
+                    Master Palco
                   </span>
                   <input
                     type="range"
@@ -888,113 +1077,93 @@ export function DmxWorkspace({
                       }))
                     }
                     aria-label="Master Dimmer Geral do Palco"
-                    className="my-4 h-36 w-4 cursor-pointer accent-blue-500"
-                    style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+                    className="min-w-[140px] flex-1 cursor-pointer accent-blue-600"
                   />
-                  <span className="font-mono text-[11px] text-studio-subtle tabular-nums">
-                    DMX {config.masterDimmer}
+                  <span className="w-12 text-right font-mono text-xs font-bold text-studio-text tabular-nums">
+                    {Math.round((config.masterDimmer / 255) * 100)}%
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowFineFaders((v) => !v)}
+                    className="flex h-7 items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-[11px] font-medium text-studio-body transition-colors hover:bg-studio-elevated whitespace-nowrap"
+                  >
+                    <Sliders className="h-3 w-3" />
+                    {showFineFaders ? 'Ocultar faders RGBW' : 'Faders RGBW'}
+                  </button>
                 </div>
 
-                {(
-                  [
-                    {
-                      key: 'dimmer' as const,
-                      label: 'Dimmer Zona',
-                      accent: 'accent-slate-200',
-                      dot: '#CBD5E1',
-                    },
-                    {
-                      key: 'r' as const,
-                      label: 'Vermelho (R)',
-                      accent: 'accent-rose-500',
-                      dot: '#EF4444',
-                    },
-                    {
-                      key: 'g' as const,
-                      label: 'Verde (G)',
-                      accent: 'accent-emerald-500',
-                      dot: '#10B981',
-                    },
-                    {
-                      key: 'b' as const,
-                      label: 'Azul (B)',
-                      accent: 'accent-blue-500',
-                      dot: '#3B82F6',
-                    },
-                    {
-                      key: 'w' as const,
-                      label: 'Branco (W)',
-                      accent: 'accent-amber-200',
-                      dot: '#FDE68A',
-                    },
-                  ] as const
-                ).map((ch) => {
-                  const val = displayedValues[ch.key];
-                  const pct = Math.round((val / 255) * 100);
-                  return (
-                    <div
-                      key={ch.key}
-                      className="flex flex-col items-center rounded-xl border border-studio-border-subtle bg-studio-bg p-3"
-                    >
-                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-studio-body">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: ch.dot }}
-                        />
-                        {ch.label}
-                      </span>
-                      <span className="mt-1 font-mono text-base font-bold text-studio-text tabular-nums">
-                        {pct}%
-                      </span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={255}
-                        value={val}
-                        onChange={(e) => handleFaderChange(ch.key, Number(e.target.value))}
-                        aria-label={ch.label}
-                        className={`my-4 h-36 w-4 cursor-pointer ${ch.accent}`}
-                        style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
-                      />
-                      <span className="font-mono text-[11px] text-studio-subtle tabular-nums">
-                        DMX {val}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Instant Color Swatches */}
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-studio-border-subtle pt-4">
-                <span className="text-[11px] font-medium text-studio-muted">Cores rápidas:</span>
-                {(config.customColorPads && config.customColorPads.length > 0
-                  ? config.customColorPads.map((pad) => ({
-                      label: pad.label,
-                      hex: pad.hex,
-                      values: {
-                        r: pad.r,
-                        g: pad.g,
-                        b: pad.b,
-                        w: pad.w ?? 0,
-                        strobe: pad.strobe ?? 0,
-                      },
-                    }))
-                  : COLOR_CHIPS
-                ).map((chip) => (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    onClick={() => handleApplyColorChip(chip.values)}
-                    className="flex h-7 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-body transition-colors hover:border-studio-muted/50 hover:bg-studio-elevated"
-                  >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full border border-white/20"
-                      style={{ backgroundColor: chip.hex }}
-                    />
-                    {chip.label}
-                  </button>
-                ))}
+                {/* Collapsible Fine Vertical RGBW Faders */}
+                {showFineFaders && (
+                  <div className="grid grid-cols-2 gap-3 border-t border-studio-border-subtle pt-4 sm:grid-cols-3 lg:grid-cols-5">
+                    {(
+                      [
+                        {
+                          key: 'dimmer' as const,
+                          label: 'Dimmer Zona',
+                          accent: 'accent-slate-200',
+                          dot: '#CBD5E1',
+                        },
+                        {
+                          key: 'r' as const,
+                          label: 'Vermelho (R)',
+                          accent: 'accent-rose-500',
+                          dot: '#EF4444',
+                        },
+                        {
+                          key: 'g' as const,
+                          label: 'Verde (G)',
+                          accent: 'accent-emerald-500',
+                          dot: '#10B981',
+                        },
+                        {
+                          key: 'b' as const,
+                          label: 'Azul (B)',
+                          accent: 'accent-blue-500',
+                          dot: '#3B82F6',
+                        },
+                        {
+                          key: 'w' as const,
+                          label: 'Branco (W)',
+                          accent: 'accent-amber-200',
+                          dot: '#FDE68A',
+                        },
+                      ] as const
+                    ).map((ch) => {
+                      const val = displayedValues[ch.key];
+                      const pct = Math.round((val / 255) * 100);
+                      return (
+                        <div
+                          key={ch.key}
+                          className="flex flex-col items-center rounded-xl border border-studio-border-subtle bg-studio-bg p-3"
+                        >
+                          <span className="flex items-center gap-1.5 text-[11px] font-medium text-studio-body">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: ch.dot }}
+                            />
+                            {ch.label}
+                          </span>
+                          <span className="mt-1 font-mono text-base font-bold text-studio-text tabular-nums">
+                            {pct}%
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={255}
+                            value={val}
+                            onChange={(e) => handleFaderChange(ch.key, Number(e.target.value))}
+                            aria-label={ch.label}
+                            className={`my-4 h-36 w-4 cursor-pointer ${ch.accent}`}
+                            style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+                          />
+                          <span className="font-mono text-[11px] text-studio-subtle tabular-nums">
+                            DMX {val}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </section>
           </div>
@@ -1030,33 +1199,57 @@ export function DmxWorkspace({
                 </div>
               </label>
 
-              <div>
-                <label className="mb-1.5 block text-[11px] font-medium text-studio-body">
-                  Cena ao entrar em Tela de Espera / Logo
-                </label>
-                <select
-                  value={config.logoSceneId ?? '__none__'}
-                  onChange={(e) =>
-                    onUpdateConfig((prev) => ({
-                      ...prev,
-                      logoSceneId: e.target.value === '__none__' ? null : e.target.value,
-                    }))
-                  }
-                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
-                >
-                  <option value="__none__">Manter iluminação atual</option>
-                  {config.scenes.map((sc) => (
-                    <option key={sc.id} value={sc.id}>
-                      {sc.name}
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-3">
+                {(
+                  [
+                    {
+                      field: 'logoSceneId' as const,
+                      label: 'Tela de Espera / Logo',
+                    },
+                    {
+                      field: 'bibleSceneId' as const,
+                      label: 'Leitura Bíblica',
+                    },
+                    {
+                      field: 'sermonSceneId' as const,
+                      label: 'Esboço / Pregação',
+                    },
+                    {
+                      field: 'noticeSceneId' as const,
+                      label: 'Avisos / PIX / Mídia',
+                    },
+                  ] as const
+                ).map((rule) => (
+                  <div key={rule.field}>
+                    <label className="mb-1 block text-[11px] font-medium text-studio-body">
+                      {rule.label}
+                    </label>
+                    <select
+                      value={config[rule.field] ?? '__none__'}
+                      onChange={(e) =>
+                        onUpdateConfig((prev) => ({
+                          ...prev,
+                          [rule.field]: e.target.value === '__none__' ? null : e.target.value,
+                        }))
+                      }
+                      className="h-8 w-full rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
+                    >
+                      <option value="__none__">Manter iluminação atual</option>
+                      {config.scenes.map((sc) => (
+                        <option key={sc.id} value={sc.id}>
+                          {sc.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
               </div>
 
               <div className="rounded-lg border border-studio-border-subtle bg-studio-bg p-2.5 text-[11px] leading-relaxed text-studio-muted">
                 <Lightbulb className="mr-1.5 inline h-3.5 w-3.5 text-blue-400" />
-                Dica: na aba <strong className="text-studio-body">Músicas &amp; Culto</strong>, escolha a{' '}
-                <strong className="text-studio-body">Cena DMX da música</strong> para trocar as luzes automaticamente ao projetar o primeiro slide.
+                Prioridade automática: <strong className="text-studio-body">Item do Culto</strong> →{' '}
+                <strong className="text-studio-body">Música</strong> →{' '}
+                <strong className="text-studio-body">Regra do Momento</strong>. Avançar slides dentro do mesmo item não altera ajustes manuais.
               </div>
             </div>
 
@@ -1186,6 +1379,99 @@ export function DmxWorkspace({
           <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-4 text-xs text-blue-800 dark:text-blue-200 leading-relaxed">
             <span className="font-semibold text-studio-text">Como calibrar:</span> Se o branco puro estiver puxando para o azul ou verde no palco, reduza levemente o canal correspondente aqui. Todos os faders e cenas ao vivo serão calibrados automaticamente por este ganho.
           </div>
+
+          {config.groupCalibrations && Object.keys(config.groupCalibrations).length > 0 && (
+            <div className="space-y-3 border-t border-studio-border pt-5">
+              <div>
+                <h3 className="text-sm font-semibold text-studio-text">Calibração por Grupo (importada do palco)</h3>
+                <p className="text-xs text-studio-muted">
+                  Estes ganhos são multiplicados em cima da calibração geral apenas nos refletores do grupo correspondente.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {Object.entries(config.groupCalibrations).map(([groupKey, groupCal]) => {
+                  const updateGroupChannel = (channel: 'r' | 'g' | 'b' | 'w', pctValue: number) => {
+                    const mult = Math.max(0, Math.min(1, Number((pctValue / 100).toFixed(2))));
+                    onUpdateConfig((prev) => ({
+                      ...prev,
+                      groupCalibrations: {
+                        ...(prev.groupCalibrations ?? {}),
+                        [groupKey]: {
+                          ...(prev.groupCalibrations?.[groupKey] ?? { r: 1, g: 1, b: 1, w: 1 }),
+                          [channel]: mult,
+                        },
+                      },
+                    }));
+                  };
+                  return (
+                    <div
+                      key={groupKey}
+                      className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-studio-text">
+                          {groupCal.label || groupKey}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateConfig((prev) => ({
+                              ...prev,
+                              groupCalibrations: {
+                                ...(prev.groupCalibrations ?? {}),
+                                [groupKey]: {
+                                  ...(prev.groupCalibrations?.[groupKey] ?? { r: 1, g: 1, b: 1, w: 1 }),
+                                  r: 1,
+                                  g: 1,
+                                  b: 1,
+                                  w: 1,
+                                },
+                              },
+                            }))
+                          }
+                          className="text-[11px] font-medium text-blue-500 hover:underline"
+                        >
+                          Restaurar 100%
+                        </button>
+                      </div>
+                      {(
+                        [
+                          { key: 'r' as const, label: 'R', color: '#EF4444' },
+                          { key: 'g' as const, label: 'G', color: '#10B981' },
+                          { key: 'b' as const, label: 'B', color: '#3B82F6' },
+                          { key: 'w' as const, label: 'W', color: '#FDE68A' },
+                        ] as const
+                      ).map((ch) => {
+                        const pct = Math.round(((groupCal[ch.key] ?? 1) as number) * 100);
+                        return (
+                          <div key={ch.key} className="flex items-center gap-3">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: ch.color }}
+                            />
+                            <span className="w-4 text-[11px] font-semibold text-studio-body">
+                              {ch.label}
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={pct}
+                              onChange={(e) => updateGroupChannel(ch.key, Number(e.target.value))}
+                              className="min-w-0 flex-1 accent-blue-500 cursor-pointer"
+                            />
+                            <span className="w-10 text-right font-mono text-[11px] font-semibold text-studio-text tabular-nums">
+                              {pct}%
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1344,116 +1630,25 @@ export function DmxWorkspace({
         </div>
       )}
 
-      {/* Sub-Tab 4: Movimentos & Chases (Efeitos Automáticos) */}
+      {/* Sub-Tab 4: Movimentos & Efeitos Automáticos (Visual & Intuitivo) */}
       {activeSubTab === 'chases' && (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-semibold text-studio-text">Movimentos &amp; Chases Automáticos</h2>
-              <p className="text-xs text-studio-muted">
-                Crie efeitos em loop sincronizados por BPM (arco-íris, pulso de cor, ondas e strobe sweep) para animar o palco.
-              </p>
-            </div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 space-y-5">
+          <div>
+            <h2 className="text-base font-semibold text-studio-text">Movimentos &amp; Efeitos Automáticos</h2>
+            <p className="text-xs text-studio-muted">
+              Escolha um efeito pronto (Onda, Pulsar, Arco-íris ou Varredura), defina as cores, o setor e a velocidade.
+            </p>
           </div>
 
-          {/* Add Chase Form */}
-          <form
-            onSubmit={handleAddChase}
-            className="grid grid-cols-1 gap-3 rounded-xl border border-studio-border bg-studio-panel p-4 sm:grid-cols-4"
-          >
-            <div>
-              <label className="mb-1 block text-xs font-medium text-studio-body">Nome do Chase</label>
-              <input
-                type="text"
-                value={newChaseName}
-                onChange={(e) => setNewChaseName(e.target.value)}
-                placeholder="ex: Rainbow Louvor Rápido"
-                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-studio-body">Velocidade (BPM)</label>
-              <input
-                type="number"
-                min={40}
-                max={220}
-                value={newChaseBpm}
-                onChange={(e) => setNewChaseBpm(Number(e.target.value) || 120)}
-                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-studio-body">Efeito de Movimento</label>
-              <select
-                value={newChaseEffect}
-                onChange={(e) => setNewChaseEffect(e.target.value as DmxChase['effect'])}
-                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
-              >
-                <option value="rainbow">Ciclo Arco-Íris (Rainbow)</option>
-                <option value="pulse">Pulso de Intensidade (Pulse)</option>
-                <option value="wave">Onda Sequencial (Wave)</option>
-                <option value="strobe-sweep">Varredura Strobe</option>
-              </select>
-            </div>
-            <div className="flex items-end">
-              <button
-                type="submit"
-                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
-              >
-                <Wand2 className="h-4 w-4" />
-                Criar Chase
-              </button>
-            </div>
-          </form>
-
-          {/* Chase List */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {config.chases.map((chase) => {
-              const active = config.activeChaseId === chase.id;
-              return (
-                <div
-                  key={chase.id}
-                  className={`rounded-xl border p-4 space-y-3 transition-colors ${
-                    active ? 'border-blue-500 bg-studio-elevated' : 'border-studio-border bg-studio-panel'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-studio-text truncate">{chase.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteChase(chase.id)}
-                      title="Excluir chase"
-                      className="flex h-7 w-7 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-studio-muted">
-                    <span>Efeito: <strong className="text-studio-text uppercase">{chase.effect}</strong></span>
-                    <span className="font-mono text-blue-700 dark:text-blue-300">{chase.speedBpm} BPM</span>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-studio-border-subtle pt-2">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleChase(chase.id)}
-                      className={`flex h-8 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-blue-600 text-white'
-                          : 'border border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
-                      }`}
-                    >
-                      {active ? 'Chase Rodando' : 'Disparar Chase'}
-                    </button>
-                    <span className="font-mono text-[10px] text-studio-subtle">
-                      {active ? 'Ativo ~30Hz' : 'Em espera'}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <DmxMotionCreator
+            chases={config.chases}
+            activeChaseId={config.activeChaseId}
+            groupNames={stageGroups.map((g) => g.name)}
+            customPads={config.customColorPads}
+            onToggleChase={handleToggleChase}
+            onSaveChase={handleSaveChase}
+            onDeleteChase={handleDeleteChase}
+          />
         </div>
       )}
 

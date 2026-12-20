@@ -6,11 +6,13 @@ import { buildPixBrCode } from '../../lib/pixBrCode';
 import { getFreeEditorialSlot, parseKineticSlide } from '../../lib/typographyEngine';
 import type { LiveOutputState, NoticeCategory } from '../../types/worship';
 import { AtmosphericCanvas } from './AtmosphericCanvas';
+import { LiveCameraView } from './LiveCameraView';
 
 interface ProjectionCanvasProps {
   state: LiveOutputState;
   customMediaUrl?: string | null;
   customMediaKind?: 'image' | 'video' | null;
+  localCameraStream?: MediaStream | null;
   isPreview?: boolean;
 }
 
@@ -36,6 +38,7 @@ export function ProjectionCanvas({
   state,
   customMediaUrl,
   customMediaKind,
+  localCameraStream = null,
   isPreview = false,
 }: ProjectionCanvasProps) {
   const theme = getThemeById(state.settings.themeId);
@@ -1258,13 +1261,13 @@ export function ProjectionCanvas({
     >
       {isLiveCameraFullscreen || (isLiveCameraBackground && !isFullscreenMediaStage) ? (
         <div className="pointer-events-none absolute inset-0 bg-black">
-          <img
-            key={`live-cam-${liveCamera?.sessionId ?? 0}`}
-            src={`/api/camera/stream?s=${liveCamera?.sessionId ?? 0}`}
+          <LiveCameraView
+            sessionId={liveCamera?.sessionId ?? 0}
+            source={liveCamera?.source ?? 'remote'}
+            fit={liveCamera?.fit ?? 'cover'}
+            mirror={Boolean(liveCamera?.mirror)}
+            localCameraStream={localCameraStream}
             alt="Câmera ao Vivo"
-            className={`h-full w-full ${
-              liveCamera?.fit === 'contain' ? 'object-contain' : 'object-cover'
-            } ${liveCamera?.mirror ? '-scale-x-100' : ''}`}
           />
           {isLiveCameraBackground && !state.clearText && (
             <div

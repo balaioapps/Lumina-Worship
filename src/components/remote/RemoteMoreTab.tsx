@@ -35,6 +35,7 @@ import type {
 interface RemoteMoreTabProps {
   snapshot: RemoteSnapshot | null;
   onSendCommand: (cmd: RemoteCommand) => Promise<void> | void;
+  forcedSection?: MoreSection;
 }
 
 type MoreSection = 'stage' | 'media' | 'visual';
@@ -47,8 +48,10 @@ function formatClock(totalSeconds: number): string {
   return `${neg ? '+' : ''}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
-  const [section, setSection] = useState<MoreSection>('stage');
+export function RemoteMoreTab({ snapshot, onSendCommand, forcedSection }: RemoteMoreTabProps) {
+  const [localSection, setLocalSection] = useState<MoreSection>('stage');
+  const section = forcedSection ?? localSection;
+  const setSection = setLocalSection;
   const [customMinutes, setCustomMinutes] = useState('10');
   const [countdownLabel, setCountdownLabel] = useState('O culto começará em breve');
   const [stageAlertInput, setStageAlertInput] = useState('');
@@ -82,39 +85,41 @@ export function RemoteMoreTab({ snapshot, onSendCommand }: RemoteMoreTabProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      {/* Sub-section segmented bar */}
-      <div className="grid grid-cols-3 gap-1 rounded-xl border border-studio-border bg-studio-surface p-1">
-        <button
-          type="button"
-          onClick={() => setSection('stage')}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-            section === 'stage' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
-          }`}
-        >
-          <Megaphone className="h-3.5 w-3.5" />
-          Avisos & Palco
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('media')}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-            section === 'media' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
-          }`}
-        >
-          <Film className="h-3.5 w-3.5" />
-          Mídia & PIX
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('visual')}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-            section === 'visual' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
-          }`}
-        >
-          <Palette className="h-3.5 w-3.5" />
-          Visual
-        </button>
-      </div>
+      {/* Sub-section segmented bar (hidden when opened directly from sidebar module) */}
+      {!forcedSection && (
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-studio-border bg-studio-surface p-1">
+          <button
+            type="button"
+            onClick={() => setSection('stage')}
+            className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              section === 'stage' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
+            }`}
+          >
+            <Megaphone className="h-3.5 w-3.5" />
+            Avisos & Palco
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('media')}
+            className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              section === 'media' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
+            }`}
+          >
+            <Film className="h-3.5 w-3.5" />
+            Mídia & PIX
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('visual')}
+            className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              section === 'visual' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
+            }`}
+          >
+            <Palette className="h-3.5 w-3.5" />
+            Visual
+          </button>
+        </div>
+      )}
 
       {/* Scrollable Section Body */}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">

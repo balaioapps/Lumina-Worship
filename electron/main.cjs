@@ -700,13 +700,27 @@ async function startEmbeddedServer() {
   }, 3000);
   if (typeof cameraStaleTimer.unref === 'function') cameraStaleTimer.unref();
 
+  const MJPEG_CRLF = Buffer.from('\r\n');
+
   const writeMjpegFrame = (client, frame) => {
     const header = Buffer.from(
       `--lumina-frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${frame.length}\r\n\r\n`
     );
-    client.write(header);
-    client.write(frame);
-    client.write('\r\n');
+    client.write(Buffer.concat([header, frame, MJPEG_CRLF]));
+  };
+
+  // Lightweight local LAN WebRTC signaling for 30-60 FPS hardware-encoded Live Camera
+  let rtcBroadcaster = null;
+  let rtcToBroadcaster = [];
+  const rtcToViewer = new Map();
+
+  const getActiveRtcBroadcaster = () => {
+    if (rtcBroadcaster && Date.now() - rtcBroadcaster.updatedAt > 12000) {
+      rtcBroadcaster = null;
+      rtcToBroadcaster = [];
+      rtcToViewer.clear();
+    }
+    return rtcBroadcaster;
   };
 
   serverApp.post(
@@ -744,11 +758,14 @@ async function startEmbeddedServer() {
 
       for (const client of cameraStreamClients) {
         try {
-          if (!client.writableEnded) {
-            writeMjpegFrame(client, req.body);
-          } else {
+          if (client.writableEnded || client.destroyed) {
             cameraStreamClients.delete(client);
+            continue;
           }
+          if (client.writableLength > 0) {
+            continue;
+          }
+          writeMjpegFrame(client, req.body);
         } catch {
           cameraStreamClients.delete(client);
         }
@@ -758,7 +775,7 @@ async function startEmbeddedServer() {
         broadcastCameraStatus();
       }
 
-      res.status(204).end();
+      res.json({ ok: true, mjpegListeners: cameraStreamClients.size });
     }
   );
 
@@ -773,6 +790,11 @@ async function startEmbeddedServer() {
       cameraFeedState.active = false;
       latestCameraFrame = null;
       broadcastCameraStatus();
+    }
+    if (!source || (rtcBroadcaster && rtcBroadcaster.source === source)) {
+      rtcBroadcaster = null;
+      rtcToBroadcaster = [];
+      rtcToViewer.clear();
     }
     res.json({ ok: true });
   });
@@ -792,6 +814,8 @@ async function startEmbeddedServer() {
   });
 
   serverApp.get('/api/camera/stream', (req, res) => {
+    if (req.socket && typeof req.socket.setNoDelay === 'function') req.socket.setNoDelay(true);
+    if (res.socket && typeof res.socket.setNoDelay === 'function') res.socket.setNoDelay(true);
     res.setHeader('Content-Type', 'multipart/x-mixed-replace; boundary=lumina-frame');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
@@ -810,6 +834,141 @@ async function startEmbeddedServer() {
 
     req.on('close', () => {
       cameraStreamClients.delete(res);
+    });
+  });
+
+  serverApp.post('/api/camera/rtc/broadcaster', (req, res) => {
+    const body = req.body || {};
+    const source = body.source === 'local' ? 'local' : 'remote';
+    if (source === 'remote' && String(body.pin || '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    const sessionId = String(body.sessionId || '').slice(0, 64);
+    if (!sessionId) {
+      res.status(400).json({ error: 'sessionId obrigatório.' });
+      return;
+    }
+    const label = String(
+      body.label || (source === 'remote' ? 'Celular (Wi-Fi)' : 'Câmera do PC')
+    ).slice(0, 64);
+
+    if (!rtcBroadcaster || rtcBroadcaster.sessionId !== sessionId) {
+      rtcToBroadcaster = [];
+      rtcToViewer.clear();
+    }
+    rtcBroadcaster = { sessionId, source, label, updatedAt: Date.now() };
+
+    const wasActive = cameraFeedState.active;
+    const changedMeta =
+      !wasActive || cameraFeedState.source !== source || cameraFeedState.label !== label;
+    cameraFeedState = {
+      active: true,
+      source,
+      label,
+      updatedAt: Date.now(),
+      frameSeq: cameraFeedState.frameSeq + 1,
+    };
+    if (changedMeta) {
+      broadcastCameraStatus();
+    }
+
+    res.json({ ok: true, mjpegListeners: cameraStreamClients.size });
+  });
+
+  serverApp.post('/api/camera/rtc/stop', (req, res) => {
+    const body = req.body || {};
+    const sessionId = String(body.sessionId || '');
+    if (!sessionId || (rtcBroadcaster && rtcBroadcaster.sessionId === sessionId)) {
+      rtcBroadcaster = null;
+      rtcToBroadcaster = [];
+      rtcToViewer.clear();
+    }
+    res.json({ ok: true });
+  });
+
+  serverApp.post('/api/camera/rtc/viewer-join', (req, res) => {
+    const body = req.body || {};
+    const viewerId = String(body.viewerId || '').slice(0, 64);
+    if (!viewerId) {
+      res.status(400).json({ error: 'viewerId obrigatório.' });
+      return;
+    }
+    const active = getActiveRtcBroadcaster();
+    if (!active) {
+      res.json({ ok: true, broadcaster: null });
+      return;
+    }
+    rtcToViewer.set(viewerId, []);
+    rtcToBroadcaster.push({ from: viewerId, type: 'viewer_join', payload: null });
+    if (rtcToBroadcaster.length > 200) rtcToBroadcaster.shift();
+    res.json({
+      ok: true,
+      broadcaster: { sessionId: active.sessionId, source: active.source, label: active.label },
+    });
+  });
+
+  serverApp.post('/api/camera/rtc/signal', (req, res) => {
+    const body = req.body || {};
+    const role = body.role === 'broadcaster' ? 'broadcaster' : 'viewer';
+    const sessionId = String(body.sessionId || '').slice(0, 64);
+    const viewerId = String(body.viewerId || '').slice(0, 64);
+    const type = String(body.type || '').slice(0, 32);
+    const payload = body.payload !== undefined ? body.payload : null;
+    if (!viewerId || !type) {
+      res.status(400).json({ error: 'Sinal inválido.' });
+      return;
+    }
+
+    if (role === 'broadcaster') {
+      const queue = rtcToViewer.get(viewerId) || [];
+      queue.push({ sessionId, type, payload });
+      if (queue.length > 120) queue.shift();
+      rtcToViewer.set(viewerId, queue);
+    } else {
+      const active = getActiveRtcBroadcaster();
+      if (active && (!sessionId || active.sessionId === sessionId)) {
+        rtcToBroadcaster.push({ from: viewerId, type, payload });
+        if (rtcToBroadcaster.length > 200) rtcToBroadcaster.shift();
+      }
+    }
+    res.json({ ok: true });
+  });
+
+  serverApp.get('/api/camera/rtc/poll', (req, res) => {
+    const role = req.query.role === 'broadcaster' ? 'broadcaster' : 'viewer';
+    const active = getActiveRtcBroadcaster();
+
+    if (role === 'broadcaster') {
+      const sessionId = String(req.query.sessionId || '');
+      if (active && active.sessionId === sessionId) {
+        active.updatedAt = Date.now();
+        const wasActive = cameraFeedState.active;
+        cameraFeedState.active = true;
+        cameraFeedState.source = active.source;
+        cameraFeedState.label = active.label;
+        cameraFeedState.updatedAt = Date.now();
+        if (!wasActive) broadcastCameraStatus();
+
+        const messages = rtcToBroadcaster;
+        rtcToBroadcaster = [];
+        res.json({ messages, mjpegListeners: cameraStreamClients.size });
+        return;
+      }
+      res.json({ messages: [], mjpegListeners: cameraStreamClients.size });
+      return;
+    }
+
+    const viewerId = String(req.query.viewerId || '');
+    const messages = rtcToViewer.get(viewerId) || [];
+    if (messages.length > 0) {
+      rtcToViewer.set(viewerId, []);
+    }
+    res.json({
+      messages,
+      broadcaster: active
+        ? { sessionId: active.sessionId, source: active.source, label: active.label }
+        : null,
     });
   });
 

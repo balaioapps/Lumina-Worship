@@ -28,6 +28,82 @@ export const EFFECT_SHORT_NAME: Record<BackgroundEffect, string> = {
   fog: 'Névoa',
 };
 
+function CrossPresetThumbnail({
+  preset,
+  uid,
+}: {
+  preset: ThemePreset;
+  uid: string;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (preset.backdropImageUrl && !imgFailed) {
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <img
+          src={preset.backdropImageUrl}
+          alt={preset.name}
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          className="h-full w-full scale-[1.06] object-cover object-center transition-transform duration-500"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse 72% 72% at 50% 40%, transparent 32%, ${preset.baseColor}b8 100%), linear-gradient(to top, rgba(0,0,0,0.48) 0%, transparent 45%)`,
+          }}
+        />
+      </div>
+    );
+  }
+
+  const auraId = `cross-aura-${uid}`;
+  const fogId = `cross-fog-${uid}`;
+  const glowId = `cross-rim-${uid}`;
+  return (
+    <svg
+      viewBox="0 0 240 96"
+      preserveAspectRatio="none"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id={auraId} cx="50%" cy="38%" r="46%">
+          <stop offset="0%" stopColor={preset.accentColor} stopOpacity="0.88" />
+          <stop offset="42%" stopColor={preset.glowColor} stopOpacity="0.4" />
+          <stop offset="100%" stopColor={preset.baseColor} stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={fogId} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor={preset.baseColor} stopOpacity="0.92" />
+          <stop offset="55%" stopColor={preset.midColor} stopOpacity="0.45" />
+          <stop offset="100%" stopColor={preset.glowColor} stopOpacity="0" />
+        </linearGradient>
+        <filter id={glowId} x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      <rect width="240" height="96" fill={`url(#${auraId})`} />
+      <polygon points="120,34 42,0 78,0" fill={preset.accentColor} fillOpacity="0.16" />
+      <polygon points="120,34 162,0 198,0" fill={preset.accentColor} fillOpacity="0.16" />
+      <polygon points="120,34 14,96 64,96" fill={preset.glowColor} fillOpacity="0.14" />
+      <polygon points="120,34 176,96 226,96" fill={preset.glowColor} fillOpacity="0.14" />
+      <g filter={`url(#${glowId})`}>
+        <rect x="115.5" y="10" width="9" height="72" rx="1" fill={preset.accentColor} fillOpacity="0.45" />
+        <rect x="96" y="29" width="48" height="8" rx="1" fill={preset.accentColor} fillOpacity="0.45" />
+      </g>
+      <rect x="116.5" y="11" width="7" height="70" rx="0.8" fill={preset.baseColor} />
+      <rect x="97" y="30" width="46" height="6" rx="0.8" fill={preset.baseColor} />
+      <ellipse cx="64" cy="84" rx="88" ry="22" fill={`url(#${fogId})`} />
+      <ellipse cx="182" cy="82" rx="92" ry="24" fill={`url(#${fogId})`} />
+    </svg>
+  );
+}
+
 export function ThemePresetArtwork({
   preset,
   idSuffix = '',
@@ -198,38 +274,7 @@ export function ThemePresetArtwork({
   }
 
   if (preset.effect === 'cross') {
-    const auraId = `cross-aura-${uid}`;
-    const beamId = `cross-beam-${uid}`;
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <defs>
-          <radialGradient id={auraId} cx="50%" cy="42%" r="44%">
-            <stop offset="0%" stopColor={preset.accentColor} stopOpacity="0.82" />
-            <stop offset="48%" stopColor={preset.glowColor} stopOpacity="0.34" />
-            <stop offset="100%" stopColor={preset.baseColor} stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id={beamId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-            <stop offset="55%" stopColor={preset.accentColor} stopOpacity="0.7" />
-            <stop offset="100%" stopColor={preset.glowColor} stopOpacity="0.15" />
-          </linearGradient>
-        </defs>
-        <rect width="240" height="96" fill={`url(#${auraId})`} />
-        <polygon points="120,38 36,0 74,0" fill={preset.accentColor} fillOpacity="0.18" />
-        <polygon points="120,38 166,0 204,0" fill={preset.accentColor} fillOpacity="0.18" />
-        <polygon points="120,38 18,96 64,96" fill={preset.glowColor} fillOpacity="0.16" />
-        <polygon points="120,38 176,96 222,96" fill={preset.glowColor} fillOpacity="0.16" />
-        {/* Luminous Cross */}
-        <rect x="115.5" y="10" width="9" height="76" rx="2.5" fill={`url(#${beamId})`} />
-        <rect x="92" y="31" width="56" height="8.5" rx="2.5" fill={`url(#${beamId})`} />
-        <circle cx="120" cy="35.5" r="9" fill="#ffffff" fillOpacity="0.55" />
-      </svg>
-    );
+    return <CrossPresetThumbnail preset={preset} uid={uid} />;
   }
 
   if (preset.effect === 'fire') {

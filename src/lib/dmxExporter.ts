@@ -323,12 +323,14 @@ function normalizeGroupCalibrations(raw: unknown): Record<string, DmxGroupCalibr
     const gNum = Number(obj.g ?? 1);
     const bNum = Number(obj.b ?? 1);
     const wNum = obj.w !== undefined ? Number(obj.w) : 1;
+    const rawMax = obj.max !== undefined ? Number(obj.max) : 1;
+    const maxFactor = Number.isFinite(rawMax) ? (rawMax > 2 ? clampMultiplier(rawMax / 255) : clampMultiplier(rawMax)) : 1;
     result[key] = {
       ...(typeof obj.label === 'string' && obj.label.trim() ? { label: obj.label.trim() } : {}),
-      r: rNum > 2 ? clampMultiplier(rNum / 255) : clampMultiplier(rNum),
-      g: gNum > 2 ? clampMultiplier(gNum / 255) : clampMultiplier(gNum),
-      b: bNum > 2 ? clampMultiplier(bNum / 255) : clampMultiplier(bNum),
-      w: wNum > 2 ? clampMultiplier(wNum / 255) : clampMultiplier(wNum),
+      r: clampMultiplier((rNum > 2 ? rNum / 255 : rNum) * maxFactor),
+      g: clampMultiplier((gNum > 2 ? gNum / 255 : gNum) * maxFactor),
+      b: clampMultiplier((bNum > 2 ? bNum / 255 : bNum) * maxFactor),
+      w: clampMultiplier((wNum > 2 ? wNum / 255 : wNum) * maxFactor),
     };
   }
   return result;
@@ -389,6 +391,22 @@ function normalizeJsonConfig(
               : typeof z.stageZone === 'string' && z.stageZone.trim()
                 ? z.stageZone.trim()
                 : undefined;
+          const stageZone =
+            typeof z.stageZone === 'string' && z.stageZone.trim()
+              ? z.stageZone.trim().toUpperCase()
+              : undefined;
+          let position: { x: number; y: number } | undefined;
+          if (z.position && typeof z.position === 'object') {
+            const pos = z.position as Record<string, unknown>;
+            const px = Number(pos.posX ?? pos.x);
+            const py = Number(pos.posY ?? pos.y);
+            if (Number.isFinite(px) && Number.isFinite(py)) {
+              position = {
+                x: Math.max(0.04, Math.min(0.96, px)),
+                y: Math.max(0.08, Math.min(0.92, py)),
+              };
+            }
+          }
           let calibration: DmxCalibrationMultipliers | undefined;
           if (z.calibration && typeof z.calibration === 'object') {
             const c = z.calibration as Record<string, unknown>;
@@ -406,6 +424,8 @@ function normalizeJsonConfig(
             profile,
             enabled,
             ...(group ? { group } : {}),
+            ...(stageZone ? { stageZone } : {}),
+            ...(position ? { position } : {}),
             ...(calibration ? { calibration } : {}),
           };
         })
@@ -545,6 +565,18 @@ function normalizeJsonConfig(
       parsedObj.logoSceneId !== undefined
         ? (parsedObj.logoSceneId as string | null)
         : defaults.logoSceneId,
+    bibleSceneId:
+      parsedObj.bibleSceneId !== undefined
+        ? (parsedObj.bibleSceneId as string | null)
+        : defaults.bibleSceneId ?? null,
+    sermonSceneId:
+      parsedObj.sermonSceneId !== undefined
+        ? (parsedObj.sermonSceneId as string | null)
+        : defaults.sermonSceneId ?? null,
+    noticeSceneId:
+      parsedObj.noticeSceneId !== undefined
+        ? (parsedObj.noticeSceneId as string | null)
+        : defaults.noticeSceneId ?? null,
     zones,
     scenes,
     liveValues,

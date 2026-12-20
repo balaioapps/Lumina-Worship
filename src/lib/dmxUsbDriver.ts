@@ -432,37 +432,84 @@ class DmxUsbEngine {
         const timeSec = now / 1000;
         const freq = (activeChase.speedBpm / 60) * Math.PI * 2;
         const chasedZones: Record<string, DmxRgbwValues> = { ...nextCurrent };
-        const enabledZones = this.config.zones.filter((z) => z.enabled);
+        const scope = activeChase.targetScope || 'all';
+        const targetGroupLower = scope.startsWith('group:') ? scope.slice(6).toLowerCase() : null;
+        const targetZones = this.config.zones.filter((z) => {
+          if (!z.enabled) return false;
+          if (!targetGroupLower) return true;
+          return (z.group?.trim() || 'Geral').toLowerCase() === targetGroupLower;
+        });
 
-        enabledZones.forEach((zone, idx) => {
-          const base = nextCurrent[zone.id] ?? { dimmer: 200, r: 200, g: 150, b: 100, w: 100, strobe: 0 };
+        const hasPrimary = Boolean(activeChase.primaryColor);
+        const hasSecondary = Boolean(activeChase.secondaryColor);
+        const pCol = activeChase.primaryColor;
+        const sCol = activeChase.secondaryColor ?? pCol;
+
+        targetZones.forEach((zone, idx) => {
+          const base = nextCurrent[zone.id] ?? { dimmer: 220, r: 200, g: 150, b: 100, w: 0, strobe: 0 };
           const cal = resolveZoneCalibration(
             zone,
             this.config?.rgbCalibration,
             this.config?.groupCalibrations
           );
+          const masterFactor = Math.max(0, Math.min(1, this.currentMaster / 255));
           let modR = base.r;
           let modG = base.g;
           let modB = base.b;
+          let modW = base.w;
           let modDim = base.dimmer;
           const modStrobe = base.strobe ?? 0;
 
           if (activeChase.effect === 'rainbow') {
-            const phase = timeSec * freq + idx * 0.8;
+            const phase = timeSec * freq * 0.45 + idx * 0.72;
             modR = clampByte(127.5 * (Math.sin(phase) + 1) * cal.r);
             modG = clampByte(127.5 * (Math.sin(phase + 2.094) + 1) * cal.g);
             modB = clampByte(127.5 * (Math.sin(phase + 4.188) + 1) * cal.b);
+            modW = 0;
+            modDim = Math.max(base.dimmer, Math.round(235 * masterFactor));
           } else if (activeChase.effect === 'pulse') {
-            const wave = (Math.sin(timeSec * freq) + 1) / 2;
-            const masterFactor = Math.max(0, Math.min(1, this.currentMaster / 255));
-            modDim = Math.round((60 + wave * 195) * masterFactor);
+            const wave = (Math.sin(timeSec * freq * 0.5) + 1) / 2;
+            if (hasPrimary && pCol && sCol) {
+              modR = clampByte((pCol.r * (1 - wave) + sCol.r * wave) * cal.r);
+              modG = clampByte((pCol.g * (1 - wave) + sCol.g * wave) * cal.g);
+              modB = clampByte((pCol.b * (1 - wave) + sCol.b * wave) * cal.b);
+              modW = 0;
+            }
+            modDim = Math.round((55 + wave * 200) * masterFactor);
           } else if (activeChase.effect === 'wave') {
-            const wave = (Math.sin(timeSec * freq - idx * 0.7) + 1) / 2;
-            modR = clampByte(base.r * (0.3 + 0.7 * wave));
-            modB = clampByte(base.b * (1.3 - 0.7 * wave));
+            const wave = (Math.sin(timeSec * freq * 0.55 - idx * 0.75) + 1) / 2;
+            if (hasPrimary && pCol && sCol) {
+              modR = clampByte((pCol.r * (1 - wave) + sCol.r * wave) * cal.r);
+              modG = clampByte((pCol.g * (1 - wave) + sCol.g * wave) * cal.g);
+              modB = clampByte((pCol.b * (1 - wave) + sCol.b * wave) * cal.b);
+              modW = 0;
+              modDim = Math.round((130 + wave * 125) * masterFactor);
+            } else {
+              modR = clampByte(base.r * (0.3 + 0.7 * wave));
+              modB = clampByte(base.b * (1.3 - 0.7 * wave));
+            }
           } else if (activeChase.effect === 'strobe-sweep') {
-            const step = Math.floor(timeSec * (activeChase.speedBpm / 15)) % Math.max(1, enabledZones.length);
-            modDim = step === idx ? Math.round(this.currentMaster) : Math.round(base.dimmer * 0.2);
+            const total = Math.max(1, targetZones.length);
+            const step = Math.floor(timeSec * (activeChase.speedBpm / 22)) % total;
+            const isLead = step === idx;
+            const isTrail = (step - 1 + total) % total === idx;
+            if (hasPrimary && pCol && hasSecondary && sCol) {
+              const col = isLead ? pCol : sCol;
+              modR = clampByte(col.r * cal.r);
+              modG = clampByte(col.g * cal.g);
+              modB = clampByte(col.b * cal.b);
+              modW = 0;
+            } else if (hasPrimary && pCol) {
+              modR = clampByte(pCol.r * cal.r);
+              modG = clampByte(pCol.g * cal.g);
+              modB = clampByte(pCol.b * cal.b);
+              modW = 0;
+            }
+            modDim = isLead
+              ? Math.round(255 * masterFactor)
+              : isTrail
+                ? Math.round(135 * masterFactor)
+                : Math.round(36 * masterFactor);
           }
 
           chasedZones[zone.id] = {
@@ -470,7 +517,7 @@ class DmxUsbEngine {
             r: modR,
             g: modG,
             b: modB,
-            w: base.w,
+            w: modW,
             strobe: modStrobe,
           };
         });

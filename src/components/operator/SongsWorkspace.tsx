@@ -90,6 +90,7 @@ interface SongsWorkspaceProps {
   onRemoveFromService: (serviceItemId: string) => void;
   onMoveServiceItem: (serviceItemId: string, direction: -1 | 1) => void;
   onOpenServiceItem: (item: ServiceItem) => void;
+  onUpdateServiceItemScene?: (serviceItemId: string, dmxSceneId: string | undefined) => void;
   onTransposeSong?: (songId: string, semitones: number) => void;
   onReorderSlides?: (songId: string, fromIndex: number, toIndex: number) => void;
   onDuplicateSlide?: (songId: string, slideId: string) => void;
@@ -153,6 +154,7 @@ export function SongsWorkspace({
   onRemoveFromService,
   onMoveServiceItem,
   onOpenServiceItem,
+  onUpdateServiceItemScene,
   onTransposeSong,
   onReorderSlides,
   onDuplicateSlide,
@@ -880,79 +882,134 @@ export function SongsWorkspace({
             </div>
           ) : (
             <div className="divide-y divide-studio-border-subtle">
-              {serviceOrder.map((item, idx) => (
-                <div
-                  key={item.id}
-                  onClick={() => onOpenServiceItem(item)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onOpenServiceItem(item);
-                    }
-                  }}
-                  className="group flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-studio-body transition-colors hover:bg-studio-elevated"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <span className="w-5 shrink-0 font-mono text-xs text-studio-subtle tabular-nums">
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-studio-text">{item.label}</div>
-                      <div className="truncate text-xs text-studio-muted">
-                        {item.type === 'song'
-                          ? 'Louvor'
-                          : item.type === 'bible'
-                            ? 'Bíblia'
-                            : item.type === 'media'
-                              ? 'Mídia'
-                              : item.type === 'pix'
-                                ? 'Oferta PIX'
-                                : 'Aviso'}
-                        {item.subtitle ? ` · ${item.subtitle}` : ''}
+              {serviceOrder.map((item, idx) => {
+                const linkedScene = item.dmxSceneId
+                  ? dmxScenes.find((sc) => sc.id === item.dmxSceneId)
+                  : undefined;
+                const itemTypeLabel =
+                  item.type === 'song'
+                    ? 'Louvor'
+                    : item.type === 'bible'
+                      ? 'Bíblia'
+                      : item.type === 'outline'
+                        ? 'Esboço'
+                        : item.type === 'sermon'
+                          ? 'Pregação'
+                          : item.type === 'media'
+                            ? 'Mídia'
+                            : item.type === 'pix'
+                              ? 'Oferta PIX'
+                              : 'Aviso';
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => onOpenServiceItem(item)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpenServiceItem(item);
+                      }
+                    }}
+                    className="group flex flex-col gap-1.5 px-3.5 py-2.5 text-studio-body transition-colors hover:bg-studio-elevated cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <span className="w-5 shrink-0 font-mono text-xs text-studio-subtle tabular-nums">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium text-studio-text">{item.label}</div>
+                          <div className="flex items-center gap-1.5 truncate text-xs text-studio-muted">
+                            <span className="truncate">
+                              {itemTypeLabel}
+                              {item.subtitle ? ` · ${item.subtitle}` : ''}
+                            </span>
+                            {linkedScene && (
+                              <span
+                                className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium bg-studio-elevated border border-studio-border text-studio-body"
+                                title={`Cena DMX vinculada: ${linkedScene.name}`}
+                              >
+                                <span
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{ backgroundColor: linkedScene.accentHex }}
+                                />
+                                <span className="max-w-[78px] truncate">{linkedScene.name}</span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onMoveServiceItem(item.id, -1);
+                          }}
+                          disabled={idx === 0}
+                          title="Subir"
+                          className="flex h-6 w-6 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-studio-text disabled:opacity-30"
+                        >
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onMoveServiceItem(item.id, 1);
+                          }}
+                          disabled={idx === serviceOrder.length - 1}
+                          title="Descer"
+                          className="flex h-6 w-6 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-studio-text disabled:opacity-30"
+                        >
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRemoveFromService(item.id);
+                          }}
+                          title="Remover do roteiro"
+                          className="flex h-6 w-6 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
+                    {dmxScenes.length > 0 && onUpdateServiceItemScene && (
+                      <div
+                        className={`flex items-center gap-1.5 pl-7 ${
+                          linkedScene ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                        } transition-opacity`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Lightbulb
+                          className="h-3 w-3 shrink-0"
+                          style={{ color: linkedScene ? linkedScene.accentHex : 'var(--studio-subtle)' }}
+                        />
+                        <select
+                          value={item.dmxSceneId ?? ''}
+                          onChange={(e) =>
+                            onUpdateServiceItemScene(item.id, e.target.value || undefined)
+                          }
+                          aria-label={`Cena DMX para ${item.label}`}
+                          className="h-6 max-w-[185px] flex-1 truncate rounded border border-studio-border bg-studio-bg px-1.5 text-[11px] text-studio-body outline-none focus:border-blue-500"
+                        >
+                          <option value="">Luz: Regra automática</option>
+                          {dmxScenes.map((sc) => (
+                            <option key={sc.id} value={sc.id}>
+                              Luz: {sc.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onMoveServiceItem(item.id, -1);
-                      }}
-                      disabled={idx === 0}
-                      title="Subir"
-                      className="flex h-6 w-6 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-studio-text disabled:opacity-30"
-                    >
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onMoveServiceItem(item.id, 1);
-                      }}
-                      disabled={idx === serviceOrder.length - 1}
-                      title="Descer"
-                      className="flex h-6 w-6 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-studio-text disabled:opacity-30"
-                    >
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRemoveFromService(item.id);
-                      }}
-                      title="Remover do roteiro"
-                      className="flex h-6 w-6 items-center justify-center rounded text-studio-muted hover:bg-studio-elevated hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
