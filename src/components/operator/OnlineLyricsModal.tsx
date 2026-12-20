@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Check, Loader2, Music, Plus, Search, X } from 'lucide-react';
-import { parseKineticSlide, parseRawLyricsToSlides } from '../../lib/typographyEngine';
+import {
+  parseKineticSlide,
+  parseRawLyricsToSlides,
+  type SongSlideDensity,
+} from '../../lib/typographyEngine';
 import type { Song } from '../../types/worship';
 
 interface OnlineLyricResult {
@@ -37,6 +41,22 @@ export function OnlineLyricsModal({
   const [results, setResults] = useState<OnlineLyricResult[]>([]);
   const [selected, setSelected] = useState<OnlineLyricResult | null>(null);
   const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
+  const [slideDensity, setSlideDensity] = useState<SongSlideDensity>(() => {
+    try {
+      return localStorage.getItem('lumina_song_slide_density') === 'grouped' ? 'grouped' : 'short';
+    } catch {
+      return 'short';
+    }
+  });
+
+  const handleSelectDensity = (next: SongSlideDensity) => {
+    setSlideDensity(next);
+    try {
+      localStorage.setItem('lumina_song_slide_density', next);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   const runSearch = async (searchQuery: string) => {
     const trimmed = searchQuery.trim();
@@ -80,14 +100,17 @@ export function OnlineLyricsModal({
   }, [initialQuery]);
 
   const previewSlides = selected
-    ? parseRawLyricsToSlides(selected.plainLyrics, { stripChords: true, splitLongLines: true })
+    ? parseRawLyricsToSlides(selected.plainLyrics, {
+        stripChords: true,
+        density: slideDensity,
+      })
     : [];
 
   const handleConfirmImport = (addToService: boolean) => {
     if (!selected) return;
     const slides = parseRawLyricsToSlides(selected.plainLyrics, {
       stripChords: true,
-      splitLongLines: true,
+      density: slideDensity,
     });
     if (slides.length === 0) return;
 
@@ -244,7 +267,7 @@ export function OnlineLyricsModal({
           <div className="flex min-h-0 flex-col md:col-span-7">
             {selected ? (
               <>
-                <div className="flex items-center justify-between gap-4 border-b border-studio-border bg-studio-panel px-5 py-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border bg-studio-panel px-5 py-3.5">
                   <div className="min-w-0">
                     <h3 className="truncate text-sm font-semibold text-studio-text">
                       {selected.trackName}
@@ -253,7 +276,35 @@ export function OnlineLyricsModal({
                       {selected.artistName} · {previewSlides.length} slides gerados automaticamente
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex flex-wrap shrink-0 items-center gap-2">
+                    <div
+                      className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5"
+                      role="group"
+                      aria-label="Organização dos slides importados"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectDensity('short')}
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          slideDensity === 'short'
+                            ? 'bg-studio-elevated text-studio-text'
+                            : 'text-studio-muted hover:text-studio-text'
+                        }`}
+                      >
+                        Menos frases
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectDensity('grouped')}
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          slideDensity === 'grouped'
+                            ? 'bg-studio-elevated text-studio-text'
+                            : 'text-studio-muted hover:text-studio-text'
+                        }`}
+                      >
+                        Mais frases
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => handleConfirmImport(false)}
@@ -285,22 +336,32 @@ export function OnlineLyricsModal({
                           <span className="w-6 shrink-0 font-mono text-xs text-studio-subtle tabular-nums">
                             {String(idx + 1).padStart(2, '0')}
                           </span>
-                          <div className="min-w-0 flex-1 text-sm text-studio-body">
-                            {layout.prefix && (
-                              <span className="font-semibold uppercase tracking-wide text-studio-body">
-                                {layout.prefix}{' '}
-                              </span>
-                            )}
-                            {layout.emphasisWord && (
-                              <span className="font-editorial-serif text-base italic font-bold text-blue-700 dark:text-blue-300">
-                                {layout.emphasisWord}
-                              </span>
-                            )}
-                            {layout.suffix && (
-                              <span className="font-semibold uppercase tracking-wide text-studio-body">
-                                {' '}
-                                {layout.suffix}
-                              </span>
+                          <div
+                            className={`min-w-0 flex-1 text-sm text-studio-body ${
+                              slide.text.includes('\n') ? 'whitespace-pre-line font-semibold leading-snug' : ''
+                            }`}
+                          >
+                            {slide.text.includes('\n') ? (
+                              slide.text.replace(/\*/g, '')
+                            ) : (
+                              <>
+                                {layout.prefix && (
+                                  <span className="font-semibold uppercase tracking-wide text-studio-body">
+                                    {layout.prefix}{' '}
+                                  </span>
+                                )}
+                                {layout.emphasisWord && (
+                                  <span className="font-editorial-serif text-base italic font-bold text-blue-700 dark:text-blue-300">
+                                    {layout.emphasisWord}
+                                  </span>
+                                )}
+                                {layout.suffix && (
+                                  <span className="font-semibold uppercase tracking-wide text-studio-body">
+                                    {' '}
+                                    {layout.suffix}
+                                  </span>
+                                )}
+                              </>
                             )}
                           </div>
                           <span className="shrink-0 text-[11px] text-studio-subtle">

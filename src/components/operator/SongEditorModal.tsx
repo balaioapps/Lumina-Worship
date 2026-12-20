@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import { Minus, Plus, Save, X } from 'lucide-react';
 import {
   extractMusicMetadataFromRaw,
+  inferSongSlideDensity,
   parseKineticSlide,
   parseRawLyricsToSlides,
   transposeMusicalKey,
   transposeRawLyricsChords,
+  type SongSlideDensity,
 } from '../../lib/typographyEngine';
 import type { Song } from '../../types/worship';
 
@@ -40,13 +42,37 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
   const [bpm, setBpm] = useState(initialSong?.bpm ? String(initialSong.bpm) : '');
   const [rawLyrics, setRawLyrics] = useState(initialSong ? serializeSongToText(initialSong) : '');
   const [stripChords, setStripChords] = useState(true);
+  const [slideDensity, setSlideDensity] = useState<SongSlideDensity>(() => {
+    if (initialSong?.slides?.length) {
+      return inferSongSlideDensity(initialSong.slides);
+    }
+    try {
+      return localStorage.getItem('lumina_song_slide_density') === 'grouped' ? 'grouped' : 'short';
+    } catch {
+      return 'short';
+    }
+  });
   const [splitLongLines, setSplitLongLines] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
 
   const parsedSlides = useMemo(
-    () => parseRawLyricsToSlides(rawLyrics, { stripChords, splitLongLines }),
-    [rawLyrics, stripChords, splitLongLines]
+    () =>
+      parseRawLyricsToSlides(rawLyrics, {
+        stripChords,
+        splitLongLines: slideDensity === 'short' ? splitLongLines : false,
+        density: slideDensity,
+      }),
+    [rawLyrics, stripChords, splitLongLines, slideDensity]
   );
+
+  const handleSelectDensity = (next: SongSlideDensity) => {
+    setSlideDensity(next);
+    try {
+      localStorage.setItem('lumina_song_slide_density', next);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   const handleRawLyricsChange = (nextRaw: string) => {
     setRawLyrics(nextRaw);
@@ -200,7 +226,35 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
           <div className="flex min-h-0 flex-col border-b border-studio-border p-5 md:col-span-6 md:border-b-0 md:border-r">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-medium text-studio-body">Letra Bruta / Cifra</span>
-              <div className="flex items-center gap-4 text-studio-muted">
+              <div className="flex flex-wrap items-center gap-3 text-studio-muted">
+                <div
+                  className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5"
+                  role="group"
+                  aria-label="Organização dos slides"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDensity('short')}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      slideDensity === 'short'
+                        ? 'bg-studio-elevated text-studio-text'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    Menos frases
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDensity('grouped')}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      slideDensity === 'grouped'
+                        ? 'bg-studio-elevated text-studio-text'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    Mais frases
+                  </button>
+                </div>
                 <label className="flex cursor-pointer items-center gap-1.5" title="Oculta cifras no telão e envia para o Retorno de Palco">
                   <input
                     type="checkbox"
@@ -208,17 +262,19 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
                     onChange={(e) => setStripChords(e.target.checked)}
                     className="rounded border-studio-border accent-blue-500"
                   />
-                  Enviar cifras ao palco
+                  Cifras no palco
                 </label>
-                <label className="flex cursor-pointer items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={splitLongLines}
-                    onChange={(e) => setSplitLongLines(e.target.checked)}
-                    className="rounded border-studio-border accent-blue-500"
-                  />
-                  Quebrar frases longas
-                </label>
+                {slideDensity === 'short' && (
+                  <label className="flex cursor-pointer items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={splitLongLines}
+                      onChange={(e) => setSplitLongLines(e.target.checked)}
+                      className="rounded border-studio-border accent-blue-500"
+                    />
+                    Quebrar longas
+                  </label>
+                )}
               </div>
             </div>
             <textarea
@@ -265,22 +321,32 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
                           {slide.chords}
                         </div>
                       )}
-                      <div className="mt-1 text-sm text-studio-body">
-                        {layout.prefix && (
-                          <span className="font-semibold uppercase tracking-wide text-studio-body">
-                            {layout.prefix}{' '}
-                          </span>
-                        )}
-                        {layout.emphasisWord && (
-                          <span className="font-editorial-serif text-base italic font-bold text-blue-700 dark:text-blue-300">
-                            {layout.emphasisWord}
-                          </span>
-                        )}
-                        {layout.suffix && (
-                          <span className="font-semibold uppercase tracking-wide text-studio-body">
-                            {' '}
-                            {layout.suffix}
-                          </span>
+                      <div
+                        className={`mt-1 text-sm text-studio-body ${
+                          slide.text.includes('\n') ? 'whitespace-pre-line font-semibold leading-snug' : ''
+                        }`}
+                      >
+                        {slide.text.includes('\n') ? (
+                          slide.text.replace(/\*/g, '')
+                        ) : (
+                          <>
+                            {layout.prefix && (
+                              <span className="font-semibold uppercase tracking-wide text-studio-body">
+                                {layout.prefix}{' '}
+                              </span>
+                            )}
+                            {layout.emphasisWord && (
+                              <span className="font-editorial-serif text-base italic font-bold text-blue-700 dark:text-blue-300">
+                                {layout.emphasisWord}
+                              </span>
+                            )}
+                            {layout.suffix && (
+                              <span className="font-semibold uppercase tracking-wide text-studio-body">
+                                {' '}
+                                {layout.suffix}
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>

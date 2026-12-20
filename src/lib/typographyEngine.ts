@@ -376,29 +376,178 @@ function splitLongLine(line: string): string[] {
   return [words.slice(0, half).join(' '), words.slice(half).join(' ')].filter(Boolean);
 }
 
+export type SongSlideDensity = 'short' | 'grouped';
+
+const GROUPED_MAX_LINES = 3;
+const GROUPED_MAX_CHARS = 104;
+
+interface AtomicLyricLine {
+  text: string;
+  section?: string;
+  chords?: string;
+  stanzaBreakBefore?: boolean;
+}
+
 /**
- * Converts pasted or imported raw lyrics into punchy, short slides optimized for
- * the kinetic editorial typography engine, while preserving detected chords on each slide
- * for the Band Stage Return screen.
+ * Groups consecutive atomic lyric lines within the same section/stanza into balanced slides
+ * (up to 2-3 phrases / ~104 chars per slide) so churches avoid excessive tiny slides.
+ */
+function buildGroupedSlides(lines: AtomicLyricLine[]): SongSlide[] {
+  const slides: SongSlide[] = [];
+  let bucket: AtomicLyricLine[] = [];
+  let counter = 0;
+
+  const flush = () => {
+    if (bucket.length === 0) return;
+    counter++;
+    const combinedText = bucket.map((l) => l.text).join('\n');
+    const combinedChords = bucket
+      .map((l) => l.chords?.trim())
+      .filter(Boolean)
+      .join('  ');
+    slides.push({
+      id: `sl-${Date.now().toString(36)}-${counter}-${Math.random().toString(36).slice(2, 6)}`,
+      text: combinedText,
+      section: bucket[0].section,
+      chords: combinedChords || undefined,
+      alignment: 'auto',
+    });
+    bucket = [];
+  };
+
+  for (const line of lines) {
+    if (!line.text.trim()) continue;
+    if (bucket.length > 0) {
+      const prevSection = bucket[0].section ?? '';
+      const nextSection = line.section ?? '';
+      const currentChars = bucket.reduce((acc, item) => acc + item.text.length, 0);
+      const nextChars = currentChars + line.text.length;
+      const shouldFlush =
+        line.stanzaBreakBefore ||
+        prevSection !== nextSection ||
+        bucket.length >= GROUPED_MAX_LINES ||
+        (bucket.length >= 2 && nextChars > 82) ||
+        nextChars > GROUPED_MAX_CHARS;
+      if (shouldFlush) {
+        flush();
+      }
+    }
+    bucket.push(line);
+  }
+  flush();
+  return slides;
+}
+
+/**
+ * Detects whether an existing song is currently organized with shorter (1-phrase)
+ * or grouped (multi-phrase) slides.
+ */
+export function inferSongSlideDensity(slides: SongSlide[]): SongSlideDensity {
+  if (slides.length === 0) return 'short';
+  const multiLineCount = slides.filter((s) => s.text.includes('\n')).length;
+  if (multiLineCount / slides.length >= 0.3) return 'grouped';
+  const avgChars =
+    slides.reduce((sum, s) => sum + s.text.replace(/\s+/g, ' ').trim().length, 0) / slides.length;
+  return avgChars >= 50 ? 'grouped' : 'short';
+}
+
+/**
+ * Reorganizes an existing song's slides between 'short' (menos frases por slide)
+ * and 'grouped' (mais frases por slide, menos slides no total) while keeping
+ * section markers and stage chords intact.
+ */
+export function regroupSongSlides(
+  slides: SongSlide[],
+  density: SongSlideDensity
+): SongSlide[] {
+  const atomic: AtomicLyricLine[] = [];
+  let prevSection: string | undefined;
+
+  for (const slide of slides) {
+    const subLines = slide.text
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (subLines.length === 0) continue;
+    const sectionChanged = prevSection !== undefined && slide.section !== prevSection;
+    prevSection = slide.section;
+
+    subLines.forEach((lineText, idx) => {
+      atomic.push({
+        text: lineText,
+        section: slide.section,
+        chords: idx === 0 ? slide.chords : undefined,
+        stanzaBreakBefore: idx === 0 && sectionChanged,
+      });
+    });
+  }
+
+  if (density === 'grouped') {
+    return buildGroupedSlides(atomic);
+  }
+
+  // 'short': one crisp phrase per slide, splitting overly long lines
+  const output: SongSlide[] = [];
+  let counter = 0;
+  for (const item of atomic) {
+    const segments = splitLongLine(item.text);
+    segments.forEach((seg, segIdx) => {
+      if (!seg) return;
+      counter++;
+      output.push({
+        id: `sl-${Date.now().toString(36)}-${counter}-${Math.random().toString(36).slice(2, 6)}`,
+        text: seg,
+        section: item.section,
+        chords: segIdx === 0 ? item.chords : undefined,
+        alignment: 'auto',
+      });
+    });
+  }
+  return output;
+}
+
+/**
+ * Converts pasted or imported raw lyrics into slides optimized for projection.
+ * Supports 'short' (menos frases por slide, estilo editorial) and 'grouped'
+ * (mais frases por slide, menos slides no total), preserving detected chords
+ * on each slide for the Band Stage Return screen.
  */
 export function parseRawLyricsToSlides(
   rawText: string,
-  options: { stripChords?: boolean; splitLongLines?: boolean } = {}
+  options: {
+    stripChords?: boolean;
+    splitLongLines?: boolean;
+    density?: SongSlideDensity;
+  } = {}
 ): SongSlide[] {
-  const { stripChords = true, splitLongLines = true } = options;
+  const { stripChords = true, density } = options;
+  const effectiveDensity: SongSlideDensity =
+    density ?? (options.splitLongLines === false ? 'grouped' : 'short');
+  const shouldSplitLong =
+    typeof options.splitLongLines === 'boolean'
+      ? options.splitLongLines && effectiveDensity === 'short'
+      : effectiveDensity === 'short';
+
   const lines = rawText
     .replace(/\r\n/g, '\n')
     .replace(/^\[\d{2}:\d{2}(?:\.\d{1,3})?\]\s*/gm, '')
     .split('\n');
 
-  const slides: SongSlide[] = [];
+  const atomicLines: AtomicLyricLine[] = [];
   let currentSection: string | undefined;
   let pendingChords: string | undefined;
-  let slideCounter = 0;
+  let pendingStanzaBreak = false;
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
-    if (!trimmed) continue;
+    if (!trimmed) {
+      if (atomicLines.length > 0) {
+        pendingStanzaBreak = true;
+      }
+      continue;
+    }
 
     // Skip Cifra Club / web metadata noise
     if (/^(tom:|key:|tonalidade:|bpm:|tempo:|andamento:|capotraste|cifra club|composição:|composicao:)/i.test(trimmed)) {
@@ -408,6 +557,9 @@ export function parseRawLyricsToSlides(
     if (SECTION_HEADER_REGEX.test(trimmed)) {
       currentSection = trimmed.replace(/^\[|\]$|:$/g, '').trim();
       pendingChords = undefined;
+      if (atomicLines.length > 0) {
+        pendingStanzaBreak = true;
+      }
       continue;
     }
 
@@ -441,15 +593,31 @@ export function parseRawLyricsToSlides(
       .trim();
     pendingChords = undefined;
 
-    const segments = splitLongLines ? splitLongLine(cleanLine) : [cleanLine];
+    atomicLines.push({
+      text: cleanLine,
+      section: currentSection,
+      chords: slideChords || undefined,
+      stanzaBreakBefore: pendingStanzaBreak,
+    });
+    pendingStanzaBreak = false;
+  }
+
+  if (effectiveDensity === 'grouped') {
+    return buildGroupedSlides(atomicLines);
+  }
+
+  const slides: SongSlide[] = [];
+  let slideCounter = 0;
+  for (const item of atomicLines) {
+    const segments = shouldSplitLong ? splitLongLine(item.text) : [item.text];
     segments.forEach((seg, segIdx) => {
       if (!seg) return;
       slideCounter++;
       slides.push({
         id: `sl-${Date.now().toString(36)}-${slideCounter}-${Math.random().toString(36).slice(2, 6)}`,
         text: seg,
-        section: currentSection,
-        chords: segIdx === 0 && slideChords ? slideChords : undefined,
+        section: item.section,
+        chords: segIdx === 0 && item.chords ? item.chords : undefined,
         alignment: 'auto',
       });
     });

@@ -143,6 +143,9 @@ export function BibleWorkspace({
   const [bookFilter, setBookFilter] = useState('');
   const [quickQuery, setQuickQuery] = useState('');
   const [chapterFilter, setChapterFilter] = useState('');
+  const [chapterJumpInput, setChapterJumpInput] = useState('');
+  const [verseJumpInput, setVerseJumpInput] = useState('');
+  const [chapterGridFilter, setChapterGridFilter] = useState('');
 
   const { favorites, toggleBibleBookFavorite, toggleBibleVerseFavorite } = useFavorites();
   const favoriteBookSet = useMemo(() => new Set(favorites.bibleBooks), [favorites.bibleBooks]);
@@ -169,9 +172,39 @@ export function BibleWorkspace({
 
   const verseRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const quickInputRef = useRef<HTMLInputElement | null>(null);
+  const verseJumpInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeBook = useMemo(() => getBibleBookById(bookId), [bookId]);
   const liveParsedRef = useMemo(() => parseBibleReference(quickQuery), [quickQuery]);
+  const liveRelativeRef = useMemo(() => {
+    const t = quickQuery.trim();
+    const cvMatch = t.match(/^(\d{1,3})\s*[:., ]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?$/);
+    if (cvMatch) {
+      const ch = Number(cvMatch[1]);
+      const startV = Number(cvMatch[2]);
+      const endV = cvMatch[3] ? Number(cvMatch[3]) : undefined;
+      if (ch >= 1 && ch <= activeBook.chapters && startV >= 1) {
+        return {
+          book: activeBook,
+          chapter: ch,
+          startVerse: startV,
+          endVerse: endV && endV >= startV ? endV : undefined,
+        };
+      }
+    }
+    return null;
+  }, [quickQuery, activeBook]);
+  const liveSingleNumber = useMemo(() => {
+    const t = quickQuery.trim();
+    if (!/^\d{1,3}$/.test(t)) return null;
+    const n = Number(t);
+    if (n < 1) return null;
+    return {
+      num: n,
+      validChapter: n <= activeBook.chapters,
+      validVerse: verses.some((v) => v.verse === n),
+    };
+  }, [quickQuery, activeBook.chapters, verses]);
 
   const recordRecent = useCallback((bId: number, ch: number, verse?: number) => {
     setRecentPassages((prev) => {
@@ -419,13 +452,35 @@ export function BibleWorkspace({
       return;
     }
 
-    // 2. If user typed just a verse number while reading a chapter (e.g. "16")
-    if (/^\d+$/.test(trimmed) && verses.length > 0) {
-      const vNum = Number(trimmed);
-      if (vNum >= 1 && vNum <= verses[verses.length - 1].verse) {
+    // 1b. Relative chapter:verse inside the currently open book (e.g. "3:16" or "3 16")
+    if (liveRelativeRef) {
+      jumpToParsedRef(liveRelativeRef, true);
+      return;
+    }
+
+    // 2. If user typed just a number while reading a chapter (e.g. "16")
+    if (/^\d+$/.test(trimmed)) {
+      const n = Number(trimmed);
+      if (navTab === 'chapters' && n >= 1 && n <= activeBook.chapters) {
         setKeywordResults(null);
-        scrollToVerse(vNum);
-        projectRange(vNum, vNum);
+        setChapter(n);
+        setSelectedRangeStart(null);
+        recordRecent(bookId, n);
+        setQuickQuery('');
+        return;
+      }
+      if (verses.length > 0 && n >= 1 && n <= verses[verses.length - 1].verse) {
+        setKeywordResults(null);
+        scrollToVerse(n);
+        projectRange(n, n);
+        return;
+      }
+      if (n >= 1 && n <= activeBook.chapters) {
+        setKeywordResults(null);
+        setChapter(n);
+        setSelectedRangeStart(null);
+        recordRecent(bookId, n);
+        setQuickQuery('');
         return;
       }
     }
@@ -498,6 +553,29 @@ export function BibleWorkspace({
         projectRange(vNum, vNum);
       }
     }
+  };
+
+  const handleDirectChapterJump = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = Number(chapterJumpInput.trim());
+    if (!Number.isInteger(n) || n < 1 || n > activeBook.chapters) return;
+    setKeywordResults(null);
+    setChapter(n);
+    setSelectedRangeStart(null);
+    recordRecent(bookId, n);
+    setChapterJumpInput('');
+    window.requestAnimationFrame(() => verseJumpInputRef.current?.focus());
+  };
+
+  const handleDirectVerseJump = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = Number(verseJumpInput.trim());
+    const found = verses.find((v) => v.verse === n);
+    if (!found) return;
+    setKeywordResults(null);
+    setVerseJumpInput('');
+    scrollToVerse(n);
+    projectRange(n, n);
   };
 
   const filteredBooks = useMemo(() => {
@@ -575,19 +653,54 @@ export function BibleWorkspace({
             )}
           </div>
 
-          {liveParsedRef ? (
+          {liveParsedRef || liveRelativeRef ? (
             <button
               type="submit"
               className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
             >
-              Ir: {liveParsedRef.book.abbrev} {liveParsedRef.chapter}
-              {liveParsedRef.startVerse
-                ? `:${liveParsedRef.startVerse}${
-                    liveParsedRef.endVerse ? `-${liveParsedRef.endVerse}` : ''
+              Ir: {(liveParsedRef ?? liveRelativeRef)!.book.abbrev}{' '}
+              {(liveParsedRef ?? liveRelativeRef)!.chapter}
+              {(liveParsedRef ?? liveRelativeRef)!.startVerse
+                ? `:${(liveParsedRef ?? liveRelativeRef)!.startVerse}${
+                    (liveParsedRef ?? liveRelativeRef)!.endVerse
+                      ? `-${(liveParsedRef ?? liveRelativeRef)!.endVerse}`
+                      : ''
                   }`
                 : ''}{' '}
               ↵
             </button>
+          ) : liveSingleNumber && (liveSingleNumber.validChapter || liveSingleNumber.validVerse) ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {liveSingleNumber.validChapter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKeywordResults(null);
+                    setChapter(liveSingleNumber.num);
+                    setSelectedRangeStart(null);
+                    recordRecent(bookId, liveSingleNumber.num);
+                    setQuickQuery('');
+                  }}
+                  className="flex h-10 items-center whitespace-nowrap rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+                >
+                  Cap. {liveSingleNumber.num}
+                </button>
+              )}
+              {liveSingleNumber.validVerse && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKeywordResults(null);
+                    scrollToVerse(liveSingleNumber.num);
+                    projectRange(liveSingleNumber.num, liveSingleNumber.num);
+                    setQuickQuery('');
+                  }}
+                  className="flex h-10 items-center whitespace-nowrap rounded-lg border border-blue-500/50 bg-blue-600/15 px-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600 hover:text-white dark:text-blue-200"
+                >
+                  Vers. {liveSingleNumber.num}
+                </button>
+              )}
+            </div>
           ) : (
             <button
               type="submit"
@@ -825,20 +938,55 @@ export function BibleWorkspace({
                   </div>
                 </div>
               ) : navTab === 'chapters' ? (
-                <div className="mt-2.5 flex items-center justify-between rounded-lg border border-studio-border bg-studio-bg px-3 py-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-bold text-studio-text">{activeBook.name}</div>
-                    <div className="text-[11px] text-studio-muted">
-                      Capítulo {chapter} de {activeBook.chapters}
+                <div className="mt-2.5 space-y-2">
+                  <div className="flex items-center justify-between rounded-lg border border-studio-border bg-studio-bg px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-studio-text">{activeBook.name}</div>
+                      <div className="text-[11px] text-studio-muted">
+                        Capítulo {chapter} de {activeBook.chapters}
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setNavTab('books')}
+                      className="shrink-0 text-xs font-medium text-blue-400 hover:text-blue-700 dark:text-blue-300"
+                    >
+                      Trocar livro
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setNavTab('books')}
-                    className="shrink-0 text-xs font-medium text-blue-400 hover:text-blue-700 dark:text-blue-300"
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const n = Number(chapterGridFilter.trim());
+                      if (Number.isInteger(n) && n >= 1 && n <= activeBook.chapters) {
+                        setKeywordResults(null);
+                        setChapter(n);
+                        setSelectedRangeStart(null);
+                        recordRecent(bookId, n);
+                        setChapterGridFilter('');
+                      }
+                    }}
+                    className="relative"
                   >
-                    Trocar livro
-                  </button>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={chapterGridFilter}
+                      onChange={(e) => setChapterGridFilter(e.target.value.replace(/[^\d]/g, ''))}
+                      placeholder={`Ir ao cap. (1–${activeBook.chapters}) e Enter...`}
+                      className="h-8 w-full rounded-lg border border-studio-border bg-studio-bg px-2.5 pr-7 font-mono text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none tabular-nums"
+                    />
+                    {chapterGridFilter && (
+                      <button
+                        type="button"
+                        aria-label="Limpar número do capítulo"
+                        onClick={() => setChapterGridFilter('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-studio-subtle hover:text-studio-text"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </form>
                 </div>
               ) : (
                 <div className="mt-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200/90">
@@ -928,28 +1076,33 @@ export function BibleWorkspace({
             ) : navTab === 'chapters' ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-3">
                 <div className="grid grid-cols-5 gap-1.5">
-                  {Array.from({ length: activeBook.chapters }, (_, i) => i + 1).map((ch) => {
-                    const active = ch === chapter;
-                    return (
-                      <button
-                        key={ch}
-                        type="button"
-                        onClick={() => {
-                          setKeywordResults(null);
-                          setChapter(ch);
-                          setSelectedRangeStart(null);
-                          recordRecent(bookId, ch);
-                        }}
-                        className={`flex h-10 items-center justify-center rounded-lg font-mono text-sm tabular-nums transition-colors ${
-                          active
-                            ? 'bg-blue-600 font-bold text-white shadow'
-                            : 'bg-studio-elevated text-studio-body hover:bg-studio-hover hover:text-studio-text'
-                        }`}
-                      >
-                        {ch}
-                      </button>
-                    );
-                  })}
+                  {Array.from({ length: activeBook.chapters }, (_, i) => i + 1)
+                    .filter((ch) =>
+                      chapterGridFilter ? String(ch).startsWith(chapterGridFilter) : true
+                    )
+                    .map((ch) => {
+                      const active = ch === chapter;
+                      return (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() => {
+                            setKeywordResults(null);
+                            setChapter(ch);
+                            setSelectedRangeStart(null);
+                            recordRecent(bookId, ch);
+                            setChapterGridFilter('');
+                          }}
+                          className={`flex h-10 items-center justify-center rounded-lg font-mono text-sm tabular-nums transition-colors ${
+                            active
+                              ? 'bg-blue-600 font-bold text-white shadow'
+                              : 'bg-studio-elevated text-studio-body hover:bg-studio-hover hover:text-studio-text'
+                          }`}
+                        >
+                          {ch}
+                        </button>
+                      );
+                    })}
                 </div>
               </div>
             ) : (
@@ -1179,42 +1332,85 @@ export function BibleWorkspace({
               )}
             </div>
 
-            {keywordResults === null && verses.length > 0 && (
-              <div className="flex items-center gap-2">
-                <div className="relative">
+            {keywordResults === null && (
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Direct numeric Chapter jump */}
+                <form
+                  onSubmit={handleDirectChapterJump}
+                  className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2 py-0.5"
+                >
+                  <span className="text-[11px] font-medium text-studio-muted">Cap.</span>
                   <input
                     type="text"
-                    value={chapterFilter}
-                    onChange={(e) => setChapterFilter(e.target.value)}
-                    onKeyDown={handleChapterFilterKeyDown}
-                    placeholder="Ir ao nº ou filtrar texto..."
-                    className="h-8 w-48 rounded-lg border border-studio-border bg-studio-bg px-2.5 pr-7 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
+                    inputMode="numeric"
+                    value={chapterJumpInput}
+                    onChange={(e) => setChapterJumpInput(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder={String(chapter)}
+                    aria-label="Ir para o capítulo"
+                    title={`Digite o capítulo (1–${activeBook.chapters}) e pressione Enter`}
+                    className="h-7 w-11 bg-transparent text-center font-mono text-xs font-semibold text-studio-text placeholder-studio-subtle focus:outline-none tabular-nums"
                   />
-                  {chapterFilter && (
+                </form>
+
+                {/* Direct numeric Verse jump */}
+                {verses.length > 0 && (
+                  <form
+                    onSubmit={handleDirectVerseJump}
+                    className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2 py-0.5"
+                  >
+                    <span className="text-[11px] font-medium text-studio-muted">Vers.</span>
+                    <input
+                      ref={verseJumpInputRef}
+                      type="text"
+                      inputMode="numeric"
+                      value={verseJumpInput}
+                      onChange={(e) => setVerseJumpInput(e.target.value.replace(/[^\d]/g, ''))}
+                      placeholder="1"
+                      aria-label="Ir para o versículo"
+                      title={`Digite o versículo (1–${verses[verses.length - 1].verse}) e pressione Enter`}
+                      className="h-7 w-11 bg-transparent text-center font-mono text-xs font-semibold text-studio-text placeholder-studio-subtle focus:outline-none tabular-nums"
+                    />
+                  </form>
+                )}
+
+                {verses.length > 0 && (
+                  <>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={chapterFilter}
+                        onChange={(e) => setChapterFilter(e.target.value)}
+                        onKeyDown={handleChapterFilterKeyDown}
+                        placeholder="Filtrar texto no capítulo..."
+                        className="h-8 w-44 rounded-lg border border-studio-border bg-studio-bg px-2.5 pr-7 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
+                      />
+                      {chapterFilter && (
+                        <button
+                          type="button"
+                          aria-label="Limpar filtro do capítulo"
+                          onClick={() => setChapterFilter('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-studio-subtle hover:text-studio-text"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
                     <button
                       type="button"
-                      aria-label="Limpar filtro do capítulo"
-                      onClick={() => setChapterFilter('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-studio-subtle hover:text-studio-text"
+                      onClick={() => setVerseGridExpanded((v) => !v)}
+                      title="Expandir ou recolher grade completa de versículos"
+                      className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                        verseGridExpanded
+                          ? 'border-blue-500/60 bg-blue-600/20 text-blue-800 dark:text-blue-200'
+                          : 'border-studio-border bg-studio-surface text-studio-body hover:text-studio-text'
+                      }`}
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <Grid3X3 className="h-3.5 w-3.5" />
+                      Versículos
                     </button>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setVerseGridExpanded((v) => !v)}
-                  title="Expandir ou recolher grade completa de versículos"
-                  className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
-                    verseGridExpanded
-                      ? 'border-blue-500/60 bg-blue-600/20 text-blue-800 dark:text-blue-200'
-                      : 'border-studio-border bg-studio-surface text-studio-body hover:text-studio-text'
-                  }`}
-                >
-                  <Grid3X3 className="h-3.5 w-3.5" />
-                  Versículos
-                </button>
+                  </>
+                )}
               </div>
             )}
           </div>

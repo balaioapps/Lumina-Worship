@@ -43,6 +43,8 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
   const [pickerStep, setPickerStep] = useState<PickerStep>('closed');
   const [testament, setTestament] = useState<'ALL' | 'AT' | 'NT'>('ALL');
   const [bookSearch, setBookSearch] = useState('');
+  const [chapterNumInput, setChapterNumInput] = useState('');
+  const [verseNumInput, setVerseNumInput] = useState('');
 
   const [quickInput, setQuickInput] = useState('');
   const [searching, setSearching] = useState(false);
@@ -141,14 +143,42 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
       return;
     }
 
-    // 2. Direct verse number jump inside active chapter
-    if (/^\d+$/.test(q) && verses.length > 0) {
-      const vNum = Number(q);
-      if (vNum >= 1 && vNum <= verses[verses.length - 1].verse) {
+    // 1b. Relative chapter:verse inside active book (e.g. "3:16" or "3 16")
+    const relMatch = q.match(/^(\d{1,3})\s*[:., ]\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?$/);
+    if (relMatch) {
+      const ch = Number(relMatch[1]);
+      const startV = Number(relMatch[2]);
+      const endV = relMatch[3] ? Number(relMatch[3]) : startV;
+      if (ch >= 1 && ch <= selectedBook.chapters && startV >= 1) {
+        setSearchResults(null);
+        setSearchError(null);
+        setPickerStep('closed');
+        setChapter(ch);
+        handleProjectVerse(startV, endV >= startV ? endV : startV, bookId, ch);
+        return;
+      }
+    }
+
+    // 2. Direct verse or chapter number jump inside active book/chapter
+    if (/^\d+$/.test(q)) {
+      const n = Number(q);
+      if (pickerStep === 'chapter' && n >= 1 && n <= selectedBook.chapters) {
+        setSearchResults(null);
+        setChapter(n);
+        setPickerStep('verse');
+        return;
+      }
+      if (verses.length > 0 && n >= 1 && n <= verses[verses.length - 1].verse) {
         setSearchResults(null);
         setPickerStep('closed');
-        scrollToVerse(vNum);
-        handleProjectVerse(vNum);
+        scrollToVerse(n);
+        handleProjectVerse(n);
+        return;
+      }
+      if (n >= 1 && n <= selectedBook.chapters) {
+        setSearchResults(null);
+        setPickerStep('closed');
+        setChapter(n);
         return;
       }
     }
@@ -410,65 +440,137 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
           )}
 
           {pickerStep === 'chapter' && (
-            <div className="min-h-0 flex-1 overflow-y-auto p-3">
-              <div className="grid grid-cols-5 gap-2">
-                {Array.from({ length: selectedBook.chapters }, (_, i) => i + 1).map((ch) => {
-                  const active = ch === chapter;
-                  return (
-                    <button
-                      key={ch}
-                      type="button"
-                      onClick={() => {
-                        setSearchResults(null);
-                        setChapter(ch);
-                        setPickerStep('closed');
-                      }}
-                      className={`flex h-11 items-center justify-center rounded-xl font-mono text-sm font-bold tabular-nums ${
-                        active
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-studio-elevated text-studio-body active:bg-studio-elevated'
-                      }`}
-                    >
-                      {ch}
-                    </button>
-                  );
-                })}
+            <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden p-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const n = Number(chapterNumInput.trim());
+                  if (Number.isInteger(n) && n >= 1 && n <= selectedBook.chapters) {
+                    setSearchResults(null);
+                    setChapter(n);
+                    setChapterNumInput('');
+                    setPickerStep('verse');
+                  }
+                }}
+                className="flex shrink-0 items-center gap-2"
+              >
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={chapterNumInput}
+                  onChange={(e) => setChapterNumInput(e.target.value.replace(/[^\d]/g, ''))}
+                  placeholder={`Digite o capítulo (1–${selectedBook.chapters})...`}
+                  className="h-10 min-w-0 flex-1 rounded-xl border border-studio-border bg-studio-bg px-3 font-mono text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none tabular-nums"
+                />
+                <button
+                  type="submit"
+                  className="h-10 shrink-0 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white"
+                >
+                  Ir
+                </button>
+              </form>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="grid grid-cols-5 gap-2">
+                  {Array.from({ length: selectedBook.chapters }, (_, i) => i + 1)
+                    .filter((ch) =>
+                      chapterNumInput ? String(ch).startsWith(chapterNumInput) : true
+                    )
+                    .map((ch) => {
+                      const active = ch === chapter;
+                      return (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() => {
+                            setSearchResults(null);
+                            setChapter(ch);
+                            setChapterNumInput('');
+                            setPickerStep('closed');
+                          }}
+                          className={`flex h-11 items-center justify-center rounded-xl font-mono text-sm font-bold tabular-nums ${
+                            active
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-studio-elevated text-studio-body active:bg-studio-elevated'
+                          }`}
+                        >
+                          {ch}
+                        </button>
+                      );
+                    })}
+                </div>
               </div>
             </div>
           )}
 
           {pickerStep === 'verse' && (
-            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden p-3">
               {verses.length === 0 ? (
                 <div className="py-6 text-center text-xs text-studio-muted">Carregando versículos...</div>
               ) : (
-                <div className="grid grid-cols-6 gap-2">
-                  {verses.map((v) => {
-                    const isLive =
-                      liveBible &&
-                      liveBible.bookId === bookId &&
-                      liveBible.chapter === chapter &&
-                      liveBible.startVerse === v.verse;
-                    return (
-                      <button
-                        key={v.verse}
-                        type="button"
-                        onClick={() => {
-                          setPickerStep('closed');
-                          scrollToVerse(v.verse);
-                          handleProjectVerse(v.verse);
-                        }}
-                        className={`flex h-11 items-center justify-center rounded-xl font-mono text-sm font-bold tabular-nums ${
-                          isLive
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-studio-elevated text-studio-body active:bg-blue-600/30'
-                        }`}
-                      >
-                        {v.verse}
-                      </button>
-                    );
-                  })}
-                </div>
+                <>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const n = Number(verseNumInput.trim());
+                      if (verses.some((v) => v.verse === n)) {
+                        setVerseNumInput('');
+                        setPickerStep('closed');
+                        scrollToVerse(n);
+                        handleProjectVerse(n);
+                      }
+                    }}
+                    className="flex shrink-0 items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={verseNumInput}
+                      onChange={(e) => setVerseNumInput(e.target.value.replace(/[^\d]/g, ''))}
+                      placeholder={`Digite o versículo (1–${verses[verses.length - 1].verse})...`}
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-studio-border bg-studio-bg px-3 font-mono text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none tabular-nums"
+                    />
+                    <button
+                      type="submit"
+                      className="h-10 shrink-0 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white"
+                    >
+                      Projetar
+                    </button>
+                  </form>
+                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    <div className="grid grid-cols-6 gap-2">
+                      {verses
+                        .filter((v) =>
+                          verseNumInput ? String(v.verse).startsWith(verseNumInput) : true
+                        )
+                        .map((v) => {
+                          const isLive =
+                            liveBible &&
+                            liveBible.bookId === bookId &&
+                            liveBible.chapter === chapter &&
+                            liveBible.startVerse === v.verse;
+                          return (
+                            <button
+                              key={v.verse}
+                              type="button"
+                              onClick={() => {
+                                setVerseNumInput('');
+                                setPickerStep('closed');
+                                scrollToVerse(v.verse);
+                                handleProjectVerse(v.verse);
+                              }}
+                              className={`flex h-11 items-center justify-center rounded-xl font-mono text-sm font-bold tabular-nums ${
+                                isLive
+                                  ? 'bg-blue-600 text-white'
+                                  : 'bg-studio-elevated text-studio-body active:bg-blue-600/30'
+                              }`}
+                            >
+                              {v.verse}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                </>
               )}
             </div>
           )}

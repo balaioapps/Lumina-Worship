@@ -128,7 +128,12 @@ import {
   updatePresentationMediaMeta,
   updateSermonDeckMeta,
 } from './lib/mediaStorage';
-import { parseRawLyricsToSlides, transposeSongChords } from './lib/typographyEngine';
+import {
+  parseRawLyricsToSlides,
+  regroupSongSlides,
+  transposeSongChords,
+  type SongSlideDensity,
+} from './lib/typographyEngine';
 import type {
   BibleTranslation,
   BibleVerse,
@@ -3109,6 +3114,28 @@ function OperatorStudio() {
     return newId;
   };
 
+  const handleRegroupSong = (songId: string, density: SongSlideDensity) => {
+    const target = songs.find((s) => s.id === songId);
+    if (!target) return;
+    const nextSlides = regroupSongSlides(target.slides, density);
+    if (nextSlides.length === 0) return;
+
+    const updatedSong: Song = {
+      ...target,
+      slides: nextSlides,
+      updatedAt: Date.now(),
+    };
+    setSongs((prev) => prev.map((song) => (song.id === songId ? updatedSong : song)));
+
+    if (liveState.content.kind === 'song' && liveState.content.songId === songId) {
+      const liveFirstLine = liveState.content.slide.text.split('\n')[0]?.trim().toLowerCase() ?? '';
+      const matchIdx = nextSlides.findIndex((sl) =>
+        liveFirstLine ? sl.text.toLowerCase().includes(liveFirstLine) : false
+      );
+      handleProjectSlide(updatedSong, matchIdx >= 0 ? matchIdx : 0);
+    }
+  };
+
   // Multiple Worship Services management
   const handleCreateService = (name: string, date: string) => {
     const created: WorshipService = {
@@ -5092,6 +5119,7 @@ function OperatorStudio() {
                 onDuplicateSlide={handleDuplicateSlide}
                 onDeleteSlide={handleDeleteSlide}
                 onAddSlide={handleAddSlide}
+                onRegroupSong={handleRegroupSong}
                 isBasicMode={isBasicMode}
                 showImportAndBackup={features.editing.importAndBackup}
                 showServiceDuplicateShare={features.editing.serviceDuplicateShare}

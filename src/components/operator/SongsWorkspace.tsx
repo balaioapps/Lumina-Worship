@@ -31,7 +31,12 @@ import {
 import { getThemeById } from '../../data/themes';
 import { useFavorites } from '../../hooks/useFavorites';
 import { importSongFiles } from '../../lib/songImporter';
-import { getFreeEditorialSlot, parseKineticSlide } from '../../lib/typographyEngine';
+import {
+  getFreeEditorialSlot,
+  inferSongSlideDensity,
+  parseKineticSlide,
+  type SongSlideDensity,
+} from '../../lib/typographyEngine';
 import {
   BackgroundPickerModal,
   CustomMediaThumbnail,
@@ -96,6 +101,7 @@ interface SongsWorkspaceProps {
   onDuplicateSlide?: (songId: string, slideId: string) => void;
   onDeleteSlide?: (songId: string, slideId: string) => void;
   onAddSlide?: (songId: string, section?: string) => string;
+  onRegroupSong?: (songId: string, density: SongSlideDensity) => void;
   isBasicMode?: boolean;
   showImportAndBackup?: boolean;
   showServiceDuplicateShare?: boolean;
@@ -160,6 +166,7 @@ export function SongsWorkspace({
   onDuplicateSlide,
   onDeleteSlide,
   onAddSlide,
+  onRegroupSong,
   isBasicMode = false,
   showImportAndBackup,
   showServiceDuplicateShare,
@@ -175,7 +182,35 @@ export function SongsWorkspace({
   const canShowChords = showChords ?? !isBasicMode;
   const canShowInspector = showSlideInspector ?? !isBasicMode;
   const [listMode, setListMode] = useState<'songs' | 'service'>('songs');
-  const [deckView, setDeckView] = useState<'list' | 'grid'>('list');
+  const [deckView, setDeckView] = useState<'list' | 'grid'>(() => {
+    try {
+      return localStorage.getItem('lumina_song_deck_view') === 'grid' ? 'grid' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  const [blockSize, setBlockSize] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('lumina_song_block_size'));
+      return saved >= 1 && saved <= 5 ? Math.round(saved) : 3;
+    } catch {
+      return 3;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('lumina_song_deck_view', deckView);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [deckView]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('lumina_song_block_size', String(blockSize));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [blockSize]);
   const [search, setSearch] = useState('');
   const [onlyFavoriteSongs, setOnlyFavoriteSongs] = useState(false);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
@@ -206,6 +241,61 @@ export function SongsWorkspace({
     () => songs.find((s) => s.id === selectedSongId) ?? songs[0] ?? null,
     [songs, selectedSongId]
   );
+
+  const currentSongDensity: SongSlideDensity = useMemo(
+    () => (selectedSong ? inferSongSlideDensity(selectedSong.slides) : 'short'),
+    [selectedSong]
+  );
+
+  const blockScaleMeta = useMemo(() => {
+    switch (blockSize) {
+      case 1:
+        return {
+          label: 'Mini',
+          gridClass: 'grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-7',
+          padClass: 'p-2',
+          textClass: 'line-clamp-2 text-[10px] leading-tight',
+          showFooter: false,
+          showActions: false,
+        };
+      case 2:
+        return {
+          label: 'Pequeno',
+          gridClass: 'grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
+          padClass: 'p-2.5',
+          textClass: 'line-clamp-3 text-[11px] leading-snug',
+          showFooter: false,
+          showActions: true,
+        };
+      case 4:
+        return {
+          label: 'Grande',
+          gridClass: 'grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3',
+          padClass: 'p-4',
+          textClass: 'line-clamp-4 text-[14px] leading-snug',
+          showFooter: true,
+          showActions: true,
+        };
+      case 5:
+        return {
+          label: 'Amplo',
+          gridClass: 'grid-cols-1 gap-4 md:grid-cols-2',
+          padClass: 'p-5',
+          textClass: 'line-clamp-5 text-[16px] leading-snug',
+          showFooter: true,
+          showActions: true,
+        };
+      default:
+        return {
+          label: 'Médio',
+          gridClass: 'grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+          padClass: 'p-3.5',
+          textClass: 'line-clamp-3 text-[12px] leading-snug',
+          showFooter: true,
+          showActions: true,
+        };
+    }
+  }, [blockSize]);
 
   const favoriteSongCount = useMemo(
     () => songs.filter((s) => favoriteSongSet.has(s.id)).length,
@@ -1067,7 +1157,41 @@ export function SongsWorkspace({
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex flex-wrap shrink-0 items-center gap-2">
+                {/* 2-Mode Song Slide Density Switcher */}
+                {onRegroupSong && (
+                  <div
+                    className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5"
+                    role="group"
+                    aria-label="Organização de frases por slide"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onRegroupSong(selectedSong.id, 'short')}
+                      title="Organizar com menos frases por slide (frases curtas e rápidas)"
+                      className={`flex h-7 items-center rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                        currentSongDensity === 'short'
+                          ? 'bg-studio-elevated text-studio-text'
+                          : 'text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      Menos frases
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRegroupSong(selectedSong.id, 'grouped')}
+                      title="Agrupar mais frases no mesmo slide para reduzir a quantidade de slides"
+                      className={`flex h-7 items-center rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                        currentSongDensity === 'grouped'
+                          ? 'bg-studio-elevated text-studio-text'
+                          : 'text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      Mais frases
+                    </button>
+                  </div>
+                )}
+
                 {/* List / Grid View Switcher */}
                 <div
                   className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5"
@@ -1099,6 +1223,48 @@ export function SongsWorkspace({
                     Grade
                   </button>
                 </div>
+
+                {/* Adjustable Block Size Control (visible in Grid/Block Preview) */}
+                {deckView === 'grid' && (
+                  <div
+                    className="flex h-8 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-bg px-2 text-xs text-studio-muted"
+                    aria-label="Tamanho dos blocos de pré-visualização"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setBlockSize((v) => Math.max(1, v - 1))}
+                      disabled={blockSize <= 1}
+                      title="Diminuir blocos (caber mais slides)"
+                      aria-label="Diminuir blocos"
+                      className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-elevated disabled:opacity-35"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <input
+                      type="range"
+                      min={1}
+                      max={5}
+                      step={1}
+                      value={blockSize}
+                      onChange={(e) => setBlockSize(Number(e.target.value))}
+                      aria-label="Escala dos blocos"
+                      className="h-1 w-16 cursor-pointer accent-blue-600"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setBlockSize((v) => Math.min(5, v + 1))}
+                      disabled={blockSize >= 5}
+                      title="Aumentar blocos"
+                      aria-label="Aumentar blocos"
+                      className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-elevated disabled:opacity-35"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                    <span className="hidden min-w-[3.4rem] text-center text-[11px] font-medium text-studio-body sm:inline">
+                      {blockScaleMeta.label}
+                    </span>
+                  </div>
+                )}
 
                 {onAddSlide && (
                   <button
@@ -1493,26 +1659,38 @@ export function SongsWorkspace({
                                     {slide.chords}
                                   </div>
                                 )}
-                                <div className="truncate text-[15px]">
-                                  {layout.prefix && (
-                                    <span className="font-semibold uppercase tracking-[0.03em]">
-                                      {layout.prefix}{' '}
-                                    </span>
-                                  )}
-                                  {layout.emphasisWord && (
-                                    <span
-                                      className={`font-editorial-serif text-[18px] italic font-bold ${
-                                        isLive ? 'text-blue-800 dark:text-blue-200' : 'text-blue-400/95'
-                                      }`}
-                                    >
-                                      {layout.emphasisWord}
-                                    </span>
-                                  )}
-                                  {layout.suffix && (
-                                    <span className="font-semibold uppercase tracking-[0.03em]">
-                                      {' '}
-                                      {layout.suffix}
-                                    </span>
+                                <div
+                                  className={
+                                    slide.text.includes('\n')
+                                      ? 'whitespace-pre-line text-[14px] font-semibold leading-snug text-studio-text'
+                                      : 'truncate text-[15px]'
+                                  }
+                                >
+                                  {slide.text.includes('\n') ? (
+                                    slide.text.replace(/\*/g, '')
+                                  ) : (
+                                    <>
+                                      {layout.prefix && (
+                                        <span className="font-semibold uppercase tracking-[0.03em]">
+                                          {layout.prefix}{' '}
+                                        </span>
+                                      )}
+                                      {layout.emphasisWord && (
+                                        <span
+                                          className={`font-editorial-serif text-[18px] italic font-bold ${
+                                            isLive ? 'text-blue-800 dark:text-blue-200' : 'text-blue-400/95'
+                                          }`}
+                                        >
+                                          {layout.emphasisWord}
+                                        </span>
+                                      )}
+                                      {layout.suffix && (
+                                        <span className="font-semibold uppercase tracking-[0.03em]">
+                                          {' '}
+                                          {layout.suffix}
+                                        </span>
+                                      )}
+                                    </>
                                   )}
                                 </div>
                               </div>
@@ -1574,8 +1752,8 @@ export function SongsWorkspace({
                   })}
                 </div>
               ) : (
-                /* 16:9 Visual Thumbnail Grid (ProPresenter Style) */
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                /* 16:9 Visual Thumbnail Grid (ProPresenter Style) — Adjustable Block Size */
+                <div className={`grid ${blockScaleMeta.gridClass}`}>
                   {selectedSong.slides.map((slide, idx) => {
                     const isLive =
                       liveSlideId === slide.id &&
@@ -1634,7 +1812,7 @@ export function SongsWorkspace({
                             onProjectSlide(selectedSong, idx);
                           }
                         }}
-                        className={`group relative flex aspect-video cursor-pointer flex-col justify-between overflow-hidden rounded-lg border p-3.5 transition-all ${
+                        className={`group relative flex aspect-video cursor-pointer flex-col justify-between overflow-hidden rounded-lg border transition-all ${blockScaleMeta.padClass} ${
                           dragOverSlideIndex === idx && dragSlideIndex !== idx
                             ? 'border-blue-400 ring-2 ring-blue-400/70'
                             : isLive
@@ -1668,7 +1846,7 @@ export function SongsWorkspace({
                                 Ao Vivo
                               </span>
                             )}
-                            {!isEditing && canEditSlides && onDuplicateSlide && (
+                            {blockScaleMeta.showActions && !isEditing && canEditSlides && onDuplicateSlide && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1681,7 +1859,7 @@ export function SongsWorkspace({
                                 <Copy className="h-3 w-3" />
                               </button>
                             )}
-                            {!isEditing && canEditSlides && onDeleteSlide && selectedSong.slides.length > 1 && (
+                            {blockScaleMeta.showActions && !isEditing && canEditSlides && onDeleteSlide && selectedSong.slides.length > 1 && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1694,7 +1872,7 @@ export function SongsWorkspace({
                                 <Trash2 className="h-3 w-3" />
                               </button>
                             )}
-                            {!isEditing && (
+                            {blockScaleMeta.showActions && !isEditing && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1752,24 +1930,34 @@ export function SongsWorkspace({
                             </div>
                           ) : (
                             <p
-                              className={`line-clamp-3 leading-snug text-white drop-shadow ${
-                                resolvedTypographyStyle === 'cinema'
-                                  ? 'font-editorial-serif text-[15px] italic font-medium'
-                                  : resolvedTypographyStyle === 'minimal'
-                                    ? 'text-[14px] font-light tracking-tight'
-                                    : resolvedTypographyStyle === 'bold'
-                                      ? 'text-[14px] font-extrabold uppercase tracking-[0.04em]'
-                                      : 'text-[13px] font-bold uppercase tracking-[0.04em]'
+                              className={`${blockScaleMeta.textClass} ${
+                                slide.text.includes('\n') ? 'whitespace-pre-line font-semibold' : ''
+                              } text-white drop-shadow ${
+                                slide.text.includes('\n')
+                                  ? resolvedTypographyStyle === 'cinema'
+                                    ? 'font-editorial-serif italic font-medium'
+                                    : resolvedTypographyStyle === 'minimal'
+                                      ? 'font-light tracking-tight'
+                                      : 'uppercase tracking-[0.03em]'
+                                  : resolvedTypographyStyle === 'cinema'
+                                    ? 'font-editorial-serif italic font-medium'
+                                    : resolvedTypographyStyle === 'minimal'
+                                      ? 'font-light tracking-tight'
+                                      : resolvedTypographyStyle === 'bold'
+                                        ? 'font-extrabold uppercase tracking-[0.04em]'
+                                        : 'font-bold uppercase tracking-[0.04em]'
                               }`}
                             >
-                              {resolvedTypographyStyle === 'editorial' ||
-                              resolvedTypographyStyle === 'editorial-pulse' ||
-                              resolvedTypographyStyle === 'editorial-pulse-free' ? (
+                              {slide.text.includes('\n') ? (
+                                slide.text.replace(/\*/g, '')
+                              ) : resolvedTypographyStyle === 'editorial' ||
+                                resolvedTypographyStyle === 'editorial-pulse' ||
+                                resolvedTypographyStyle === 'editorial-pulse-free' ? (
                                 <>
                                   {layout.prefix && <span>{layout.prefix} </span>}
                                   {layout.emphasisWord && (
                                     <span
-                                      className={`font-editorial-serif text-[16px] italic font-bold normal-case tracking-normal ${
+                                      className={`font-editorial-serif italic font-bold normal-case tracking-normal ${
                                         resolvedTypographyStyle === 'editorial-pulse' ||
                                         resolvedTypographyStyle === 'editorial-pulse-free'
                                           ? 'anim-emphasis-pulse'
@@ -1789,16 +1977,18 @@ export function SongsWorkspace({
                         </div>
 
                         {/* Card Footer */}
-                        <div className="relative z-10 flex items-center justify-between text-[10px] text-white/55">
-                          <span>
-                            {resolvedTypographyStyle === 'editorial-pulse-free'
-                              ? getFreeEditorialSlot(idx, selectedSong.id).label
-                              : layout.resolvedAlignment === 'center'
-                                ? 'Centro'
-                                : 'Esquerda'}
-                          </span>
-                          <span className="truncate">{resolvedSongTheme.name}</span>
-                        </div>
+                        {blockScaleMeta.showFooter && (
+                          <div className="relative z-10 flex items-center justify-between text-[10px] text-white/55">
+                            <span>
+                              {resolvedTypographyStyle === 'editorial-pulse-free'
+                                ? getFreeEditorialSlot(idx, selectedSong.id).label
+                                : layout.resolvedAlignment === 'center'
+                                  ? 'Centro'
+                                  : 'Esquerda'}
+                            </span>
+                            <span className="truncate">{resolvedSongTheme.name}</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

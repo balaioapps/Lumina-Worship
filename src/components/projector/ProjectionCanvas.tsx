@@ -496,9 +496,79 @@ export function ProjectionCanvas({
         (typoStyle === 'editorial' || typoStyle === 'editorial-pulse') &&
         kinetic.resolvedAlignment === 'left';
       const plainLine = kinetic.tokens.join(' ');
+      const rawSlideText = state.content.slide.text;
+      const isMultiLineSlide = rawSlideText.includes('\n');
+      const displayPlainText = isMultiLineSlide ? rawSlideText.replace(/\*/g, '') : plainLine;
+      const charCount = rawSlideText.length;
+      const lengthFactor =
+        charCount > 110
+          ? 0.54
+          : charCount > 82
+            ? 0.62
+            : charCount > 60
+              ? 0.7
+              : charCount > 44
+                ? 0.78
+                : charCount > 32
+                  ? 0.88
+                  : 1.0;
 
-      const charCount = state.content.slide.text.length;
-      const lengthFactor = charCount > 44 ? 0.78 : charCount > 32 ? 0.88 : 1.0;
+      if (isMultiLineSlide) {
+        const groupedLines = rawSlideText
+          .split('\n')
+          .map((l) => l.replace(/\*/g, '').trim())
+          .filter(Boolean);
+        const groupedSize =
+          (typoStyle === 'bold'
+            ? 4.6
+            : typoStyle === 'cinema'
+              ? 5.0
+              : typoStyle === 'minimal'
+                ? 4.4
+                : 4.55) *
+          fontScale *
+          lengthFactor;
+
+        return (
+          <div
+            key={`${contentKey}-grouped`}
+            className={`flex h-full w-full flex-col ${verticalAlignClass} ${
+              isLeft ? 'items-start px-[9cqw] text-left' : 'items-center px-[8cqw] text-center'
+            }`}
+          >
+            <div
+              className={`max-w-[86cqw] space-y-[0.5cqw] ${lineAnimClass}`}
+              style={{ textShadow: lyricTextShadow }}
+            >
+              {groupedLines.map((line, lIdx) => (
+                <p
+                  key={lIdx}
+                  className={
+                    typoStyle === 'cinema'
+                      ? 'font-editorial-serif font-semibold text-white'
+                      : typoStyle === 'classic'
+                        ? 'font-classic-serif font-semibold uppercase tracking-[0.06em] text-white'
+                        : typoStyle === 'minimal'
+                          ? 'font-display-sans font-medium tracking-[-0.01em] text-white/95'
+                          : typoStyle === 'bold'
+                            ? 'font-display-sans font-extrabold uppercase tracking-[0.03em] text-white'
+                            : typoStyle === 'script'
+                              ? 'font-worship-script font-bold text-white'
+                              : 'font-display-sans font-bold uppercase tracking-[0.03em] text-white/95'
+                  }
+                  style={{
+                    fontSize: `${groupedSize.toFixed(2)}cqw`,
+                    lineHeight: typoStyle === 'script' ? 1.2 : 1.24,
+                    textWrap: 'balance',
+                  }}
+                >
+                  {line}
+                </p>
+              ))}
+            </div>
+          </div>
+        );
+      }
 
       // Style 2: Minimalista Moderno (clean centered sans with subtle highlight contrast)
       if (typoStyle === 'minimal') {
@@ -590,7 +660,7 @@ export function ProjectionCanvas({
                 textShadow: lyricTextShadow,
               }}
             >
-              {plainLine}
+              {displayPlainText}
             </p>
           </div>
         );
