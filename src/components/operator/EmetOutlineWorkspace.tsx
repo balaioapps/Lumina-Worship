@@ -10,6 +10,7 @@ import {
   Pencil,
   Play,
   Plus,
+  QrCode,
   Quote,
   ShieldCheck,
   Sparkles,
@@ -18,6 +19,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import {
   EXTRA_BIBLE_TRANSLATIONS,
   PRIMARY_BIBLE_TRANSLATIONS,
@@ -102,6 +104,8 @@ export function EmetOutlineWorkspace({
   const [addedServiceFeedback, setAddedServiceFeedback] = useState(false);
   const [lanUrl, setLanUrl] = useState<string>('');
   const [copiedLan, setCopiedLan] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
 
   useEffect(() => {
     let active = true;
@@ -109,11 +113,24 @@ export function EmetOutlineWorkspace({
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { lanUrls?: string[] } | null) => {
         if (!active) return;
-        const primary = data?.lanUrls?.[0];
-        setLanUrl(primary || window.location.origin);
+        const target = data?.lanUrls?.[0] || window.location.origin;
+        setLanUrl(target);
+        QRCode.toDataURL(target, { width: 300, margin: 1, errorCorrectionLevel: 'M' })
+          .then((url) => {
+            if (active) setQrCodeDataUrl(url);
+          })
+          .catch(() => {});
       })
       .catch(() => {
-        if (active) setLanUrl(window.location.origin);
+        if (active) {
+          const fallback = window.location.origin;
+          setLanUrl(fallback);
+          QRCode.toDataURL(fallback, { width: 300, margin: 1, errorCorrectionLevel: 'M' })
+            .then((url) => {
+              if (active) setQrCodeDataUrl(url);
+            })
+            .catch(() => {});
+        }
       });
     return () => {
       active = false;
@@ -483,6 +500,16 @@ export function EmetOutlineWorkspace({
                   Copiar
                 </>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowQrModal(true)}
+              disabled={!lanUrl}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-studio-border bg-studio-elevated px-2.5 py-1.5 text-[11px] font-medium text-studio-body transition-colors hover:border-blue-500/60 hover:text-studio-text disabled:opacity-50"
+              title="Abrir QR Code e diagnóstico de conexão com o Emet"
+            >
+              <QrCode className="h-3 w-3 text-blue-400" />
+              QR / Ajuda
             </button>
           </div>
 
@@ -911,6 +938,78 @@ export function EmetOutlineWorkspace({
           </>
         )}
       </section>
+
+      {showQrModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-xl border border-studio-border bg-studio-panel p-5 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Wifi className="h-5 w-5 text-blue-400" />
+                <h3 className="text-sm font-semibold text-studio-text">
+                  Conexão Wi-Fi com o App Emet
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(false)}
+                className="rounded-lg p-1 text-studio-muted hover:bg-studio-surface hover:text-studio-text"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex flex-col items-center justify-center rounded-lg border border-studio-border-subtle bg-white p-4">
+                {qrCodeDataUrl ? (
+                  <img src={qrCodeDataUrl} alt="QR Code Emet" className="h-44 w-44" />
+                ) : (
+                  <div className="flex h-44 w-44 items-center justify-center text-xs text-slate-500">
+                    Gerando QR Code...
+                  </div>
+                )}
+                <span className="mt-2 font-mono text-xs font-semibold text-slate-900 selection:bg-blue-200">
+                  {lanUrl}
+                </span>
+              </div>
+
+              <div className="space-y-2 rounded-lg border border-studio-border-subtle bg-studio-bg p-3 text-xs leading-relaxed text-studio-muted">
+                <p className="font-semibold text-studio-text">
+                  Não achou automaticamente pelo celular?
+                </p>
+                <ul className="list-disc space-y-1.5 pl-4">
+                  <li>
+                    <strong className="text-studio-body">Mesma rede Wi-Fi:</strong> O celular e este PC precisam estar conectados exatamente no mesmo roteador (evite dados móveis 4G/5G ou Wi-Fi de Visitantes).
+                  </li>
+                  <li>
+                    <strong className="text-studio-body">Firewall do Windows:</strong> Se a rede estiver definida como "Rede Pública", o Windows bloqueia conexões de entrada. Altere o Wi-Fi para "Rede Privada" ou libere o Lumina no Windows Defender.
+                  </li>
+                  <li>
+                    <strong className="text-studio-body">Conexão direta ou QR Code:</strong> Se o roteador tiver isolamento de AP ativo, a descoberta UDP é bloqueada. Digite o endereço acima no Emet ou aponte a câmera pro QR Code.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleCopyLanUrl}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-studio-border bg-studio-elevated px-3 py-1.5 text-xs font-medium text-studio-text hover:bg-studio-surface"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {copiedLan ? 'Copiado!' : 'Copiar Endereço'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowQrModal(false)}
+                  className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

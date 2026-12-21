@@ -636,22 +636,69 @@ async function startServer() {
     }
   };
 
-  const getLanIpv4Addresses = (): string[] => {
-    const ips: string[] = [];
+  const getLanIpv4Addresses = (preferredSubnet?: string | null): string[] => {
+    interface RankedIp {
+      ip: string;
+      score: number;
+    }
+    const ranked: RankedIp[] = [];
     const nets = os.networkInterfaces();
-    for (const ifaceList of Object.values(nets)) {
+    for (const [ifaceName, ifaceList] of Object.entries(nets)) {
       if (!ifaceList) continue;
+      const lowerName = ifaceName.toLowerCase();
+      const isVirtual =
+        lowerName.includes('vethernet') ||
+        lowerName.includes('virtualbox') ||
+        lowerName.includes('vmware') ||
+        lowerName.includes('wsl') ||
+        lowerName.includes('docker') ||
+        lowerName.includes('bluetooth') ||
+        lowerName.includes('tailscale') ||
+        lowerName.includes('zerotier');
+      const isWifiOrEth =
+        lowerName.includes('wi-fi') ||
+        lowerName.includes('wifi') ||
+        lowerName.includes('wlan') ||
+        lowerName.includes('wireless') ||
+        lowerName.includes('ethernet') ||
+        lowerName.includes('eth') ||
+        lowerName.includes('en');
+
       for (const addr of ifaceList) {
-        if (addr.family === 'IPv4' && !addr.internal && !ips.includes(addr.address)) {
-          ips.push(addr.address);
+        if (addr.family !== 'IPv4' || addr.internal) continue;
+        const ip = addr.address;
+        const parts = ip.split('.').map(Number);
+        if (parts.length !== 4) continue;
+        const [a, b] = parts;
+        // Strictly exclude APIPA / link-local (169.254.x.x), 0.0.0.0 and multicast/reserved (blocked by Emet)
+        if (a === 0 || (a === 169 && b === 254) || a >= 224) continue;
+
+        let score = 50;
+        // Prioritize standard home/church private Wi-Fi networks (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+        if (a === 192 && b === 168) score += 40;
+        else if (a === 10) score += 35;
+        else if (a === 172 && b >= 16 && b <= 31) score += 30;
+
+        if (isWifiOrEth) score += 20;
+        if (isVirtual) score -= 40;
+
+        if (preferredSubnet && ip.startsWith(preferredSubnet)) {
+          score += 100;
+        }
+        if (!ranked.some((r) => r.ip === ip)) {
+          ranked.push({ ip, score });
         }
       }
     }
-    return ips;
+    ranked.sort((a, b) => b.score - a.score);
+    return ranked.map((r) => r.ip);
   };
 
-  const getLanUrls = (port: number, protocol: 'http' | 'https' = 'http'): string[] =>
-    getLanIpv4Addresses().map((ip) => `${protocol}://${ip}:${port}`);
+  const getLanUrls = (
+    port: number,
+    protocol: 'http' | 'https' = 'http',
+    preferredSubnet?: string | null
+  ): string[] => getLanIpv4Addresses(preferredSubnet).map((ip) => `${protocol}://${ip}:${port}`);
 
   app.get('/api/remote/info', (req: Request, res: Response) => {
     const operatorAllowed = isOperatorCaller(req);
@@ -1706,7 +1753,7 @@ async function startServer() {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Emet-Token, X-Lumina-Pin'
+      'Content-Type, Authorization, X-Emet-Token, X-Lumina-Pin, Accept, Origin, X-Requested-With, Cache-Control, Range, User-Agent, *'
     );
     res.setHeader('Access-Control-Allow-Private-Network', 'true');
     if (req.method === 'OPTIONS') {
@@ -1716,17 +1763,15 @@ async function startServer() {
     next();
   };
 
-  app.use('/api/emet/discover', emetCors);
-  app.use('/api/emet/status', emetCors);
-  app.use('/api/emet/pair', emetCors);
-  app.use('/api/emet/outline', emetCors);
-  app.use('/api/emet/project-verse', emetCors);
-  app.use('/api/emet/project-slide', emetCors);
-  app.use('/api/emet/command', emetCors);
+  app.use('/api/emet', emetCors);
+  app.use('/emet', emetCors);
+  app.use('/api/discover', emetCors);
 
   const buildDiscoveryPayload = (client: EmetAuthorizedRecord | null) => ({
     ok: true,
     app: 'Lumina Worship',
+    name: 'Lumina Worship',
+    service: 'emet-bridge',
     protocol: 'emet-bridge-v1',
     pairingRequired: true,
     authorized: Boolean(client),
@@ -1738,12 +1783,15 @@ async function startServer() {
     liveSnapshot: client ? latestRemoteSnapshot : null,
   });
 
-  app.get('/api/emet/discover', (req: Request, res: Response) => {
-    const client = getAuthorizedEmetClient(req);
-    res.json(buildDiscoveryPayload(client));
-  });
+  app.get(
+    ['/api/emet/discover', '/emet/discover', '/api/discover', '/api/emet'],
+    (req: Request, res: Response) => {
+      const client = getAuthorizedEmetClient(req);
+      res.json(buildDiscoveryPayload(client));
+    }
+  );
 
-  app.get('/api/emet/status', (req: Request, res: Response) => {
+  app.get(['/api/emet/status', '/emet/status'], (req: Request, res: Response) => {
     const client = getAuthorizedEmetClient(req);
     res.json(buildDiscoveryPayload(client));
   });
@@ -1943,13 +1991,33 @@ async function startServer() {
     udpSocket.on('error', () => {
       // ignore UDP bind failure in restricted sandboxes
     });
+    udpSocket.on('listening', () => {
+      try {
+        udpSocket.setBroadcast(true);
+      } catch {
+        // ignore if not supported in container
+      }
+    });
     udpSocket.on('message', (msg, rinfo) => {
-      const text = msg.toString('utf8').trim();
-      if (!text.includes('LUMINA_DISCOVER') && !text.includes('lumina-worship')) return;
+      const text = msg.toString('utf8').trim().toLowerCase();
+      // Accept any discovery query, broadcast ping or json
+      const isDiscovery =
+        text.length === 0 ||
+        text.includes('discover') ||
+        text.includes('lumina') ||
+        text.includes('emet') ||
+        text.includes('worship') ||
+        text.includes('bridge') ||
+        text.includes('ping') ||
+        text.startsWith('{');
+      if (!isDiscovery) return;
+
       const reply = Buffer.from(
         JSON.stringify({
           ok: true,
           app: 'Lumina Worship',
+          name: 'Lumina Worship',
+          service: 'emet-bridge',
           protocol: 'emet-bridge-v1',
           pairingRequired: true,
           port: PORT,

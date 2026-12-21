@@ -1661,7 +1661,7 @@ async function startEmbeddedServer() {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Emet-Token, X-Lumina-Pin'
+      'Content-Type, Authorization, X-Emet-Token, X-Lumina-Pin, Accept, Origin, X-Requested-With, Cache-Control, Range, User-Agent, *'
     );
     res.setHeader('Access-Control-Allow-Private-Network', 'true');
     if (req.method === 'OPTIONS') {
@@ -1671,17 +1671,15 @@ async function startEmbeddedServer() {
     next();
   };
 
-  serverApp.use('/api/emet/discover', emetCors);
-  serverApp.use('/api/emet/status', emetCors);
-  serverApp.use('/api/emet/pair', emetCors);
-  serverApp.use('/api/emet/outline', emetCors);
-  serverApp.use('/api/emet/project-verse', emetCors);
-  serverApp.use('/api/emet/project-slide', emetCors);
-  serverApp.use('/api/emet/command', emetCors);
+  serverApp.use('/api/emet', emetCors);
+  serverApp.use('/emet', emetCors);
+  serverApp.use('/api/discover', emetCors);
 
   const buildDiscoveryPayload = (client) => ({
     ok: true,
     app: 'Lumina Worship',
+    name: 'Lumina Worship',
+    service: 'emet-bridge',
     protocol: 'emet-bridge-v1',
     pairingRequired: true,
     authorized: Boolean(client),
@@ -1693,11 +1691,14 @@ async function startEmbeddedServer() {
     liveSnapshot: client ? latestRemoteSnapshot : null,
   });
 
-  serverApp.get('/api/emet/discover', (req, res) => {
-    res.json(buildDiscoveryPayload(getAuthorizedEmetClient(req)));
-  });
+  serverApp.get(
+    ['/api/emet/discover', '/emet/discover', '/api/discover', '/api/emet'],
+    (req, res) => {
+      res.json(buildDiscoveryPayload(getAuthorizedEmetClient(req)));
+    }
+  );
 
-  serverApp.get('/api/emet/status', (req, res) => {
+  serverApp.get(['/api/emet/status', '/emet/status'], (req, res) => {
     res.json(buildDiscoveryPayload(getAuthorizedEmetClient(req)));
   });
 
@@ -1889,13 +1890,31 @@ async function startEmbeddedServer() {
   try {
     const udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     udpSocket.on('error', () => {});
+    udpSocket.on('listening', () => {
+      try {
+        udpSocket.setBroadcast(true);
+      } catch {}
+    });
     udpSocket.on('message', (msg, rinfo) => {
-      const text = msg.toString('utf8').trim();
-      if (!text.includes('LUMINA_DISCOVER') && !text.includes('lumina-worship')) return;
+      const text = msg.toString('utf8').trim().toLowerCase();
+      // Accept any discovery query, broadcast ping or json
+      const isDiscovery =
+        text.length === 0 ||
+        text.includes('discover') ||
+        text.includes('lumina') ||
+        text.includes('emet') ||
+        text.includes('worship') ||
+        text.includes('bridge') ||
+        text.includes('ping') ||
+        text.startsWith('{');
+      if (!isDiscovery) return;
+
       const reply = Buffer.from(
         JSON.stringify({
           ok: true,
           app: 'Lumina Worship',
+          name: 'Lumina Worship',
+          service: 'emet-bridge',
           protocol: 'emet-bridge-v1',
           pairingRequired: true,
           port: boundPort,
