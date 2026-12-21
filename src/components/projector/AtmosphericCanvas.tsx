@@ -4,6 +4,8 @@ import type { BackgroundEffect, ThemePreset } from '../../types/worship';
 interface AtmosphericCanvasProps {
   theme: ThemePreset;
   motionSpeed: number;
+  smokeIntensity?: number;
+  smokeSpeed?: number;
   scrimOpacity: number;
   customMediaUrl?: string | null;
   customMediaKind?: 'image' | 'video' | null;
@@ -51,7 +53,10 @@ interface TargetVisuals {
   cloudOpacity: number;
   vignetteStrength: number;
   motionSpeed: number;
+  smokeIntensity: number;
+  smokeSpeed: number;
   hasBackdropImage: boolean;
+  hasCustomMedia: boolean;
 }
 
 const ALL_EFFECTS: BackgroundEffect[] = [
@@ -93,6 +98,8 @@ function seededRandom(seed: number): () => number {
 export function AtmosphericCanvas({
   theme,
   motionSpeed,
+  smokeIntensity = 0.55,
+  smokeSpeed = 0.85,
   scrimOpacity,
   customMediaUrl,
   customMediaKind,
@@ -101,6 +108,7 @@ export function AtmosphericCanvas({
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const backdropMotionRef = useRef<HTMLDivElement | null>(null);
+  const backdropLightRef = useRef<HTMLDivElement | null>(null);
   const [failedBackdropUrl, setFailedBackdropUrl] = useState<string | null>(null);
 
   const activeBackdropUrl =
@@ -117,7 +125,10 @@ export function AtmosphericCanvas({
     cloudOpacity: theme.minimal ? 0.08 : theme.cloudOpacity,
     vignetteStrength: theme.vignetteStrength,
     motionSpeed,
+    smokeIntensity: Math.max(0, Math.min(1, smokeIntensity)),
+    smokeSpeed: Math.max(0, Math.min(2, smokeSpeed)),
     hasBackdropImage: Boolean(activeBackdropUrl),
+    hasCustomMedia: Boolean(customMediaUrl),
   });
 
   useEffect(() => {
@@ -130,9 +141,12 @@ export function AtmosphericCanvas({
       cloudOpacity: theme.minimal ? 0.08 : theme.cloudOpacity,
       vignetteStrength: theme.vignetteStrength,
       motionSpeed,
+      smokeIntensity: Math.max(0, Math.min(1, smokeIntensity)),
+      smokeSpeed: Math.max(0, Math.min(2, smokeSpeed)),
       hasBackdropImage: Boolean(activeBackdropUrl),
+      hasCustomMedia: Boolean(customMediaUrl),
     };
-  }, [theme, motionSpeed, activeBackdropUrl]);
+  }, [theme, motionSpeed, smokeIntensity, smokeSpeed, activeBackdropUrl, customMediaUrl]);
 
   useEffect(() => {
     const baseCanvas = baseCanvasRef.current;
@@ -164,6 +178,7 @@ export function AtmosphericCanvas({
       accentRgb: [...targetRef.current.accentRgb] as [number, number, number],
       cloudOpacity: targetRef.current.cloudOpacity,
       vignetteStrength: targetRef.current.vignetteStrength,
+      smokeIntensity: targetRef.current.smokeIntensity,
       weights: {
         fog: targetRef.current.effect === 'fog' ? 1 : 0,
         rays: targetRef.current.effect === 'rays' ? 1 : 0,
@@ -224,6 +239,173 @@ export function AtmosphericCanvas({
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 12;
+    let smokeElapsed = 18;
+
+    interface SmokePlume {
+      baseX: number;
+      baseY: number;
+      rx: number;
+      ry: number;
+      speed: number;
+      direction: 1 | -1;
+      bobAmp: number;
+      bobFreq: number;
+      phase: number;
+      layer: 'ground' | 'mid' | 'veil';
+      mode: 'screen' | 'source-over';
+      opacity: number;
+      tilt: number;
+    }
+
+    const smokeRand = seededRandom(91373);
+    const smokePlumeCount = isPreview ? 14 : 26;
+    const smokePlumes: SmokePlume[] = Array.from({ length: smokePlumeCount }, (_, i) => {
+      const layer: SmokePlume['layer'] =
+        i % 5 === 0 ? 'veil' : i % 2 === 0 ? 'ground' : 'mid';
+      const isGround = layer === 'ground';
+      const isVeil = layer === 'veil';
+      const rx = isVeil
+        ? 0.36 + smokeRand() * 0.16
+        : isGround
+          ? 0.27 + smokeRand() * 0.16
+          : 0.22 + smokeRand() * 0.15;
+      const ry = isVeil
+        ? 0.16 + smokeRand() * 0.08
+        : isGround
+          ? 0.14 + smokeRand() * 0.08
+          : 0.11 + smokeRand() * 0.07;
+      return {
+        baseX: smokeRand() * 1.6,
+        baseY: isGround
+          ? 0.68 + smokeRand() * 0.28
+          : isVeil
+            ? 0.28 + smokeRand() * 0.44
+            : 0.18 + smokeRand() * 0.56,
+        rx,
+        ry,
+        speed: isGround
+          ? 0.022 + smokeRand() * 0.024
+          : isVeil
+            ? 0.012 + smokeRand() * 0.016
+            : 0.018 + smokeRand() * 0.022,
+        direction: i % 2 === 0 ? 1 : -1,
+        bobAmp: 0.025 + smokeRand() * 0.038,
+        bobFreq: 0.16 + smokeRand() * 0.2,
+        phase: smokeRand() * Math.PI * 2,
+        layer,
+        mode: i % 3 === 0 ? 'source-over' : 'screen',
+        opacity: isVeil
+          ? 0.09 + smokeRand() * 0.08
+          : isGround
+            ? 0.16 + smokeRand() * 0.12
+            : 0.09 + smokeRand() * 0.08,
+        tilt: (smokeRand() - 0.5) * 0.18,
+      };
+    });
+
+    // Pure volumetric drifting smoke/mist banks — zero circular dots or rising particles
+    const renderVolumetricSmoke = (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      t: number,
+      intensity: number
+    ) => {
+      if (intensity <= 0.01) return;
+      const [br, bg, bb] = current.baseRgb.map(Math.round);
+      const [mr, mg, mb] = current.midRgb.map(Math.round);
+      const [gr, gg, gb] = current.glowRgb.map(Math.round);
+      const [ar, ag, ab] = current.accentRgb.map(Math.round);
+
+      ctx.save();
+
+      // Subtle rolling low-stage mist bed so ground fog reads as one continuous volume
+      const bedPulse = 0.85 + 0.15 * Math.sin(t * 0.22);
+      const bedShiftX = w * (0.5 + Math.sin(t * 0.14) * 0.14);
+      const bedGrad = ctx.createLinearGradient(bedShiftX * 0.25, h * 1.04, bedShiftX * 0.25, h * 0.42);
+      bedGrad.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, ${(0.24 * intensity * bedPulse).toFixed(3)})`);
+      bedGrad.addColorStop(0.45, `rgba(${mr}, ${mg}, ${mb}, ${(0.14 * intensity * bedPulse).toFixed(3)})`);
+      bedGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = bedGrad;
+      ctx.fillRect(0, h * 0.4, w, h * 0.62);
+
+      // Multi-plane billowing smoke banks with opposing parallax drift & organic breathing
+      for (let i = 0; i < smokePlumes.length; i++) {
+        const plume = smokePlumes[i];
+        const span = 1.72;
+        const wrapped = (((plume.baseX + t * plume.speed * plume.direction) % span) + span) % span;
+        const cx = (wrapped - 0.36) * w;
+        const cy =
+          (plume.baseY +
+            Math.sin(t * plume.bobFreq + plume.phase) * plume.bobAmp +
+            Math.cos(t * (plume.bobFreq * 0.62) + plume.phase * 1.7) * (plume.bobAmp * 0.48)) *
+          h;
+
+        const breath = 0.88 + 0.18 * Math.sin(t * (plume.bobFreq * 1.15) + plume.phase);
+        const rx = w * plume.rx * breath;
+        const ry = h * plume.ry * (0.9 + 0.14 * Math.cos(t * (plume.bobFreq * 0.9) + plume.phase));
+
+        const alphaFade = 0.72 + 0.28 * Math.sin(t * 0.21 + plume.phase * 1.3);
+        const alpha = plume.opacity * alphaFade * intensity * 1.35;
+        if (alpha <= 0.008) continue;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(plume.tilt + Math.sin(t * 0.09 + plume.phase) * 0.05);
+        ctx.scale(1, ry / rx);
+
+        ctx.globalCompositeOperation = plume.mode;
+        const grad = ctx.createRadialGradient(0, 0, rx * 0.04, 0, 0, rx);
+
+        if (plume.mode === 'screen') {
+          const isLitCore = plume.layer !== 'veil' && i % 4 === 1;
+          const r0 = isLitCore ? Math.round(lerp(gr, ar, 0.55)) : gr;
+          const g0 = isLitCore ? Math.round(lerp(gg, ag, 0.55)) : gg;
+          const b0 = isLitCore ? Math.round(lerp(gb, ab, 0.55)) : gb;
+          grad.addColorStop(0, `rgba(${r0}, ${g0}, ${b0}, ${Math.min(0.65, alpha).toFixed(3)})`);
+          grad.addColorStop(0.38, `rgba(${gr}, ${gg}, ${gb}, ${(alpha * 0.52).toFixed(3)})`);
+          grad.addColorStop(0.7, `rgba(${mr}, ${mg}, ${mb}, ${(alpha * 0.18).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${mr}, ${mg}, ${mb}, 0)`);
+        } else {
+          grad.addColorStop(0, `rgba(${mr}, ${mg}, ${mb}, ${Math.min(0.55, alpha * 0.9).toFixed(3)})`);
+          grad.addColorStop(0.5, `rgba(${br}, ${bg}, ${bb}, ${(alpha * 0.52).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${br}, ${bg}, ${bb}, 0)`);
+        }
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Delicate slow diagonal backlit vapor wisps across upper-mid scene
+      ctx.globalCompositeOperation = 'screen';
+      const wispCount = isPreview ? 3 : 5;
+      for (let i = 0; i < wispCount; i++) {
+        const wX = ((((i * 0.31 + t * (0.015 + i * 0.004) * (i % 2 === 0 ? 1 : -1)) % 1.6) + 1.6) % 1.6 - 0.3) * w;
+        const wY = h * (0.28 + (i % 3) * 0.17 + Math.sin(t * 0.18 + i * 2.1) * 0.045);
+        const wR = w * (0.28 + (i % 2) * 0.1);
+        const wRy = h * 0.085;
+        const wAlpha = (0.075 + 0.04 * Math.sin(t * 0.29 + i * 1.4)) * intensity;
+        ctx.save();
+        ctx.translate(wX, wY);
+        ctx.rotate((i % 2 === 0 ? -0.14 : 0.12) + Math.sin(t * 0.1 + i) * 0.04);
+        ctx.scale(1, wRy / wR);
+        const wg = ctx.createRadialGradient(0, 0, wR * 0.05, 0, 0, wR);
+        wg.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${wAlpha.toFixed(3)})`);
+        wg.addColorStop(0.42, `rgba(${gr}, ${gg}, ${gb}, ${(wAlpha * 0.45).toFixed(3)})`);
+        wg.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.arc(0, 0, wR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    };
 
     const renderRays = (
       ctx: CanvasRenderingContext2D,
@@ -575,14 +757,6 @@ export function AtmosphericCanvas({
       const breath = 0.88 + 0.12 * Math.sin(t * 0.52);
       const hasPhoto = targetRef.current.hasBackdropImage;
 
-      // Subtle slow cinema push/drift on the photographic cross plate
-      if (backdropMotionRef.current) {
-        const scale = 1.04 + 0.032 * (0.5 + 0.5 * Math.sin(t * 0.18));
-        const tx = Math.sin(t * 0.14) * 0.9;
-        const ty = Math.cos(t * 0.11) * 0.5;
-        backdropMotionRef.current.style.transform = `translate3d(${tx.toFixed(2)}%, ${ty.toFixed(2)}%, 0) scale(${scale.toFixed(4)})`;
-      }
-
       ctx.save();
 
       // 1. Soft atmospheric god rays fanning behind the cross intersection
@@ -646,81 +820,10 @@ export function AtmosphericCanvas({
         ctx.strokeRect(cx - hHalf, cy - hHeight * 0.5, hHalf * 2, hHeight);
       }
 
-      // 4. Multi-plane drifting dense fog & smoke banks (depth parallax in front of cross)
-      const fogPuffs = isPreview ? 8 : 14;
-      for (let i = 0; i < fogPuffs; i++) {
-        const isGround = i < Math.ceil(fogPuffs * 0.65);
-        const direction = i % 2 === 0 ? 1 : -1;
-        const speed = isGround ? 0.022 + (i % 4) * 0.007 : 0.015 + (i % 3) * 0.006;
-        const rawX = (i * 0.23 + t * speed * direction) % 1.5;
-        const fx = ((rawX + 1.5) % 1.5) - 0.25;
-        const fy = isGround
-          ? 0.68 + ((i * 0.13) % 0.26) + Math.sin(t * 0.25 + i) * 0.035
-          : 0.26 + ((i * 0.19) % 0.44) + Math.cos(t * 0.2 + i * 1.3) * 0.04;
-        const rx = w * (isGround ? 0.28 + (i % 3) * 0.09 : 0.22 + (i % 3) * 0.08);
-        const ry = h * (isGround ? 0.22 + (i % 2) * 0.07 : 0.16 + (i % 2) * 0.06);
+      // 4. Multi-plane drifting volumetric smoke banks (zero circular rising particles)
+      renderVolumetricSmoke(ctx, w, h, smokeElapsed, Math.max(0.35, current.smokeIntensity) * weight);
 
-        ctx.save();
-        ctx.translate(fx * w, fy * h);
-        ctx.scale(1, ry / rx);
-
-        // Alternate subtle tinted mist (screen) and dense smoky veil (source-over) for real depth
-        const isBrightWisp = i % 3 === 0;
-        ctx.globalCompositeOperation = isBrightWisp ? 'screen' : 'source-over';
-        const fogAlpha = (isBrightWisp ? (isGround ? 0.17 : 0.1) : isGround ? 0.22 : 0.085) * weight;
-        const fg = ctx.createRadialGradient(0, 0, rx * 0.05, 0, 0, rx);
-        if (isBrightWisp) {
-          fg.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, ${fogAlpha.toFixed(3)})`);
-          fg.addColorStop(0.45, `rgba(${ar}, ${ag}, ${ab}, ${(fogAlpha * 0.45).toFixed(3)})`);
-          fg.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
-        } else {
-          fg.addColorStop(0, `rgba(${mr}, ${mg}, ${mb}, ${fogAlpha.toFixed(3)})`);
-          fg.addColorStop(0.55, `rgba(${br}, ${bg}, ${bb}, ${(fogAlpha * 0.58).toFixed(3)})`);
-          fg.addColorStop(1, `rgba(${br}, ${bg}, ${bb}, 0)`);
-        }
-        ctx.fillStyle = fg;
-        ctx.beginPath();
-        ctx.arc(0, 0, rx, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // 5. Rising dust motes & out-of-focus bokeh illuminated by the central light rays
-      ctx.globalCompositeOperation = 'screen';
-      const moteCount = isPreview ? 18 : 48;
-      for (let i = 0; i < moteCount; i++) {
-        const p = particles[i % particles.length];
-        const py = (((p.y - t * p.speedY * (p.bokeh ? 0.42 : 0.68)) % 1.12) + 1.12) % 1.12 - 0.06;
-        const px = p.x + Math.sin(t * 0.36 + p.phase) * p.driftAmp * 1.4;
-        // Particles glow brighter when drifting inside the central backlight cone behind the cross
-        const dx = px - 0.5;
-        const dy = py - 0.36;
-        const distFromLight = Math.sqrt(dx * dx + dy * dy);
-        const lightBoost = Math.max(0.28, 1.35 - distFromLight * 1.9);
-        const twinkle = 0.65 + 0.35 * Math.sin(t * 1.4 + p.phase * 2.1);
-
-        if (p.bokeh) {
-          const r = Math.max(4, p.radius * w * 1.35);
-          const alpha = p.alpha * 0.24 * lightBoost * twinkle * weight;
-          const bgGrad = ctx.createRadialGradient(px * w, py * h, 0, px * w, py * h, r);
-          bgGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${alpha.toFixed(3)})`);
-          bgGrad.addColorStop(0.55, `rgba(${gr}, ${gg}, ${gb}, ${(alpha * 0.38).toFixed(3)})`);
-          bgGrad.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
-          ctx.fillStyle = bgGrad;
-          ctx.beginPath();
-          ctx.arc(px * w, py * h, r, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          const r = Math.max(0.9, p.radius * w * 0.48);
-          const alpha = Math.min(0.88, p.alpha * 0.62 * lightBoost * twinkle * weight);
-          ctx.fillStyle = `rgba(${Math.min(255, ar + 25)}, ${Math.min(255, ag + 20)}, ${Math.min(255, ab + 15)}, ${alpha.toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(px * w, py * h, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // 6. Gentle optical depth-of-field edge darkening around the perimeter
+      // 5. Gentle optical depth-of-field edge darkening around the perimeter
       ctx.globalCompositeOperation = 'source-over';
       const dofGrad = ctx.createRadialGradient(
         w * 0.5,
@@ -1167,6 +1270,7 @@ export function AtmosphericCanvas({
       }
       current.cloudOpacity = lerp(current.cloudOpacity, target.cloudOpacity, blend);
       current.vignetteStrength = lerp(current.vignetteStrength, target.vignetteStrength, blend);
+      current.smokeIntensity = lerp(current.smokeIntensity, target.smokeIntensity, blend);
 
       for (const eff of ALL_EFFECTS) {
         const goal = target.effect === eff ? 1 : 0;
@@ -1175,6 +1279,7 @@ export function AtmosphericCanvas({
 
       if (!prefersReduced) {
         elapsed += dt * target.motionSpeed;
+        smokeElapsed += dt * target.smokeSpeed;
       }
 
       // 1. Base Atmospheric Layer (smooth volumetric fog + interpolated palette)
@@ -1234,46 +1339,71 @@ export function AtmosphericCanvas({
       baseCtx.fillStyle = vignette;
       baseCtx.fillRect(0, 0, baseW, baseH);
 
-      // 2. Crisp Foreground Generative FX Layer
-      fxCtx.clearRect(0, 0, fxW, fxH);
-      if (current.weights.rays > 0.015) {
-        renderRays(fxCtx, fxW, fxH, elapsed, current.weights.rays);
-      }
-      if (current.weights.particles > 0.015) {
-        renderParticles(fxCtx, fxW, fxH, elapsed, current.weights.particles);
-      }
-      if (current.weights.aurora > 0.015) {
-        renderAurora(fxCtx, fxW, fxH, elapsed, current.weights.aurora);
-      }
-      if (current.weights.starfield > 0.015) {
-        renderStarfield(fxCtx, fxW, fxH, elapsed, current.weights.starfield);
-      }
-      if (current.weights.geometric > 0.015) {
-        renderGeometric(fxCtx, fxW, fxH, elapsed, current.weights.geometric);
-      }
-      if (current.weights.cross > 0.015) {
-        renderCross(fxCtx, fxW, fxH, elapsed, current.weights.cross);
-      }
-      if (current.weights.fire > 0.015) {
-        renderFire(fxCtx, fxW, fxH, elapsed, current.weights.fire);
-      }
-      if (current.weights.clouds > 0.015) {
-        renderClouds(fxCtx, fxW, fxH, elapsed, current.weights.clouds);
-      }
-      if (current.weights.prism > 0.015) {
-        renderPrism(fxCtx, fxW, fxH, elapsed, current.weights.prism);
-      }
-      if (current.weights.liquid > 0.015) {
-        renderLiquid(fxCtx, fxW, fxH, elapsed, current.weights.liquid);
-      }
-      if (current.weights.halo > 0.015) {
-        renderHalo(fxCtx, fxW, fxH, elapsed, current.weights.halo);
-      }
-      if (current.weights.topo > 0.015) {
-        renderTopo(fxCtx, fxW, fxH, elapsed, current.weights.topo);
-      }
-      if (current.weights.mosaic > 0.015) {
-        renderMosaic(fxCtx, fxW, fxH, elapsed, current.weights.mosaic);
+      // 1.5. Smooth cinematic Ken Burns drift + gentle light breathing on photorealistic backdrops
+      if (target.hasBackdropImage) {
+        if (backdropMotionRef.current) {
+          if (prefersReduced) {
+            backdropMotionRef.current.style.transform = 'translate3d(0%, 0%, 0) scale(1.04)';
+          } else {
+            const scale = 1.05 + 0.048 * (0.5 + 0.5 * Math.sin(elapsed * 0.14));
+            const tx = Math.sin(elapsed * 0.11) * 1.4;
+            const ty = Math.cos(elapsed * 0.085) * 0.85;
+            backdropMotionRef.current.style.transform = `translate3d(${tx.toFixed(2)}%, ${ty.toFixed(2)}%, 0) scale(${scale.toFixed(4)})`;
+          }
+        }
+        if (backdropLightRef.current) {
+          const lightPulse = prefersReduced
+            ? 0.28
+            : 0.2 + 0.22 * (0.5 + 0.5 * Math.sin(elapsed * 0.24));
+          backdropLightRef.current.style.opacity = lightPulse.toFixed(3);
+        }
+        // Layered volumetric drifting smoke on ALL photorealistic backdrops (zero circular dots/particles)
+        fxCtx.clearRect(0, 0, fxW, fxH);
+        if (!target.hasCustomMedia && current.smokeIntensity > 0.01) {
+          renderVolumetricSmoke(fxCtx, fxW, fxH, smokeElapsed, current.smokeIntensity);
+        }
+      } else {
+        // 2. Fallback generative FX Layer (only when no photo backdrop is active)
+        fxCtx.clearRect(0, 0, fxW, fxH);
+        if (current.weights.rays > 0.015) {
+          renderRays(fxCtx, fxW, fxH, elapsed, current.weights.rays);
+        }
+        if (current.weights.particles > 0.015) {
+          renderParticles(fxCtx, fxW, fxH, elapsed, current.weights.particles);
+        }
+        if (current.weights.aurora > 0.015) {
+          renderAurora(fxCtx, fxW, fxH, elapsed, current.weights.aurora);
+        }
+        if (current.weights.starfield > 0.015) {
+          renderStarfield(fxCtx, fxW, fxH, elapsed, current.weights.starfield);
+        }
+        if (current.weights.geometric > 0.015) {
+          renderGeometric(fxCtx, fxW, fxH, elapsed, current.weights.geometric);
+        }
+        if (current.weights.cross > 0.015) {
+          renderCross(fxCtx, fxW, fxH, elapsed, current.weights.cross);
+        }
+        if (current.weights.fire > 0.015) {
+          renderFire(fxCtx, fxW, fxH, elapsed, current.weights.fire);
+        }
+        if (current.weights.clouds > 0.015) {
+          renderClouds(fxCtx, fxW, fxH, elapsed, current.weights.clouds);
+        }
+        if (current.weights.prism > 0.015) {
+          renderPrism(fxCtx, fxW, fxH, elapsed, current.weights.prism);
+        }
+        if (current.weights.liquid > 0.015) {
+          renderLiquid(fxCtx, fxW, fxH, elapsed, current.weights.liquid);
+        }
+        if (current.weights.halo > 0.015) {
+          renderHalo(fxCtx, fxW, fxH, elapsed, current.weights.halo);
+        }
+        if (current.weights.topo > 0.015) {
+          renderTopo(fxCtx, fxW, fxH, elapsed, current.weights.topo);
+        }
+        if (current.weights.mosaic > 0.015) {
+          renderMosaic(fxCtx, fxW, fxH, elapsed, current.weights.mosaic);
+        }
       }
 
       rafId = requestAnimationFrame(renderFrame);
@@ -1295,13 +1425,13 @@ export function AtmosphericCanvas({
         style={{ filter: 'blur(18px) saturate(1.12)', transform: 'scale(1.08)' }}
       />
 
-      {/* Layer 1.5: Bundled 16:9 photorealistic backlit artwork (cross themes) with slow cinema drift */}
+      {/* Layer 1.5: Bundled 16:9 photorealistic artwork for ALL themes with smooth GPU cinema drift */}
       <div
         ref={backdropMotionRef}
         className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700 ease-out will-change-transform ${
           activeBackdropUrl && !customMediaUrl ? 'opacity-100' : 'opacity-0'
         }`}
-        style={{ transform: 'scale(1.04)' }}
+        style={{ transform: 'translate3d(0%, 0%, 0) scale(1.05)' }}
       >
         {activeBackdropUrl && (
           <img
@@ -1311,23 +1441,71 @@ export function AtmosphericCanvas({
             referrerPolicy="no-referrer"
             onError={() => setFailedBackdropUrl(activeBackdropUrl)}
             className="h-full w-full object-cover object-center"
+            style={
+              theme.effect === 'cross'
+                ? undefined
+                : {
+                    filter: theme.minimal
+                      ? 'grayscale(0.75) contrast(1.1) brightness(0.42)'
+                      : 'grayscale(0.45) contrast(1.1) brightness(0.88)',
+                    opacity: theme.minimal ? 0.56 : 1,
+                  }
+            }
           />
         )}
+        {/* Palette color grading preserves realistic grain, highlights, haze, and depth */}
+        {activeBackdropUrl && theme.effect !== 'cross' && (
+          <>
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: `linear-gradient(135deg, ${theme.midColor} 0%, ${theme.glowColor} 58%, ${theme.accentColor} 100%)`,
+                mixBlendMode: 'color',
+                opacity: theme.minimal ? 0.55 : 0.86,
+              }}
+            />
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: `radial-gradient(ellipse 78% 70% at 50% 38%, ${theme.accentColor}4d 0%, ${theme.glowColor}30 48%, transparent 82%)`,
+                mixBlendMode: 'soft-light',
+                opacity: theme.minimal ? 0.36 : 0.78,
+              }}
+            />
+          </>
+        )}
+        {/* Soft cinematic breathing light modulation */}
+        <div
+          ref={backdropLightRef}
+          className="pointer-events-none absolute inset-0 transition-opacity duration-700"
+          style={{
+            background: `radial-gradient(ellipse 68% 60% at 50% 34%, ${theme.accentColor}66 0%, ${theme.glowColor}26 45%, transparent 78%)`,
+            mixBlendMode: 'screen',
+            opacity: 0.25,
+          }}
+        />
+        {/* Measured photographic vignette for crisp lyrics readability */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse 74% 72% at 50% 46%, transparent 28%, ${theme.baseColor}${theme.minimal ? 'ee' : 'b8'} 100%)`,
+          }}
+        />
       </div>
 
-      {/* Layer 2: Crisp 60fps generative FX overlay (fog parallax, volumetric rays, particles, aurora, etc.) */}
+      {/* Layer 2: Volumetric drifting smoke overlay for photo backdrops (or fallback FX) */}
       <canvas
         ref={fxCanvasRef}
         className="pointer-events-none absolute inset-0 h-full w-full object-cover"
       />
 
-      {/* Layer 2.5: Subtle optical depth-of-field edge blur for cross themes */}
-      {theme.effect === 'cross' && !customMediaUrl && (
+      {/* Layer 2.5: Subtle optical depth-of-field edge blur for photorealistic backdrops */}
+      {activeBackdropUrl && !customMediaUrl && !theme.minimal && (
         <div
           className="pointer-events-none absolute inset-0 transition-opacity duration-500"
           style={{
-            backdropFilter: isPreview ? 'blur(2px)' : 'blur(6px)',
-            WebkitBackdropFilter: isPreview ? 'blur(2px)' : 'blur(6px)',
+            backdropFilter: isPreview ? 'blur(1.5px)' : 'blur(4.5px)',
+            WebkitBackdropFilter: isPreview ? 'blur(1.5px)' : 'blur(4.5px)',
             maskImage:
               'radial-gradient(ellipse 68% 66% at 50% 42%, transparent 48%, rgba(0,0,0,0.85) 100%)',
             WebkitMaskImage:

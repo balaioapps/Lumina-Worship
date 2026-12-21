@@ -1472,81 +1472,164 @@ export function createArtFromTemplate(
   format: StudioFormat
 ): StudioArt {
   const tpl = STUDIO_TEMPLATES.find((t) => t.id === templateId) ?? STUDIO_TEMPLATES[0];
-  return tpl.build(format);
+  if (format === '16:9' || format === '9:16') {
+    return tpl.build(format);
+  }
+  const baseFormat: StudioFormat = format === '4:5' ? '9:16' : '16:9';
+  const base = tpl.build(baseFormat);
+  const adapted = convertArtFormat(base, format);
+  return {
+    ...adapted,
+    id: base.id,
+    name: base.name,
+  };
 }
 
+const FORMAT_FONT_SCALE: Record<StudioFormat, number> = {
+  '16:9': 1,
+  '1:1': 1.28,
+  '4:5': 1.45,
+  '9:16': 1.75,
+};
+
+const FORMAT_SAFE_BOUNDS: Record<
+  StudioFormat,
+  { minX: number; maxX: number; minY: number; maxY: number }
+> = {
+  '16:9': { minX: 5, maxX: 95, minY: 6, maxY: 94 },
+  '1:1': { minX: 7, maxX: 93, minY: 7, maxY: 93 },
+  '4:5': { minX: 7, maxX: 93, minY: 8, maxY: 92 },
+  '9:16': { minX: 6, maxX: 90, minY: 12, maxY: 69 },
+};
+
 /**
- * Duplicates an art into the opposite aspect ratio (16:9 <-> 9:16),
+ * Duplicates an art into any other aspect ratio (16:9, 9:16, 1:1, 4:5),
  * smartly reflowing coordinates and font sizes into safe margins so the user
  * only needs to polish details.
  */
 export function convertArtFormat(art: StudioArt, targetFormat: StudioFormat): StudioArt {
   const now = Date.now();
-  const goingVertical = targetFormat === '9:16' && art.format === '16:9';
-  const goingHorizontal = targetFormat === '16:9' && art.format === '9:16';
+  if (art.format === targetFormat) {
+    return {
+      ...art,
+      id: makeId('art'),
+      name: `${art.name} (cópia)`,
+      layers: art.layers.map((layer) => ({ ...layer, id: makeId('ly') })),
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
 
-  const ratioScale = goingVertical ? 1.75 : goingHorizontal ? 0.56 : 1;
+  const fromScale = FORMAT_FONT_SCALE[art.format] ?? 1;
+  const toScale = FORMAT_FONT_SCALE[targetFormat] ?? 1;
+  const ratioScale = toScale / fromScale;
+
+  const srcBounds = FORMAT_SAFE_BOUNDS[art.format] ?? FORMAT_SAFE_BOUNDS['16:9'];
+  const dstBounds = FORMAT_SAFE_BOUNDS[targetFormat] ?? FORMAT_SAFE_BOUNDS['16:9'];
+  const srcW = Math.max(10, srcBounds.maxX - srcBounds.minX);
+  const srcH = Math.max(10, srcBounds.maxY - srcBounds.minY);
+  const dstW = dstBounds.maxX - dstBounds.minX;
+  const dstH = dstBounds.maxY - dstBounds.minY;
+
+  const isTargetPortrait = targetFormat === '9:16' || targetFormat === '4:5';
+  const isSourcePortrait = art.format === '9:16' || art.format === '4:5';
+  const crossOrientation = isTargetPortrait !== isSourcePortrait;
+  const srcAspect =
+    art.format === '16:9' ? 16 / 9 : art.format === '9:16' ? 9 / 16 : art.format === '4:5' ? 0.8 : 1;
+  const dstAspect =
+    targetFormat === '16:9' ? 16 / 9 : targetFormat === '9:16' ? 9 / 16 : targetFormat === '4:5' ? 0.8 : 1;
+  const aspectFactor = dstAspect / srcAspect;
 
   const layers: StudioLayer[] = art.layers.map((layer) => {
     const nextFontSize = layer.style.fontSizeCqw
       ? Number(Math.max(1.0, Math.min(20, layer.style.fontSizeCqw * ratioScale)).toFixed(2))
       : undefined;
 
-    if (goingVertical) {
-      const isTicker = layer.kind === 'ticker';
-      if (isTicker) {
-        return {
-          ...layer,
-          id: makeId('ly'),
-          x: 0,
-          y: 88,
-          width: 100,
-          height: 5.5,
-          style: { ...layer.style, fontSizeCqw: nextFontSize },
-        };
-      }
-      const nextWidth = Math.min(88, Math.max(24, layer.width * 1.15));
+    if (layer.kind === 'ticker') {
       return {
         ...layer,
         id: makeId('ly'),
-        x: Math.max(6, Math.min(94 - nextWidth, (100 - nextWidth) / 2)),
-        y: Math.max(8, Math.min(80, layer.y * 0.85 + 8)),
-        width: nextWidth,
-        height: Math.max(4.5, Math.min(44, layer.height * 0.72)),
-        style: {
-          ...layer.style,
-          fontSizeCqw: nextFontSize,
-          textAlign: layer.kind === 'text' || layer.kind === 'badge' ? 'center' : layer.style.textAlign,
-        },
-      };
-    }
-
-    if (goingHorizontal) {
-      const isTicker = layer.kind === 'ticker';
-      if (isTicker) {
-        return {
-          ...layer,
-          id: makeId('ly'),
-          x: 0,
-          y: 90,
-          width: 100,
-          height: 9.5,
-          style: { ...layer.style, fontSizeCqw: nextFontSize },
-        };
-      }
-      const nextWidth = Math.min(84, Math.max(14, layer.width * 0.82));
-      return {
-        ...layer,
-        id: makeId('ly'),
-        x: Math.max(6, Math.min(94 - nextWidth, (100 - nextWidth) / 2)),
-        y: Math.max(8, Math.min(80, layer.y * 0.92)),
-        width: nextWidth,
-        height: Math.max(6, Math.min(76, layer.height * 1.15)),
+        x: 0,
+        y: targetFormat === '9:16' ? 65 : targetFormat === '4:5' ? 91 : targetFormat === '1:1' ? 91 : 90,
+        width: 100,
+        height: targetFormat === '9:16' ? 4.5 : targetFormat === '16:9' ? 9.5 : 7,
         style: { ...layer.style, fontSizeCqw: nextFontSize },
       };
     }
 
-    return { ...layer, id: makeId('ly') };
+    // Preserve full-bleed / nearly full-bleed decorative frames proportionally
+    const isLargeFrame = layer.kind === 'shape' && layer.width >= 76 && layer.height >= 68;
+    if (isLargeFrame) {
+      return {
+        ...layer,
+        id: makeId('ly'),
+        x: dstBounds.minX,
+        y: dstBounds.minY,
+        width: dstW,
+        height: dstH,
+        style: { ...layer.style, fontSizeCqw: nextFontSize },
+      };
+    }
+
+    // Map relative center within safe zone
+    const cxNorm = Math.max(0, Math.min(1, (layer.x + layer.width / 2 - srcBounds.minX) / srcW));
+    const cyNorm = Math.max(0, Math.min(1, (layer.y + layer.height / 2 - srcBounds.minY) / srcH));
+
+    // Preserve intrinsic visual aspect for square/circular/QR/graphic/logo elements
+    const preserveVisualAspect =
+      layer.kind === 'pix-qr' ||
+      layer.kind === 'instagram-qr' ||
+      layer.kind === 'logo' ||
+      layer.kind === 'graphic' ||
+      (layer.kind === 'shape' &&
+        (layer.style.shapeVariant === 'circle' || layer.style.shapeVariant === 'ring'));
+
+    let nextWidth = layer.width;
+    let nextHeight = layer.height;
+
+    if (preserveVisualAspect) {
+      const targetScale = Math.min(1.18, Math.max(0.75, Math.sqrt(toScale / fromScale) * 0.96));
+      nextWidth = Math.max(4, Math.min(dstW * 0.88, layer.width * targetScale));
+      nextHeight = Math.max(4, Math.min(dstH * 0.82, layer.height * aspectFactor * targetScale));
+      // If height got clamped, scale width down proportionally
+      if (layer.height * aspectFactor * targetScale > dstH * 0.82) {
+        const shrink = (dstH * 0.82) / (layer.height * aspectFactor * targetScale);
+        nextWidth = Math.max(4, nextWidth * shrink);
+      }
+    } else if (layer.kind === 'shape' && layer.style.shapeVariant === 'line') {
+      nextWidth = Math.max(6, Math.min(dstW, layer.width * (isTargetPortrait ? 1.1 : 0.9)));
+      nextHeight = Math.max(0.25, Math.min(2, layer.height * (aspectFactor > 1 ? 1.1 : 0.85)));
+    } else {
+      const wScale = crossOrientation ? (isTargetPortrait ? 1.08 : 0.82) : targetFormat === '4:5' ? 0.98 : 0.96;
+      const hScale = crossOrientation ? (isTargetPortrait ? 0.72 : 1.18) : targetFormat === '4:5' ? 1.12 : 1.0;
+      nextWidth = Math.max(12, Math.min(dstW, layer.width * wScale));
+      nextHeight = Math.max(4.5, Math.min(dstH * 0.9, layer.height * hScale));
+    }
+
+    const rawCenterX = dstBounds.minX + cxNorm * dstW;
+    const rawCenterY = dstBounds.minY + cyNorm * dstH;
+    const nextX = Math.max(dstBounds.minX, Math.min(dstBounds.maxX - nextWidth, rawCenterX - nextWidth / 2));
+    const nextY = Math.max(dstBounds.minY, Math.min(dstBounds.maxY - nextHeight, rawCenterY - nextHeight / 2));
+
+    const shouldCenter =
+      crossOrientation &&
+      isTargetPortrait &&
+      (layer.kind === 'text' || layer.kind === 'badge') &&
+      Math.abs(cxNorm - 0.5) < 0.22;
+
+    return {
+      ...layer,
+      id: makeId('ly'),
+      x: Number(nextX.toFixed(2)),
+      y: Number(nextY.toFixed(2)),
+      width: Number(nextWidth.toFixed(2)),
+      height: Number(nextHeight.toFixed(2)),
+      style: {
+        ...layer.style,
+        fontSizeCqw: nextFontSize,
+        textAlign: shouldCenter ? 'center' : layer.style.textAlign,
+      },
+    };
   });
 
   return {

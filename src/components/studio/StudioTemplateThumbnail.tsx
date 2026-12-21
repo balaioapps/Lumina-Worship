@@ -1,0 +1,75 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createArtFromTemplate } from '../../data/studioTemplates';
+import type { StudioArt, StudioFormat } from '../../types/studio';
+import { getStudioFormatMeta } from '../../lib/studioFormats';
+import { StudioArtCanvas } from './StudioArtCanvas';
+
+const templateArtCache = new Map<string, StudioArt>();
+
+function getCachedTemplateArt(templateId: string, format: StudioFormat): StudioArt {
+  const key = `${templateId}:${format}`;
+  const existing = templateArtCache.get(key);
+  if (existing) return existing;
+  const generated = createArtFromTemplate(templateId, format);
+  templateArtCache.set(key, generated);
+  return generated;
+}
+
+interface StudioTemplateThumbnailProps {
+  templateId: string;
+  format: StudioFormat;
+  fallbackBgCss: string;
+}
+
+/**
+ * Lazy-mounted real miniature preview of a Studio template in the exact active aspect ratio
+ * (16:9, 9:16, 1:1, or 4:5) with animations paused for smooth gallery scrolling.
+ */
+export function StudioTemplateThumbnail({
+  templateId,
+  format,
+  fallbackBgCss,
+}: StudioTemplateThumbnailProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(false);
+  const meta = getStudioFormatMeta(format);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '220px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const previewArt = useMemo(
+    () => (visible ? getCachedTemplateArt(templateId, format) : null),
+    [visible, templateId, format]
+  );
+
+  return (
+    <div
+      ref={hostRef}
+      className={`relative w-full overflow-hidden bg-black ${meta.aspectClass}`}
+      style={previewArt ? undefined : { background: fallbackBgCss }}
+    >
+      {previewArt && (
+        <div className="pointer-events-none h-full w-full">
+          <StudioArtCanvas art={previewArt} isPreview disableAnimations />
+        </div>
+      )}
+    </div>
+  );
+}

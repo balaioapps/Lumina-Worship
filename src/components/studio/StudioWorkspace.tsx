@@ -1,31 +1,58 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalSpaceAround,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceAround,
   ArrowDown,
+  ArrowLeft,
+  ArrowLeftRight,
   ArrowUp,
+  BookmarkPlus,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardPaste,
   Copy,
+  Crosshair,
+  Dices,
+  Download,
   Eye,
   EyeOff,
+  FlipHorizontal2,
+  FlipVertical2,
+  Folder,
+  FolderPlus,
   Grid3x3,
+  Group,
   Layers,
   LayoutTemplate,
   Lock,
   Maximize2,
+  Minus,
+  Paintbrush,
   Palette,
   Pause,
+  Pencil,
   Play,
   Plus,
   Redo2,
   Repeat,
   RotateCcw,
+  RotateCw,
+  Ruler,
   Send,
   Shapes,
   Sparkles,
   Trash2,
   Type,
   Undo2,
+  Ungroup,
   Unlock,
   X,
 } from 'lucide-react';
@@ -37,6 +64,40 @@ import {
   createDefaultLayer,
   createGraphicLayer,
 } from '../../data/studioTemplates';
+import {
+  RANDOM_MODE_META,
+  buildRandomTemplateArt,
+  generateRandomArt,
+  randomizeArtStyle,
+  type StudioRandomMode,
+} from '../../lib/studioRandomizer';
+import {
+  applyBrandKitToArt,
+  type BrandKitApplyScope,
+} from '../../lib/studioBrandKit';
+import {
+  STUDIO_FORMAT_ORDER,
+  getStudioFormatMeta,
+} from '../../lib/studioFormats';
+import {
+  createStudioFolder,
+  createUserTemplateFromArt,
+  instantiateArtFromUserTemplate,
+  loadStudioFolders,
+  loadUserTemplates,
+  saveStudioFolders,
+  saveUserTemplates,
+  type StudioFolder,
+  type StudioUserTemplate,
+} from '../../lib/studioLibrary';
+import {
+  addArtPage,
+  deleteArtPage,
+  duplicateArtPage,
+  moveArtPage,
+  selectArtPage,
+  syncActivePage,
+} from '../../lib/studioPages';
 import {
   discardArtDraft,
   discardPlaylistDraft,
@@ -51,14 +112,18 @@ import {
   STUDIO_CATEGORY_LABELS,
   STUDIO_TRANSITION_LABELS,
   type StudioArt,
+  type StudioArtCategory,
   type StudioArtRecord,
   type StudioBackground,
+  type StudioBrandKit,
   type StudioCatalogState,
   type StudioColorPalette,
   type StudioFontFamily,
   type StudioFormat,
   type StudioLayer,
+  type StudioLayerAnim,
   type StudioLayerKind,
+  type StudioLayerStyle,
   type StudioPlaylist,
   type StudioPlaylistRecord,
   type StudioTransition,
@@ -70,8 +135,13 @@ import type {
   PresentationMediaItem,
 } from '../../types/worship';
 import { StudioArtCanvas } from './StudioArtCanvas';
+import { StudioBrandKitPanel } from './StudioBrandKitPanel';
+import { StudioCarouselStrip } from './StudioCarouselStrip';
+import { StudioExportModal } from './StudioExportModal';
 import { StudioGalleryPanel } from './StudioGalleryPanel';
+import type { StudioBackgroundAsset } from '../../data/studioAssetPack';
 import { StudioInspector } from './StudioInspector';
+import { StudioRulersOverlay } from './StudioRulersOverlay';
 
 interface StudioWorkspaceProps {
   catalog: StudioCatalogState;
@@ -85,9 +155,10 @@ interface StudioWorkspaceProps {
   onChangeCatalog: (next: StudioCatalogState) => void;
   onUploadMedia?: (files: FileList) => Promise<void>;
   onClearInitialArt?: () => void;
+  onBackToLumina?: () => void;
 }
 
-type LeftTab = 'templates' | 'arts' | 'backgrounds' | 'text' | 'elements' | 'layers';
+type LeftTab = 'templates' | 'arts' | 'backgrounds' | 'text' | 'elements' | 'brand' | 'layers';
 
 export function StudioWorkspace({
   catalog,
@@ -101,6 +172,7 @@ export function StudioWorkspace({
   onChangeCatalog,
   onUploadMedia,
   onClearInitialArt,
+  onBackToLumina,
 }: StudioWorkspaceProps) {
   const [section, setSection] = useState<'arts' | 'loops'>('arts');
   const [format, setFormat] = useState<StudioFormat>('16:9');
@@ -110,40 +182,130 @@ export function StudioWorkspace({
     initialArtId ?? catalog.arts[0]?.id ?? null
   );
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>([]);
+  const setSelection = useCallback((ids: string[]) => {
+    const unique = Array.from(new Set(ids));
+    setSelectedLayerIds(unique);
+    setSelectedLayerId(unique[unique.length - 1] ?? null);
+  }, []);
+  const clearSelection = useCallback(() => {
+    setSelectedLayerIds([]);
+    setSelectedLayerId(null);
+  }, []);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(
     catalog.playlists[0]?.id ?? null
   );
   const [showSafeZone, setShowSafeZone] = useState(true);
+  const [showRulers, setShowRulers] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
   const [fullscreenPreview, setFullscreenPreview] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [canvasZoom, setCanvasZoom] = useState<'fit' | 0.75 | 1 | 1.5 | 2>('fit');
+
+  // Round 2: Custom User Templates & Folders / Series organizer
+  const [userTemplates, setUserTemplates] = useState<StudioUserTemplate[]>(() => loadUserTemplates());
+  const [folders, setFolders] = useState<StudioFolder[]>(() => loadStudioFolders());
+  const [selectedFolderId, setSelectedFolderId] = useState<'all' | 'none' | string>('all');
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
+  const [renamingFolderName, setRenamingFolderName] = useState('');
+  const [saveTplModal, setSaveTplModal] = useState<{
+    open: boolean;
+    name: string;
+    category: StudioArtCategory;
+  }>({ open: false, name: '', category: 'culto' });
+
+  useEffect(() => {
+    saveUserTemplates(userTemplates);
+  }, [userTemplates]);
+
+  useEffect(() => {
+    saveStudioFolders(folders);
+  }, [folders]);
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const [copiedStyle, setCopiedStyle] = useState<{
+    sourceName: string;
+    style: StudioLayerStyle;
+    anim: StudioLayerAnim;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmUnpublishId, setConfirmUnpublishId] = useState<string | null>(null);
+  const canvasViewportRef = useRef<HTMLElement | null>(null);
+  const panDragRef = useRef<{
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
 
   // Undo / Redo for the active art draft
   const [historyPast, setHistoryPast] = useState<StudioArt[]>([]);
   const [historyFuture, setHistoryFuture] = useState<StudioArt[]>([]);
+
+  // Floating random creation mode (persisted locally)
+  const [randomMode, setRandomMode] = useState<StudioRandomMode>(() => {
+    try {
+      const saved = localStorage.getItem('lumina_studio_random_mode');
+      if (saved === 'style' || saved === 'template' || saved === 'generate') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'style';
+  });
+  const [randomMenuOpen, setRandomMenuOpen] = useState(false);
+  const lastRandomTemplateRef = useRef<string | undefined>(undefined);
+  const randomMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Loop preview player inside Estúdio
   const [loopPreviewIdx, setLoopPreviewIdx] = useState(0);
   const [loopPreviewPlaying, setLoopPreviewPlaying] = useState(true);
   const [loopElapsedMs, setLoopElapsedMs] = useState(0);
 
-  // Drag / resize state
+  // Inline double-click editing, rotation feedback, format converter dropdown & right-click context menu
+  const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
+  const [rotatingAngle, setRotatingAngle] = useState<number | null>(null);
+  const [convertMenuOpen, setConvertMenuOpen] = useState(false);
+  const convertMenuRef = useRef<HTMLDivElement | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    layerId: string;
+  } | null>(null);
+
+  // Drag / resize / rotate / marquee state
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
-    mode: 'move' | 'resize';
+    mode: 'move' | 'resize' | 'rotate' | 'marquee';
     handle?: 'nw' | 'ne' | 'sw' | 'se';
     layerId: string;
+    movedIds: string[];
+    origLayers: Record<string, { x: number; y: number; width: number; height: number }>;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
     origW: number;
     origH: number;
+    centerX?: number;
+    centerY?: number;
+    origAngle?: number;
+    startPointerAngle?: number;
+    additive?: boolean;
+    baseSelectedIds?: string[];
     snapshot: StudioArt;
   } | null>(null);
-  const [snapGuide, setSnapGuide] = useState<{ x?: number; y?: number } | null>(null);
+  const [marqueeRect, setMarqueeRect] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [snapGuide, setSnapGuide] = useState<{
+    xLines: Array<{ pos: number; kind: 'center' | 'safe' | 'layer' }>;
+    yLines: Array<{ pos: number; kind: 'center' | 'safe' | 'layer' }>;
+  } | null>(null);
 
   const flash = useCallback((msg: string) => {
     setToast(msg);
@@ -160,7 +322,7 @@ export function StudioWorkspace({
       setSection('arts');
       setSelectedArtId(found.id);
       setFormat(found.draft.format);
-      setSelectedLayerId(null);
+      clearSelection();
       setHistoryPast([]);
       setHistoryFuture([]);
       setLeftTab('arts');
@@ -185,6 +347,45 @@ export function StudioWorkspace({
     [activeArt, selectedLayerId]
   );
 
+  const selectedLayers = useMemo(() => {
+    if (!activeArt) return [] as StudioLayer[];
+    const idSet = new Set(selectedLayerIds);
+    return activeArt.layers.filter((l) => idSet.has(l.id));
+  }, [activeArt, selectedLayerIds]);
+
+  const selectedUnlockedLayers = useMemo(
+    () => selectedLayers.filter((l) => !l.locked),
+    [selectedLayers]
+  );
+
+  const selectionBounds = useMemo(() => {
+    if (selectedLayers.length === 0) return null;
+    const minX = Math.min(...selectedLayers.map((l) => l.x));
+    const minY = Math.min(...selectedLayers.map((l) => l.y));
+    const maxX = Math.max(...selectedLayers.map((l) => l.x + l.width));
+    const maxY = Math.max(...selectedLayers.map((l) => l.y + l.height));
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  }, [selectedLayers]);
+
+  const selectionHasAnyGroup = useMemo(
+    () => selectedLayers.some((l) => Boolean(l.groupId)),
+    [selectedLayers]
+  );
+
+  const selectionIsSingleGroup = useMemo(() => {
+    if (selectedLayers.length < 2) return false;
+    const gid = selectedLayers[0]?.groupId;
+    return Boolean(gid && selectedLayers.every((l) => l.groupId === gid));
+  }, [selectedLayers]);
+
+  const expandWithGroup = useCallback((art: StudioArt | null, layerId: string): string[] => {
+    if (!art) return [layerId];
+    const target = art.layers.find((l) => l.id === layerId);
+    if (!target) return [layerId];
+    if (!target.groupId) return [layerId];
+    return art.layers.filter((l) => l.groupId === target.groupId).map((l) => l.id);
+  }, []);
+
   const availableImages = useMemo(() => {
     const out: Array<{ id: string; name: string; kind: 'image' | 'video' }> = [];
     for (const m of customMedia) out.push({ id: m.id, name: m.name, kind: m.kind });
@@ -199,7 +400,7 @@ export function StudioWorkspace({
         ...catalog,
         arts: catalog.arts.map((rec) => {
           if (rec.id !== selectedArtId) return rec;
-          const nextDraft = updater(rec.draft);
+          const nextDraft = syncActivePage(updater(rec.draft));
           if (pushHistory) {
             setHistoryPast((p) => [...p.slice(-29), rec.draft]);
             setHistoryFuture([]);
@@ -285,35 +486,130 @@ export function StudioWorkspace({
         return;
       }
 
-      if (section === 'arts' && editMode === 'free' && selectedLayer && !selectedLayer.locked) {
+      if (e.key === ' ' && section === 'arts' && canvasZoom !== 'fit') {
+        setSpaceHeld(true);
+        return;
+      }
+
+      if (section === 'arts' && activeArt && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        const unlockedIds = activeArt.layers.filter((l) => l.visible && !l.locked).map((l) => l.id);
+        setSelection(unlockedIds);
+        setEditMode('free');
+        return;
+      }
+
+      if (section === 'arts' && activeArt && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          // Ungroup
+          const targetIds = new Set(selectedLayerIds);
+          if (targetIds.size === 0) return;
+          const groupIds = new Set(
+            activeArt.layers
+              .filter((l) => targetIds.has(l.id) && l.groupId)
+              .map((l) => l.groupId as string)
+          );
+          if (groupIds.size === 0) return;
+          updateActiveArt((prev) => ({
+            ...prev,
+            layers: prev.layers.map((l) =>
+              l.groupId && groupIds.has(l.groupId) ? { ...l, groupId: undefined } : l
+            ),
+          }));
+          flash('Camadas desagrupadas.');
+        } else {
+          // Group
+          const unlocked = activeArt.layers.filter((l) => selectedLayerIds.includes(l.id) && !l.locked);
+          if (unlocked.length < 2) {
+            flash('Selecione pelo menos 2 camadas desbloqueadas para agrupar.');
+            return;
+          }
+          const newGid = `grp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+          const ids = new Set(unlocked.map((l) => l.id));
+          updateActiveArt((prev) => ({
+            ...prev,
+            layers: prev.layers.map((l) => (ids.has(l.id) ? { ...l, groupId: newGid } : l)),
+          }));
+          flash(`${unlocked.length} camadas agrupadas.`);
+        }
+        return;
+      }
+
+      if (section === 'arts' && editMode === 'free' && selectedUnlockedLayers.length > 0) {
         const step = e.shiftKey ? 2 : 0.5;
+        const idSet = new Set(selectedUnlockedLayers.map((l) => l.id));
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
-          updateLayer(selectedLayer.id, (p) => ({ ...p, x: Math.max(-10, p.x - step) }));
+          updateActiveArt((prev) => ({
+            ...prev,
+            layers: prev.layers.map((p) =>
+              idSet.has(p.id) ? { ...p, x: Number(Math.max(-20, p.x - step).toFixed(2)) } : p
+            ),
+          }));
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
-          updateLayer(selectedLayer.id, (p) => ({ ...p, x: Math.min(98, p.x + step) }));
+          updateActiveArt((prev) => ({
+            ...prev,
+            layers: prev.layers.map((p) =>
+              idSet.has(p.id) ? { ...p, x: Number(Math.min(98, p.x + step).toFixed(2)) } : p
+            ),
+          }));
         } else if (e.key === 'ArrowUp') {
           e.preventDefault();
-          updateLayer(selectedLayer.id, (p) => ({ ...p, y: Math.max(-10, p.y - step) }));
+          updateActiveArt((prev) => ({
+            ...prev,
+            layers: prev.layers.map((p) =>
+              idSet.has(p.id) ? { ...p, y: Number(Math.max(-20, p.y - step).toFixed(2)) } : p
+            ),
+          }));
         } else if (e.key === 'ArrowDown') {
           e.preventDefault();
-          updateLayer(selectedLayer.id, (p) => ({ ...p, y: Math.min(98, p.y + step) }));
+          updateActiveArt((prev) => ({
+            ...prev,
+            layers: prev.layers.map((p) =>
+              idSet.has(p.id) ? { ...p, y: Number(Math.min(98, p.y + step).toFixed(2)) } : p
+            ),
+          }));
         } else if (e.key === 'Delete' || e.key === 'Backspace') {
           e.preventDefault();
           updateActiveArt((prev) => ({
             ...prev,
-            layers: prev.layers.filter((l) => l.id !== selectedLayer.id),
+            layers: prev.layers.filter((l) => !idSet.has(l.id)),
           }));
-          setSelectedLayerId(null);
+          clearSelection();
         }
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ') {
+        setSpaceHeld(false);
+        panDragRef.current = null;
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [editMode, fullscreenPreview, handleRedo, handleUndo, section, selectedLayer, updateActiveArt, updateLayer]);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [
+    activeArt,
+    canvasZoom,
+    clearSelection,
+    editMode,
+    flash,
+    fullscreenPreview,
+    handleRedo,
+    handleUndo,
+    section,
+    selectedLayerIds,
+    selectedUnlockedLayers,
+    setSelection,
+    updateActiveArt,
+  ]);
 
-  // Pointer drag / resize listeners
+  // Pointer drag / resize / marquee listeners with smart magnetic snap guides
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const drag = dragRef.current;
@@ -322,30 +618,130 @@ export function StudioWorkspace({
       const rect = stage.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
 
+      if (drag.mode === 'marquee') {
+        const curX = ((e.clientX - rect.left) / rect.width) * 100;
+        const curY = ((e.clientY - rect.top) / rect.height) * 100;
+        const left = Math.min(drag.origX, curX);
+        const top = Math.min(drag.origY, curY);
+        const width = Math.abs(curX - drag.origX);
+        const height = Math.abs(curY - drag.origY);
+        setMarqueeRect({ left, top, width, height });
+        if (width > 0.6 || height > 0.6) {
+          const hits = drag.snapshot.layers
+            .filter(
+              (l) =>
+                l.visible &&
+                !l.locked &&
+                l.x < left + width &&
+                l.x + l.width > left &&
+                l.y < top + height &&
+                l.y + l.height > top
+            )
+            .map((l) => l.id);
+          const merged = drag.additive ? [...(drag.baseSelectedIds ?? []), ...hits] : hits;
+          setSelection(merged);
+        }
+        return;
+      }
+
       const dxPct = ((e.clientX - drag.startX) / rect.width) * 100;
       const dyPct = ((e.clientY - drag.startY) / rect.height) * 100;
 
       if (drag.mode === 'move') {
-        let nx = drag.origX + dxPct;
-        let ny = drag.origY + dyPct;
-        const centerX = nx + drag.origW / 2;
-        const centerY = ny + drag.origH / 2;
-        const nextSnap: { x?: number; y?: number } = {};
-        if (Math.abs(centerX - 50) < 1.2) {
-          nx = 50 - drag.origW / 2;
-          nextSnap.x = 50;
+        const movedSet = new Set(drag.movedIds);
+        const origItems = drag.movedIds
+          .map((id) => drag.origLayers[id])
+          .filter((v): v is { x: number; y: number; width: number; height: number } => Boolean(v));
+        if (origItems.length === 0) return;
+
+        // Compute combined bounding box of all moved layers
+        const bLeft = Math.min(...origItems.map((it) => it.x)) + dxPct;
+        const bTop = Math.min(...origItems.map((it) => it.y)) + dyPct;
+        const bRight = Math.max(...origItems.map((it) => it.x + it.width)) + dxPct;
+        const bBottom = Math.max(...origItems.map((it) => it.y + it.height)) + dyPct;
+        const bCenterX = (bLeft + bRight) / 2;
+        const bCenterY = (bTop + bBottom) / 2;
+
+        let snapDx = 0;
+        let snapDy = 0;
+        const xLines: Array<{ pos: number; kind: 'center' | 'safe' | 'layer' }> = [];
+        const yLines: Array<{ pos: number; kind: 'center' | 'safe' | 'layer' }> = [];
+
+        if (!e.altKey) {
+          const safe = getStudioFormatMeta(drag.snapshot.format).safeZone;
+          const xTargets: Array<{ pos: number; kind: 'center' | 'safe' | 'layer' }> = [
+            { pos: 50, kind: 'center' },
+            { pos: safe.left, kind: 'safe' },
+            { pos: 100 - safe.right, kind: 'safe' },
+          ];
+          const yTargets: Array<{ pos: number; kind: 'center' | 'safe' | 'layer' }> = [
+            { pos: 50, kind: 'center' },
+            { pos: safe.top, kind: 'safe' },
+            { pos: 100 - safe.bottom, kind: 'safe' },
+          ];
+          for (const g of drag.snapshot.guides ?? []) {
+            if (g.axis === 'x') xTargets.push({ pos: g.pos, kind: 'safe' });
+            else yTargets.push({ pos: g.pos, kind: 'safe' });
+          }
+          for (const other of drag.snapshot.layers) {
+            if (!other.visible || movedSet.has(other.id)) continue;
+            xTargets.push(
+              { pos: other.x, kind: 'layer' },
+              { pos: other.x + other.width / 2, kind: 'layer' },
+              { pos: other.x + other.width, kind: 'layer' }
+            );
+            yTargets.push(
+              { pos: other.y, kind: 'layer' },
+              { pos: other.y + other.height / 2, kind: 'layer' },
+              { pos: other.y + other.height, kind: 'layer' }
+            );
+          }
+
+          const THRESHOLD = 1.05;
+          let bestXDist = THRESHOLD;
+          let bestXTarget: { pos: number; kind: 'center' | 'safe' | 'layer' } | null = null;
+          for (const src of [bLeft, bCenterX, bRight]) {
+            for (const tgt of xTargets) {
+              const d = Math.abs(src - tgt.pos);
+              if (d < bestXDist) {
+                bestXDist = d;
+                snapDx = tgt.pos - src;
+                bestXTarget = tgt;
+              }
+            }
+          }
+          if (bestXTarget) xLines.push(bestXTarget);
+
+          let bestYDist = THRESHOLD;
+          let bestYTarget: { pos: number; kind: 'center' | 'safe' | 'layer' } | null = null;
+          for (const src of [bTop, bCenterY, bBottom]) {
+            for (const tgt of yTargets) {
+              const d = Math.abs(src - tgt.pos);
+              if (d < bestYDist) {
+                bestYDist = d;
+                snapDy = tgt.pos - src;
+                bestYTarget = tgt;
+              }
+            }
+          }
+          if (bestYTarget) yLines.push(bestYTarget);
         }
-        if (Math.abs(centerY - 50) < 1.2) {
-          ny = 50 - drag.origH / 2;
-          nextSnap.y = 50;
-        }
-        setSnapGuide(nextSnap.x || nextSnap.y ? nextSnap : null);
-        updateLayer(
-          drag.layerId,
-          (p) => ({
-            ...p,
-            x: Number(Math.max(-20, Math.min(98, nx)).toFixed(2)),
-            y: Number(Math.max(-20, Math.min(98, ny)).toFixed(2)),
+
+        setSnapGuide(xLines.length > 0 || yLines.length > 0 ? { xLines, yLines } : null);
+        const totalDx = dxPct + snapDx;
+        const totalDy = dyPct + snapDy;
+        updateActiveArt(
+          (prev) => ({
+            ...prev,
+            layers: prev.layers.map((p) => {
+              const orig = drag.origLayers[p.id];
+              if (!orig || !movedSet.has(p.id)) return p;
+              return {
+                ...p,
+                x: Number(Math.max(-20, Math.min(98, orig.x + totalDx)).toFixed(2)),
+                y: Number(Math.max(-20, Math.min(98, orig.y + totalDy)).toFixed(2)),
+              };
+            }),
           }),
           false
         );
@@ -377,14 +773,46 @@ export function StudioWorkspace({
           }),
           false
         );
+      } else if (
+        drag.mode === 'rotate' &&
+        typeof drag.centerX === 'number' &&
+        typeof drag.centerY === 'number' &&
+        typeof drag.startPointerAngle === 'number'
+      ) {
+        const curPointerAngle =
+          (Math.atan2(e.clientY - drag.centerY, e.clientX - drag.centerX) * 180) / Math.PI;
+        let nextDeg = (drag.origAngle ?? 0) + (curPointerAngle - drag.startPointerAngle);
+        while (nextDeg > 180) nextDeg -= 360;
+        while (nextDeg <= -180) nextDeg += 360;
+        if (e.shiftKey) {
+          nextDeg = Math.round(nextDeg / 15) * 15;
+        } else {
+          nextDeg = Math.round(nextDeg);
+        }
+        setRotatingAngle(nextDeg);
+        updateLayer(
+          drag.layerId,
+          (p) => ({
+            ...p,
+            rotation: nextDeg,
+          }),
+          false
+        );
       }
     };
 
     const onUp = () => {
       const drag = dragRef.current;
       if (!drag) return;
-      setHistoryPast((p) => [...p.slice(-29), drag.snapshot]);
-      setHistoryFuture([]);
+      if (drag.mode === 'marquee') {
+        setMarqueeRect(null);
+      } else {
+        setHistoryPast((p) => [...p.slice(-29), drag.snapshot]);
+        setHistoryFuture([]);
+      }
+      if (drag.mode === 'rotate') {
+        setRotatingAngle(null);
+      }
       dragRef.current = null;
       setSnapGuide(null);
     };
@@ -395,7 +823,7 @@ export function StudioWorkspace({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
-  }, [updateLayer]);
+  }, [setSelection, updateActiveArt, updateLayer]);
 
   const startDrag = (
     e: React.PointerEvent,
@@ -403,13 +831,46 @@ export function StudioWorkspace({
     mode: 'move' | 'resize',
     handle?: 'nw' | 'ne' | 'sw' | 'se'
   ) => {
-    if (editMode !== 'free' || layer.locked || !activeArt) return;
+    if (editMode !== 'free' || !activeArt) return;
     e.stopPropagation();
-    setSelectedLayerId(layer.id);
+
+    const groupIds = expandWithGroup(activeArt, layer.id);
+    let nextSelectedIds: string[];
+    if (e.shiftKey) {
+      const currentlySelected = selectedLayerIds.includes(layer.id);
+      if (currentlySelected) {
+        nextSelectedIds = selectedLayerIds.filter((id) => !groupIds.includes(id));
+      } else {
+        nextSelectedIds = Array.from(new Set([...selectedLayerIds, ...groupIds]));
+      }
+      setSelection(nextSelectedIds);
+      if (mode === 'move' && currentlySelected) return;
+    } else if (selectedLayerIds.includes(layer.id) && mode === 'move') {
+      nextSelectedIds = selectedLayerIds;
+    } else {
+      nextSelectedIds = groupIds;
+      setSelection(nextSelectedIds);
+    }
+
+    if (layer.locked) return;
+    const movedIds =
+      mode === 'resize'
+        ? [layer.id]
+        : activeArt.layers
+            .filter((l) => nextSelectedIds.includes(l.id) && !l.locked)
+            .map((l) => l.id);
+    const origLayers: Record<string, { x: number; y: number; width: number; height: number }> = {};
+    for (const l of activeArt.layers) {
+      if (movedIds.includes(l.id)) {
+        origLayers[l.id] = { x: l.x, y: l.y, width: l.width, height: l.height };
+      }
+    }
     dragRef.current = {
       mode,
       handle,
       layerId: layer.id,
+      movedIds,
+      origLayers,
       startX: e.clientX,
       startY: e.clientY,
       origX: layer.x,
@@ -418,6 +879,149 @@ export function StudioWorkspace({
       origH: layer.height,
       snapshot: activeArt,
     };
+  };
+
+  const startRotate = (e: React.PointerEvent, layer: StudioLayer) => {
+    if (editMode !== 'free' || !activeArt || layer.locked) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const stage = stageRef.current;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const centerX = rect.left + ((layer.x + layer.width / 2) / 100) * rect.width;
+    const centerY = rect.top + ((layer.y + layer.height / 2) / 100) * rect.height;
+    const startPointerAngle =
+      (Math.atan2(e.clientY - centerY, e.clientX - centerX) * 180) / Math.PI;
+    setSelection([layer.id]);
+    setRotatingAngle(Math.round(layer.rotation || 0));
+    dragRef.current = {
+      mode: 'rotate',
+      layerId: layer.id,
+      movedIds: [layer.id],
+      origLayers: { [layer.id]: { x: layer.x, y: layer.y, width: layer.width, height: layer.height } },
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: layer.x,
+      origY: layer.y,
+      origW: layer.width,
+      origH: layer.height,
+      centerX,
+      centerY,
+      origAngle: layer.rotation || 0,
+      startPointerAngle,
+      snapshot: activeArt,
+    };
+  };
+
+  const handleFinishInlineEdit = useCallback(
+    (layerId: string, nextText: string) => {
+      setEditingLayerId(null);
+      const current = activeArt?.layers.find((l) => l.id === layerId);
+      if (!current || (current.text ?? '') === nextText) return;
+      updateLayer(layerId, (p) => ({ ...p, text: nextText }));
+    },
+    [activeArt, updateLayer]
+  );
+
+  const handleLayerContextMenu = (e: React.MouseEvent, layer: StudioLayer) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!selectedLayerIds.includes(layer.id)) {
+      setSelection(activeArt ? expandWithGroup(activeArt, layer.id) : [layer.id]);
+    }
+    const menuW = 224;
+    const menuH = 420;
+    const x = Math.min(window.innerWidth - menuW - 10, Math.max(8, e.clientX));
+    const y = Math.min(window.innerHeight - menuH - 10, Math.max(8, e.clientY));
+    setContextMenu({ x, y, layerId: layer.id });
+  };
+
+  const handleMoveLayerEdge = (layerId: string, edge: 'front' | 'back') => {
+    updateActiveArt((prev) => {
+      const sorted = [...prev.layers].sort((a, b) => a.zIndex - b.zIndex);
+      const idx = sorted.findIndex((l) => l.id === layerId);
+      if (idx === -1) return prev;
+      const [item] = sorted.splice(idx, 1);
+      if (edge === 'front') sorted.push(item);
+      else sorted.unshift(item);
+      return {
+        ...prev,
+        layers: sorted.map((l, i) => ({ ...l, zIndex: i + 1 })),
+      };
+    });
+  };
+
+  const handleApplyBrandKit = (kit: StudioBrandKit, scope: BrandKitApplyScope) => {
+    if (!activeArt) return;
+    updateActiveArt((prev) => applyBrandKitToArt(prev, kit, scope));
+    flash(
+      scope === 'all'
+        ? `Kit de marca "${kit.brandName}" aplicado!`
+        : scope === 'colors'
+          ? 'Cores da marca aplicadas na arte!'
+          : 'Fontes da marca aplicadas na arte!'
+    );
+  };
+
+  const handleInsertBrandLogo = () => {
+    if (!activeArt) return;
+    const maxZ = Math.max(0, ...activeArt.layers.map((l) => l.zIndex));
+    const logoLayer = createDefaultLayer('logo', activeArt.format, maxZ + 1);
+    updateActiveArt((prev) => ({
+      ...prev,
+      layers: [...prev.layers, logoLayer],
+    }));
+    setSelection([logoLayer.id]);
+    flash('Logo da igreja adicionada à arte!');
+  };
+
+  useEffect(() => {
+    if (!contextMenu && !convertMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (contextMenu) setContextMenu(null);
+      if (convertMenuOpen && convertMenuRef.current && !convertMenuRef.current.contains(e.target as Node)) {
+        setConvertMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setContextMenu(null);
+        setConvertMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenu, convertMenuOpen]);
+
+  const startMarquee = (e: React.PointerEvent) => {
+    if (editMode !== 'free' || !activeArt || spaceHeld) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const origX = ((e.clientX - rect.left) / rect.width) * 100;
+    const origY = ((e.clientY - rect.top) / rect.height) * 100;
+    if (!e.shiftKey) clearSelection();
+    dragRef.current = {
+      mode: 'marquee',
+      layerId: '',
+      movedIds: [],
+      origLayers: {},
+      startX: e.clientX,
+      startY: e.clientY,
+      origX,
+      origY,
+      origW: 0,
+      origH: 0,
+      additive: e.shiftKey,
+      baseSelectedIds: e.shiftKey ? [...selectedLayerIds] : [],
+      snapshot: activeArt,
+    };
+    setMarqueeRect({ left: origX, top: origY, width: 0, height: 0 });
   };
 
   // Loop preview timer
@@ -455,12 +1059,128 @@ export function StudioWorkspace({
       arts: [record, ...catalog.arts],
     });
     setSelectedArtId(record.id);
-    setSelectedLayerId(null);
+    clearSelection();
     setHistoryPast([]);
     setHistoryFuture([]);
     setReplayKey((k) => k + 1);
     setLeftTab('arts');
     flash(`Rascunho "${art.name}" criado.`);
+  };
+
+  useEffect(() => {
+    if (!randomMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (randomMenuRef.current && !randomMenuRef.current.contains(e.target as Node)) {
+        setRandomMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRandomMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [randomMenuOpen]);
+
+  const handleSelectRandomMode = (mode: StudioRandomMode) => {
+    setRandomMode(mode);
+    setRandomMenuOpen(false);
+    try {
+      localStorage.setItem('lumina_studio_random_mode', mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleRandomAction = (modeOverride?: StudioRandomMode) => {
+    const mode = modeOverride ?? randomMode;
+    if (modeOverride) handleSelectRandomMode(modeOverride);
+
+    if (mode === 'style') {
+      if (!activeArt) {
+        // Fallback to generating a fresh art if canvas is empty
+        const { art, layoutName } = generateRandomArt(format);
+        const record: StudioArtRecord = {
+          id: art.id,
+          draft: art,
+          published: null,
+          publishedAt: null,
+          updatedAt: Date.now(),
+        };
+        onChangeCatalog({ ...catalog, arts: [record, ...catalog.arts] });
+        setSelectedArtId(record.id);
+        clearSelection();
+        setHistoryPast([]);
+        setHistoryFuture([]);
+        setReplayKey((k) => k + 1);
+        flash(`Arte nova gerada (${layoutName}).`);
+        return;
+      }
+      const { art: nextArt, paletteName, pairingName, bgLabel } = randomizeArtStyle(activeArt);
+      updateActiveArt(() => nextArt, true);
+      setReplayKey((k) => k + 1);
+      flash(`Novo estilo: ${bgLabel} · ${paletteName} · ${pairingName}.`);
+      return;
+    }
+
+    if (mode === 'template') {
+      const { art: nextArt, templateName } = buildRandomTemplateArt(format, {
+        preserveId: activeArtRecord?.id,
+        currentTemplateId: lastRandomTemplateRef.current,
+      });
+      const matched = STUDIO_TEMPLATES.find((t) => t.name === templateName);
+      if (matched) lastRandomTemplateRef.current = matched.id;
+
+      if (activeArtRecord) {
+        updateActiveArt(() => nextArt, true);
+        clearSelection();
+        setReplayKey((k) => k + 1);
+        flash(`Modelo sorteado: "${templateName}".`);
+      } else {
+        const record: StudioArtRecord = {
+          id: nextArt.id,
+          draft: nextArt,
+          published: null,
+          publishedAt: null,
+          updatedAt: Date.now(),
+        };
+        onChangeCatalog({ ...catalog, arts: [record, ...catalog.arts] });
+        setSelectedArtId(record.id);
+        clearSelection();
+        setHistoryPast([]);
+        setHistoryFuture([]);
+        setReplayKey((k) => k + 1);
+        flash(`Modelo sorteado: "${templateName}".`);
+      }
+      return;
+    }
+
+    // mode === 'generate'
+    const { art: generated, layoutName } = generateRandomArt(format, activeArtRecord?.id);
+    if (activeArtRecord) {
+      updateActiveArt(() => generated, true);
+      clearSelection();
+      setReplayKey((k) => k + 1);
+      flash(`Arte gerada (${layoutName}).`);
+    } else {
+      const record: StudioArtRecord = {
+        id: generated.id,
+        draft: generated,
+        published: null,
+        publishedAt: null,
+        updatedAt: Date.now(),
+      };
+      onChangeCatalog({ ...catalog, arts: [record, ...catalog.arts] });
+      setSelectedArtId(record.id);
+      clearSelection();
+      setHistoryPast([]);
+      setHistoryFuture([]);
+      setReplayKey((k) => k + 1);
+      flash(`Arte gerada (${layoutName}).`);
+    }
   };
 
   const handleDuplicateArt = (rec: StudioArtRecord, targetFormat?: StudioFormat) => {
@@ -488,7 +1208,7 @@ export function StudioWorkspace({
     });
     setFormat(fmt);
     setSelectedArtId(nextRec.id);
-    setSelectedLayerId(null);
+    clearSelection();
     setHistoryPast([]);
     setHistoryFuture([]);
     flash(
@@ -507,7 +1227,7 @@ export function StudioWorkspace({
     flash(
       wasPublished
         ? `"${rec.draft.name}" atualizada no programa!`
-        : `"${rec.draft.name}" disponibilizada em ${rec.draft.format === '9:16' ? 'Live Instagram' : 'Mídia & Telas'}!`
+        : `"${rec.draft.name}" disponibilizada em ${rec.draft.format === '16:9' ? 'Mídia & Telas' : 'Live & Social Instagram'}!`
     );
   };
 
@@ -543,7 +1263,7 @@ export function StudioWorkspace({
     setConfirmDeleteId(null);
     if (selectedArtId === id) {
       setSelectedArtId(remaining[0]?.id ?? null);
-      setSelectedLayerId(null);
+      clearSelection();
     }
     flash('Arte excluída.');
   };
@@ -556,7 +1276,7 @@ export function StudioWorkspace({
     const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
     const layer = createDefaultLayer(kind, activeArt.format, maxZ + 1);
     updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, layer] }));
-    setSelectedLayerId(layer.id);
+    setSelection([layer.id]);
     setEditMode('free');
   };
 
@@ -568,9 +1288,39 @@ export function StudioWorkspace({
     const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
     const layer = createGraphicLayer(graphicId, activeArt.format, maxZ + 1, activeArt.accentColor);
     updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, layer] }));
-    setSelectedLayerId(layer.id);
+    setSelection([layer.id]);
     setEditMode('free');
     flash(`Vetor "${layer.name}" adicionado.`);
+  };
+
+  const handleAddAssetLayer = (asset: StudioBackgroundAsset) => {
+    if (!activeArt) {
+      flash('Crie ou escolha uma arte primeiro.');
+      return;
+    }
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const base = createDefaultLayer('image', activeArt.format, maxZ + 1);
+    const layerW = asset.ratio === '16:9' ? 56 : asset.ratio === '9:16' ? 36 : 44;
+    const layerH = asset.ratio === '16:9' ? 40 : asset.ratio === '9:16' ? 54 : 46;
+    const layer = {
+      ...base,
+      name: asset.name,
+      mediaId: asset.mediaId,
+      mediaKind: 'image' as const,
+      width: layerW,
+      height: layerH,
+      x: Math.round((100 - layerW) / 2),
+      y: Math.round((100 - layerH) / 2),
+      style: {
+        ...base.style,
+        mediaFit: 'cover' as const,
+        borderRadius: 16,
+      },
+    };
+    updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, layer] }));
+    setSelection([layer.id]);
+    setEditMode('free');
+    flash(`Imagem "${asset.name}" inserida como camada.`);
   };
 
   const handleUpdateBackground = (patch: Partial<StudioBackground>) => {
@@ -694,7 +1444,7 @@ export function StudioWorkspace({
       style: { ...base.style, ...preset.style },
     };
     updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, created] }));
-    setSelectedLayerId(created.id);
+    setSelection([created.id]);
     setEditMode('free');
     flash(`Texto "${preset.name}" adicionado ao palco.`);
   };
@@ -755,7 +1505,7 @@ export function StudioWorkspace({
       zIndex: maxZ + 1,
     };
     updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, copy] }));
-    setSelectedLayerId(copy.id);
+    setSelection([copy.id]);
   };
 
   const handleDeleteLayer = (layerId: string) => {
@@ -763,7 +1513,7 @@ export function StudioWorkspace({
       ...prev,
       layers: prev.layers.filter((l) => l.id !== layerId),
     }));
-    if (selectedLayerId === layerId) setSelectedLayerId(null);
+    setSelection(selectedLayerIds.filter((id) => id !== layerId));
   };
 
   const handleMoveLayerZ = (layerId: string, dir: 'up' | 'down') => {
@@ -778,6 +1528,354 @@ export function StudioWorkspace({
         ...prev,
         layers: sorted.map((l, i) => ({ ...l, zIndex: i + 1 })),
       };
+    });
+  };
+
+  const handleAlignSelectedLayer = (
+    mode: 'left' | 'center-x' | 'right' | 'top' | 'center-y' | 'bottom' | 'center-both'
+  ) => {
+    if (!activeArt || selectedUnlockedLayers.length === 0) return;
+    const safe = getStudioFormatMeta(activeArt.format).safeZone;
+    const marginX = safe.left;
+    const marginRight = safe.right;
+    const marginTop = safe.top;
+    const marginBottom = safe.bottom;
+    const isVert = activeArt.format === '9:16';
+
+    const minX = Math.min(...selectedUnlockedLayers.map((l) => l.x));
+    const minY = Math.min(...selectedUnlockedLayers.map((l) => l.y));
+    const maxX = Math.max(...selectedUnlockedLayers.map((l) => l.x + l.width));
+    const maxY = Math.max(...selectedUnlockedLayers.map((l) => l.y + l.height));
+    const bw = maxX - minX;
+    const bh = maxY - minY;
+
+    let dx = 0;
+    let dy = 0;
+    if (mode === 'left') dx = marginX - minX;
+    if (mode === 'center-x' || mode === 'center-both') dx = (100 - bw) / 2 - minX;
+    if (mode === 'right') dx = 100 - marginRight - bw - minX;
+    if (mode === 'top') dy = marginTop - minY;
+    if (mode === 'center-y' || mode === 'center-both') {
+      dy = (isVert ? (marginTop + (100 - marginBottom) - bh) / 2 : (100 - bh) / 2) - minY;
+    }
+    if (mode === 'bottom') dy = 100 - marginBottom - bh - minY;
+
+    const idSet = new Set(selectedUnlockedLayers.map((l) => l.id));
+    updateActiveArt((prev) => ({
+      ...prev,
+      layers: prev.layers.map((p) =>
+        idSet.has(p.id)
+          ? {
+              ...p,
+              x: Number((p.x + dx).toFixed(2)),
+              y: Number((p.y + dy).toFixed(2)),
+            }
+          : p
+      ),
+    }));
+  };
+
+  const handleGroupSelected = () => {
+    if (!activeArt || selectedUnlockedLayers.length < 2) {
+      flash('Selecione pelo menos 2 camadas desbloqueadas para agrupar.');
+      return;
+    }
+    const gid = `grp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const idSet = new Set(selectedUnlockedLayers.map((l) => l.id));
+    updateActiveArt((prev) => ({
+      ...prev,
+      layers: prev.layers.map((l) => (idSet.has(l.id) ? { ...l, groupId: gid } : l)),
+    }));
+    flash(`${selectedUnlockedLayers.length} camadas agrupadas.`);
+  };
+
+  const handleDistributeSelected = (axis: 'x' | 'y') => {
+    if (!activeArt || selectedUnlockedLayers.length < 3) return;
+    const sorted = [...selectedUnlockedLayers].sort((a, b) =>
+      axis === 'x' ? a.x - b.x : a.y - b.y
+    );
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const totalSize = sorted.reduce(
+      (sum, l) => sum + (axis === 'x' ? l.width : l.height),
+      0
+    );
+    const span =
+      axis === 'x'
+        ? last.x + last.width - first.x
+        : last.y + last.height - first.y;
+    const gap = (span - totalSize) / (sorted.length - 1);
+
+    const nextPos = new Map<string, number>();
+    let cursor = axis === 'x' ? first.x : first.y;
+    for (const l of sorted) {
+      nextPos.set(l.id, Number(cursor.toFixed(2)));
+      cursor += (axis === 'x' ? l.width : l.height) + gap;
+    }
+
+    updateActiveArt((prev) => ({
+      ...prev,
+      layers: prev.layers.map((l) => {
+        const pos = nextPos.get(l.id);
+        if (pos === undefined) return l;
+        return axis === 'x' ? { ...l, x: pos } : { ...l, y: pos };
+      }),
+    }));
+    flash(axis === 'x' ? 'Camadas distribuídas na horizontal.' : 'Camadas distribuídas na vertical.');
+  };
+
+  // Guides handlers
+  const handleAddGuide = useCallback(
+    (axis: 'x' | 'y', pos: number) => {
+      updateActiveArt((prev) => ({
+        ...prev,
+        guides: [
+          ...(prev.guides ?? []),
+          { id: `gd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`, axis, pos },
+        ],
+      }));
+    },
+    [updateActiveArt]
+  );
+
+  const handleUpdateGuide = useCallback(
+    (id: string, pos: number) => {
+      updateActiveArt(
+        (prev) => ({
+          ...prev,
+          guides: (prev.guides ?? []).map((g) => (g.id === id ? { ...g, pos } : g)),
+        }),
+        false
+      );
+    },
+    [updateActiveArt]
+  );
+
+  const handleRemoveGuide = useCallback(
+    (id: string) => {
+      updateActiveArt((prev) => ({
+        ...prev,
+        guides: (prev.guides ?? []).filter((g) => g.id !== id),
+      }));
+    },
+    [updateActiveArt]
+  );
+
+  const handleClearGuides = useCallback(() => {
+    updateActiveArt((prev) => ({ ...prev, guides: [] }));
+    flash('Guias removidas.');
+  }, [flash, updateActiveArt]);
+
+  // Carousel page handlers
+  const handleSelectPage = (pageId: string) => {
+    clearSelection();
+    setEditingLayerId(null);
+    updateActiveArt((prev) => selectArtPage(prev, pageId), false);
+  };
+
+  const handleAddPage = () => {
+    clearSelection();
+    setEditingLayerId(null);
+    updateActiveArt((prev) => addArtPage(prev));
+    flash('Nova página adicionada ao carrossel.');
+  };
+
+  const handleDuplicatePage = (pageId: string) => {
+    clearSelection();
+    setEditingLayerId(null);
+    updateActiveArt((prev) => duplicateArtPage(prev, pageId));
+    flash('Slide duplicado.');
+  };
+
+  const handleMovePage = (pageId: string, dir: 'left' | 'right') => {
+    updateActiveArt((prev) => moveArtPage(prev, pageId, dir));
+  };
+
+  const handleDeletePage = (pageId: string) => {
+    clearSelection();
+    setEditingLayerId(null);
+    updateActiveArt((prev) => deleteArtPage(prev, pageId));
+    flash('Slide excluído.');
+  };
+
+  // Custom templates & folders handlers
+  const openSaveTemplateModal = () => {
+    if (!activeArt) return;
+    setSaveTplModal({
+      open: true,
+      name: `${activeArt.name} (Modelo)`,
+      category: activeArt.category,
+    });
+  };
+
+  const handleConfirmSaveTemplate = () => {
+    if (!activeArt) return;
+    const tpl = createUserTemplateFromArt(activeArt, saveTplModal.name, saveTplModal.category);
+    setUserTemplates((prev) => [tpl, ...prev]);
+    setSaveTplModal((p) => ({ ...p, open: false }));
+    flash(`Modelo "${tpl.name}" salvo em Meus modelos!`);
+  };
+
+  const handleCreateFromUserTemplate = (tpl: StudioUserTemplate) => {
+    const art = instantiateArtFromUserTemplate(tpl);
+    const record: StudioArtRecord = {
+      id: art.id,
+      draft: art,
+      published: null,
+      publishedAt: null,
+      updatedAt: Date.now(),
+    };
+    onChangeCatalog({
+      ...catalog,
+      arts: [record, ...catalog.arts],
+    });
+    setFormat(art.format);
+    setSelectedArtId(art.id);
+    clearSelection();
+    setHistoryPast([]);
+    setHistoryFuture([]);
+    setLeftTab('arts');
+    flash(`Arte criada a partir de "${tpl.name}"!`);
+  };
+
+  const handleDeleteUserTemplate = (tplId: string) => {
+    setUserTemplates((prev) => prev.filter((t) => t.id !== tplId));
+    flash('Modelo salvo removido.');
+  };
+
+  const handleCreateFolder = () => {
+    const clean = newFolderName.trim();
+    if (!clean) return;
+    const fld = createStudioFolder(clean);
+    setFolders((prev) => [...prev, fld]);
+    setNewFolderName('');
+    setNewFolderOpen(false);
+    setSelectedFolderId(fld.id);
+    flash(`Pasta "${fld.name}" criada.`);
+  };
+
+  const handleRenameFolder = (id: string) => {
+    const clean = renamingFolderName.trim();
+    if (!clean) {
+      setRenamingFolderId(null);
+      return;
+    }
+    setFolders((prev) => prev.map((f) => (f.id === id ? { ...f, name: clean } : f)));
+    setRenamingFolderId(null);
+    flash('Pasta renomeada.');
+  };
+
+  const handleDeleteFolder = (id: string) => {
+    setFolders((prev) => prev.filter((f) => f.id !== id));
+    if (selectedFolderId === id) setSelectedFolderId('all');
+    onChangeCatalog({
+      ...catalog,
+      arts: catalog.arts.map((r) =>
+        r.draft.folderId === id ? { ...r, draft: { ...r.draft, folderId: null } } : r
+      ),
+    });
+    flash('Pasta excluída. As artes foram mantidas em "Sem pasta".');
+  };
+
+  const handleAssignArtFolder = (artId: string, folderId: string | null) => {
+    onChangeCatalog({
+      ...catalog,
+      arts: catalog.arts.map((r) =>
+        r.id === artId
+          ? { ...r, draft: { ...r.draft, folderId }, updatedAt: Date.now() }
+          : r
+      ),
+    });
+  };
+
+  const handleUngroupSelected = () => {
+    if (!activeArt || selectedLayers.length === 0) return;
+    const gids = new Set(
+      selectedLayers.filter((l) => l.groupId).map((l) => l.groupId as string)
+    );
+    if (gids.size === 0) return;
+    updateActiveArt((prev) => ({
+      ...prev,
+      layers: prev.layers.map((l) =>
+        l.groupId && gids.has(l.groupId) ? { ...l, groupId: undefined } : l
+      ),
+    }));
+    flash('Camadas desagrupadas.');
+  };
+
+  const handleDuplicateSelectedLayers = () => {
+    if (!activeArt || selectedLayers.length === 0) return;
+    const now = Date.now().toString(36);
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const groupMap = new Map<string, string>();
+    const clones: StudioLayer[] = selectedLayers.map((l, idx) => {
+      let nextGid: string | undefined;
+      if (l.groupId) {
+        if (!groupMap.has(l.groupId)) {
+          groupMap.set(l.groupId, `grp-${now}-${idx}`);
+        }
+        nextGid = groupMap.get(l.groupId);
+      }
+      return {
+        ...JSON.parse(JSON.stringify(l)),
+        id: `ly-${now}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        groupId: nextGid,
+        name: `${l.name} (cópia)`,
+        x: Math.min(92, Number((l.x + 2.5).toFixed(2))),
+        y: Math.min(92, Number((l.y + 2.5).toFixed(2))),
+        zIndex: maxZ + idx + 1,
+      };
+    });
+    updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, ...clones] }));
+    setSelection(clones.map((c) => c.id));
+    flash(`${clones.length} ${clones.length === 1 ? 'camada duplicada' : 'camadas duplicadas'}.`);
+  };
+
+  const handleDeleteSelectedLayers = () => {
+    if (!activeArt || selectedUnlockedLayers.length === 0) return;
+    const idSet = new Set(selectedUnlockedLayers.map((l) => l.id));
+    updateActiveArt((prev) => ({
+      ...prev,
+      layers: prev.layers.filter((l) => !idSet.has(l.id)),
+    }));
+    clearSelection();
+    flash(`${idSet.size} ${idSet.size === 1 ? 'camada excluída' : 'camadas excluídas'}.`);
+  };
+
+  const handleCopyLayerStyle = () => {
+    if (!selectedLayer) return;
+    setCopiedStyle({
+      sourceName: selectedLayer.name,
+      style: JSON.parse(JSON.stringify(selectedLayer.style)) as StudioLayerStyle,
+      anim: JSON.parse(JSON.stringify(selectedLayer.anim)) as StudioLayerAnim,
+    });
+    flash(`Estilo copiado de "${selectedLayer.name}".`);
+  };
+
+  const handlePasteLayerStyle = () => {
+    if (!selectedLayer || !copiedStyle) return;
+    if (selectedLayer.locked) {
+      flash('Desbloqueie a camada antes de colar o estilo.');
+      return;
+    }
+    updateLayer(selectedLayer.id, (p) => ({
+      ...p,
+      style: {
+        ...p.style,
+        ...JSON.parse(JSON.stringify(copiedStyle.style)),
+      },
+      anim: JSON.parse(JSON.stringify(copiedStyle.anim)) as StudioLayerAnim,
+    }));
+    flash(`Estilo colado em "${selectedLayer.name}".`);
+  };
+
+  const ZOOM_STEPS: Array<'fit' | 0.75 | 1 | 1.5 | 2> = ['fit', 0.75, 1, 1.5, 2];
+  const stepZoom = (delta: 1 | -1) => {
+    setCanvasZoom((curr) => {
+      const idx = ZOOM_STEPS.indexOf(curr);
+      const safeIdx = idx === -1 ? 0 : idx;
+      const nextIdx = Math.max(0, Math.min(ZOOM_STEPS.length - 1, safeIdx + delta));
+      return ZOOM_STEPS[nextIdx];
     });
   };
 
@@ -846,8 +1944,14 @@ export function StudioWorkspace({
   const plIsPublished = Boolean(activePlaylistRecord?.published);
 
   const filteredArts = useMemo(
-    () => catalog.arts.filter((r) => r.draft.format === format),
-    [catalog.arts, format]
+    () =>
+      catalog.arts.filter((r) => {
+        if (r.draft.format !== format) return false;
+        if (selectedFolderId === 'none') return !r.draft.folderId;
+        if (selectedFolderId !== 'all') return r.draft.folderId === selectedFolderId;
+        return true;
+      }),
+    [catalog.arts, format, selectedFolderId]
   );
 
   const loopPreviewCurrentItem =
@@ -865,6 +1969,17 @@ export function StudioWorkspace({
       {/* Top Studio Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border bg-studio-rail px-4 py-2.5">
         <div className="flex items-center gap-3">
+          {onBackToLumina && (
+            <button
+              type="button"
+              onClick={onBackToLumina}
+              title="Voltar para a operação de projeção (a projeção segue ativa em segundo plano)"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text transition-colors hover:border-blue-500 hover:bg-studio-elevated"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Voltar ao Lumina
+            </button>
+          )}
           <div className="flex items-center rounded-md border border-studio-border bg-studio-panel p-0.5">
             <button
               type="button"
@@ -891,29 +2006,33 @@ export function StudioWorkspace({
           </div>
 
           <div className="flex items-center rounded-md border border-studio-border bg-studio-panel p-0.5">
-            {(['16:9', '9:16'] as StudioFormat[]).map((fmt) => (
-              <button
-                key={fmt}
-                type="button"
-                onClick={() => {
-                  setFormat(fmt);
-                  if (section === 'arts') {
-                    const match = catalog.arts.find((r) => r.draft.format === fmt);
-                    if (match && activeArt?.format !== fmt) {
-                      setSelectedArtId(match.id);
-                      setSelectedLayerId(null);
+            {STUDIO_FORMAT_ORDER.map((fmt) => {
+              const meta = getStudioFormatMeta(fmt);
+              return (
+                <button
+                  key={fmt}
+                  type="button"
+                  title={`${meta.label} — ${meta.channelHint} (${meta.width}×${meta.height})`}
+                  onClick={() => {
+                    setFormat(fmt);
+                    if (section === 'arts') {
+                      const match = catalog.arts.find((r) => r.draft.format === fmt);
+                      if (match && activeArt?.format !== fmt) {
+                        setSelectedArtId(match.id);
+                        clearSelection();
+                      }
                     }
-                  }
-                }}
-                className={`rounded px-2.5 py-1 text-xs font-medium font-mono whitespace-nowrap ${
-                  format === fmt
-                    ? 'bg-blue-600 text-white'
-                    : 'text-studio-muted hover:text-studio-text'
-                }`}
-              >
-                {fmt === '16:9' ? '16:9 Telão' : '9:16 Vertical'}
-              </button>
-            ))}
+                  }}
+                  className={`rounded px-2 py-1 text-xs font-medium font-mono whitespace-nowrap ${
+                    format === fmt
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {meta.shortLabel}
+                </button>
+              );
+            })}
           </div>
 
           {section === 'arts' && (
@@ -979,6 +2098,77 @@ export function StudioWorkspace({
               </button>
               <button
                 type="button"
+                onClick={() => setShowRulers((v) => !v)}
+                title="Mostrar réguas e guias arrastáveis"
+                className={`rounded-md border p-1.5 ${
+                  showRulers
+                    ? 'border-cyan-500/70 text-cyan-500'
+                    : 'border-studio-border text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                <Ruler className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={openSaveTemplateModal}
+                title="Salvar arte atual como modelo próprio"
+                className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
+              >
+                <BookmarkPlus className="h-3.5 w-3.5 text-blue-500" />
+                Salvar modelo
+              </button>
+              <div ref={convertMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setConvertMenuOpen((v) => !v)}
+                  title="Criar cópia adaptada em outro formato (4:5, 1:1, 9:16 ou 16:9)"
+                  className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5 text-blue-500" />
+                  Adaptar formato
+                  <ChevronDown className="h-3 w-3 opacity-70" />
+                </button>
+                {convertMenuOpen && (
+                  <div className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-studio-border bg-studio-panel p-1.5 shadow-2xl">
+                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-studio-muted">
+                      Duplicar e adaptar para
+                    </div>
+                    {STUDIO_FORMAT_ORDER.filter((f) => f !== activeArtRecord.draft.format).map((targetFmt) => {
+                      const meta = getStudioFormatMeta(targetFmt);
+                      return (
+                        <button
+                          key={targetFmt}
+                          type="button"
+                          onClick={() => {
+                            setConvertMenuOpen(false);
+                            handleDuplicateArt(activeArtRecord, targetFmt);
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-studio-elevated"
+                        >
+                          <div>
+                            <div className="text-xs font-semibold text-studio-text">{meta.label}</div>
+                            <div className="text-[10px] text-studio-muted">{meta.channelHint}</div>
+                          </div>
+                          <span className="font-mono text-[10px] text-studio-muted tabular-nums">
+                            {meta.width}×{meta.height}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setExportModalOpen(true)}
+                title="Exportar em PNG ou JPG Full HD para redes e WhatsApp"
+                className="flex items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2.5 py-1.5 text-xs font-semibold text-studio-text whitespace-nowrap hover:border-blue-500 hover:text-blue-500"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Exportar
+              </button>
+              <button
+                type="button"
                 onClick={() => setReplayKey((k) => k + 1)}
                 className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
               >
@@ -997,7 +2187,7 @@ export function StudioWorkspace({
                 <Maximize2 className="h-3.5 w-3.5" />
               </button>
 
-              <span className="text-xs text-studio-muted whitespace-nowrap">
+              <span className="hidden text-xs text-studio-muted whitespace-nowrap xl:inline">
                 {artIsPublished
                   ? artIsDirty
                     ? 'Alterações não publicadas'
@@ -1131,7 +2321,7 @@ export function StudioWorkspace({
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Left Rail */}
           <aside className="flex w-80 shrink-0 flex-col border-r border-studio-border bg-studio-panel">
-            <div className="grid grid-cols-6 gap-0.5 border-b border-studio-border p-1">
+            <div className="grid grid-cols-7 gap-0.5 border-b border-studio-border p-1">
               {(
                 [
                   { id: 'templates', label: 'Modelos', icon: LayoutTemplate },
@@ -1139,6 +2329,7 @@ export function StudioWorkspace({
                   { id: 'backgrounds', label: 'Fundos', icon: Palette },
                   { id: 'text', label: 'Texto', icon: Type },
                   { id: 'elements', label: 'Vetores', icon: Shapes },
+                  { id: 'brand', label: 'Marca', icon: Paintbrush },
                   { id: 'layers', label: 'Camadas', icon: Layers },
                 ] as const
               ).map(({ id, label, icon: Icon }) => (
@@ -1146,7 +2337,7 @@ export function StudioWorkspace({
                   key={id}
                   type="button"
                   onClick={() => setLeftTab(id)}
-                  className={`flex flex-col items-center gap-0.5 rounded px-0.5 py-1.5 text-[9.5px] font-medium transition-colors ${
+                  className={`flex flex-col items-center gap-0.5 rounded px-0.5 py-1.5 text-[9px] font-medium transition-colors ${
                     leftTab === id
                       ? 'bg-studio-surface text-blue-500'
                       : 'text-studio-muted hover:text-studio-text'
@@ -1177,7 +2368,21 @@ export function StudioWorkspace({
                   onApplyFontPairing={handleApplyFontPairing}
                   onAddBlock={handleAddBlock}
                   onAddGraphic={handleAddGraphic}
+                  onAddAssetLayer={handleAddAssetLayer}
                   onUploadMedia={onUploadMedia}
+                  userTemplates={userTemplates}
+                  onCreateFromUserTemplate={handleCreateFromUserTemplate}
+                  onDeleteUserTemplate={handleDeleteUserTemplate}
+                />
+              )}
+
+              {leftTab === 'brand' && (
+                <StudioBrandKitPanel
+                  churchLogoId={churchLogoId}
+                  churchName={churchName}
+                  hasActiveArt={Boolean(activeArt)}
+                  onApplyBrandKit={handleApplyBrandKit}
+                  onInsertBrandLogo={handleInsertBrandLogo}
                 />
               )}
 
@@ -1187,19 +2392,143 @@ export function StudioWorkspace({
                     <span className="text-[11px] font-semibold text-studio-muted">
                       Minhas artes ({format})
                     </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setNewFolderOpen((v) => !v)}
+                        title="Nova pasta / série"
+                        className="flex items-center gap-1 text-[11px] font-medium text-studio-muted hover:text-studio-text"
+                      >
+                        <FolderPlus className="h-3.5 w-3.5" />
+                        Pasta
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLeftTab('templates')}
+                        className="text-[11px] font-medium text-blue-500 hover:underline"
+                      >
+                        + Nova
+                      </button>
+                    </div>
+                  </div>
+
+                  {newFolderOpen && (
+                    <div className="flex items-center gap-1.5 rounded-md border border-studio-border bg-studio-surface p-1.5">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={newFolderName}
+                        onChange={(e) => setNewFolderName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleCreateFolder();
+                          if (e.key === 'Escape') setNewFolderOpen(false);
+                        }}
+                        placeholder="Nome da pasta ou série..."
+                        className="min-w-0 flex-1 bg-transparent px-1 text-xs text-studio-text outline-none placeholder:text-studio-muted"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCreateFolder}
+                        className="rounded bg-blue-600 px-2 py-1 text-[10px] font-semibold text-white"
+                      >
+                        Criar
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Folders / Series Filter Bar */}
+                  <div className="flex flex-wrap gap-1">
                     <button
                       type="button"
-                      onClick={() => setLeftTab('templates')}
-                      className="text-[11px] font-medium text-blue-500 hover:underline"
+                      onClick={() => setSelectedFolderId('all')}
+                      className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                        selectedFolderId === 'all'
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                      }`}
                     >
-                      + Nova de modelo
+                      Todas
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFolderId('none')}
+                      className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                        selectedFolderId === 'none'
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      Sem pasta
+                    </button>
+                    {folders.map((fld) => {
+                      const active = selectedFolderId === fld.id;
+                      if (renamingFolderId === fld.id) {
+                        return (
+                          <div key={fld.id} className="flex items-center gap-1 rounded border border-blue-500 bg-studio-surface px-1.5 py-0.5">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={renamingFolderName}
+                              onChange={(e) => setRenamingFolderName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleRenameFolder(fld.id);
+                                if (e.key === 'Escape') setRenamingFolderId(null);
+                              }}
+                              onBlur={() => handleRenameFolder(fld.id)}
+                              className="w-20 bg-transparent text-[10px] text-studio-text outline-none"
+                            />
+                          </div>
+                        );
+                      }
+                      return (
+                        <div
+                          key={fld.id}
+                          className={`flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium ${
+                            active
+                              ? 'bg-blue-600 text-white'
+                              : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFolderId(fld.id)}
+                            className="flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Folder className="h-2.5 w-2.5" />
+                            {fld.name}
+                          </button>
+                          {active && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRenamingFolderId(fld.id);
+                                  setRenamingFolderName(fld.name);
+                                }}
+                                title="Renomear pasta"
+                                className="opacity-80 hover:opacity-100"
+                              >
+                                <Pencil className="h-2.5 w-2.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteFolder(fld.id)}
+                                title="Excluir pasta"
+                                className="opacity-80 hover:opacity-100"
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {filteredArts.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-studio-border p-4 text-center">
                       <p className="text-xs text-studio-muted">
-                        Nenhuma arte {format} criada ainda.
+                        Nenhuma arte {format} neste filtro ainda.
                       </p>
                       <button
                         type="button"
@@ -1227,7 +2556,7 @@ export function StudioWorkspace({
                               type="button"
                               onClick={() => {
                                 setSelectedArtId(rec.id);
-                                setSelectedLayerId(null);
+                                clearSelection();
                                 setHistoryPast([]);
                                 setHistoryFuture([]);
                               }}
@@ -1237,7 +2566,10 @@ export function StudioWorkspace({
                                 {rec.draft.name}
                               </div>
                               <div className="mt-0.5 text-[11px] text-studio-muted tabular-nums">
-                                {STUDIO_CATEGORY_LABELS[rec.draft.category]} · {rec.draft.defaultDurationSec}s ·{' '}
+                                {STUDIO_CATEGORY_LABELS[rec.draft.category]}
+                                {rec.draft.pages && rec.draft.pages.length > 1
+                                  ? ` · ${rec.draft.pages.length} slides`
+                                  : ` · ${rec.draft.defaultDurationSec}s`} ·{' '}
                                 {rec.published
                                   ? dirty
                                     ? 'Não publicado'
@@ -1245,6 +2577,25 @@ export function StudioWorkspace({
                                   : 'Rascunho'}
                               </div>
                             </button>
+                            {folders.length > 0 && (
+                              <div className="mt-1.5 flex items-center gap-1.5">
+                                <Folder className="h-3 w-3 shrink-0 text-studio-muted" />
+                                <select
+                                  value={rec.draft.folderId ?? ''}
+                                  onChange={(e) =>
+                                    handleAssignArtFolder(rec.id, e.target.value || null)
+                                  }
+                                  className="min-w-0 flex-1 rounded border border-studio-border bg-studio-bg px-1.5 py-0.5 text-[10px] text-studio-body outline-none focus:border-blue-500"
+                                >
+                                  <option value="">Sem pasta</option>
+                                  {folders.map((fld) => (
+                                    <option key={fld.id} value={fld.id}>
+                                      {fld.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
                             <div className="mt-2 flex items-center gap-1 border-t border-studio-border-subtle pt-1.5">
                               <button
                                 type="button"
@@ -1257,13 +2608,19 @@ export function StudioWorkspace({
                               </button>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  handleDuplicateArt(rec, rec.draft.format === '16:9' ? '9:16' : '16:9')
-                                }
+                                onClick={() => {
+                                  const nextMap: Record<StudioFormat, StudioFormat> = {
+                                    '16:9': '4:5',
+                                    '4:5': '9:16',
+                                    '9:16': '1:1',
+                                    '1:1': '16:9',
+                                  };
+                                  handleDuplicateArt(rec, nextMap[rec.draft.format]);
+                                }}
                                 className="rounded px-1.5 py-1 text-[10px] font-mono text-studio-muted hover:bg-studio-hover hover:text-studio-text"
-                                title="Converter cópia para o outro formato"
+                                title="Converter cópia para outro formato"
                               >
-                                → {rec.draft.format === '16:9' ? '9:16' : '16:9'}
+                                → {rec.draft.format === '16:9' ? '4:5' : rec.draft.format === '4:5' ? '9:16' : rec.draft.format === '9:16' ? '1:1' : '16:9'}
                               </button>
                               <div className="flex-1" />
                               {confirmDeleteId === rec.id ? (
@@ -1309,12 +2666,21 @@ export function StudioWorkspace({
                   {[...activeArt.layers]
                     .sort((a, b) => b.zIndex - a.zIndex)
                     .map((ly) => {
-                      const sel = ly.id === selectedLayerId;
+                      const sel = selectedLayerIds.includes(ly.id) || ly.id === selectedLayerId;
                       return (
                         <div
                           key={ly.id}
-                          onClick={() => {
-                            setSelectedLayerId(ly.id);
+                          onClick={(e) => {
+                            const gids = expandWithGroup(activeArt, ly.id);
+                            if (e.shiftKey) {
+                              if (selectedLayerIds.includes(ly.id)) {
+                                setSelection(selectedLayerIds.filter((id) => !gids.includes(id)));
+                              } else {
+                                setSelection([...selectedLayerIds, ...gids]);
+                              }
+                            } else {
+                              setSelection(gids);
+                            }
                             setEditMode('free');
                           }}
                           className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs ${
@@ -1334,6 +2700,11 @@ export function StudioWorkspace({
                             {ly.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                           </button>
                           <span className="min-w-0 flex-1 truncate">{ly.name}</span>
+                          {ly.groupId && (
+                            <span title="Camada agrupada" className="shrink-0 text-blue-500">
+                              <Group className="h-3 w-3" />
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1374,118 +2745,650 @@ export function StudioWorkspace({
 
           {/* Center Interactive Stage */}
           <main
-            className="flex min-w-0 flex-1 flex-col items-center justify-center overflow-auto bg-studio-bg p-6"
-            onClick={() => setSelectedLayerId(null)}
+            ref={canvasViewportRef}
+            className={`relative flex min-w-0 flex-1 flex-col bg-studio-bg ${
+              spaceHeld ? 'cursor-grab active:cursor-grabbing' : ''
+            }`}
+            onWheel={(e) => {
+              if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                stepZoom(e.deltaY < 0 ? 1 : -1);
+              }
+            }}
+            onPointerDown={(e) => {
+              if (!spaceHeld || canvasZoom === 'fit') return;
+              const el = canvasViewportRef.current;
+              if (!el) return;
+              const scroller = el.querySelector<HTMLDivElement>('[data-studio-scroller="true"]');
+              if (!scroller) return;
+              e.preventDefault();
+              panDragRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                scrollLeft: scroller.scrollLeft,
+                scrollTop: scroller.scrollTop,
+              };
+            }}
+            onPointerMove={(e) => {
+              const pan = panDragRef.current;
+              if (!pan) return;
+              const el = canvasViewportRef.current;
+              const scroller = el?.querySelector<HTMLDivElement>('[data-studio-scroller="true"]');
+              if (!scroller) return;
+              scroller.scrollLeft = pan.scrollLeft - (e.clientX - pan.startX);
+              scroller.scrollTop = pan.scrollTop - (e.clientY - pan.startY);
+            }}
+            onPointerUp={() => {
+              panDragRef.current = null;
+            }}
           >
-            {!activeArt ? (
-              <div className="max-w-md rounded-xl border border-dashed border-studio-border bg-studio-surface p-8 text-center">
-                <Sparkles className="mx-auto h-7 w-7 text-blue-500" />
-                <h2 className="mt-3 text-base font-semibold text-studio-text">
-                  Crie sua primeira arte em tempo real
-                </h2>
-                <p className="mt-1.5 text-xs text-studio-muted">
-                  Escolha um modelo na coluna à esquerda, personalize no Modo Guiado ou Modo Livre e clique em <strong>Disponibilizar no programa</strong> para usar no Telão 16:9 ou na Live Instagram 9:16.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => handleCreateFromTemplate(STUDIO_TEMPLATES[0].id)}
-                  className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
-                >
-                  Começar com Aviso Geral ({format})
-                </button>
-              </div>
-            ) : (
+            {/* Compact contextual alignment, grouping & style copy bar when 1+ layers are selected */}
+            {activeArt && selectedLayers.length > 0 && (
               <div
-                ref={stageRef}
                 onClick={(e) => e.stopPropagation()}
-                className={`relative overflow-hidden rounded-lg border border-studio-border bg-black shadow-2xl ${
-                  activeArt.format === '9:16'
-                    ? 'h-[min(78vh,740px)] aspect-[9/16]'
-                    : 'w-full max-w-[960px] aspect-[16/9]'
-                }`}
+                className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 border-b border-studio-border bg-studio-panel px-3 py-1.5"
               >
-                <StudioArtCanvas
-                  art={activeArt}
-                  pixConfig={pixConfig}
-                  instagramConfig={instagramConfig}
-                  churchLogoId={churchLogoId}
-                  churchName={churchName}
-                  replayKey={replayKey}
-                  renderLayerOverlay={
-                    editMode === 'free'
-                      ? (layer) => {
-                          const isSel = layer.id === selectedLayerId;
-                          return (
-                            <div
-                              onPointerDown={(e) => startDrag(e, layer, 'move')}
-                              className={`absolute inset-0 ${
-                                layer.locked ? 'cursor-not-allowed' : 'cursor-move'
-                              } ${
-                                isSel
-                                  ? 'ring-2 ring-blue-400'
-                                  : 'hover:ring-1 hover:ring-white/50'
-                              }`}
-                            >
-                              {isSel && !layer.locked && (
-                                <>
-                                  {(['nw', 'ne', 'sw', 'se'] as const).map((h) => (
-                                    <div
-                                      key={h}
-                                      onPointerDown={(e) => startDrag(e, layer, 'resize', h)}
-                                      className={`absolute h-3 w-3 rounded-sm border border-white bg-blue-500 ${
-                                        h === 'nw'
-                                          ? '-left-1.5 -top-1.5 cursor-nwse-resize'
-                                          : h === 'ne'
-                                            ? '-right-1.5 -top-1.5 cursor-nesw-resize'
-                                            : h === 'sw'
-                                              ? '-left-1.5 -bottom-1.5 cursor-nesw-resize'
-                                              : '-right-1.5 -bottom-1.5 cursor-nwse-resize'
-                                      }`}
-                                    />
-                                  ))}
-                                </>
-                              )}
-                            </div>
-                          );
-                        }
-                      : undefined
-                  }
-                  stageOverlay={
-                    <>
-                      {showSafeZone && (
-                        <div
-                          className="absolute border border-dashed border-white/25"
-                          style={
-                            activeArt.format === '9:16'
-                              ? { top: '12%', bottom: '18%', left: '6%', right: '10%' }
-                              : { top: '6%', bottom: '6%', left: '5%', right: '5%' }
-                          }
-                        />
-                      )}
-                      {snapGuide?.x && (
-                        <div className="absolute inset-y-0 left-1/2 w-px bg-blue-400/90" />
-                      )}
-                      {snapGuide?.y && (
-                        <div className="absolute inset-x-0 top-1/2 h-px bg-blue-400/90" />
-                      )}
-                    </>
-                  }
-                />
-              </div>
-            )}
-            {activeArt && (
-              <div className="mt-3 flex items-center gap-2 text-xs text-studio-muted tabular-nums">
-                <span>{activeArt.format}</span>
-                <span>·</span>
-                <span>{activeArt.layers.length} camadas</span>
-                <span>·</span>
-                <span>{activeArt.defaultDurationSec}s no loop</span>
-                {editMode === 'free' && (
+                <span className="mr-1 max-w-[160px] truncate text-[11px] font-semibold text-studio-text tabular-nums">
+                  {selectedLayers.length > 1
+                    ? `${selectedLayers.length} camadas${selectionIsSingleGroup ? ' · Grupo' : ''}`
+                    : `${selectedLayers[0].name}${selectedLayers[0].groupId ? ' · Grupo' : ''}`}
+                </span>
+                <div className="flex items-center gap-0.5 rounded-md border border-studio-border bg-studio-bg p-0.5">
+                  {(
+                    [
+                      { id: 'left', label: 'Alinhar à esquerda', icon: AlignStartVertical },
+                      { id: 'center-x', label: 'Centralizar horizontalmente', icon: AlignCenterVertical },
+                      { id: 'right', label: 'Alinhar à direita', icon: AlignEndVertical },
+                      { id: 'top', label: 'Alinhar ao topo', icon: AlignStartHorizontal },
+                      { id: 'center-y', label: 'Centralizar verticalmente', icon: AlignCenterHorizontal },
+                      { id: 'bottom', label: 'Alinhar à base', icon: AlignEndHorizontal },
+                      { id: 'center-both', label: 'Centralizar no quadro', icon: Crosshair },
+                    ] as const
+                  ).map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      disabled={selectedUnlockedLayers.length === 0}
+                      onClick={() => handleAlignSelectedLayer(id)}
+                      title={label}
+                      className="flex h-6 w-6 items-center justify-center rounded text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text disabled:opacity-35"
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </button>
+                  ))}
+                </div>
+                {selectedUnlockedLayers.length >= 3 && (
+                  <div className="flex items-center gap-0.5 rounded-md border border-studio-border bg-studio-bg p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleDistributeSelected('x')}
+                      title="Distribuir igualmente na horizontal"
+                      className="flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium text-studio-body hover:bg-studio-elevated hover:text-studio-text"
+                    >
+                      <AlignHorizontalSpaceAround className="h-3.5 w-3.5" />
+                      Dist. H
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDistributeSelected('y')}
+                      title="Distribuir igualmente na vertical"
+                      className="flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium text-studio-body hover:bg-studio-elevated hover:text-studio-text"
+                    >
+                      <AlignVerticalSpaceAround className="h-3.5 w-3.5" />
+                      Dist. V
+                    </button>
+                  </div>
+                )}
+                {selectedUnlockedLayers.length >= 2 && !selectionIsSingleGroup && (
+                  <button
+                    type="button"
+                    onClick={handleGroupSelected}
+                    title="Agrupar camadas selecionadas (Ctrl+G)"
+                    className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-blue-500/50 bg-blue-500/10 px-2 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-500/20 dark:text-blue-300"
+                  >
+                    <Group className="h-3 w-3" />
+                    Agrupar
+                  </button>
+                )}
+                {selectionHasAnyGroup && (
+                  <button
+                    type="button"
+                    onClick={handleUngroupSelected}
+                    title="Desagrupar camadas (Ctrl+Shift+G)"
+                    className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-studio-border bg-studio-bg px-2 text-[11px] font-medium text-studio-body transition-colors hover:border-blue-500 hover:text-studio-text"
+                  >
+                    <Ungroup className="h-3 w-3" />
+                    Desagrupar
+                  </button>
+                )}
+                {selectedLayers.length > 1 && (
                   <>
-                    <span>·</span>
-                    <span>Arraste para mover · Setas ajustam · Del remove</span>
+                    <button
+                      type="button"
+                      onClick={handleDuplicateSelectedLayers}
+                      title="Duplicar camadas selecionadas"
+                      className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-studio-border bg-studio-bg px-2 text-[11px] font-medium text-studio-body transition-colors hover:border-blue-500 hover:text-studio-text"
+                    >
+                      <Copy className="h-3 w-3" />
+                      Duplicar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedUnlockedLayers.length === 0}
+                      onClick={handleDeleteSelectedLayers}
+                      title="Excluir camadas selecionadas (Delete)"
+                      className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-rose-500/40 bg-rose-500/10 px-2 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-500/20 disabled:opacity-40 dark:text-rose-300"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Excluir
+                    </button>
                   </>
                 )}
+                {selectedLayers.length === 1 && selectedLayer && (
+                  <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5 rounded-md border border-studio-border bg-studio-bg p-0.5">
+                      <button
+                        type="button"
+                        disabled={selectedLayer.locked}
+                        onClick={() => updateLayer(selectedLayer.id, (p) => ({ ...p, flipX: !p.flipX }))}
+                        title="Espelhar horizontalmente"
+                        className={`flex h-6 w-6 items-center justify-center rounded transition-colors disabled:opacity-35 ${
+                          selectedLayer.flipX
+                            ? 'bg-blue-500/20 text-blue-500'
+                            : 'text-studio-muted hover:bg-studio-elevated hover:text-studio-text'
+                        }`}
+                      >
+                        <FlipHorizontal2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selectedLayer.locked}
+                        onClick={() => updateLayer(selectedLayer.id, (p) => ({ ...p, flipY: !p.flipY }))}
+                        title="Espelhar verticalmente"
+                        className={`flex h-6 w-6 items-center justify-center rounded transition-colors disabled:opacity-35 ${
+                          selectedLayer.flipY
+                            ? 'bg-blue-500/20 text-blue-500'
+                            : 'text-studio-muted hover:bg-studio-elevated hover:text-studio-text'
+                        }`}
+                      >
+                        <FlipVertical2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyLayerStyle}
+                      title="Copiar fonte, cor, sombra, borda e animação desta camada"
+                      className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-studio-border bg-studio-bg px-2 text-[11px] font-medium text-studio-body transition-colors hover:border-blue-500 hover:text-studio-text"
+                    >
+                      <Paintbrush className="h-3 w-3 text-blue-500" />
+                      Copiar estilo
+                    </button>
+                    {copiedStyle && (
+                      <button
+                        type="button"
+                        disabled={selectedLayer.locked}
+                        onClick={handlePasteLayerStyle}
+                        title={`Colar estilo de "${copiedStyle.sourceName}"`}
+                        className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/60 bg-emerald-500/12 px-2 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 disabled:opacity-40 dark:text-emerald-300"
+                      >
+                        <ClipboardPaste className="h-3 w-3" />
+                        Colar estilo
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Scrollable Canvas Stage Viewport */}
+            <div
+              data-studio-scroller="true"
+              className="flex min-h-0 flex-1 overflow-auto p-6 pb-20"
+              onClick={clearSelection}
+            >
+              <div
+                className={`m-auto flex shrink-0 items-center justify-center ${
+                  canvasZoom === 'fit' ? 'w-full' : ''
+                }`}
+              >
+                {!activeArt ? (
+                  <div className="max-w-md rounded-xl border border-dashed border-studio-border bg-studio-surface p-8 text-center">
+                    <Sparkles className="mx-auto h-7 w-7 text-blue-500" />
+                    <h2 className="mt-3 text-base font-semibold text-studio-text">
+                      Crie sua primeira arte em tempo real
+                    </h2>
+                    <p className="mt-1.5 text-xs text-studio-muted">
+                      Escolha um modelo na coluna à esquerda, personalize no Modo Guiado ou Modo Livre e clique em <strong>Disponibilizar no programa</strong> para usar no Telão 16:9 ou na Live Instagram 9:16.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleCreateFromTemplate(STUDIO_TEMPLATES[0].id)}
+                      className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
+                    >
+                      Começar com Aviso Geral ({format})
+                    </button>
+                  </div>
+                ) : (
+                  <StudioRulersOverlay
+                    visible={showRulers}
+                    formatMeta={getStudioFormatMeta(activeArt.format)}
+                    guides={activeArt.guides ?? []}
+                    onAddGuide={handleAddGuide}
+                    onUpdateGuide={handleUpdateGuide}
+                    onRemoveGuide={handleRemoveGuide}
+                    onClearGuides={handleClearGuides}
+                  >
+                  <div
+                    ref={stageRef}
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={startMarquee}
+                    style={
+                      canvasZoom === 'fit'
+                        ? undefined
+                        : {
+                            width: Math.round(getStudioFormatMeta(activeArt.format).zoomBaseW * canvasZoom),
+                            height: Math.round(getStudioFormatMeta(activeArt.format).zoomBaseH * canvasZoom),
+                          }
+                    }
+                    className={`relative shrink-0 overflow-visible rounded-lg border border-studio-border bg-black shadow-2xl ${
+                      canvasZoom === 'fit' ? getStudioFormatMeta(activeArt.format).fitClass : ''
+                    }`}
+                  >
+                    <StudioArtCanvas
+                      art={activeArt}
+                      pixConfig={pixConfig}
+                      instagramConfig={instagramConfig}
+                      churchLogoId={churchLogoId}
+                      churchName={churchName}
+                      replayKey={replayKey}
+                      editingLayerId={editingLayerId}
+                      onFinishInlineEdit={handleFinishInlineEdit}
+                      onCancelInlineEdit={() => setEditingLayerId(null)}
+                      renderLayerOverlay={
+                        !spaceHeld
+                          ? (layer) => {
+                              const isSel = selectedLayerIds.includes(layer.id) || layer.id === selectedLayerId;
+                              const isSingle = selectedLayerIds.length <= 1;
+                              const isTextLike = layer.kind === 'text' || layer.kind === 'badge';
+                              return (
+                                <div
+                                  onPointerDown={(e) => {
+                                    if (editMode === 'free') {
+                                      startDrag(e, layer, 'move');
+                                    } else {
+                                      e.stopPropagation();
+                                      setSelection([layer.id]);
+                                    }
+                                  }}
+                                  onDoubleClick={(e) => {
+                                    if (!isTextLike || layer.locked) return;
+                                    e.stopPropagation();
+                                    setSelection([layer.id]);
+                                    setEditingLayerId(layer.id);
+                                  }}
+                                  onContextMenu={(e) => handleLayerContextMenu(e, layer)}
+                                  className={`absolute inset-0 ${
+                                    editMode === 'free'
+                                      ? layer.locked
+                                        ? 'cursor-not-allowed'
+                                        : 'cursor-move'
+                                      : isTextLike && !layer.locked
+                                        ? 'cursor-text'
+                                        : 'cursor-pointer'
+                                  } ${
+                                    isSel
+                                      ? 'ring-2 ring-blue-400'
+                                      : 'hover:ring-1 hover:ring-white/50'
+                                  }`}
+                                >
+                                  {editMode === 'free' && isSel && isSingle && !layer.locked && (
+                                    <>
+                                      {(['nw', 'ne', 'sw', 'se'] as const).map((h) => (
+                                        <div
+                                          key={h}
+                                          onPointerDown={(e) => startDrag(e, layer, 'resize', h)}
+                                          className={`absolute h-3 w-3 rounded-sm border border-white bg-blue-500 ${
+                                            h === 'nw'
+                                              ? '-left-1.5 -top-1.5 cursor-nwse-resize'
+                                              : h === 'ne'
+                                                ? '-right-1.5 -top-1.5 cursor-nesw-resize'
+                                                : h === 'sw'
+                                                  ? '-left-1.5 -bottom-1.5 cursor-nesw-resize'
+                                                  : '-right-1.5 -bottom-1.5 cursor-nwse-resize'
+                                          }`}
+                                        />
+                                      ))}
+                                      {/* Visual Rotation Handle */}
+                                      {(() => {
+                                        const nearBottom = layer.y + layer.height > 84;
+                                        return (
+                                          <div
+                                            onPointerDown={(e) => startRotate(e, layer)}
+                                            title="Arraste para girar (Shift trava de 15° em 15°)"
+                                            className={`group absolute left-1/2 z-30 flex -translate-x-1/2 items-center ${
+                                              nearBottom
+                                                ? 'bottom-full flex-col-reverse'
+                                                : 'top-full flex-col'
+                                            }`}
+                                          >
+                                            <div className="h-4 w-px bg-blue-400" />
+                                            <div className="flex h-5 w-5 cursor-grab items-center justify-center rounded-full border border-white bg-blue-600 text-white shadow-md transition-transform hover:scale-110 active:cursor-grabbing">
+                                              <RotateCw className="h-2.5 w-2.5" />
+                                            </div>
+                                            {rotatingAngle !== null && (
+                                              <div
+                                                className={`rounded bg-slate-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white shadow tabular-nums ${
+                                                  nearBottom ? 'mb-1' : 'mt-1'
+                                                }`}
+                                              >
+                                                {rotatingAngle}°
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
+                                    </>
+                                  )}
+                                </div>
+                              );
+                            }
+                          : undefined
+                      }
+                      stageOverlay={
+                        <>
+                          {showSafeZone && activeArt.format === '9:16' && (
+                            <>
+                              {/* Instagram top bar zone */}
+                              <div
+                                className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center border-b border-dashed border-pink-400/75 bg-pink-500/14"
+                                style={{ height: '11%' }}
+                              >
+                                <span className="text-[9px] font-bold uppercase tracking-wider text-white/85">
+                                  Topo do Instagram
+                                </span>
+                              </div>
+                              {/* Instagram right icon strip */}
+                              <div
+                                className="pointer-events-none absolute bottom-[30%] right-0 top-[11%] border-l border-dashed border-pink-400/50 bg-pink-500/10"
+                                style={{ width: '10%' }}
+                              />
+                              {/* Instagram bottom comments zone */}
+                              <div
+                                className="pointer-events-none absolute inset-x-0 bottom-0 flex items-start justify-center border-t border-dashed border-pink-400/75 bg-pink-500/16 pt-2"
+                                style={{ height: '30%' }}
+                              >
+                                <span className="text-[9px] font-bold uppercase tracking-wider text-white/85">
+                                  Comentários e Botões
+                                </span>
+                              </div>
+                              {/* Safe frame */}
+                              <div
+                                className="pointer-events-none absolute border border-dashed border-white/30"
+                                style={{ top: '12%', bottom: '31%', left: '6%', right: '10%' }}
+                              />
+                            </>
+                          )}
+                          {showSafeZone && activeArt.format !== '9:16' && (() => {
+                            const safe = getStudioFormatMeta(activeArt.format).safeZone;
+                            return (
+                              <>
+                                <div
+                                  className="pointer-events-none absolute border border-dashed border-blue-300/45"
+                                  style={{
+                                    top: `${safe.top}%`,
+                                    bottom: `${safe.bottom}%`,
+                                    left: `${safe.left}%`,
+                                    right: `${safe.right}%`,
+                                  }}
+                                >
+                                  <span className="absolute left-2 top-1 text-[9px] font-semibold uppercase tracking-wider text-white/70">
+                                    {safe.label}
+                                  </span>
+                                </div>
+                                {activeArt.format === '4:5' && (
+                                  <div
+                                    className="pointer-events-none absolute inset-x-0 border-y border-dashed border-amber-300/45"
+                                    style={{ top: '10%', bottom: '10%' }}
+                                  />
+                                )}
+                                <div className="pointer-events-none absolute inset-y-[6%] left-1/2 w-px bg-white/10" />
+                                <div className="pointer-events-none absolute inset-x-[5%] top-1/2 h-px bg-white/10" />
+                              </>
+                            );
+                          })()}
+                          {/* Multi-selection combined bounding frame */}
+                          {editMode === 'free' && selectionBounds && selectedLayers.length > 1 && (
+                            <div
+                              className="pointer-events-none absolute border border-dashed border-blue-300 bg-blue-500/5"
+                              style={{
+                                left: `${selectionBounds.x}%`,
+                                top: `${selectionBounds.y}%`,
+                                width: `${selectionBounds.width}%`,
+                                height: `${selectionBounds.height}%`,
+                              }}
+                            />
+                          )}
+                          {/* Drag marquee selection box */}
+                          {marqueeRect && (marqueeRect.width > 0.3 || marqueeRect.height > 0.3) && (
+                            <div
+                              className="pointer-events-none absolute border border-blue-400 bg-blue-500/18"
+                              style={{
+                                left: `${marqueeRect.left}%`,
+                                top: `${marqueeRect.top}%`,
+                                width: `${marqueeRect.width}%`,
+                                height: `${marqueeRect.height}%`,
+                              }}
+                            />
+                          )}
+                          {/* Smart magnetic snap guides */}
+                          {snapGuide?.xLines.map((line, i) => (
+                            <div
+                              key={`sx-${i}-${line.pos}`}
+                              className={`pointer-events-none absolute inset-y-0 w-px ${
+                                line.kind === 'center'
+                                  ? 'bg-blue-400/95'
+                                  : line.kind === 'safe'
+                                    ? 'bg-amber-400/95'
+                                    : 'bg-emerald-400/95'
+                              }`}
+                              style={{ left: `${line.pos}%` }}
+                            />
+                          ))}
+                          {snapGuide?.yLines.map((line, i) => (
+                            <div
+                              key={`sy-${i}-${line.pos}`}
+                              className={`pointer-events-none absolute inset-x-0 h-px ${
+                                line.kind === 'center'
+                                  ? 'bg-blue-400/95'
+                                  : line.kind === 'safe'
+                                    ? 'bg-amber-400/95'
+                                    : 'bg-emerald-400/95'
+                              }`}
+                              style={{ top: `${line.pos}%` }}
+                            />
+                          ))}
+                        </>
+                      }
+                    />
+                  </div>
+                  </StudioRulersOverlay>
+                )}
+              </div>
+            </div>
+
+            {/* Floating Undo / Redo / Random Creation Bar */}
+            <div
+              ref={randomMenuRef}
+              onClick={(e) => e.stopPropagation()}
+              className="absolute bottom-28 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-studio-border bg-studio-panel/95 p-1 shadow-xl backdrop-blur-md"
+            >
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!activeArt || historyPast.length === 0}
+                title="Desfazer última alteração (Ctrl+Z)"
+                aria-label="Desfazer última alteração"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Desfazer</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={!activeArt || historyFuture.length === 0}
+                title="Refazer última alteração (Ctrl+Y)"
+                aria-label="Refazer última alteração"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Refazer</span>
+              </button>
+
+              <div className="mx-0.5 h-5 w-px bg-studio-border" aria-hidden="true" />
+
+              <div className="relative flex items-center">
+                <button
+                  type="button"
+                  onClick={() => handleRandomAction()}
+                  title={RANDOM_MODE_META[randomMode].description}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-l-lg bg-blue-600 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-blue-500"
+                >
+                  <Dices className="h-3.5 w-3.5" />
+                  <span>Aleatório</span>
+                  <span className="rounded bg-white/18 px-1.5 py-0.5 text-[10px] font-medium">
+                    {RANDOM_MODE_META[randomMode].shortLabel}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRandomMenuOpen((v) => !v)}
+                  title="Escolher modo aleatório"
+                  aria-label="Escolher modo aleatório"
+                  aria-expanded={randomMenuOpen}
+                  className="inline-flex h-8 items-center justify-center rounded-r-lg border-l border-blue-400/35 bg-blue-600 px-2 text-white transition-colors hover:bg-blue-500"
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      randomMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {randomMenuOpen && (
+                  <div className="absolute bottom-full right-0 mb-2 w-72 overflow-hidden rounded-xl border border-studio-border bg-studio-panel p-1.5 shadow-2xl">
+                    <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-studio-muted">
+                      Modo aleatório
+                    </div>
+                    {(['style', 'template', 'generate'] as StudioRandomMode[]).map((mode) => {
+                      const meta = RANDOM_MODE_META[mode];
+                      const active = randomMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => handleRandomAction(mode)}
+                          className={`flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                            active
+                              ? 'bg-blue-500/14 text-studio-text'
+                              : 'text-studio-body hover:bg-studio-elevated'
+                          }`}
+                        >
+                          <div className="mt-0.5 shrink-0">
+                            {active ? (
+                              <Check className="h-3.5 w-3.5 text-blue-500" />
+                            ) : (
+                              <Dices className="h-3.5 w-3.5 text-studio-muted" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-studio-text">
+                              {meta.label}
+                            </div>
+                            <div className="mt-0.5 text-[11px] leading-snug text-studio-muted">
+                              {meta.description}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Multi-page Carousel Filmstrip */}
+            {activeArt && (
+              <StudioCarouselStrip
+                art={activeArt}
+                pixConfig={pixConfig}
+                instagramConfig={instagramConfig}
+                churchLogoId={churchLogoId}
+                churchName={churchName}
+                onSelectPage={handleSelectPage}
+                onAddPage={handleAddPage}
+                onDuplicatePage={handleDuplicatePage}
+                onMovePage={handleMovePage}
+                onDeletePage={handleDeletePage}
+              />
+            )}
+
+            {/* Bottom Zoom & Info Strip */}
+            {activeArt && (
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-studio-border bg-studio-rail px-4 py-1.5 text-[11px] text-studio-muted">
+                <div className="flex items-center gap-2 tabular-nums">
+                  <span className="font-semibold text-studio-body">
+                    {getStudioFormatMeta(activeArt.format).width}×{getStudioFormatMeta(activeArt.format).height}
+                  </span>
+                  <span>·</span>
+                  <span>{activeArt.layers.length} camadas</span>
+                  <span>·</span>
+                  <span>{activeArt.defaultDurationSec}s no loop</span>
+                  {editMode === 'free' && (
+                    <span className="hidden lg:inline">
+                      · Shift+Clique seleciona vários · Ctrl+G agrupa · Alt desativa ímã · Ctrl+Scroll amplia
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => stepZoom(-1)}
+                    disabled={canvasZoom === 'fit'}
+                    title="Diminuir zoom"
+                    className="flex h-6 w-6 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text disabled:opacity-35"
+                  >
+                    <Minus className="h-3 w-3" />
+                  </button>
+                  {ZOOM_STEPS.map((step) => {
+                    const active = canvasZoom === step;
+                    return (
+                      <button
+                        key={String(step)}
+                        type="button"
+                        onClick={() => setCanvasZoom(step)}
+                        className={`h-6 rounded px-2 font-mono text-[10px] font-semibold tabular-nums transition-colors ${
+                          active
+                            ? 'bg-blue-600 text-white'
+                            : 'text-studio-muted hover:bg-studio-elevated hover:text-studio-text'
+                        }`}
+                      >
+                        {step === 'fit' ? 'Ajustar' : `${Math.round(step * 100)}%`}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => stepZoom(1)}
+                    disabled={canvasZoom === 2}
+                    title="Aumentar zoom"
+                    className="flex h-6 w-6 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text disabled:opacity-35"
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                </div>
               </div>
             )}
           </main>
@@ -1588,10 +3491,14 @@ export function StudioWorkspace({
             ) : (
               <>
                 <div
-                  className={`relative overflow-hidden rounded-lg border border-studio-border bg-black shadow-2xl ${
+                  className={`relative overflow-hidden rounded-lg border border-studio-border bg-black shadow-2xl ${getStudioFormatMeta(activePlaylist.format).aspectClass} ${
                     activePlaylist.format === '9:16'
-                      ? 'h-[min(72vh,680px)] aspect-[9/16]'
-                      : 'w-full max-w-[900px] aspect-[16/9]'
+                      ? 'h-[min(72vh,680px)]'
+                      : activePlaylist.format === '4:5'
+                        ? 'h-[min(72vh,640px)]'
+                        : activePlaylist.format === '1:1'
+                          ? 'h-[min(70vh,600px)]'
+                          : 'w-full max-w-[900px]'
                   }`}
                 >
                   <StudioArtCanvas
@@ -1886,10 +3793,14 @@ export function StudioWorkspace({
           </div>
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`relative overflow-hidden rounded-lg border border-white/15 bg-black shadow-2xl ${
+            className={`relative overflow-hidden rounded-lg border border-white/15 bg-black shadow-2xl ${getStudioFormatMeta(activeArt.format).aspectClass} ${
               activeArt.format === '9:16'
-                ? 'h-[min(86vh,900px)] aspect-[9/16]'
-                : 'w-full max-w-[1280px] aspect-[16/9]'
+                ? 'h-[min(86vh,900px)]'
+                : activeArt.format === '4:5'
+                  ? 'h-[min(86vh,860px)]'
+                  : activeArt.format === '1:1'
+                    ? 'h-[min(82vh,780px)]'
+                    : 'w-full max-w-[1280px]'
             }`}
           >
             <StudioArtCanvas
@@ -1901,6 +3812,313 @@ export function StudioWorkspace({
               replayKey={replayKey}
               isPreview
             />
+          </div>
+        </div>
+      )}
+
+      {/* Right-click layer context menu */}
+      {contextMenu && activeArt && (() => {
+        const ctxLayer = activeArt.layers.find((l) => l.id === contextMenu.layerId);
+        if (!ctxLayer) return null;
+        const canEditText = (ctxLayer.kind === 'text' || ctxLayer.kind === 'badge') && !ctxLayer.locked;
+        const itemCls =
+          'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text disabled:cursor-not-allowed disabled:opacity-40';
+        return (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            className="fixed z-[90] w-56 rounded-xl border border-studio-border bg-studio-panel p-1.5 shadow-2xl backdrop-blur-md"
+          >
+            <div className="truncate px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-studio-muted">
+              {ctxLayer.name}
+            </div>
+            {canEditText && (
+              <button
+                type="button"
+                className={itemCls}
+                onClick={() => {
+                  setContextMenu(null);
+                  setSelection([ctxLayer.id]);
+                  setEditingLayerId(ctxLayer.id);
+                }}
+              >
+                <Type className="h-3.5 w-3.5 text-blue-500" />
+                Editar texto (Duplo clique)
+              </button>
+            )}
+            <button
+              type="button"
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                handleDuplicateLayer(ctxLayer.id);
+              }}
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Duplicar camada
+            </button>
+            <button
+              type="button"
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                setSelection([ctxLayer.id]);
+                setCopiedStyle({
+                  sourceName: ctxLayer.name,
+                  style: JSON.parse(JSON.stringify(ctxLayer.style)),
+                  anim: JSON.parse(JSON.stringify(ctxLayer.anim)),
+                });
+                flash(`Estilo copiado de "${ctxLayer.name}".`);
+              }}
+            >
+              <Paintbrush className="h-3.5 w-3.5 text-blue-500" />
+              Copiar estilo
+            </button>
+            {copiedStyle && (
+              <button
+                type="button"
+                disabled={ctxLayer.locked}
+                className={itemCls}
+                onClick={() => {
+                  setContextMenu(null);
+                  updateLayer(ctxLayer.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, ...JSON.parse(JSON.stringify(copiedStyle.style)) },
+                    anim: JSON.parse(JSON.stringify(copiedStyle.anim)),
+                  }));
+                  flash('Estilo colado!');
+                }}
+              >
+                <ClipboardPaste className="h-3.5 w-3.5 text-emerald-500" />
+                Colar estilo
+              </button>
+            )}
+            <div className="my-1 h-px bg-studio-border" />
+            <button
+              type="button"
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                handleMoveLayerEdge(ctxLayer.id, 'front');
+              }}
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+              Trazer para frente
+            </button>
+            <button
+              type="button"
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                handleMoveLayerZ(ctxLayer.id, 'up');
+              }}
+            >
+              <ArrowUp className="h-3.5 w-3.5 opacity-60" />
+              Avançar 1 nível
+            </button>
+            <button
+              type="button"
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                handleMoveLayerZ(ctxLayer.id, 'down');
+              }}
+            >
+              <ArrowDown className="h-3.5 w-3.5 opacity-60" />
+              Recuar 1 nível
+            </button>
+            <button
+              type="button"
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                handleMoveLayerEdge(ctxLayer.id, 'back');
+              }}
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+              Enviar para trás
+            </button>
+            {(selectedUnlockedLayers.length >= 2 && !selectionIsSingleGroup) || selectionHasAnyGroup ? (
+              <>
+                <div className="my-1 h-px bg-studio-border" />
+                {selectedUnlockedLayers.length >= 2 && !selectionIsSingleGroup && (
+                  <button
+                    type="button"
+                    className={itemCls}
+                    onClick={() => {
+                      setContextMenu(null);
+                      handleGroupSelected();
+                    }}
+                  >
+                    <Group className="h-3.5 w-3.5 text-blue-500" />
+                    Agrupar selecionadas
+                  </button>
+                )}
+                {selectionHasAnyGroup && (
+                  <button
+                    type="button"
+                    className={itemCls}
+                    onClick={() => {
+                      setContextMenu(null);
+                      handleUngroupSelected();
+                    }}
+                  >
+                    <Ungroup className="h-3.5 w-3.5" />
+                    Desagrupar
+                  </button>
+                )}
+              </>
+            ) : null}
+            <div className="my-1 h-px bg-studio-border" />
+            <button
+              type="button"
+              disabled={ctxLayer.locked}
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                updateLayer(ctxLayer.id, (p) => ({ ...p, flipX: !p.flipX }));
+              }}
+            >
+              <FlipHorizontal2 className="h-3.5 w-3.5" />
+              Espelhar horizontal
+            </button>
+            <button
+              type="button"
+              disabled={ctxLayer.locked}
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                updateLayer(ctxLayer.id, (p) => ({ ...p, flipY: !p.flipY }));
+              }}
+            >
+              <FlipVertical2 className="h-3.5 w-3.5" />
+              Espelhar vertical
+            </button>
+            <button
+              type="button"
+              disabled={ctxLayer.locked || !ctxLayer.rotation}
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                updateLayer(ctxLayer.id, (p) => ({ ...p, rotation: 0 }));
+              }}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Zerar rotação (0°)
+            </button>
+            <div className="my-1 h-px bg-studio-border" />
+            <button
+              type="button"
+              className={itemCls}
+              onClick={() => {
+                setContextMenu(null);
+                updateLayer(ctxLayer.id, (p) => ({ ...p, locked: !p.locked }));
+              }}
+            >
+              {ctxLayer.locked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+              {ctxLayer.locked ? 'Desbloquear camada' : 'Bloquear camada'}
+            </button>
+            <button
+              type="button"
+              disabled={ctxLayer.locked}
+              className={`${itemCls} text-rose-600 hover:bg-rose-500/12 hover:text-rose-500 dark:text-rose-400`}
+              onClick={() => {
+                setContextMenu(null);
+                handleDeleteLayer(ctxLayer.id);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Excluir camada
+            </button>
+          </div>
+        );
+      })()}
+
+      <StudioExportModal
+        open={exportModalOpen}
+        art={activeArt}
+        pixConfig={pixConfig}
+        instagramConfig={instagramConfig}
+        churchLogoId={churchLogoId}
+        onClose={() => setExportModalOpen(false)}
+        onFlash={flash}
+      />
+
+      {/* Save Art as Reusable User Template Modal */}
+      {saveTplModal.open && activeArt && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setSaveTplModal((p) => ({ ...p, open: false }))}
+        >
+          <div
+            className="w-full max-w-sm space-y-4 rounded-2xl border border-studio-border bg-studio-surface p-5 text-studio-text shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-studio-text">Salvar como modelo próprio</h3>
+              <button
+                type="button"
+                onClick={() => setSaveTplModal((p) => ({ ...p, open: false }))}
+                className="rounded-lg p-1 text-studio-muted hover:text-studio-text"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-studio-muted">
+                  Nome do modelo
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  value={saveTplModal.name}
+                  onChange={(e) => setSaveTplModal((p) => ({ ...p, name: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleConfirmSaveTemplate();
+                  }}
+                  placeholder="Ex.: Capa de Série Dominical"
+                  className="w-full rounded-md border border-studio-border bg-studio-bg px-2.5 py-2 text-xs text-studio-text outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-studio-muted">
+                  Categoria
+                </label>
+                <select
+                  value={saveTplModal.category}
+                  onChange={(e) =>
+                    setSaveTplModal((p) => ({ ...p, category: e.target.value as StudioArtCategory }))
+                  }
+                  className="w-full rounded-md border border-studio-border bg-studio-bg px-2.5 py-2 text-xs text-studio-text outline-none focus:border-blue-500"
+                >
+                  {(Object.keys(STUDIO_CATEGORY_LABELS) as StudioArtCategory[]).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {STUDIO_CATEGORY_LABELS[cat]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setSaveTplModal((p) => ({ ...p, open: false }))}
+                className="rounded-lg border border-studio-border px-3 py-1.5 text-xs font-medium text-studio-body hover:text-studio-text"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSaveTemplate}
+                className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
+              >
+                Salvar em Meus modelos
+              </button>
+            </div>
           </div>
         </div>
       )}

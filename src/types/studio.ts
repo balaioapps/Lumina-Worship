@@ -1,4 +1,26 @@
-export type StudioFormat = '16:9' | '9:16';
+export type StudioFormat = '16:9' | '9:16' | '1:1' | '4:5';
+
+export type StudioImageMask = 'none' | 'rounded' | 'circle' | 'arch' | 'pill' | 'diamond';
+
+export type StudioBorderStyle = 'solid' | 'dashed' | 'double';
+
+export type StudioDuotonePresetId =
+  | 'none'
+  | 'gold-sepia'
+  | 'midnight-blue'
+  | 'emerald-sacred'
+  | 'wine-solemn'
+  | 'bw-editorial'
+  | 'warm-amber'
+  | 'violet-worship'
+  | 'custom';
+
+export interface StudioGuide {
+  id: string;
+  axis: 'x' | 'y';
+  /** Position in % relative to canvas width (x) or height (y) */
+  pos: number;
+}
 
 export type StudioArtCategory =
   | 'aviso'
@@ -296,6 +318,14 @@ export interface StudioLayerStyle {
   textGlowColor?: string;
   textGlowSize?: number; // 0..40
   textShadowStyle?: StudioTextShadowStyle;
+  /** Curved text arc intensity (-100 = frown down, +100 = smile up, 0 = straight) */
+  textCurve?: number;
+  /** Fine custom drop shadow controls */
+  textShadowOffsetX?: number; // px (-30..30)
+  textShadowOffsetY?: number; // px (-30..30)
+  textShadowBlur?: number; // px (0..40)
+  textShadowColor?: string;
+  textShadowOpacity?: number; // 0..1
   textHighlightColor?: string;
   textHighlightOpacity?: number; // 0..1
   /** Container / card background */
@@ -306,8 +336,10 @@ export interface StudioLayerStyle {
   backdropBlurPx?: number;
   borderColor?: string;
   borderWidth?: number;
+  borderStyle?: StudioBorderStyle;
   borderRadius?: number; // in px at 1000px base (scaled with cqw)
   paddingCqw?: number;
+  imagePaddingCqw?: number;
   boxShadow?: boolean;
   /** Shape & Vector Graphic specific */
   shapeVariant?: StudioShapeVariant;
@@ -347,6 +379,8 @@ export interface StudioLayer {
   id: string;
   name: string;
   kind: StudioLayerKind;
+  /** Optional group identifier so grouped layers move and align together */
+  groupId?: string;
   /** When set, appears cleanly in Modo Guiado */
   guidedRole?: StudioGuidedRole;
   /** Percentage geometry (0..100) relative to canvas width/height */
@@ -355,10 +389,22 @@ export interface StudioLayer {
   width: number;
   height: number;
   rotation: number; // degrees
+  flipX?: boolean;
+  flipY?: boolean;
   opacity: number; // 0..1
   zIndex: number;
   visible: boolean;
   locked: boolean;
+  /** Image framing mask & crop focus (used when kind === 'image') */
+  imageMask?: StudioImageMask;
+  imageScale?: number; // 1..2.5
+  imagePosX?: number; // 0..100
+  imagePosY?: number; // 0..100
+  /** Image duotone & tint color treatment */
+  imageDuotone?: StudioDuotonePresetId;
+  imageTintColor?: string;
+  imageTintOpacity?: number; // 0..1
+  imageTintBlend?: StudioBlendMode;
   /** Primary text content (text, badge, ticker, countdown label, etc.) */
   text?: string;
   /** Graphic catalog id (when kind === 'graphic') */
@@ -393,14 +439,29 @@ export interface StudioLayer {
   anim: StudioLayerAnim;
 }
 
+export interface StudioArtPage {
+  id: string;
+  name?: string;
+  background: StudioBackground;
+  layers: StudioLayer[];
+}
+
 export interface StudioArt {
   id: string;
   name: string;
   category: StudioArtCategory;
   format: StudioFormat;
   accentColor: string;
+  /** Active page background & layers (always synced for backward compatibility) */
   background: StudioBackground;
   layers: StudioLayer[];
+  /** Optional multi-page carousel slides */
+  pages?: StudioArtPage[];
+  activePageId?: string;
+  /** Optional custom draggable ruler guides */
+  guides?: StudioGuide[];
+  /** Optional folder/series organization id */
+  folderId?: string | null;
   /** Default time in seconds when played inside a loop playlist */
   defaultDurationSec: number;
   transition: StudioTransition;
@@ -423,6 +484,19 @@ export interface StudioPlaylist {
   repeat: boolean;
   defaultTransition: StudioTransition;
   createdAt: number;
+  updatedAt: number;
+}
+
+export interface StudioBrandKit {
+  brandName: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  textColor: string;
+  mutedTextColor: string;
+  headlineFont: StudioFontFamily;
+  subtitleFont: StudioFontFamily;
+  badgeFont: StudioFontFamily;
   updatedAt: number;
 }
 

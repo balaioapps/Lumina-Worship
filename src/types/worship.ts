@@ -424,6 +424,8 @@ export interface ProjectionSettings {
   themeId: string;
   customMediaId: string | null;
   motionSpeed: number; // 0.25 to 2.0
+  smokeIntensity?: number; // 0.0 to 1.0 (default 0.55)
+  smokeSpeed?: number; // 0.0 to 2.0 (default 0.85)
   scrimOpacity: number; // 0.1 to 0.85
   fontScale: number; // 0.8 to 1.3
   verticalPosition: LyricVerticalPosition;
@@ -466,6 +468,7 @@ export interface InstagramLiveConfig {
   audioDelayMs: number; // 0..1000
   mirror: boolean;
   fit: MediaFitMode;
+  sceneMode?: 'camera' | 'camera-art' | 'standby';
   rtmpUrl: string;
   streamKey: string;
   overlays: InstagramLiveOverlays;

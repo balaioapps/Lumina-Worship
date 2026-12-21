@@ -1,0 +1,127 @@
+import type { StudioFormat } from '../types/studio';
+
+export interface StudioFormatMeta {
+  id: StudioFormat;
+  label: string;
+  shortLabel: string;
+  channelHint: string;
+  width: number;
+  height: number;
+  ratio: number; // width / height
+  aspectClass: string;
+  galleryTwoCol: boolean;
+  /** Safe-zone insets in % for editorial / Instagram grid framing */
+  safeZone: { top: number; bottom: number; left: number; right: number; label: string };
+  /** Base px stage dimensions at 100% zoom inside the editor */
+  zoomBaseW: number;
+  zoomBaseH: number;
+  /** Tailwind classes for fit zoom mode */
+  fitClass: string;
+  /** Font scale multiplier relative to 16:9 width */
+  fontRatioFrom16x9: number;
+}
+
+export const STUDIO_FORMAT_ORDER: StudioFormat[] = ['4:5', '1:1', '9:16', '16:9'];
+
+export const STUDIO_FORMATS: Record<StudioFormat, StudioFormatMeta> = {
+  '4:5': {
+    id: '4:5',
+    label: '4:5 Instagram',
+    shortLabel: '4:5',
+    channelHint: 'Post Feed Retrato',
+    width: 1080,
+    height: 1350,
+    ratio: 0.8,
+    aspectClass: 'aspect-[4/5]',
+    galleryTwoCol: true,
+    safeZone: { top: 8, bottom: 8, left: 7, right: 7, label: 'Área segura · Feed 4:5 (corte 1:1 central)' },
+    zoomBaseW: 540,
+    zoomBaseH: 675,
+    fitClass: 'h-[min(74vh,680px)] aspect-[4/5]',
+    fontRatioFrom16x9: 1.45,
+  },
+  '1:1': {
+    id: '1:1',
+    label: '1:1 Feed',
+    shortLabel: '1:1',
+    channelHint: 'Quadrado Social',
+    width: 1080,
+    height: 1080,
+    ratio: 1,
+    aspectClass: 'aspect-square',
+    galleryTwoCol: true,
+    safeZone: { top: 7, bottom: 7, left: 7, right: 7, label: 'Área segura · Feed 1:1' },
+    zoomBaseW: 620,
+    zoomBaseH: 620,
+    fitClass: 'h-[min(72vh,640px)] aspect-square',
+    fontRatioFrom16x9: 1.28,
+  },
+  '9:16': {
+    id: '9:16',
+    label: '9:16 Story',
+    shortLabel: '9:16',
+    channelHint: 'Stories / Reels / Live',
+    width: 1080,
+    height: 1920,
+    ratio: 9 / 16,
+    aspectClass: 'aspect-[9/16]',
+    galleryTwoCol: true,
+    safeZone: { top: 12, bottom: 31, left: 6, right: 10, label: 'Área segura · Story / Live 9:16' },
+    zoomBaseW: 420,
+    zoomBaseH: 747,
+    fitClass: 'h-[min(74vh,720px)] aspect-[9/16]',
+    fontRatioFrom16x9: 1.75,
+  },
+  '16:9': {
+    id: '16:9',
+    label: '16:9 Telão',
+    shortLabel: '16:9',
+    channelHint: 'Telão / YouTube',
+    width: 1920,
+    height: 1080,
+    ratio: 16 / 9,
+    aspectClass: 'aspect-video',
+    galleryTwoCol: false,
+    safeZone: { top: 6, bottom: 6, left: 5, right: 5, label: 'Área segura · Telão 16:9' },
+    zoomBaseW: 880,
+    zoomBaseH: 495,
+    fitClass: 'w-full max-w-[960px] aspect-video',
+    fontRatioFrom16x9: 1,
+  },
+};
+
+export function getStudioFormatMeta(format: StudioFormat): StudioFormatMeta {
+  return STUDIO_FORMATS[format] ?? STUDIO_FORMATS['16:9'];
+}
+
+export function getImageMaskClipCss(mask: string | undefined): {
+  borderRadius?: string;
+  clipPath?: string;
+} {
+  switch (mask) {
+    case 'rounded':
+      return { borderRadius: '12%' };
+    case 'circle':
+      return { borderRadius: '9999px' };
+    case 'arch':
+      return { borderRadius: '9999px 9999px 8% 8%' };
+    case 'pill':
+      return { borderRadius: '9999px' };
+    case 'diamond':
+      return { clipPath: 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)' };
+    default:
+      return {};
+  }
+}
+
+export const IMAGE_MASK_OPTIONS: Array<{
+  id: 'none' | 'rounded' | 'circle' | 'arch' | 'pill' | 'diamond';
+  label: string;
+}> = [
+  { id: 'none', label: 'Original' },
+  { id: 'rounded', label: 'Cartão' },
+  { id: 'circle', label: 'Círculo' },
+  { id: 'arch', label: 'Arco' },
+  { id: 'pill', label: 'Pílula' },
+  { id: 'diamond', label: 'Losango' },
+];

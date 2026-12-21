@@ -25,6 +25,7 @@ export const DEFAULT_INSTAGRAM_LIVE_CONFIG: InstagramLiveConfig = {
   audioDelayMs: 0,
   mirror: false,
   fit: 'cover',
+  sceneMode: 'camera',
   rtmpUrl: IG_LIVE_DEFAULT_RTMP_URL,
   streamKey: '',
   overlays: {
@@ -71,6 +72,12 @@ export function loadInstagramLiveConfig(): InstagramLiveConfig {
         typeof parsed.audioDelayMs === 'number'
           ? Math.max(0, Math.min(1000, Math.round(parsed.audioDelayMs)))
           : 0,
+      sceneMode:
+        parsed.sceneMode === 'camera' ||
+        parsed.sceneMode === 'camera-art' ||
+        parsed.sceneMode === 'standby'
+          ? parsed.sceneMode
+          : 'camera',
       overlays: {
         ...DEFAULT_INSTAGRAM_LIVE_CONFIG.overlays,
         ...(parsed.overlays ?? {}),
@@ -215,7 +222,75 @@ export function drawInstagramLiveFrame({
     srcH = fallbackImgEl.naturalHeight;
   }
 
-  if (sourceEl && srcW > 0 && srcH > 0) {
+  const hasActiveVideo = Boolean(sourceEl && srcW > 0 && srcH > 0);
+  const sceneMode = config.sceneMode ?? (studioArt ? (studioArtAsOverlay ? 'camera-art' : 'standby') : 'camera');
+  const shouldDrawStandby = sceneMode === 'standby' || !hasActiveVideo;
+
+  const drawInstitutionalStandby = (sublabel: string) => {
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, '#09101f');
+    grad.addColorStop(0.5, '#0c1528');
+    grad.addColorStop(1, '#111827');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    const halo = ctx.createRadialGradient(
+      width / 2,
+      height * 0.42,
+      width * 0.04,
+      width / 2,
+      height * 0.42,
+      width * 0.56
+    );
+    halo.addColorStop(0, 'rgba(59, 130, 246, 0.22)');
+    halo.addColorStop(1, 'rgba(59, 130, 246, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, width, height);
+
+    if (logoImgEl && logoImgEl.complete && logoImgEl.naturalWidth > 0) {
+      const maxW = Math.round(width * 0.44);
+      const maxH = Math.round(height * 0.16);
+      const r = Math.min(maxW / logoImgEl.naturalWidth, maxH / logoImgEl.naturalHeight);
+      const lw = logoImgEl.naturalWidth * r;
+      const lh = logoImgEl.naturalHeight * r;
+      ctx.save();
+      ctx.globalAlpha = 0.94;
+      ctx.drawImage(logoImgEl, (width - lw) / 2, height * 0.37 - lh / 2, lw, lh);
+      ctx.restore();
+    }
+
+    const titleText = liveState.settings.churchName?.trim() || 'Transmissão ao Vivo';
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+    ctx.font = `700 ${Math.round(width * 0.042)}px system-ui, -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(titleText.slice(0, 32), width / 2, height * 0.52);
+
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.68)';
+    ctx.font = `500 ${Math.round(width * 0.025)}px system-ui, -apple-system, sans-serif`;
+    ctx.fillText(sublabel, width / 2, height * 0.565);
+  };
+
+  if (shouldDrawStandby) {
+    if (studioArt) {
+      drawStudioArtOnLiveCanvas(ctx, width, height, studioArt, {
+        nowMs: Date.now(),
+        startedAtMs: studioArtStartedAtMs || Date.now(),
+        pixConfig,
+        instagramConfig,
+        logoImg: logoImgEl,
+        asOverlay: false,
+      });
+    } else {
+      drawInstitutionalStandby(
+        sceneMode === 'standby'
+          ? 'Já voltamos ao vivo'
+          : config.videoSource === 'remote'
+            ? 'Aguardando sinal da câmera sem fio...'
+            : 'Aguardando câmera do computador...'
+      );
+    }
+  } else if (sourceEl && srcW > 0 && srcH > 0) {
     const scale =
       config.fit === 'contain'
         ? Math.min(width / srcW, height / srcH)
@@ -243,25 +318,6 @@ export function drawInstagramLiveFrame({
     }
     ctx.drawImage(sourceEl, drawX, drawY, drawW, drawH);
     ctx.restore();
-  } else {
-    // Clean waiting frame
-    const grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(0.5, '#090c10');
-    grad.addColorStop(1, '#111827');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = 'rgba(255,255,255,0.42)';
-    ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(
-      config.videoSource === 'remote'
-        ? 'Aguardando câmera do celular...'
-        : 'Aguardando câmera do notebook...',
-      width / 2,
-      height / 2
-    );
   }
 
   // 3..6. Scale logical 720x1280 overlay coordinates proportionally to native canvas (e.g. 1080x1920)
@@ -453,15 +509,15 @@ export function drawInstagramLiveFrame({
 
   ctx.restore();
 
-  // 6b. Published 9:16 Studio Art (rendered at native full width x height, e.g. 1080x1920)
-  if (studioArt) {
+  // 6b. Published 9:16 Studio Art overlaid when in camera-art scene mode
+  if (!shouldDrawStandby && studioArt && (sceneMode === 'camera-art' || (config.sceneMode === undefined && studioArtAsOverlay))) {
     drawStudioArtOnLiveCanvas(ctx, width, height, studioArt, {
       nowMs: Date.now(),
       startedAtMs: studioArtStartedAtMs || Date.now(),
       pixConfig,
       instagramConfig,
       logoImg: logoImgEl,
-      asOverlay: studioArtAsOverlay,
+      asOverlay: true,
     });
   }
 

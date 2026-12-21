@@ -112,19 +112,44 @@ export function MusiciansStageView({
   }, [payload?.songSlides, songContent]);
 
   const currentIndex = songContent?.slideIndex ?? 0;
+  const currentSlide: SongSlide | null = useMemo(() => {
+    if (!songContent) return null;
+    const synced = allSlides[currentIndex];
+    if (songContent.slide.chords?.trim()) return songContent.slide;
+    if (synced?.chords?.trim()) return { ...songContent.slide, chords: synced.chords };
+    return songContent.slide;
+  }, [allSlides, currentIndex, songContent]);
+
   const prevSlide: SongSlide | null = useMemo(() => {
     if (!songContent) return null;
-    if (songContent.prevSlide) return songContent.prevSlide;
-    if (currentIndex > 0 && allSlides[currentIndex - 1]) return allSlides[currentIndex - 1];
-    return null;
+    const fromAll = currentIndex > 0 ? allSlides[currentIndex - 1] ?? null : null;
+    if (songContent.prevSlide) {
+      if (songContent.prevSlide.chords?.trim()) return songContent.prevSlide;
+      if (fromAll?.chords?.trim()) return { ...songContent.prevSlide, chords: fromAll.chords };
+      return songContent.prevSlide;
+    }
+    return fromAll;
   }, [allSlides, currentIndex, songContent]);
 
   const nextSlide: SongSlide | null = useMemo(() => {
     if (!songContent) return null;
-    if (songContent.nextSlide) return songContent.nextSlide;
-    if (allSlides[currentIndex + 1]) return allSlides[currentIndex + 1];
-    return null;
+    const fromAll = allSlides[currentIndex + 1] ?? null;
+    if (songContent.nextSlide) {
+      if (songContent.nextSlide.chords?.trim()) return songContent.nextSlide;
+      if (fromAll?.chords?.trim()) return { ...songContent.nextSlide, chords: fromAll.chords };
+      return songContent.nextSlide;
+    }
+    return fromAll;
   }, [allSlides, currentIndex, songContent]);
+
+  const songHasAnyChords = useMemo(
+    () =>
+      Boolean(
+        currentSlide?.chords?.trim() ||
+          allSlides.some((s) => Boolean(s.chords?.trim()))
+      ),
+    [allSlides, currentSlide]
+  );
 
   // Auto-scroll active slide into view in Full Song mode
   useEffect(() => {
@@ -240,7 +265,9 @@ export function MusiciansStageView({
               type="button"
               onClick={() => updatePrefs((p) => ({ ...p, showChords: !p.showChords }))}
               className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-bold transition-colors ${
-                prefs.showChords ? palette.buttonActive : palette.button
+                prefs.showChords
+                  ? palette.buttonActive
+                  : 'border-amber-500/60 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
               }`}
             >
               <Music2 className="h-3.5 w-3.5" />
@@ -460,6 +487,11 @@ export function MusiciansStageView({
                   <span>{bpm} BPM</span>
                 </button>
               )}
+              {prefs.showChords && !songHasAnyChords && (
+                <span className="text-[11px] font-sans font-medium text-amber-400">
+                  Sem cifra cadastrada nesta música
+                </span>
+              )}
               <span className={palette.label}>
                 Slide {songContent.slideIndex + 1}/{songContent.totalSlides}
               </span>
@@ -561,12 +593,12 @@ export function MusiciansStageView({
                 </div>
 
                 <div className="mt-2.5 flex flex-1 flex-col justify-center">
-                  {formatSlideChords(songContent.slide.chords) && (
+                  {formatSlideChords(currentSlide?.chords) && (
                     <pre
                       className={`mb-2 overflow-x-auto whitespace-pre-wrap font-mono font-extrabold leading-tight tracking-wide ${palette.chordText}`}
                       style={{ fontSize: `${(1.95 * scale).toFixed(2)}rem` }}
                     >
-                      {formatSlideChords(songContent.slide.chords)}
+                      {formatSlideChords(currentSlide?.chords)}
                     </pre>
                   )}
                   <div
@@ -575,6 +607,13 @@ export function MusiciansStageView({
                   >
                     {cleanSlideText(songContent.slide.text)}
                   </div>
+                  {prefs.showChords && !songHasAnyChords && (
+                    <p className={`mt-3 text-xs sm:text-sm ${palette.label}`}>
+                      Para exibir cifras aqui, abra esta música no editor do computador e clique em{' '}
+                      <strong className={palette.chordText}>Buscar Cifra Online</strong> ou cole a
+                      cifra acima da letra.
+                    </p>
+                  )}
                 </div>
               </section>
 

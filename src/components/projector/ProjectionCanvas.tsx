@@ -5,7 +5,11 @@ import { getThemeById } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { buildInstagramUrl, formatInstagramDisplay } from '../../lib/instagramLink';
 import { buildPixBrCode } from '../../lib/pixBrCode';
-import { getFreeEditorialSlot, parseKineticSlide } from '../../lib/typographyEngine';
+import {
+  getFreeEditorialSlot,
+  parseKineticMultiLineSlide,
+  parseKineticSlide,
+} from '../../lib/typographyEngine';
 import type { LiveOutputState, NoticeCategory } from '../../types/worship';
 import { AtmosphericCanvas } from './AtmosphericCanvas';
 import { StudioArtCanvas } from '../studio/StudioArtCanvas';
@@ -828,58 +832,353 @@ export function ProjectionCanvas({
                   : 1.0;
 
       if (isMultiLineSlide) {
-        const groupedLines = rawSlideText
-          .split('\n')
-          .map((l) => l.replace(/\*/g, '').trim())
-          .filter(Boolean);
+        const multiLines = parseKineticMultiLineSlide(
+          state.content.slide,
+          state.content.slideIndex
+        );
+        const lineCount = multiLines.length;
+        const maxLineLen = multiLines.reduce(
+          (max, l) => Math.max(max, l.tokens.join(' ').length),
+          0
+        );
+
+        // Balanced auto-scale so 2, 3, or 4 lines fit inside the 16:9 safe zone without clipping
+        const countFactor =
+          lineCount <= 2 ? 0.92 : lineCount === 3 ? 0.78 : lineCount === 4 ? 0.66 : 0.56;
+        const widthFactor =
+          maxLineLen > 42
+            ? 0.68
+            : maxLineLen > 34
+              ? 0.78
+              : maxLineLen > 26
+                ? 0.88
+                : maxLineLen > 20
+                  ? 0.95
+                  : 1.0;
+        const multiScale = fontScale * countFactor * widthFactor;
+
+        // Editorial styles (clássico, pulsante e livre) — 1 palavra em serifa itálica por linha (2 a 4 no total)
+        if (
+          typoStyle === 'editorial' ||
+          typoStyle === 'editorial-pulse' ||
+          typoStyle === 'editorial-pulse-free'
+        ) {
+          const isFree = typoStyle === 'editorial-pulse-free';
+          const isPulse = typoStyle === 'editorial-pulse' || isFree;
+          const slot = isFree
+            ? getFreeEditorialSlot(state.content.slideIndex, state.content.songId)
+            : null;
+          const slotScale = slot ? slot.scaleFactor : 1.0;
+          const sansMulti = 3.05 * multiScale * slotScale;
+          const serifMulti = 5.65 * multiScale * slotScale;
+          const alignItemsClass = slot
+            ? slot.align === 'left'
+              ? 'items-start text-left'
+              : slot.align === 'right'
+                ? 'items-end text-right'
+                : 'items-center text-center'
+            : isLeft
+              ? 'items-start text-left'
+              : 'items-center text-center';
+          const justifyLineClass = slot
+            ? slot.align === 'left'
+              ? 'justify-start'
+              : slot.align === 'right'
+                ? 'justify-end'
+                : 'justify-center'
+            : isLeft
+              ? 'justify-start'
+              : 'justify-center';
+
+          const linesBlock = (
+            <div
+              className={`flex flex-col ${alignItemsClass}`}
+              style={{
+                gap: `${(lineCount >= 4 ? 0.75 : lineCount === 3 ? 0.95 : 1.2).toFixed(2)}cqw`,
+                textShadow: lyricTextShadow,
+              }}
+            >
+              {multiLines.map((ln, lIdx) => (
+                <div
+                  key={lIdx}
+                  className={`flex flex-wrap items-baseline ${justifyLineClass} ${lineAnimClass}`}
+                  style={{
+                    columnGap: `${(0.28 * sansMulti).toFixed(2)}cqw`,
+                    rowGap: '0.1cqw',
+                    lineHeight: 1.08,
+                  }}
+                >
+                  {ln.prefix && (
+                    <span
+                      className="font-display-sans font-extrabold uppercase tracking-[0.04em] text-white/95"
+                      style={{ fontSize: `${sansMulti.toFixed(2)}cqw` }}
+                    >
+                      {ln.prefix}
+                    </span>
+                  )}
+                  {ln.emphasisWord && (
+                    <span
+                      className={`font-editorial-serif italic font-bold text-white ${serifAnimClass}`}
+                      style={{
+                        fontSize: `${serifMulti.toFixed(2)}cqw`,
+                        letterSpacing: '-0.015em',
+                        lineHeight: 0.94,
+                        paddingRight: '0.08em',
+                      }}
+                    >
+                      {isPulse ? (
+                        <span
+                          className="anim-emphasis-pulse inline-block"
+                          style={{ animationDelay: `${(lIdx * 0.35).toFixed(2)}s` }}
+                        >
+                          {ln.emphasisWord}
+                        </span>
+                      ) : (
+                        ln.emphasisWord
+                      )}
+                    </span>
+                  )}
+                  {ln.suffix && (
+                    <span
+                      className="font-display-sans font-extrabold uppercase tracking-[0.04em] text-white/95"
+                      style={{ fontSize: `${sansMulti.toFixed(2)}cqw` }}
+                    >
+                      {ln.suffix}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          );
+
+          if (isFree && slot) {
+            return (
+              <div key={`${contentKey}-grouped-${typoStyle}`} className="relative h-full w-full">
+                <div
+                  className={`absolute flex flex-col ${alignItemsClass}`}
+                  style={{
+                    ...slot.positionStyle,
+                    maxWidth: `${Math.min(86, slot.maxWidthCqw + 12)}cqw`,
+                  }}
+                >
+                  {linesBlock}
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={`${contentKey}-grouped-${typoStyle}`}
+              className={`flex h-full w-full flex-col ${verticalAlignClass} ${
+                isLeft ? 'items-start px-[9cqw] text-left' : 'items-center px-[7.5cqw] text-center'
+              }`}
+            >
+              <div className="max-w-[88cqw]">{linesBlock}</div>
+            </div>
+          );
+        }
+
+        // Script multilinha — 1 palavra em caligrafia de adoração por linha
+        if (typoStyle === 'script') {
+          const ctxMulti = 2.6 * multiScale;
+          const scriptMulti = 5.95 * multiScale;
+          return (
+            <div
+              key={`${contentKey}-grouped-script`}
+              className={`flex h-full w-full flex-col items-center px-[7.5cqw] text-center ${verticalAlignClass}`}
+            >
+              <div
+                className={`flex max-w-[88cqw] flex-col items-center ${lineAnimClass}`}
+                style={{
+                  gap: `${(lineCount >= 4 ? 0.65 : 0.95).toFixed(2)}cqw`,
+                  textShadow: lyricTextShadow,
+                }}
+              >
+                {multiLines.map((ln, lIdx) => (
+                  <div
+                    key={lIdx}
+                    className="flex flex-wrap items-baseline justify-center"
+                    style={{ columnGap: `${(0.28 * ctxMulti).toFixed(2)}cqw`, lineHeight: 1.06 }}
+                  >
+                    {ln.prefix && (
+                      <span
+                        className="font-display-sans font-semibold uppercase tracking-[0.14em] text-white/85"
+                        style={{ fontSize: `${ctxMulti.toFixed(2)}cqw` }}
+                      >
+                        {ln.prefix}
+                      </span>
+                    )}
+                    {ln.emphasisWord && (
+                      <span
+                        className={`font-worship-script font-bold text-white ${serifAnimClass}`}
+                        style={{ fontSize: `${scriptMulti.toFixed(2)}cqw`, lineHeight: 0.96, paddingRight: '0.08em' }}
+                      >
+                        {ln.emphasisWord}
+                      </span>
+                    )}
+                    {ln.suffix && (
+                      <span
+                        className="font-display-sans font-semibold uppercase tracking-[0.14em] text-white/85"
+                        style={{ fontSize: `${ctxMulti.toFixed(2)}cqw` }}
+                      >
+                        {ln.suffix}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        }
+
+        // Destaque com Faixa Luminosa multilinha — 1 faixa por linha
+        if (typoStyle === 'highlight') {
+          const hlMulti = 4.2 * multiScale;
+          const ribbonBg = `${theme.glowColor}cc`;
+          const ribbonBorder = `${theme.accentColor}88`;
+          return (
+            <div
+              key={`${contentKey}-grouped-highlight`}
+              className={`flex h-full w-full flex-col items-center px-[7.5cqw] text-center ${verticalAlignClass}`}
+            >
+              <div
+                className={`flex max-w-[88cqw] flex-col items-center ${lineAnimClass}`}
+                style={{
+                  gap: `${(lineCount >= 4 ? 0.8 : 1.05).toFixed(2)}cqw`,
+                  textShadow: lyricTextShadow,
+                }}
+              >
+                {multiLines.map((ln, lIdx) => (
+                  <p
+                    key={lIdx}
+                    className="font-display-sans font-extrabold tracking-[-0.01em] text-white/92"
+                    style={{ fontSize: `${hlMulti.toFixed(2)}cqw`, lineHeight: 1.24, textWrap: 'balance' }}
+                  >
+                    {ln.tokens.map((tok, idx) => {
+                      const isEmph = idx === ln.emphasisIndex;
+                      if (!isEmph) {
+                        return (
+                          <span key={idx}>
+                            {idx > 0 ? ' ' : ''}
+                            {tok}
+                          </span>
+                        );
+                      }
+                      return (
+                        <span key={idx}>
+                          {idx > 0 ? ' ' : ''}
+                          <span
+                            className="inline-block rounded-[0.6cqw] px-[1.1cqw] py-[0.08cqw] text-white shadow-[0_8px_28px_rgba(0,0,0,0.45)]"
+                            style={{
+                              backgroundColor: ribbonBg,
+                              border: `1px solid ${ribbonBorder}`,
+                            }}
+                          >
+                            {tok}
+                          </span>
+                        </span>
+                      );
+                    })}
+                  </p>
+                ))}
+              </div>
+            </div>
+          );
+        }
+
         const groupedSize =
           (typoStyle === 'bold'
-            ? 4.6
+            ? 4.75
             : typoStyle === 'cinema'
               ? 5.0
-              : typoStyle === 'minimal'
-                ? 4.4
-                : 4.55) *
-          fontScale *
-          lengthFactor;
+              : typoStyle === 'outline'
+                ? 4.85
+                : typoStyle === 'classic'
+                  ? 4.25
+                  : typoStyle === 'minimal'
+                    ? 4.35
+                    : 4.5) * multiScale;
 
         return (
           <div
             key={`${contentKey}-grouped`}
             className={`flex h-full w-full flex-col ${verticalAlignClass} ${
-              isLeft ? 'items-start px-[9cqw] text-left' : 'items-center px-[8cqw] text-center'
+              isLeft ? 'items-start px-[9cqw] text-left' : 'items-center px-[7.5cqw] text-center'
             }`}
           >
+            {typoStyle === 'classic' && (
+              <div
+                className={`mb-[1.8cqw] h-[0.14cqw] w-[11cqw] bg-white/45 ${lineAnimClass}`}
+                aria-hidden="true"
+              />
+            )}
             <div
-              className={`max-w-[86cqw] space-y-[0.5cqw] ${lineAnimClass}`}
+              className={`max-w-[88cqw] space-y-[0.55cqw] ${lineAnimClass}`}
               style={{ textShadow: lyricTextShadow }}
             >
-              {groupedLines.map((line, lIdx) => (
+              {multiLines.map((ln, lIdx) => (
                 <p
                   key={lIdx}
                   className={
                     typoStyle === 'cinema'
                       ? 'font-editorial-serif font-semibold text-white'
                       : typoStyle === 'classic'
-                        ? 'font-classic-serif font-semibold uppercase tracking-[0.06em] text-white'
+                        ? 'font-classic-serif font-semibold uppercase tracking-[0.08em] text-white'
                         : typoStyle === 'minimal'
-                          ? 'font-display-sans font-medium tracking-[-0.01em] text-white/95'
-                          : typoStyle === 'bold'
-                            ? 'font-display-sans font-extrabold uppercase tracking-[0.03em] text-white'
-                            : typoStyle === 'script'
-                              ? 'font-worship-script font-bold text-white'
+                          ? 'font-display-sans font-medium tracking-[-0.01em] text-white/90'
+                          : typoStyle === 'outline'
+                            ? 'font-display-sans font-extrabold uppercase tracking-[0.03em]'
+                            : typoStyle === 'bold'
+                              ? 'font-display-sans font-extrabold uppercase tracking-[0.035em] text-white'
                               : 'font-display-sans font-bold uppercase tracking-[0.03em] text-white/95'
                   }
                   style={{
                     fontSize: `${groupedSize.toFixed(2)}cqw`,
-                    lineHeight: typoStyle === 'script' ? 1.2 : 1.24,
+                    lineHeight: typoStyle === 'classic' ? 1.28 : 1.2,
                     textWrap: 'balance',
                   }}
                 >
-                  {line}
+                  {typoStyle === 'bold'
+                    ? ln.tokens.join(' ')
+                    : ln.tokens.map((tok, idx) => {
+                        const isEmph = idx === ln.emphasisIndex;
+                        const spanClass =
+                          typoStyle === 'minimal'
+                            ? isEmph
+                              ? 'font-extrabold text-white'
+                              : 'font-normal text-white/80'
+                            : typoStyle === 'cinema'
+                              ? isEmph
+                                ? 'italic font-bold text-white'
+                                : 'text-white/88'
+                              : typoStyle === 'outline'
+                                ? isEmph
+                                  ? 'text-white'
+                                  : 'text-outline-worship'
+                                : typoStyle === 'classic'
+                                  ? isEmph
+                                    ? 'font-bold text-white'
+                                    : 'text-white/82'
+                                  : isEmph
+                                    ? 'text-white'
+                                    : 'text-white/90';
+                        return (
+                          <span key={idx} className={spanClass}>
+                            {idx > 0 ? ' ' : ''}
+                            {tok}
+                          </span>
+                        );
+                      })}
                 </p>
               ))}
             </div>
+            {typoStyle === 'classic' && (
+              <div
+                className={`mt-[1.8cqw] h-[0.14cqw] w-[11cqw] bg-white/45 ${lineAnimClass}`}
+                aria-hidden="true"
+              />
+            )}
           </div>
         );
       }
@@ -1647,6 +1946,8 @@ export function ProjectionCanvas({
         <AtmosphericCanvas
           theme={theme}
           motionSpeed={state.settings.motionSpeed}
+          smokeIntensity={state.settings.smokeIntensity ?? 0.55}
+          smokeSpeed={state.settings.smokeSpeed ?? 0.85}
           scrimOpacity={state.settings.scrimOpacity}
           customMediaUrl={customMediaUrl}
           customMediaKind={customMediaKind}

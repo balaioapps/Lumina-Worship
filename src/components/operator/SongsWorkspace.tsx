@@ -874,6 +874,33 @@ export function SongsWorkspace({
                       Ver todo o acervo
                     </button>
                   </>
+                ) : songs.length === 0 && !search.trim() ? (
+                  <>
+                    <p className="text-xs font-medium text-studio-body">
+                      Nenhuma música cadastrada ainda.
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-studio-muted">
+                      Baixe músicas online ou crie sua primeira música para começar.
+                    </p>
+                    <div className="mt-3 flex flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenOnlineSearch()}
+                        className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+                      >
+                        <Globe className="h-3.5 w-3.5" />
+                        Buscar e baixar online
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onOpenNewSong}
+                        className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-studio-border bg-studio-elevated px-3.5 text-xs font-medium text-studio-text transition-colors hover:bg-studio-hover"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Criar música manualmente
+                      </button>
+                    </div>
+                  </>
                 ) : (
                   <>
                     <p className="text-xs text-studio-muted">
@@ -2067,18 +2094,30 @@ export function SongsWorkspace({
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center p-10 text-center">
-            <p className="text-base font-medium text-studio-body">Nenhuma música selecionada</p>
-            <p className="mt-1 text-sm text-studio-muted">
-              Busque online ou adicione uma música para iniciar a projeção.
+            <p className="text-base font-medium text-studio-body">
+              {songs.length === 0 ? 'Seu repertório está vazio' : 'Nenhuma música selecionada'}
             </p>
-            <button
-              type="button"
-              onClick={() => onOpenOnlineSearch()}
-              className="mt-4 flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-500"
-            >
-              <Globe className="h-4 w-4" />
-              Buscar Letra Online
-            </button>
+            <p className="mt-1 text-sm text-studio-muted">
+              Baixe letras online ou crie suas próprias músicas para iniciar a projeção.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => onOpenOnlineSearch()}
+                className="flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-500"
+              >
+                <Globe className="h-4 w-4" />
+                Buscar Letra Online
+              </button>
+              <button
+                type="button"
+                onClick={onOpenNewSong}
+                className="flex h-10 items-center gap-2 rounded-lg border border-studio-border bg-studio-elevated px-5 text-sm font-semibold text-studio-text hover:bg-studio-hover"
+              >
+                <Plus className="h-4 w-4" />
+                Nova Música
+              </button>
+            </div>
           </div>
         )}
       </div>

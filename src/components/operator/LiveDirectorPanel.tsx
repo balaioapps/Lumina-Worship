@@ -24,6 +24,7 @@ import {
   Search,
   Send,
   SkipForward,
+  Snowflake,
   Sparkles,
   Volume2,
   VolumeX,
@@ -55,6 +56,9 @@ interface LiveDirectorPanelProps {
   onToggleMediaPlay?: () => void;
   onToggleMediaMute?: () => void;
   onToggleBlackout: () => void;
+  onToggleFreeze?: () => void;
+  isFrozen?: boolean;
+  frozenLiveState?: LiveOutputState;
   onToggleClearText: () => void;
   onToggleLogoMode: () => void;
   onToggleLowerThird: () => void;
@@ -120,6 +124,9 @@ export function LiveDirectorPanel({
   onToggleMediaPlay,
   onToggleMediaMute,
   onToggleBlackout,
+  onToggleFreeze,
+  isFrozen = false,
+  frozenLiveState,
   onToggleClearText,
   onToggleLogoMode,
   onToggleLowerThird,
@@ -180,7 +187,9 @@ export function LiveDirectorPanel({
   const isLiveCameraOn = Boolean(liveState.liveCamera?.active);
   const outputStatusLabel = liveState.blackout
     ? 'Tela Preta'
-    : liveState.clearText
+    : isFrozen
+      ? 'Telão Congelado'
+      : liveState.clearText
       ? 'Texto Limpo'
       : liveState.countdown.active
         ? 'Contagem Regressiva'
@@ -252,7 +261,7 @@ export function LiveDirectorPanel({
               className={`truncate text-[11px] font-semibold ${
                 liveState.blackout || isLiveCameraOn
                   ? 'text-rose-600 dark:text-rose-400'
-                  : liveState.clearText
+                  : isFrozen || liveState.clearText
                     ? 'text-amber-700 dark:text-amber-400'
                     : 'text-blue-600 dark:text-blue-400'
               }`}
@@ -302,13 +311,31 @@ export function LiveDirectorPanel({
           }`}
         >
           <ProjectionCanvas
-            state={liveState}
+            state={isFrozen && frozenLiveState ? frozenLiveState : liveState}
             customMediaUrl={customMediaUrl}
             customMediaKind={customMediaKind}
             localCameraStream={localCameraStream}
             isPreview
           />
+          {isFrozen && (
+            <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center gap-1.5 bg-amber-600/90 py-1 text-[10px] font-semibold text-white">
+              <Snowflake className="h-3 w-3" />
+              Telão congelado · preparando próximo
+            </div>
+          )}
         </div>
+        {isFrozen && onToggleFreeze && (
+          <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-500/50 bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+            <span className="truncate font-medium">Saída externa travada</span>
+            <button
+              type="button"
+              onClick={onToggleFreeze}
+              className="shrink-0 whitespace-nowrap rounded bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:bg-amber-500"
+            >
+              Liberar ao Vivo
+            </button>
+          </div>
+        )}
 
         {/* Quick Video Controls when a full-screen video is on air */}
         {isLiveVideo && liveState.content.kind === 'media' && (
@@ -471,6 +498,26 @@ export function LiveDirectorPanel({
             B
           </span>
         </button>
+
+        {onToggleFreeze && (
+          <button
+            type="button"
+            onClick={onToggleFreeze}
+            className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-semibold transition-colors ${
+              isFrozen
+                ? 'border-amber-500 bg-amber-600 text-white hover:bg-amber-500'
+                : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
+            }`}
+          >
+            <span className="flex items-center gap-2 whitespace-nowrap">
+              <Snowflake className={`h-4 w-4 ${isFrozen ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`} />
+              {isFrozen ? 'Liberar Telão ao Vivo' : 'Congelar Telão (Freeze)'}
+            </span>
+            <span className={`font-mono text-[11px] ${isFrozen ? 'text-amber-100' : 'text-studio-muted'}`}>
+              F
+            </span>
+          </button>
+        )}
 
         <button
           type="button"

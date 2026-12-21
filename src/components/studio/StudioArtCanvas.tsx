@@ -7,6 +7,8 @@ import { getThemeById } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { buildInstagramUrl, formatInstagramDisplay } from '../../lib/instagramLink';
 import { buildPixBrCode } from '../../lib/pixBrCode';
+import { getImageMaskClipCss } from '../../lib/studioFormats';
+import { resolveImageTint } from '../../lib/studioPhotoEffects';
 import type {
   StudioAnimEasing,
   StudioArt,
@@ -36,6 +38,12 @@ export interface StudioArtCanvasProps {
   stageOverlay?: ReactNode;
   /** If true, suppresses animations (e.g., ultra-small static thumbnails) */
   disableAnimations?: boolean;
+  /** Layer ID currently in inline double-click text edit mode */
+  editingLayerId?: string | null;
+  /** Commits edited inline text */
+  onFinishInlineEdit?: (layerId: string, nextText: string) => void;
+  /** Cancels inline editing without saving */
+  onCancelInlineEdit?: () => void;
 }
 
 function hexToRgba(hex: string | undefined, alpha: number): string {
@@ -142,45 +150,63 @@ function easingCss(easing?: StudioAnimEasing): string {
   }
 }
 
+function hasCustomTextShadow(style: StudioLayerStyle): boolean {
+  return (
+    typeof style.textShadowOffsetX === 'number' ||
+    typeof style.textShadowOffsetY === 'number' ||
+    typeof style.textShadowBlur === 'number' ||
+    typeof style.textShadowColor === 'string' ||
+    typeof style.textShadowOpacity === 'number'
+  );
+}
+
 function buildTextShadowCss(style: StudioLayerStyle): string | undefined {
   const parts: string[] = [];
   const shadowMode = style.textShadowStyle ?? (style.textShadow ? 'soft' : 'none');
 
-  switch (shadowMode) {
-    case 'soft':
-      parts.push('0 4px 22px rgba(0,0,0,0.58)');
-      break;
-    case 'deep':
-      parts.push('0 6px 28px rgba(0,0,0,0.82), 0 2px 8px rgba(0,0,0,0.65)');
-      break;
-    case 'hard':
-      parts.push('0.06em 0.06em 0 rgba(0,0,0,0.85)');
-      break;
-    case '3d':
-      parts.push(
-        '0.02em 0.02em 0 rgba(0,0,0,0.55), 0.04em 0.04em 0 rgba(0,0,0,0.48), 0.06em 0.06em 0 rgba(0,0,0,0.42), 0.08em 0.08em 10px rgba(0,0,0,0.55)'
-      );
-      break;
-    case 'long':
-      parts.push(
-        '0.03em 0.03em 0 rgba(0,0,0,0.42), 0.06em 0.06em 0 rgba(0,0,0,0.34), 0.09em 0.09em 0 rgba(0,0,0,0.26), 0.12em 0.12em 0 rgba(0,0,0,0.18), 0.15em 0.15em 14px rgba(0,0,0,0.32)'
-      );
-      break;
-    case 'neon': {
-      const gc = style.textGlowColor ?? '#22d3ee';
-      const gs = Math.max(8, style.textGlowSize ?? 20);
-      parts.push(`0 0 ${Math.round(gs * 0.35)}px ${gc}, 0 0 ${gs}px ${gc}, 0 0 ${Math.round(gs * 1.9)}px ${gc}`);
-      break;
+  if (hasCustomTextShadow(style)) {
+    const ox = style.textShadowOffsetX ?? 0;
+    const oy = style.textShadowOffsetY ?? 4;
+    const blur = Math.max(0, style.textShadowBlur ?? 16);
+    const col = hexToRgba(style.textShadowColor ?? '#000000', style.textShadowOpacity ?? 0.65);
+    parts.push(`${ox}px ${oy}px ${blur}px ${col}`);
+  } else {
+    switch (shadowMode) {
+      case 'soft':
+        parts.push('0 4px 22px rgba(0,0,0,0.58)');
+        break;
+      case 'deep':
+        parts.push('0 6px 28px rgba(0,0,0,0.82), 0 2px 8px rgba(0,0,0,0.65)');
+        break;
+      case 'hard':
+        parts.push('0.06em 0.06em 0 rgba(0,0,0,0.85)');
+        break;
+      case '3d':
+        parts.push(
+          '0.02em 0.02em 0 rgba(0,0,0,0.55), 0.04em 0.04em 0 rgba(0,0,0,0.48), 0.06em 0.06em 0 rgba(0,0,0,0.42), 0.08em 0.08em 10px rgba(0,0,0,0.55)'
+        );
+        break;
+      case 'long':
+        parts.push(
+          '0.03em 0.03em 0 rgba(0,0,0,0.42), 0.06em 0.06em 0 rgba(0,0,0,0.34), 0.09em 0.09em 0 rgba(0,0,0,0.26), 0.12em 0.12em 0 rgba(0,0,0,0.18), 0.15em 0.15em 14px rgba(0,0,0,0.32)'
+        );
+        break;
+      case 'neon': {
+        const gc = style.textGlowColor ?? '#22d3ee';
+        const gs = Math.max(8, style.textGlowSize ?? 20);
+        parts.push(`0 0 ${Math.round(gs * 0.35)}px ${gc}, 0 0 ${gs}px ${gc}, 0 0 ${Math.round(gs * 1.9)}px ${gc}`);
+        break;
+      }
+      case 'double':
+        parts.push('0.05em 0.05em 0 rgba(0,0,0,0.75), -0.03em -0.03em 0 rgba(255,255,255,0.22)');
+        break;
+      case 'retro':
+        parts.push('0.06em 0.06em 0 #ec4899, 0.11em 0.11em 0 #06b6d4');
+        break;
+      case 'none':
+      default:
+        break;
     }
-    case 'double':
-      parts.push('0.05em 0.05em 0 rgba(0,0,0,0.75), -0.03em -0.03em 0 rgba(255,255,255,0.22)');
-      break;
-    case 'retro':
-      parts.push('0.06em 0.06em 0 #ec4899, 0.11em 0.11em 0 #06b6d4');
-      break;
-    case 'none':
-    default:
-      break;
   }
 
   if (shadowMode !== 'neon' && style.textGlowSize && style.textGlowSize > 0) {
@@ -189,6 +215,92 @@ function buildTextShadowCss(style: StudioLayerStyle): string | undefined {
   }
 
   return parts.length ? parts.join(', ') : undefined;
+}
+
+function StudioCurvedText({
+  layer,
+  isVertical,
+}: {
+  layer: StudioLayer;
+  isVertical: boolean;
+}) {
+  const style = layer.style;
+  const curve = Math.max(-100, Math.min(100, style.textCurve ?? 0));
+  const raw = layer.text ?? '';
+  const text = style.uppercase ? raw.toUpperCase() : raw;
+  const pathId = useMemo(() => `curve-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
+  const gradId = useMemo(() => `cgrad-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
+  const hasGrad = Boolean(style.textGradient && style.textGradient.length >= 2);
+  const strokeW = style.textStrokeWidth ?? 0;
+
+  // Quadratic arc in 1000×400 coordinate space
+  // Positive curve bends upward (arch like a rainbow); negative bends downward (smile)
+  const ctrlY = 200 - (curve / 100) * 190;
+  const endY = 200 + (curve / 100) * 85;
+  const d = `M 55,${endY.toFixed(1)} Q 500,${ctrlY.toFixed(1)} 945,${endY.toFixed(1)}`;
+
+  // Approximate readable font size inside the 1000px viewBox
+  const fs = Math.max(24, Math.min(130, (style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)) * 18));
+
+  const filterCss = (() => {
+    if (hasCustomTextShadow(style)) {
+      const ox = style.textShadowOffsetX ?? 0;
+      const oy = style.textShadowOffsetY ?? 4;
+      const blur = Math.max(0, (style.textShadowBlur ?? 16) * 0.5);
+      const col = hexToRgba(style.textShadowColor ?? '#000000', style.textShadowOpacity ?? 0.65);
+      return `drop-shadow(${ox}px ${oy}px ${blur}px ${col})`;
+    }
+    if (style.textGlowSize && style.textGlowSize > 0) {
+      return `drop-shadow(0 0 ${Math.round(style.textGlowSize * 0.7)}px ${style.textGlowColor ?? style.color ?? '#ffffff'})`;
+    }
+    if (style.textShadowStyle && style.textShadowStyle !== 'none') {
+      return 'drop-shadow(0 4px 12px rgba(0,0,0,0.6))';
+    }
+    return undefined;
+  })();
+
+  return (
+    <svg
+      viewBox="0 0 1000 400"
+      preserveAspectRatio="xMidYMid meet"
+      className="h-full w-full overflow-visible"
+      style={{ filter: filterCss }}
+    >
+      <defs>
+        <path id={pathId} d={d} fill="none" />
+        {hasGrad && style.textGradient && (
+          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor={style.textGradient[0]} />
+            {style.textGradient[2] ? (
+              <>
+                <stop offset="50%" stopColor={style.textGradient[1]} />
+                <stop offset="100%" stopColor={style.textGradient[2]} />
+              </>
+            ) : (
+              <stop offset="100%" stopColor={style.textGradient[1]} />
+            )}
+          </linearGradient>
+        )}
+      </defs>
+      <text
+        fill={hasGrad ? `url(#${gradId})` : style.color ?? '#ffffff'}
+        stroke={strokeW > 0 ? style.textStrokeColor ?? '#09090b' : undefined}
+        strokeWidth={strokeW > 0 ? Math.max(1, strokeW * 1.4) : undefined}
+        style={{
+          fontFamily: resolveStudioFontCss(style.fontFamily ?? 'sans'),
+          fontSize: `${fs}px`,
+          fontWeight: style.fontWeight ?? 700,
+          fontStyle: style.italic ? 'italic' : 'normal',
+          letterSpacing: style.letterSpacingEm ? `${style.letterSpacingEm}em` : undefined,
+          paintOrder: strokeW > 0 ? 'stroke fill' : undefined,
+        }}
+      >
+        <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
+          {text}
+        </textPath>
+      </text>
+    </svg>
+  );
 }
 
 function buildLayerFilterCss(style: StudioLayerStyle): string | undefined {
@@ -699,42 +811,131 @@ function StudioGraphicLayer({ layer }: { layer: StudioLayer }) {
 function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
   const media = useCustomMediaUrl(layer.mediaId ?? null);
   const fit = layer.style.mediaFit ?? 'cover';
-  const radius = layer.style.borderRadius
+  const mask = layer.imageMask ?? 'none';
+  const maskCss = getImageMaskClipCss(mask);
+  const legacyRadius = layer.style.borderRadius
     ? `${(layer.style.borderRadius / 10).toFixed(2)}cqw`
-    : '0';
+    : undefined;
+  const scale = Math.max(1, Math.min(2.5, layer.imageScale ?? 1));
+  const posX = Math.max(0, Math.min(100, layer.imagePosX ?? 50));
+  const posY = Math.max(0, Math.min(100, layer.imagePosY ?? 50));
+  const borderW = layer.style.borderWidth ?? 0;
+  const borderStyle = layer.style.borderStyle ?? 'solid';
+  const padCqw = Math.max(0, Math.min(8, layer.style.imagePaddingCqw ?? 0));
+  const tint = resolveImageTint(layer);
+
+  const frameRadius = maskCss.borderRadius ?? legacyRadius ?? '0';
+
+  const outerStyle: CSSProperties = {
+    borderRadius: frameRadius,
+    clipPath: maskCss.clipPath,
+    border:
+      borderW > 0 && !maskCss.clipPath
+        ? `${borderStyle === 'double' ? Math.max(3, borderW) : borderW}px ${borderStyle} ${layer.style.borderColor ?? '#ffffff'}`
+        : undefined,
+    padding: padCqw > 0 ? `${padCqw}cqw` : undefined,
+    backgroundColor: padCqw > 0 ? layer.style.bgColor ?? 'rgba(255,255,255,0.08)' : undefined,
+    boxShadow: layer.style.boxShadow ? '0 16px 46px rgba(0,0,0,0.4)' : undefined,
+  };
+
+  const mediaStyle: CSSProperties = {
+    objectFit: fit,
+    objectPosition: `${posX}% ${posY}%`,
+    transform: scale > 1 ? `scale(${scale})` : undefined,
+    transformOrigin: `${posX}% ${posY}%`,
+    filter: tint.filter || undefined,
+  };
 
   if (!media.url) {
     return (
       <div
-        className="flex h-full w-full items-center justify-center border border-dashed border-white/30 bg-white/10 text-center font-display-sans font-medium text-white/75"
-        style={{ borderRadius: radius, fontSize: '1.8cqw' }}
+        className="flex h-full w-full items-center justify-center overflow-hidden border border-dashed border-white/30 bg-white/10 text-center font-display-sans font-medium text-white/75"
+        style={{ ...outerStyle, fontSize: '1.8cqw' }}
       >
         {layer.kind === 'video' ? 'Selecione um vídeo' : 'Selecione uma imagem'}
       </div>
     );
   }
 
-  if (layer.kind === 'video' || media.kind === 'video') {
-    return (
-      <video
-        src={media.url}
-        autoPlay
-        loop
-        muted
-        playsInline
-        className="h-full w-full"
-        style={{ objectFit: fit, borderRadius: radius }}
-      />
-    );
-  }
+  return (
+    <div className="relative h-full w-full overflow-hidden" style={outerStyle}>
+      <div
+        className="relative h-full w-full overflow-hidden"
+        style={{ borderRadius: padCqw > 0 ? frameRadius : undefined }}
+      >
+        {layer.kind === 'video' || media.kind === 'video' ? (
+          <video
+            src={media.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="h-full w-full"
+            style={mediaStyle}
+          />
+        ) : (
+          <img
+            src={media.url}
+            alt={layer.name}
+            referrerPolicy="no-referrer"
+            className="h-full w-full"
+            style={mediaStyle}
+          />
+        )}
+        {tint.tintOpacity > 0 && tint.tintColor && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundColor: tint.tintColor,
+              opacity: tint.tintOpacity,
+              mixBlendMode: tint.blendMode,
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InlineLayerEditor({
+  initialText,
+  singleLine,
+  style,
+  onCommit,
+  onCancel,
+}: {
+  initialText: string;
+  singleLine: boolean;
+  style: CSSProperties;
+  onCommit: (nextText: string) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState(initialText);
 
   return (
-    <img
-      src={media.url}
-      alt={layer.name}
-      referrerPolicy="no-referrer"
-      className="h-full w-full"
-      style={{ objectFit: fit, borderRadius: radius }}
+    <textarea
+      autoFocus
+      value={value}
+      onChange={(e) => setValue(singleLine ? e.target.value.replace(/\n/g, ' ') : e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onBlur={() => onCommit(value)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onCancel();
+        } else if (e.key === 'Enter' && singleLine) {
+          e.preventDefault();
+          onCommit(value);
+        }
+      }}
+      className="h-full w-full resize-none border-none bg-transparent p-0 outline-none ring-2 ring-blue-400/90 ring-inset"
+      style={{
+        ...style,
+        cursor: 'text',
+      }}
     />
   );
 }
@@ -1063,8 +1264,11 @@ export function StudioArtCanvas({
   renderLayerOverlay,
   stageOverlay,
   disableAnimations = false,
+  editingLayerId = null,
+  onFinishInlineEdit,
+  onCancelInlineEdit,
 }: StudioArtCanvasProps) {
-  const isVertical = art.format === '9:16';
+  const isVertical = art.format === '9:16' || art.format === '4:5';
   const [mountTime] = useState<number>(() => Date.now());
   const effectiveCountdownStart = countdownStartedAt ?? mountTime;
 
@@ -1117,14 +1321,67 @@ export function StudioArtCanvas({
         className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{ filter: bg.blurPx > 0 ? `blur(${bg.blurPx}px)` : undefined }}
       >
-        {bg.kind === 'theme' && (
-          <AtmosphericCanvas
-            theme={bgTheme}
-            motionSpeed={bg.motionSpeed}
-            scrimOpacity={bg.scrimOpacity}
-            isPreview={isPreview}
-          />
-        )}
+        {bg.kind === 'theme' &&
+          (disableAnimations && bgTheme.backdropImageUrl ? (
+            <div className="relative h-full w-full overflow-hidden bg-black">
+              <img
+                src={bgTheme.backdropImageUrl}
+                alt=""
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover object-center"
+                style={
+                  bgTheme.effect === 'cross'
+                    ? undefined
+                    : {
+                        filter: bgTheme.minimal
+                          ? 'grayscale(0.75) contrast(1.1) brightness(0.42)'
+                          : 'grayscale(0.45) contrast(1.1) brightness(0.88)',
+                        opacity: bgTheme.minimal ? 0.56 : 1,
+                      }
+                }
+              />
+              {bgTheme.effect !== 'cross' && (
+                <>
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background: `linear-gradient(135deg, ${bgTheme.midColor} 0%, ${bgTheme.glowColor} 58%, ${bgTheme.accentColor} 100%)`,
+                      mixBlendMode: 'color',
+                      opacity: bgTheme.minimal ? 0.55 : 0.86,
+                    }}
+                  />
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background: `radial-gradient(ellipse 78% 70% at 50% 38%, ${bgTheme.accentColor}4d 0%, ${bgTheme.glowColor}30 48%, transparent 82%)`,
+                      mixBlendMode: 'soft-light',
+                      opacity: bgTheme.minimal ? 0.36 : 0.78,
+                    }}
+                  />
+                </>
+              )}
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background: `radial-gradient(ellipse 74% 72% at 50% 46%, transparent 28%, ${bgTheme.baseColor}${bgTheme.minimal ? 'ee' : 'b8'} 100%)`,
+                }}
+              />
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background: `radial-gradient(circle at 50% 48%, rgba(0,0,0,${(bg.scrimOpacity * 0.45).toFixed(2)}) 0%, rgba(0,0,0,${bg.scrimOpacity.toFixed(2)}) 100%)`,
+                }}
+              />
+            </div>
+          ) : (
+            <AtmosphericCanvas
+              theme={bgTheme}
+              motionSpeed={disableAnimations ? 0 : bg.motionSpeed}
+              scrimOpacity={bg.scrimOpacity}
+              isPreview={isPreview}
+            />
+          ))}
 
         {(bg.kind === 'solid' || bg.kind === 'pattern') && (
           <div className="h-full w-full" style={{ backgroundColor: bg.solidColor }} />
@@ -1382,22 +1639,43 @@ export function StudioArtCanvas({
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    <span
-                      className="truncate"
-                      style={{
-                        ...buildTextInnerStyle({ ...layer.style, color: layer.style.color ?? '#bfdbfe' }),
-                        width: 'auto',
-                      }}
-                    >
-                      {layer.text ?? ''}
-                    </span>
+                    {editingLayerId === layer.id && onFinishInlineEdit ? (
+                      <InlineLayerEditor
+                        initialText={layer.text ?? ''}
+                        singleLine
+                        style={{
+                          fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
+                          fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 3 : 1.4)).toFixed(2)}cqw`,
+                          fontWeight: layer.style.fontWeight ?? 700,
+                          textTransform: layer.style.uppercase ? 'uppercase' : 'none',
+                          letterSpacing: `${layer.style.letterSpacingEm ?? 0.2}em`,
+                          textAlign: layer.style.textAlign ?? 'center',
+                          color: layer.style.color ?? '#bfdbfe',
+                          lineHeight: 1.4,
+                        }}
+                        onCommit={(next) => onFinishInlineEdit(layer.id, next)}
+                        onCancel={() => onCancelInlineEdit?.()}
+                      />
+                    ) : (
+                      <span
+                        className="truncate"
+                        style={{
+                          ...buildTextInnerStyle({ ...layer.style, color: layer.style.color ?? '#bfdbfe' }),
+                          width: 'auto',
+                        }}
+                      >
+                        {layer.text ?? ''}
+                      </span>
+                    )}
                   </div>
                 );
 
-              case 'text':
+              case 'text': {
+                const curveVal = layer.style.textCurve ?? 0;
+                const isCurved = Math.abs(curveVal) >= 2 && editingLayerId !== layer.id;
                 return (
                   <div
-                    className="flex h-full w-full flex-col justify-center overflow-hidden"
+                    className={`flex h-full w-full flex-col justify-center ${isCurved ? 'overflow-visible' : 'overflow-hidden'}`}
                     style={{
                       fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
                       fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)).toFixed(2)}cqw`,
@@ -1422,11 +1700,39 @@ export function StudioArtCanvas({
                       textWrap: 'balance',
                     }}
                   >
-                    <div>
-                      <span style={buildTextInnerStyle(layer.style)}>{layer.text ?? ''}</span>
-                    </div>
+                    {editingLayerId === layer.id && onFinishInlineEdit ? (
+                      <InlineLayerEditor
+                        initialText={layer.text ?? ''}
+                        singleLine={false}
+                        style={{
+                          fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
+                          fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)).toFixed(2)}cqw`,
+                          fontWeight: layer.style.fontWeight ?? 700,
+                          fontStyle: layer.style.italic ? 'italic' : 'normal',
+                          textTransform: layer.style.uppercase ? 'uppercase' : 'none',
+                          letterSpacing: layer.style.letterSpacingEm
+                            ? `${layer.style.letterSpacingEm}em`
+                            : undefined,
+                          lineHeight: layer.style.lineHeight ?? 1.18,
+                          textAlign: layer.style.textAlign ?? 'center',
+                          color:
+                            layer.style.color && layer.style.color !== 'transparent'
+                              ? layer.style.color
+                              : layer.style.textGradient?.[0] ?? '#ffffff',
+                        }}
+                        onCommit={(next) => onFinishInlineEdit(layer.id, next)}
+                        onCancel={() => onCancelInlineEdit?.()}
+                      />
+                    ) : isCurved ? (
+                      <StudioCurvedText layer={layer} isVertical={isVertical} />
+                    ) : (
+                      <div>
+                        <span style={buildTextInnerStyle(layer.style)}>{layer.text ?? ''}</span>
+                      </div>
+                    )}
                   </div>
                 );
+              }
 
               case 'image':
               case 'video':
@@ -1577,6 +1883,13 @@ export function StudioArtCanvas({
             }
           };
 
+          const transformParts: string[] = [];
+          if (layer.rotation) transformParts.push(`rotate(${layer.rotation}deg)`);
+          if (layer.flipX || layer.flipY) {
+            transformParts.push(`scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`);
+          }
+          const isEditingThis = editingLayerId === layer.id;
+
           return (
             <div
               key={`${layer.id}-${replayKey}`}
@@ -1588,8 +1901,8 @@ export function StudioArtCanvas({
                 width: `${layer.width}%`,
                 height: `${layer.height}%`,
                 opacity: layer.opacity,
-                transform: layer.rotation ? `rotate(${layer.rotation}deg)` : undefined,
-                zIndex: layer.zIndex,
+                transform: transformParts.length ? transformParts.join(' ') : undefined,
+                zIndex: isEditingThis ? 999 : layer.zIndex,
                 mixBlendMode: layer.style.blendMode ?? 'normal',
                 filter: layerFilter,
                 pointerEvents: isPreview && !renderLayerOverlay ? 'none' : undefined,
@@ -1600,7 +1913,7 @@ export function StudioArtCanvas({
                   {renderContent()}
                 </div>
               </div>
-              {renderLayerOverlay ? renderLayerOverlay(layer) : null}
+              {renderLayerOverlay && !isEditingThis ? renderLayerOverlay(layer) : null}
             </div>
           );
         })}

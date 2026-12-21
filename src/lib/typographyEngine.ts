@@ -169,6 +169,86 @@ export function parseKineticSlide(slide: SongSlide, slideIndex: number): Kinetic
   };
 }
 
+const KEEP_CAP_WORDS = new Set([
+  'deus',
+  'jesus',
+  'cristo',
+  'senhor',
+  'espírito',
+  'espirito',
+  'pai',
+  'rei',
+  'cordeiro',
+]);
+
+function formatEmphasisWord(rawEmphasis: string): string {
+  const cleanLower = normalizeWord(rawEmphasis);
+  return KEEP_CAP_WORDS.has(cleanLower)
+    ? rawEmphasis.charAt(0).toUpperCase() + rawEmphasis.slice(1).toLowerCase()
+    : rawEmphasis.toLowerCase();
+}
+
+/**
+ * Parses multi-line song slides preserving each line break and selecting
+ * exactly 1 emphasis word per non-empty line (2–4 highlights total on 2–4 line slides).
+ * Honors inline *asterisk* markup on each individual line.
+ */
+export function parseKineticMultiLineSlide(
+  slide: SongSlide,
+  slideIndex: number
+): KineticSlideLayout[] {
+  const resolvedAlignment = resolveSlideAlignment(slide.alignment, slideIndex);
+  const rawLines = slide.text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (rawLines.length === 0) return [];
+
+  return rawLines.map((lineText) => {
+    const { tokens, markupIndex } = extractTokensAndMarkup(lineText);
+    if (tokens.length === 0) {
+      return {
+        tokens: [],
+        emphasisIndex: -1,
+        prefix: '',
+        emphasisWord: '',
+        suffix: '',
+        resolvedAlignment,
+      };
+    }
+
+    let emphasisIndex: number;
+    if (slide.emphasisIndex === -1) {
+      emphasisIndex = -1;
+    } else if (markupIndex !== undefined) {
+      emphasisIndex = markupIndex;
+    } else {
+      emphasisIndex = detectAutoEmphasisIndex(tokens);
+    }
+
+    if (emphasisIndex < 0 || emphasisIndex >= tokens.length) {
+      return {
+        tokens,
+        emphasisIndex: -1,
+        prefix: tokens.join(' '),
+        emphasisWord: '',
+        suffix: '',
+        resolvedAlignment,
+      };
+    }
+
+    return {
+      tokens,
+      emphasisIndex,
+      prefix: tokens.slice(0, emphasisIndex).join(' '),
+      emphasisWord: formatEmphasisWord(tokens[emphasisIndex]),
+      suffix: tokens.slice(emphasisIndex + 1).join(' '),
+      resolvedAlignment,
+    };
+  });
+}
+
 export interface FreeEditorialSlot {
   id: string;
   label: string;
@@ -293,9 +373,10 @@ export function getFreeEditorialSlot(slideIndex: number, songId?: string): FreeE
 }
 
 const CHORD_TOKEN_REGEX =
-  /^[A-G](#|b)?(m|maj|min|dim|aug|sus|add)?\d*(?:(?:\/|\()[A-G](#|b)?\d*[+-]?\d*\)?)*$/i;
+  /^[A-G](#|b)?(m|maj|min|dim|aug|sus|add|M)?\d*(?:M|\+|º|°)?(?:\((?:b|#|\+|add|sus|maj|min|dim|aug)?\d+(?:\/(?:b|#|\+)?\d+)*\))*(?:\/[A-G](?:#|b)?)?$/i;
 
-const INLINE_CHORD_TAG_REGEX = /\[([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b)?)?(?:\([^)]+\))?)\]/g;
+const INLINE_CHORD_TAG_REGEX =
+  /\[([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?\d*(?:M|\+|º|°)?(?:\([^)]+\))*(?:\/[A-G](?:#|b)?)?)\]/g;
 
 /**
  * Returns true if a line looks purely like guitar chords (e.g. from Cifra Club).
@@ -303,20 +384,32 @@ const INLINE_CHORD_TAG_REGEX = /\[([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add)?\d
 export function isChordLine(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return false;
-  if (/^\[?(intro|solo|riff|tab|tom|capo|bpm|tempo|andamento|afinação)/i.test(trimmed)) return false;
+  if (/^\[?(tom|key|tonalidade|capo|capotraste|bpm|tempo|andamento|afinação|tab)/i.test(trimmed)) {
+    return false;
+  }
 
-  const parts = trimmed.split(/[\s|,–-]+/).filter(Boolean);
+  // Strip harmless inline section prefixes like "[Intro]" or repeat hints like "(2x)"
+  const stripped = trimmed
+    .replace(/^\[?\s*(intro|introdução|introducao|solo|riff|interlúdio|interludio)\s*\d*\s*\]?:?\s*/i, '')
+    .replace(/\(?\b\d+x\b\)?|\(?x\d+\)?/gi, ' ')
+    .replace(/\|\|:|:\|\||[|:%—–]/g, ' ')
+    .trim();
+
+  if (!stripped) return false;
+
+  const parts = stripped.split(/[\s,]+/).filter(Boolean);
   if (parts.length === 0) return false;
 
   let chordCount = 0;
   for (const part of parts) {
-    const cleaned = part.replace(/[()[\]]/g, '');
+    const cleaned = part.replace(/^[([{"']+|[)\]}"',.;:]+$/g, '');
+    if (!cleaned) continue;
     if (CHORD_TOKEN_REGEX.test(cleaned)) {
       chordCount++;
     }
   }
 
-  return chordCount > 0 && chordCount / parts.length >= 0.72;
+  return chordCount > 0 && chordCount / parts.length >= 0.65;
 }
 
 const SECTION_HEADER_REGEX =

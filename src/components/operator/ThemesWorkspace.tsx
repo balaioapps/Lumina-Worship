@@ -287,6 +287,8 @@ export function ThemesWorkspace({
               <AtmosphericCanvas
                 theme={previewTheme}
                 motionSpeed={settings.motionSpeed}
+                smokeIntensity={settings.smokeIntensity ?? 0.55}
+                smokeSpeed={settings.smokeSpeed ?? 0.85}
                 scrimOpacity={settings.scrimOpacity}
                 customMediaUrl={previewMediaResolved.url}
                 customMediaKind={previewMediaResolved.kind}
@@ -829,6 +831,44 @@ export function ThemesWorkspace({
                 step={0.05}
                 value={settings.motionSpeed}
                 onChange={(e) => onUpdateSettings({ motionSpeed: Number(e.target.value) })}
+                className="w-full accent-blue-500"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="text-studio-body">Intensidade da Fumaça</span>
+                <span className="font-mono text-studio-muted tabular-nums">
+                  {Math.round((settings.smokeIntensity ?? 0.55) * 100) === 0
+                    ? '0% · Desligada'
+                    : `${Math.round((settings.smokeIntensity ?? 0.55) * 100)}%`}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.smokeIntensity ?? 0.55}
+                onChange={(e) => onUpdateSettings({ smokeIntensity: Number(e.target.value) })}
+                className="w-full accent-blue-500"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="text-studio-body">Velocidade da Fumaça</span>
+                <span className="font-mono text-studio-muted tabular-nums">
+                  {(settings.smokeSpeed ?? 0.85).toFixed(2)}x
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2.0}
+                step={0.05}
+                value={settings.smokeSpeed ?? 0.85}
+                onChange={(e) => onUpdateSettings({ smokeSpeed: Number(e.target.value) })}
                 className="w-full accent-blue-500"
               />
             </div>

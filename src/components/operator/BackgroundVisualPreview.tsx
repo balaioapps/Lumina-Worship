@@ -28,82 +28,6 @@ export const EFFECT_SHORT_NAME: Record<BackgroundEffect, string> = {
   fog: 'Névoa',
 };
 
-function CrossPresetThumbnail({
-  preset,
-  uid,
-}: {
-  preset: ThemePreset;
-  uid: string;
-}) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (preset.backdropImageUrl && !imgFailed) {
-    return (
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        <img
-          src={preset.backdropImageUrl}
-          alt={preset.name}
-          referrerPolicy="no-referrer"
-          loading="lazy"
-          onError={() => setImgFailed(true)}
-          className="h-full w-full scale-[1.06] object-cover object-center transition-transform duration-500"
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background: `radial-gradient(ellipse 72% 72% at 50% 40%, transparent 32%, ${preset.baseColor}b8 100%), linear-gradient(to top, rgba(0,0,0,0.48) 0%, transparent 45%)`,
-          }}
-        />
-      </div>
-    );
-  }
-
-  const auraId = `cross-aura-${uid}`;
-  const fogId = `cross-fog-${uid}`;
-  const glowId = `cross-rim-${uid}`;
-  return (
-    <svg
-      viewBox="0 0 240 96"
-      preserveAspectRatio="none"
-      className="pointer-events-none absolute inset-0 h-full w-full"
-      aria-hidden="true"
-    >
-      <defs>
-        <radialGradient id={auraId} cx="50%" cy="38%" r="46%">
-          <stop offset="0%" stopColor={preset.accentColor} stopOpacity="0.88" />
-          <stop offset="42%" stopColor={preset.glowColor} stopOpacity="0.4" />
-          <stop offset="100%" stopColor={preset.baseColor} stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={fogId} x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0%" stopColor={preset.baseColor} stopOpacity="0.92" />
-          <stop offset="55%" stopColor={preset.midColor} stopOpacity="0.45" />
-          <stop offset="100%" stopColor={preset.glowColor} stopOpacity="0" />
-        </linearGradient>
-        <filter id={glowId} x="-40%" y="-40%" width="180%" height="180%">
-          <feGaussianBlur stdDeviation="2.5" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      <rect width="240" height="96" fill={`url(#${auraId})`} />
-      <polygon points="120,34 42,0 78,0" fill={preset.accentColor} fillOpacity="0.16" />
-      <polygon points="120,34 162,0 198,0" fill={preset.accentColor} fillOpacity="0.16" />
-      <polygon points="120,34 14,96 64,96" fill={preset.glowColor} fillOpacity="0.14" />
-      <polygon points="120,34 176,96 226,96" fill={preset.glowColor} fillOpacity="0.14" />
-      <g filter={`url(#${glowId})`}>
-        <rect x="115.5" y="10" width="9" height="72" rx="1" fill={preset.accentColor} fillOpacity="0.45" />
-        <rect x="96" y="29" width="48" height="8" rx="1" fill={preset.accentColor} fillOpacity="0.45" />
-      </g>
-      <rect x="116.5" y="11" width="7" height="70" rx="0.8" fill={preset.baseColor} />
-      <rect x="97" y="30" width="46" height="6" rx="0.8" fill={preset.baseColor} />
-      <ellipse cx="64" cy="84" rx="88" ry="22" fill={`url(#${fogId})`} />
-      <ellipse cx="182" cy="82" rx="92" ry="24" fill={`url(#${fogId})`} />
-    </svg>
-  );
-}
-
 export function ThemePresetArtwork({
   preset,
   idSuffix = '',
@@ -111,422 +35,83 @@ export function ThemePresetArtwork({
   preset: ThemePreset;
   idSuffix?: string;
 }) {
-  const uid = `${preset.id}${idSuffix ? `-${idSuffix}` : ''}`;
-  const gradId = `ray-${uid}`;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const src = preset.backdropImageUrl;
+  const isCross = preset.effect === 'cross';
+  const showImage = Boolean(src && src !== failedSrc);
 
-  if (preset.effect === 'rays') {
+  // Clean atmospheric gradient fallback if an image ever fails to load
+  if (!showImage) {
     return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-75"
+      <div
+        data-artwork={idSuffix || preset.id}
+        className="pointer-events-none absolute inset-0"
         aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={preset.accentColor} stopOpacity="0.65" />
-            <stop offset="100%" stopColor={preset.glowColor} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <polygon points="48,-4 56,-4 18,96 -14,96" fill={`url(#${gradId})`} />
-        <polygon points="114,-4 126,-4 152,96 88,96" fill={`url(#${gradId})`} />
-        <polygon points="184,-4 192,-4 252,96 210,96" fill={`url(#${gradId})`} />
-      </svg>
+        style={{
+          background: `radial-gradient(ellipse 85% 75% at 50% 35%, ${preset.accentColor}44 0%, ${preset.glowColor}66 36%, ${preset.midColor}cc 68%, ${preset.baseColor} 100%)`,
+        }}
+      />
     );
   }
 
-  if (preset.effect === 'particles') {
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <circle cx="34" cy="28" r="10" fill={preset.accentColor} fillOpacity="0.22" />
-        <circle cx="196" cy="24" r="12" fill={preset.glowColor} fillOpacity="0.26" />
-        <circle cx="152" cy="70" r="8" fill={preset.accentColor} fillOpacity="0.2" />
-        <circle cx="58" cy="64" r="2.2" fill="#ffffff" fillOpacity="0.85" />
-        <circle cx="94" cy="20" r="1.8" fill={preset.accentColor} fillOpacity="0.9" />
-        <circle cx="176" cy="54" r="2.4" fill="#ffffff" fillOpacity="0.8" />
-        <circle cx="212" cy="74" r="1.6" fill={preset.accentColor} fillOpacity="0.85" />
-        <circle cx="24" cy="76" r="1.8" fill="#ffffff" fillOpacity="0.7" />
-        <circle cx="132" cy="18" r="1.5" fill="#ffffff" fillOpacity="0.75" />
-      </svg>
-    );
-  }
+  return (
+    <div
+      data-artwork={idSuffix || preset.id}
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      aria-hidden="true"
+    >
+      <img
+        src={src}
+        alt={preset.name}
+        referrerPolicy="no-referrer"
+        loading="lazy"
+        onError={() => setFailedSrc(src ?? null)}
+        className="h-full w-full scale-[1.06] object-cover object-center transition-transform duration-500 group-hover:scale-[1.12]"
+        style={
+          isCross
+            ? undefined
+            : {
+                filter: preset.minimal
+                  ? 'grayscale(0.75) contrast(1.1) brightness(0.45)'
+                  : 'grayscale(0.48) contrast(1.12) brightness(0.88)',
+                opacity: preset.minimal ? 0.58 : 1,
+              }
+        }
+      />
 
-  if (preset.effect === 'aurora') {
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <path
-          d="M0 54 C 55 24, 110 74, 170 42 C 205 24, 224 38, 240 32 L 240 96 L 0 96 Z"
-          fill={preset.glowColor}
-          fillOpacity="0.3"
-        />
-        <path
-          d="M0 64 C 60 36, 125 82, 185 48 C 212 34, 228 48, 240 42"
-          fill="none"
-          stroke={preset.accentColor}
-          strokeOpacity="0.75"
-          strokeWidth="1.6"
-        />
-        <path
-          d="M0 38 C 68 58, 128 16, 195 36 C 216 42, 230 34, 240 30"
-          fill="none"
-          stroke={preset.accentColor}
-          strokeOpacity="0.45"
-          strokeWidth="1.2"
-        />
-      </svg>
-    );
-  }
-
-  if (preset.effect === 'starfield') {
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        {[
-          [22, 18, 1.4],
-          [56, 32, 1.1],
-          [82, 14, 1.8],
-          [112, 24, 1.0],
-          [148, 16, 1.5],
-          [188, 28, 2.0],
-          [218, 18, 1.2],
-          [38, 74, 1.3],
-          [74, 62, 1.0],
-          [166, 72, 1.4],
-          [206, 66, 1.7],
-          [18, 48, 1.1],
-        ].map(([cx, cy, r], idx) => (
-          <circle
-            key={idx}
-            cx={cx}
-            cy={cy}
-            r={r}
-            fill={idx % 3 === 0 ? preset.accentColor : '#ffffff'}
-            fillOpacity="0.88"
+      {/* Palette color grading preserves 100% of photographic grain, highlights and shadows */}
+      {!isCross && (
+        <>
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(135deg, ${preset.midColor} 0%, ${preset.glowColor} 58%, ${preset.accentColor} 100%)`,
+              mixBlendMode: 'color',
+              opacity: preset.minimal ? 0.55 : 0.88,
+            }}
           />
-        ))}
-        <line
-          x1="194"
-          y1="14"
-          x2="164"
-          y2="30"
-          stroke="#ffffff"
-          strokeOpacity="0.55"
-          strokeWidth="1.1"
-        />
-      </svg>
-    );
-  }
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `radial-gradient(ellipse 78% 70% at 50% 36%, ${preset.accentColor}55 0%, ${preset.glowColor}38 45%, transparent 80%)`,
+              mixBlendMode: 'soft-light',
+              opacity: preset.minimal ? 0.4 : 0.82,
+            }}
+          />
+        </>
+      )}
 
-  if (preset.effect === 'geometric') {
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <path
-          d="M0 24 Q 60 12, 120 24 T 240 24 M0 48 Q 60 36, 120 48 T 240 48 M0 72 Q 60 60, 120 72 T 240 72"
-          fill="none"
-          stroke={preset.accentColor}
-          strokeOpacity="0.32"
-          strokeWidth="1"
-        />
-        <polygon
-          points="120,10 156,30 156,66 120,86 84,66 84,30"
-          fill="none"
-          stroke={preset.accentColor}
-          strokeOpacity="0.52"
-          strokeWidth="1.2"
-        />
-        <line
-          x1="46"
-          y1="0"
-          x2="14"
-          y2="96"
-          stroke={preset.glowColor}
-          strokeOpacity="0.45"
-          strokeWidth="1"
-        />
-        <line
-          x1="214"
-          y1="0"
-          x2="182"
-          y2="96"
-          stroke={preset.glowColor}
-          strokeOpacity="0.45"
-          strokeWidth="1"
-        />
-      </svg>
-    );
-  }
-
-  if (preset.effect === 'cross') {
-    return <CrossPresetThumbnail preset={preset} uid={uid} />;
-  }
-
-  if (preset.effect === 'fire') {
-    const fireId = `fire-${uid}`;
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={fireId} x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0%" stopColor={preset.accentColor} stopOpacity="0.88" />
-            <stop offset="55%" stopColor={preset.glowColor} stopOpacity="0.48" />
-            <stop offset="100%" stopColor={preset.baseColor} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M0 96 L0 64 Q 32 34, 58 60 Q 86 24, 118 52 Q 150 18, 182 54 Q 210 34, 240 58 L240 96 Z"
-          fill={`url(#${fireId})`}
-        />
-        <path
-          d="M0 96 L0 74 Q 44 50, 82 72 Q 124 38, 162 68 Q 202 48, 240 72 L240 96 Z"
-          fill={preset.accentColor}
-          fillOpacity="0.32"
-        />
-        <circle cx="52" cy="34" r="1.8" fill="#ffffff" fillOpacity="0.88" />
-        <circle cx="96" cy="22" r="2.2" fill={preset.accentColor} fillOpacity="0.92" />
-        <circle cx="148" cy="28" r="1.6" fill="#ffffff" fillOpacity="0.85" />
-        <circle cx="192" cy="18" r="2" fill={preset.accentColor} fillOpacity="0.9" />
-        <circle cx="126" cy="40" r="1.4" fill="#ffffff" fillOpacity="0.8" />
-      </svg>
-    );
-  }
-
-  if (preset.effect === 'clouds') {
-    const cloudId = `cloud-${uid}`;
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={cloudId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={preset.accentColor} stopOpacity="0.62" />
-            <stop offset="100%" stopColor={preset.glowColor} stopOpacity="0.14" />
-          </linearGradient>
-        </defs>
-        <ellipse cx="42" cy="76" rx="56" ry="26" fill={`url(#${cloudId})`} />
-        <ellipse cx="112" cy="82" rx="68" ry="28" fill={`url(#${cloudId})`} />
-        <ellipse cx="194" cy="74" rx="62" ry="28" fill={`url(#${cloudId})`} />
-        <ellipse cx="76" cy="56" rx="44" ry="18" fill={preset.accentColor} fillOpacity="0.22" />
-        <ellipse cx="164" cy="54" rx="48" ry="19" fill={preset.accentColor} fillOpacity="0.22" />
-        <path
-          d="M12 58 Q 68 38, 122 50 T 232 48"
-          fill="none"
-          stroke="#ffffff"
-          strokeOpacity="0.32"
-          strokeWidth="1.2"
-        />
-      </svg>
-    );
-  }
-
-  if (preset.effect === 'prism') {
-    const sheenId = `prism-sheen-${uid}`;
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={sheenId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor={preset.accentColor} stopOpacity="0.45" />
-            <stop offset="50%" stopColor="#ffffff" stopOpacity="0.18" />
-            <stop offset="100%" stopColor={preset.glowColor} stopOpacity="0.45" />
-          </linearGradient>
-        </defs>
-        <rect width="240" height="96" fill={`url(#${sheenId})`} />
-        {Array.from({ length: 16 }).map((_, idx) => {
-          const x = idx * 15;
-          return (
-            <g key={idx}>
-              <rect
-                x={x}
-                y={0}
-                width={7.5}
-                height={96}
-                fill="#ffffff"
-                fillOpacity={idx % 2 === 0 ? 0.14 : 0.05}
-              />
-              <line
-                x1={x + 7.5}
-                y1={0}
-                x2={x + 7.5}
-                y2={96}
-                stroke={preset.accentColor}
-                strokeOpacity="0.38"
-                strokeWidth="0.9"
-              />
-            </g>
-          );
-        })}
-      </svg>
-    );
-  }
-
-  if (preset.effect === 'liquid') {
-    const silkId = `liquid-${uid}`;
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={silkId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor={preset.glowColor} stopOpacity="0.65" />
-            <stop offset="55%" stopColor={preset.accentColor} stopOpacity="0.55" />
-            <stop offset="100%" stopColor={preset.midColor} stopOpacity="0.2" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M-10 34 C 50 4, 110 78, 178 36 C 210 16, 232 28, 250 20 L 250 66 C 216 74, 186 48, 146 72 C 92 104, 42 52, -10 74 Z"
-          fill={`url(#${silkId})`}
-        />
-        <path
-          d="M-10 36 C 50 6, 110 78, 178 36 C 210 16, 232 28, 250 20"
-          fill="none"
-          stroke="#ffffff"
-          strokeOpacity="0.65"
-          strokeWidth="1.6"
-        />
-        <path
-          d="M-10 66 C 48 40, 108 94, 174 56 C 208 36, 230 50, 250 42"
-          fill="none"
-          stroke={preset.accentColor}
-          strokeOpacity="0.72"
-          strokeWidth="1.3"
-        />
-      </svg>
-    );
-  }
-
-  if (preset.effect === 'halo') {
-    const haloId = `halo-${uid}`;
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <defs>
-          <radialGradient id={haloId} cx="50%" cy="50%" r="48%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.45" />
-            <stop offset="52%" stopColor={preset.accentColor} stopOpacity="0.24" />
-            <stop offset="100%" stopColor={preset.baseColor} stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <rect width="240" height="96" fill={`url(#${haloId})`} />
-        <circle
-          cx="120"
-          cy="48"
-          r="34"
-          fill="none"
-          stroke={preset.accentColor}
-          strokeOpacity="0.68"
-          strokeWidth="2.2"
-        />
-        <circle
-          cx="120"
-          cy="48"
-          r="24"
-          fill="none"
-          stroke="#ffffff"
-          strokeOpacity="0.52"
-          strokeWidth="1.1"
-        />
-        <line
-          x1="14"
-          y1="48"
-          x2="226"
-          y2="48"
-          stroke={preset.accentColor}
-          strokeOpacity="0.65"
-          strokeWidth="1.8"
-        />
-        <line
-          x1="54"
-          y1="48"
-          x2="186"
-          y2="48"
-          stroke="#ffffff"
-          strokeOpacity="0.82"
-          strokeWidth="1"
-        />
-      </svg>
-    );
-  }
-
-  if (preset.effect === 'topo') {
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        {[0, 1, 2, 3, 4, 5].map((i) => {
-          const y = 14 + i * 13;
-          const bend = (i % 2 === 0 ? 1 : -1) * (10 + i * 1.4);
-          return (
-            <path
-              key={i}
-              d={`M0 ${y} C 55 ${y - bend}, 110 ${y + bend}, 172 ${y - bend * 0.6} T 240 ${y}`}
-              fill="none"
-              stroke={i % 2 === 0 ? preset.accentColor : preset.glowColor}
-              strokeOpacity={0.34 + i * 0.08}
-              strokeWidth={i === 3 ? 1.7 : 1.1}
-            />
-          );
-        })}
-      </svg>
-    );
-  }
-
-  if (preset.effect === 'mosaic') {
-    return (
-      <svg
-        viewBox="0 0 240 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-hidden="true"
-      >
-        <polygon points="0,0 74,0 52,48 0,38" fill={preset.glowColor} fillOpacity="0.34" stroke={preset.accentColor} strokeOpacity="0.38" strokeWidth="0.9" />
-        <polygon points="74,0 144,0 116,44 52,48" fill={preset.accentColor} fillOpacity="0.28" stroke={preset.accentColor} strokeOpacity="0.48" strokeWidth="0.9" />
-        <polygon points="144,0 240,0 240,36 184,48 116,44" fill={preset.glowColor} fillOpacity="0.26" stroke={preset.accentColor} strokeOpacity="0.36" strokeWidth="0.9" />
-        <polygon points="0,38 52,48 76,96 0,96" fill={preset.accentColor} fillOpacity="0.2" stroke={preset.accentColor} strokeOpacity="0.38" strokeWidth="0.9" />
-        <polygon points="52,48 116,44 148,96 76,96" fill={preset.glowColor} fillOpacity="0.4" stroke="#ffffff" strokeOpacity="0.42" strokeWidth="0.9" />
-        <polygon points="116,44 184,48 202,96 148,96" fill={preset.accentColor} fillOpacity="0.34" stroke={preset.accentColor} strokeOpacity="0.52" strokeWidth="0.9" />
-        <polygon points="184,48 240,36 240,96 202,96" fill={preset.glowColor} fillOpacity="0.28" stroke={preset.accentColor} strokeOpacity="0.35" strokeWidth="0.9" />
-      </svg>
-    );
-  }
-
-  return null;
+      {/* Measured photographic vignette & bottom contrast falloff */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background: isCross
+            ? `radial-gradient(ellipse 72% 72% at 50% 40%, transparent 32%, ${preset.baseColor}b8 100%), linear-gradient(to top, rgba(0,0,0,0.48) 0%, transparent 45%)`
+            : `radial-gradient(ellipse 74% 72% at 50% 42%, transparent 26%, ${preset.baseColor}c8 100%), linear-gradient(to top, rgba(0,0,0,0.52) 0%, transparent 50%)`,
+        }}
+      />
+    </div>
+  );
 }
 
 export function CustomMediaThumbnail({

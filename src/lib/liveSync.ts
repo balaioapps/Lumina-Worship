@@ -1,6 +1,6 @@
 import { createDefaultDmxConfig } from '../data/defaultDmx';
 import { DEFAULT_NOTICES } from '../data/defaultNotices';
-import { DEFAULT_SONGS } from '../data/defaultSongs';
+import { DEFAULT_SONGS, LEGACY_DEFAULT_SONG_IDS } from '../data/defaultSongs';
 import type {
   DmxLightingConfig,
   EmetOutline,
@@ -19,6 +19,7 @@ export const SYNC_CHANNEL_NAME = 'lumina-live-sync';
 export const LIVE_STATE_STORAGE_KEY = 'lumina_live_state_v1';
 export const STAGE_PAYLOAD_STORAGE_KEY = 'lumina_stage_payload_v1';
 export const SONGS_STORAGE_KEY = 'lumina_songs_v1';
+const LEGACY_SONGS_CLEANED_KEY = 'lumina_cleared_default_songs_v1';
 export const NOTICES_STORAGE_KEY = 'lumina_notices_v1';
 export const SERVICE_STORAGE_KEY = 'lumina_service_order_v1';
 export const SERVICES_STORAGE_KEY = 'lumina_services_v2';
@@ -132,6 +133,8 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
       themeId: 'gloria-royal',
       customMediaId: null,
       motionSpeed: 1.0,
+      smokeIntensity: 0.55,
+      smokeSpeed: 0.85,
       scrimOpacity: 0.32,
       fontScale: 1.0,
       verticalPosition: 'center',
@@ -148,14 +151,40 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
   };
 }
 
+function normalizeMatchText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function loadSongs(): Song[] {
   try {
     const raw = localStorage.getItem(SONGS_STORAGE_KEY);
-    if (!raw) return DEFAULT_SONGS;
+    if (!raw) {
+      localStorage.setItem(LEGACY_SONGS_CLEANED_KEY, '1');
+      return [];
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SONGS;
+    if (!Array.isArray(parsed)) return [];
+
+    // One-time cleanup: remove old pre-loaded sample songs while keeping any user-created/downloaded songs
+    const alreadyCleaned = localStorage.getItem(LEGACY_SONGS_CLEANED_KEY) === '1';
+    if (!alreadyCleaned) {
+      const cleaned = parsed.filter(
+        (song: Song) => !song || !LEGACY_DEFAULT_SONG_IDS.has(song.id)
+      );
+      localStorage.setItem(SONGS_STORAGE_KEY, JSON.stringify(cleaned));
+      localStorage.setItem(LEGACY_SONGS_CLEANED_KEY, '1');
+      return cleaned;
+    }
+
+    return parsed;
   } catch {
-    return DEFAULT_SONGS;
+    return [];
   }
 }
 
@@ -191,7 +220,12 @@ export function loadServiceOrder(songs: Song[]): ServiceItem[] {
     const raw = localStorage.getItem(SERVICE_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (item: ServiceItem) =>
+            !(item?.type === 'song' && LEGACY_DEFAULT_SONG_IDS.has(item.refId))
+        );
+      }
     }
   } catch {
     // fall through
@@ -220,7 +254,15 @@ export function loadServices(songs: Song[]): WorshipService[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed as WorshipService[];
+        return (parsed as WorshipService[]).map((svc) => ({
+          ...svc,
+          items: Array.isArray(svc.items)
+            ? svc.items.filter(
+                (item) =>
+                  !(item?.type === 'song' && LEGACY_DEFAULT_SONG_IDS.has(item.refId))
+              )
+            : [],
+        }));
       }
     }
   } catch {
@@ -426,9 +468,14 @@ export function loadLiveState(fallbackSongs: Song[] = DEFAULT_SONGS): LiveOutput
     const parsed = JSON.parse(raw) as LiveOutputState;
     if (parsed && parsed.content && parsed.settings) {
       const defaults = createInitialLiveState(fallbackSongs);
+      const safeContent =
+        parsed.content.kind === 'song' && LEGACY_DEFAULT_SONG_IDS.has(parsed.content.songId)
+          ? { kind: 'idle' as const }
+          : parsed.content;
       return {
         ...defaults,
         ...parsed,
+        content: safeContent,
         countdown: {
           ...defaults.countdown,
           ...(parsed.countdown ?? {}),

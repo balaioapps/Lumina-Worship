@@ -56,7 +56,9 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
   const [formError, setFormError] = useState<string | null>(null);
 
   // Online Chord Search state (strictly proxied via /api/chords/*)
-  const [chordPanelOpen, setChordPanelOpen] = useState(false);
+  const [chordPanelOpen, setChordPanelOpen] = useState(() =>
+    Boolean(initialSong && !initialSong.slides.some((s) => Boolean(s.chords?.trim())))
+  );
   const [chordQuery, setChordQuery] = useState(() =>
     [initialSong?.title, initialSong?.artist].filter(Boolean).join(' ').trim()
   );

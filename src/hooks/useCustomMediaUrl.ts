@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isStudioAssetId, resolveStudioAssetUrl } from '../data/studioAssetPack';
 import {
   loadCustomMediaMeta,
   loadCustomMediaObjectUrl,
@@ -6,14 +7,25 @@ import {
 } from '../lib/mediaStorage';
 
 export function useCustomMediaUrl(customMediaId: string | null) {
+  const bundledUrl = isStudioAssetId(customMediaId) ? resolveStudioAssetUrl(customMediaId) : null;
+
   const [resolved, setResolved] = useState<{
     url: string | null;
     kind: 'image' | 'video' | null;
-  }>({ url: null, kind: null });
+  }>(() => ({
+    url: bundledUrl,
+    kind: bundledUrl ? 'image' : null,
+  }));
 
   useEffect(() => {
     if (!customMediaId) {
       setResolved({ url: null, kind: null });
+      return;
+    }
+
+    if (isStudioAssetId(customMediaId)) {
+      const url = resolveStudioAssetUrl(customMediaId);
+      setResolved({ url, kind: url ? 'image' : null });
       return;
     }
 
@@ -40,6 +52,10 @@ export function useCustomMediaUrl(customMediaId: string | null) {
       }
     };
   }, [customMediaId]);
+
+  if (bundledUrl) {
+    return { url: bundledUrl, kind: 'image' as const };
+  }
 
   return resolved;
 }

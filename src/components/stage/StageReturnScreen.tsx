@@ -333,9 +333,18 @@ export function StageReturnScreen() {
         : null;
     songMusicalKey = liveState.content.musicalKey ?? '';
     songBpm = liveState.content.bpm;
-    currentChords = showChords ? (liveState.content.slide.chords ?? '') : '';
+    const syncedSlides = stagePayload?.songSlides;
+    const currentSlideChords =
+      liveState.content.slide.chords?.trim() ||
+      syncedSlides?.[liveState.content.slideIndex]?.chords?.trim() ||
+      '';
+    const nextSlideChords =
+      liveState.content.nextSlide?.chords?.trim() ||
+      syncedSlides?.[liveState.content.slideIndex + 1]?.chords?.trim() ||
+      '';
+    currentChords = showChords ? currentSlideChords : '';
     currentText = extractTokensAndMarkup(liveState.content.slide.text).tokens.join(' ');
-    nextChords = showChords ? (liveState.content.nextSlide?.chords ?? '') : '';
+    nextChords = showChords ? nextSlideChords : '';
     nextText = liveState.content.nextSlide
       ? extractTokensAndMarkup(liveState.content.nextSlide.text).tokens.join(' ')
       : 'Fim da música';

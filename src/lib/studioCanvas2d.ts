@@ -4,11 +4,148 @@ import { getStudioGraphicById } from '../data/studioGraphics';
 import { getThemeById } from '../data/themes';
 import { buildInstagramUrl, formatInstagramDisplay } from './instagramLink';
 import { buildPixBrCode } from './pixBrCode';
-import type { StudioArt } from '../types/studio';
+import { resolveImageTint } from './studioPhotoEffects';
+import type { StudioArt, StudioBlendMode } from '../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../types/worship';
+
+function hexToRgba2d(hex: string | undefined, alpha: number): string {
+  if (!hex) return `rgba(0,0,0,${alpha})`;
+  const clean = hex.trim().replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) {
+    return `rgba(0,0,0,${alpha})`;
+  }
+  return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha))})`;
+}
+
+function mapBlendToComposite(mode: StudioBlendMode): GlobalCompositeOperation {
+  switch (mode) {
+    case 'multiply':
+      return 'multiply';
+    case 'screen':
+      return 'screen';
+    case 'overlay':
+      return 'overlay';
+    case 'soft-light':
+      return 'soft-light';
+    case 'lighten':
+      return 'lighten';
+    case 'color-dodge':
+      return 'color-dodge';
+    default:
+      return 'source-over';
+  }
+}
+
+function drawCurvedText2d(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  w: number,
+  h: number,
+  curve: number,
+  strokeW: number,
+  strokeColor: string,
+  fs: number,
+  fillStyle: string | CanvasGradient
+) {
+  const chars = Array.from(text);
+  if (chars.length === 0) return;
+  const cx = w / 2;
+  const cy = h / 2;
+  // Positive curve = arch upward; negative = smile downward
+  const tNorm = Math.max(-1, Math.min(1, curve / 100));
+  const halfSpan = w * 0.445;
+  const sag = -tNorm * h * 0.475; // quadratic apex displacement relative to endpoints
+  const endY = cy + tNorm * h * 0.21;
+  const ctrlY = endY + sag * 2;
+
+  // Approximate quadratic curve arc length via 64 samples
+  const samples = 64;
+  const pts: Array<{ x: number; y: number; dx: number; dy: number; len: number }> = [];
+  let acc = 0;
+  let prevX = cx - halfSpan;
+  let prevY = endY;
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    const inv = 1 - t;
+    const x = inv * inv * (cx - halfSpan) + 2 * inv * t * cx + t * t * (cx + halfSpan);
+    const y = inv * inv * endY + 2 * inv * t * ctrlY + t * t * endY;
+    const dx = 2 * inv * halfSpan + 2 * t * halfSpan;
+    const dy = 2 * inv * (ctrlY - endY) + 2 * t * (endY - ctrlY);
+    if (i > 0) acc += Math.hypot(x - prevX, y - prevY);
+    pts.push({ x, y, dx, dy, len: acc });
+    prevX = x;
+    prevY = y;
+  }
+
+  const totalArcLen = acc;
+  const charWidths = chars.map((ch) => ctx.measureText(ch).width);
+  const totalTextW = charWidths.reduce((s, v) => s + v, 0);
+  let cursor = (totalArcLen - totalTextW) / 2;
+
+  const sampleAt = (dist: number) => {
+    const clamped = Math.max(0, Math.min(totalArcLen, dist));
+    let idx = 0;
+    while (idx < pts.length - 1 && pts[idx + 1].len < clamped) idx++;
+    const a = pts[idx];
+    const b = pts[Math.min(pts.length - 1, idx + 1)];
+    const segLen = Math.max(0.001, b.len - a.len);
+    const f = (clamped - a.len) / segLen;
+    return {
+      x: a.x + (b.x - a.x) * f,
+      y: a.y + (b.y - a.y) * f,
+      angle: Math.atan2(a.dy + (b.dy - a.dy) * f, a.dx + (b.dx - a.dx) * f),
+    };
+  };
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = fillStyle;
+  if (strokeW > 0) {
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.5, strokeW * fs * 0.045);
+    ctx.lineJoin = 'round';
+  }
+
+  for (let i = 0; i < chars.length; i++) {
+    const cw = charWidths[i];
+    const p = sampleAt(cursor + cw / 2);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    if (strokeW > 0) ctx.strokeText(chars[i], 0, 0);
+    ctx.fillText(chars[i], 0, 0);
+    ctx.restore();
+    cursor += cw;
+  }
+}
 
 const qrImageCache = new Map<string, HTMLImageElement>();
 const svgGraphicCache = new Map<string, HTMLImageElement>();
+const themeBackdropCache = new Map<string, HTMLImageElement>();
+
+function loadCachedThemeBackdrop(url: string | undefined): HTMLImageElement | null {
+  if (!url) return null;
+  const existing = themeBackdropCache.get(url);
+  if (existing) {
+    return existing.complete && existing.naturalWidth > 0 ? existing : null;
+  }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.referrerPolicy = 'no-referrer';
+  img.src = url;
+  themeBackdropCache.set(url, img);
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
 
 function loadCachedQr(
   payload: string,
@@ -133,16 +270,35 @@ export function drawStudioArtOnLiveCanvas(
     pixConfig?: PixOfferConfig;
     instagramConfig?: InstagramConfig;
     logoImg?: HTMLImageElement | null;
+    themeBackdropImg?: HTMLImageElement | null;
+    bgMediaImg?: HTMLImageElement | null;
+    imageLayersMap?: Record<string, HTMLImageElement>;
     asOverlay?: boolean;
+    transparentBackground?: boolean;
   }
 ): void {
-  const { nowMs, startedAtMs, pixConfig, instagramConfig, logoImg, asOverlay } = options;
+  const {
+    nowMs,
+    startedAtMs,
+    pixConfig,
+    instagramConfig,
+    logoImg,
+    themeBackdropImg,
+    bgMediaImg,
+    imageLayersMap,
+    asOverlay,
+    transparentBackground,
+  } = options;
   const elapsedSec = Math.max(0, (nowMs - startedAtMs) / 1000);
 
   ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   // Background
-  if (!asOverlay) {
+  if (transparentBackground) {
+    // Leave canvas alpha completely transparent for cutout PNG exports
+  } else if (!asOverlay) {
     const bg = art.background;
     if (bg.kind === 'solid' || bg.kind === 'pattern') {
       ctx.fillStyle = bg.solidColor;
@@ -181,6 +337,17 @@ export function drawStudioArtOnLiveCanvas(
       grad.addColorStop(1, c3 ?? c2);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
+    } else if (bg.kind === 'media' && bgMediaImg && bgMediaImg.naturalWidth > 0) {
+      const fit = bg.mediaFit ?? 'cover';
+      const scale =
+        fit === 'contain'
+          ? Math.min(width / bgMediaImg.naturalWidth, height / bgMediaImg.naturalHeight)
+          : Math.max(width / bgMediaImg.naturalWidth, height / bgMediaImg.naturalHeight);
+      const dw = bgMediaImg.naturalWidth * scale;
+      const dh = bgMediaImg.naturalHeight * scale;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(bgMediaImg, (width - dw) / 2, (height - dh) / 2, dw, dh);
     } else {
       const theme = getThemeById(bg.themeId);
       const grad = ctx.createLinearGradient(0, 0, width, height);
@@ -189,6 +356,73 @@ export function drawStudioArtOnLiveCanvas(
       grad.addColorStop(1, theme.glowColor);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
+
+      const resolvedBgImg = themeBackdropImg ?? loadCachedThemeBackdrop(theme.backdropImageUrl);
+      if (resolvedBgImg && resolvedBgImg.naturalWidth > 0 && resolvedBgImg.naturalHeight > 0) {
+        const coverScale = Math.max(
+          width / resolvedBgImg.naturalWidth,
+          height / resolvedBgImg.naturalHeight
+        );
+        const dw = resolvedBgImg.naturalWidth * coverScale;
+        const dh = resolvedBgImg.naturalHeight * coverScale;
+        const dx = (width - dw) / 2;
+        const dy = (height - dh) / 2;
+        const isCross = theme.effect === 'cross';
+
+        ctx.save();
+        if (!isCross) {
+          ctx.filter = theme.minimal
+            ? 'grayscale(0.75) contrast(1.1) brightness(0.42)'
+            : 'grayscale(0.45) contrast(1.1) brightness(0.88)';
+          ctx.globalAlpha = theme.minimal ? 0.56 : 1;
+        }
+        ctx.drawImage(resolvedBgImg, dx, dy, dw, dh);
+        ctx.restore();
+
+        if (!isCross) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'color';
+          ctx.globalAlpha = theme.minimal ? 0.55 : 0.86;
+          const tintGrad = ctx.createLinearGradient(0, 0, width, height);
+          tintGrad.addColorStop(0, theme.midColor);
+          tintGrad.addColorStop(0.58, theme.glowColor);
+          tintGrad.addColorStop(1, theme.accentColor);
+          ctx.fillStyle = tintGrad;
+          ctx.fillRect(0, 0, width, height);
+          ctx.restore();
+
+          ctx.save();
+          ctx.globalCompositeOperation = 'soft-light';
+          ctx.globalAlpha = theme.minimal ? 0.36 : 0.78;
+          const glowGrad = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.38,
+            Math.min(width, height) * 0.04,
+            width * 0.5,
+            height * 0.38,
+            Math.max(width, height) * 0.72
+          );
+          glowGrad.addColorStop(0, theme.accentColor);
+          glowGrad.addColorStop(0.55, theme.glowColor);
+          glowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = glowGrad;
+          ctx.fillRect(0, 0, width, height);
+          ctx.restore();
+        }
+
+        const themeVignette = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.46,
+          Math.min(width, height) * 0.22,
+          width * 0.5,
+          height * 0.46,
+          Math.max(width, height) * 0.72
+        );
+        themeVignette.addColorStop(0, 'rgba(0,0,0,0)');
+        themeVignette.addColorStop(1, `${theme.baseColor}${theme.minimal ? 'ee' : 'b8'}`);
+        ctx.fillStyle = themeVignette;
+        ctx.fillRect(0, 0, width, height);
+      }
     }
 
     // Subtle atmosphere halo / particles on 2D Live canvas
@@ -283,10 +517,31 @@ export function drawStudioArtOnLiveCanvas(
 
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    const filterParts: string[] = [];
+    if (typeof layer.style.filterBrightness === 'number' && layer.style.filterBrightness !== 1) {
+      filterParts.push(`brightness(${layer.style.filterBrightness})`);
+    }
+    if (typeof layer.style.filterContrast === 'number' && layer.style.filterContrast !== 1) {
+      filterParts.push(`contrast(${layer.style.filterContrast})`);
+    }
+    if (typeof layer.style.filterSaturate === 'number' && layer.style.filterSaturate !== 1) {
+      filterParts.push(`saturate(${layer.style.filterSaturate})`);
+    }
+    if (typeof layer.style.filterHue === 'number' && layer.style.filterHue !== 0) {
+      filterParts.push(`hue-rotate(${layer.style.filterHue}deg)`);
+    }
+    if (typeof layer.style.filterBlur === 'number' && layer.style.filterBlur > 0) {
+      filterParts.push(`blur(${layer.style.filterBlur}px)`);
+    }
+    if (filterParts.length > 0 && 'filter' in ctx) {
+      ctx.filter = filterParts.join(' ');
+    }
     ctx.translate(x + w / 2, y + h / 2);
     const totalRot = (layer.rotation || 0) + extraRot;
     if (totalRot) ctx.rotate((totalRot * Math.PI) / 180);
-    if (scale !== 1) ctx.scale(scale, scale);
+    const fx = layer.flipX ? -1 : 1;
+    const fy = layer.flipY ? -1 : 1;
+    if (scale !== 1 || fx !== 1 || fy !== 1) ctx.scale(scale * fx, scale * fy);
     ctx.translate(-w / 2, -h / 2);
 
     const radius = ((layer.style.borderRadius ?? 0) / 1000) * width;
@@ -386,7 +641,23 @@ export function drawStudioArtOnLiveCanvas(
         ctx.restore();
       }
 
-      if (layer.style.textShadowStyle === 'neon' || (layer.style.textGlowSize && layer.style.textGlowSize > 0)) {
+      const hasCustomShadow =
+        typeof layer.style.textShadowOffsetX === 'number' ||
+        typeof layer.style.textShadowOffsetY === 'number' ||
+        typeof layer.style.textShadowBlur === 'number' ||
+        typeof layer.style.textShadowColor === 'string' ||
+        typeof layer.style.textShadowOpacity === 'number';
+
+      if (hasCustomShadow) {
+        const scalePx = width / 1080;
+        ctx.shadowColor = hexToRgba2d(
+          layer.style.textShadowColor ?? '#000000',
+          layer.style.textShadowOpacity ?? 0.65
+        );
+        ctx.shadowBlur = Math.max(0, (layer.style.textShadowBlur ?? 16) * scalePx);
+        ctx.shadowOffsetX = (layer.style.textShadowOffsetX ?? 0) * scalePx;
+        ctx.shadowOffsetY = (layer.style.textShadowOffsetY ?? 4) * scalePx;
+      } else if (layer.style.textShadowStyle === 'neon' || (layer.style.textGlowSize && layer.style.textGlowSize > 0)) {
         ctx.shadowColor = layer.style.textGlowColor ?? '#22d3ee';
         ctx.shadowBlur = Math.max(12, layer.style.textGlowSize ?? 20);
       } else if (layer.style.textShadow || (layer.style.textShadowStyle && layer.style.textShadowStyle !== 'none')) {
@@ -398,30 +669,162 @@ export function drawStudioArtOnLiveCanvas(
         }
       }
 
+      let resolvedFill: string | CanvasGradient = layer.style.color ?? '#ffffff';
       if (layer.style.textGradient && layer.style.textGradient.length >= 2) {
         const [g1, g2, g3] = layer.style.textGradient;
         const grad = ctx.createLinearGradient(0, startY, 0, startY + Math.max(lh, totalH));
         grad.addColorStop(0, g1);
         grad.addColorStop(g3 ? 0.5 : 1, g2);
         if (g3) grad.addColorStop(1, g3);
-        ctx.fillStyle = grad;
-      } else {
-        ctx.fillStyle = layer.style.color ?? '#ffffff';
+        resolvedFill = grad;
       }
+      ctx.fillStyle = resolvedFill;
 
       const strokeW = layer.style.textStrokeWidth ?? 0;
-      lines.forEach((line, i) => {
-        const ly = startY + i * lh;
-        if (strokeW > 0) {
-          ctx.strokeStyle = layer.style.textStrokeColor ?? '#09090b';
-          ctx.lineWidth = Math.max(1.5, strokeW * fs * 0.045);
-          ctx.lineJoin = 'round';
-          ctx.strokeText(line, tx, ly, w);
+      const curveVal = layer.style.textCurve ?? 0;
+      if (Math.abs(curveVal) >= 2) {
+        drawCurvedText2d(
+          ctx,
+          raw,
+          w,
+          h,
+          curveVal,
+          strokeW,
+          layer.style.textStrokeColor ?? '#09090b',
+          fs,
+          resolvedFill
+        );
+      } else {
+        lines.forEach((line, i) => {
+          const ly = startY + i * lh;
+          if (strokeW > 0) {
+            ctx.strokeStyle = layer.style.textStrokeColor ?? '#09090b';
+            ctx.lineWidth = Math.max(1.5, strokeW * fs * 0.045);
+            ctx.lineJoin = 'round';
+            ctx.strokeText(line, tx, ly, w);
+          }
+          if (layer.style.color !== 'transparent' || layer.style.textGradient) {
+            ctx.fillText(line, tx, ly, w);
+          }
+        });
+      }
+    } else if (layer.kind === 'image') {
+      const img = imageLayersMap?.[layer.id];
+      if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const mask = layer.imageMask ?? 'none';
+        const borderStyle = layer.style.borderStyle ?? 'solid';
+        const padPx = Math.max(0, Math.min(8, layer.style.imagePaddingCqw ?? 0)) * (width / 100);
+        const tint = resolveImageTint(layer);
+
+        const traceMask = (px: number, py: number, pw: number, ph: number) => {
+          ctx.beginPath();
+          if (mask === 'circle') {
+            ctx.ellipse(px + pw / 2, py + ph / 2, pw / 2, ph / 2, 0, 0, Math.PI * 2);
+          } else if (mask === 'pill') {
+            drawRoundedRect2d(ctx, px, py, pw, ph, Math.min(pw, ph) / 2);
+          } else if (mask === 'rounded') {
+            drawRoundedRect2d(ctx, px, py, pw, ph, Math.min(pw, ph) * 0.12);
+          } else if (mask === 'arch') {
+            const archR = Math.min(pw / 2, ph * 0.55);
+            const br = Math.min(pw, ph) * 0.08;
+            ctx.moveTo(px, py + ph - br);
+            ctx.lineTo(px, py + archR);
+            ctx.arcTo(px, py, px + pw / 2, py, archR);
+            ctx.arcTo(px + pw, py, px + pw, py + archR, archR);
+            ctx.lineTo(px + pw, py + ph - br);
+            ctx.arcTo(px + pw, py + ph, px + pw - br, py + ph, br);
+            ctx.lineTo(px + br, py + ph);
+            ctx.arcTo(px, py + ph, px, py + ph - br, br);
+            ctx.closePath();
+          } else if (mask === 'diamond') {
+            ctx.moveTo(px + pw / 2, py);
+            ctx.lineTo(px + pw, py + ph / 2);
+            ctx.lineTo(px + pw / 2, py + ph);
+            ctx.lineTo(px, py + ph / 2);
+            ctx.closePath();
+          } else if (radius > 0) {
+            drawRoundedRect2d(ctx, px, py, pw, ph, radius);
+          } else {
+            ctx.rect(px, py, pw, ph);
+          }
+        };
+
+        // Optional outer frame fill when padding > 0
+        if (padPx > 0) {
+          ctx.save();
+          traceMask(0, 0, w, h);
+          ctx.fillStyle = layer.style.bgColor ?? 'rgba(255,255,255,0.08)';
+          ctx.fill();
+          ctx.restore();
         }
-        if (layer.style.color !== 'transparent' || layer.style.textGradient) {
-          ctx.fillText(line, tx, ly, w);
+
+        const ix = padPx;
+        const iy = padPx;
+        const iw = Math.max(4, w - padPx * 2);
+        const ih = Math.max(4, h - padPx * 2);
+
+        ctx.save();
+        traceMask(ix, iy, iw, ih);
+        ctx.clip();
+
+        if (tint.filter && 'filter' in ctx) {
+          const prevFilter = ctx.filter && ctx.filter !== 'none' ? `${ctx.filter} ` : '';
+          ctx.filter = `${prevFilter}${tint.filter}`;
         }
-      });
+
+        const fit = layer.style.mediaFit ?? 'cover';
+        const zoom = Math.max(1, Math.min(2.5, layer.imageScale ?? 1));
+        const posX = Math.max(0, Math.min(100, layer.imagePosX ?? 50)) / 100;
+        const posY = Math.max(0, Math.min(100, layer.imagePosY ?? 50)) / 100;
+        const baseScale =
+          fit === 'contain'
+            ? Math.min(iw / img.naturalWidth, ih / img.naturalHeight)
+            : Math.max(iw / img.naturalWidth, ih / img.naturalHeight);
+        const finalScale = baseScale * zoom;
+        const dw = img.naturalWidth * finalScale;
+        const dh = img.naturalHeight * finalScale;
+        const dx = ix + (iw - dw) * posX;
+        const dy = iy + (ih - dh) * posY;
+        ctx.drawImage(img, dx, dy, dw, dh);
+
+        if ('filter' in ctx) ctx.filter = 'none';
+
+        if (tint.tintOpacity > 0 && tint.tintColor) {
+          ctx.save();
+          ctx.globalCompositeOperation = mapBlendToComposite(tint.blendMode);
+          ctx.globalAlpha = Math.max(0, Math.min(1, alpha * tint.tintOpacity));
+          ctx.fillStyle = tint.tintColor;
+          ctx.fillRect(ix, iy, iw, ih);
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        if ((layer.style.borderWidth ?? 0) > 0 && mask !== 'diamond') {
+          const bw = borderStyle === 'double' ? Math.max(3, layer.style.borderWidth ?? 2) : layer.style.borderWidth ?? 2;
+          ctx.save();
+          ctx.strokeStyle = layer.style.borderColor ?? '#ffffff';
+          if (borderStyle === 'dashed') {
+            ctx.setLineDash([bw * 3, bw * 2]);
+            ctx.lineWidth = bw;
+            traceMask(0, 0, w, h);
+            ctx.stroke();
+          } else if (borderStyle === 'double') {
+            const inner = Math.max(1.5, bw * 0.3);
+            ctx.lineWidth = inner;
+            traceMask(inner / 2, inner / 2, w - inner, h - inner);
+            ctx.stroke();
+            const inset = bw * 0.72;
+            traceMask(inset, inset, Math.max(4, w - inset * 2), Math.max(4, h - inset * 2));
+            ctx.stroke();
+          } else {
+            ctx.lineWidth = bw;
+            traceMask(0, 0, w, h);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
     } else if (layer.kind === 'logo' && logoImg && logoImg.complete) {
       const ratio = logoImg.naturalWidth / Math.max(1, logoImg.naturalHeight);
       let dw = w;

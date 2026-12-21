@@ -3,6 +3,12 @@ import crossGloriaDouradaImg from '../assets/images/cross_gloria_dourada_1797799
 import crossCalvarioImg from '../assets/images/cross_calvario_1797799956594.jpg';
 import crossAzulCelestialImg from '../assets/images/cross_azul_celestial_1797799959239.jpg';
 import crossMinimalLedImg from '../assets/images/cross_minimal_led_clean.jpg';
+import bgCloudsGloryImg from '../assets/images/bg_clouds_glory_1797861481034.jpg';
+import bgFireEmbersImg from '../assets/images/bg_fire_embers_1797861482107.jpg';
+import bgStageRaysImg from '../assets/images/bg_stage_rays_1797861484668.jpg';
+import bgLiquidWavesImg from '../assets/images/bg_liquid_waves_1797861482581.jpg';
+import bgAuroraMistImg from '../assets/images/bg_aurora_mist_1797861484251.jpg';
+import bgStarsBokehImg from '../assets/images/bg_stars_bokeh_1797861482664.jpg';
 
 export type BackgroundFilterKey = 'all' | 'cmg' | BackgroundEffect;
 
@@ -101,6 +107,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fde047',
     cloudOpacity: 0.62,
     vignetteStrength: 0.72,
+    backdropImageUrl: bgFireEmbersImg,
   },
   {
     id: 'cmg-sarca-ardente',
@@ -114,6 +121,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fdba74',
     cloudOpacity: 0.65,
     vignetteStrength: 0.75,
+    backdropImageUrl: bgFireEmbersImg,
   },
   {
     id: 'cmg-chama-azul-altar',
@@ -127,6 +135,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#bae6fd',
     cloudOpacity: 0.56,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgFireEmbersImg,
   },
 
   // 3. Nuvens & Céu de Glória (3 fundos)
@@ -142,6 +151,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fde68a',
     cloudOpacity: 0.72,
     vignetteStrength: 0.62,
+    backdropImageUrl: bgCloudsGloryImg,
   },
   {
     id: 'cmg-trono-nuvens',
@@ -155,6 +165,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#cbd5e1',
     cloudOpacity: 0.74,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgCloudsGloryImg,
   },
   {
     id: 'cmg-por-do-sol-graca',
@@ -168,6 +179,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fbbf24',
     cloudOpacity: 0.72,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgCloudsGloryImg,
   },
 
   // 4. Vidro Canelado & Prisma (3 fundos)
@@ -183,6 +195,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fef08a',
     cloudOpacity: 0.58,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgStageRaysImg,
   },
   {
     id: 'cmg-prisma-safira',
@@ -196,6 +209,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#7dd3fc',
     cloudOpacity: 0.56,
     vignetteStrength: 0.66,
+    backdropImageUrl: bgStageRaysImg,
   },
   {
     id: 'cmg-catedral-refratada',
@@ -209,6 +223,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#f9a8d4',
     cloudOpacity: 0.6,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgStageRaysImg,
   },
 
   // 5. Fluxo Líquido & Seda (3 fundos)
@@ -224,6 +239,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fef3c7',
     cloudOpacity: 0.54,
     vignetteStrength: 0.66,
+    backdropImageUrl: bgLiquidWavesImg,
   },
   {
     id: 'cmg-mare-de-graca',
@@ -237,6 +253,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#6ee7b7',
     cloudOpacity: 0.58,
     vignetteStrength: 0.64,
+    backdropImageUrl: bgLiquidWavesImg,
   },
   {
     id: 'cmg-vinho-ouro-fluido',
@@ -250,6 +267,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fde68a',
     cloudOpacity: 0.6,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgLiquidWavesImg,
   },
 
   // 6. Halo & Luz Anamórfica (3 fundos)
@@ -265,6 +283,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fef3c7',
     cloudOpacity: 0.52,
     vignetteStrength: 0.72,
+    backdropImageUrl: bgStageRaysImg,
   },
   {
     id: 'cmg-alvorada-graca',
@@ -278,6 +297,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fed7aa',
     cloudOpacity: 0.55,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgCloudsGloryImg,
   },
   {
     id: 'cmg-coroa-de-luz',
@@ -291,6 +311,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#e0f2fe',
     cloudOpacity: 0.54,
     vignetteStrength: 0.72,
+    backdropImageUrl: bgStageRaysImg,
   },
 
   // 7. Ondas Topográficas (3 fundos)
@@ -306,6 +327,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#93c5fd',
     cloudOpacity: 0.46,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgAuroraMistImg,
   },
   {
     id: 'cmg-brisa-espirito',
@@ -319,6 +341,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#99f6e4',
     cloudOpacity: 0.48,
     vignetteStrength: 0.66,
+    backdropImageUrl: bgLiquidWavesImg,
   },
   {
     id: 'cmg-horizonte-avivamento',
@@ -332,6 +355,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fcd34d',
     cloudOpacity: 0.48,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgAuroraMistImg,
   },
 
   // 8. Vitral & Mosaico Luminoso (2 fundos)
@@ -347,6 +371,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fcd34d',
     cloudOpacity: 0.54,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgAuroraMistImg,
   },
   {
     id: 'cmg-jubileu-dourado',
@@ -360,6 +385,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fef08a',
     cloudOpacity: 0.56,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgFireEmbersImg,
   },
 
   // =========================================================================
@@ -376,6 +402,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#38bdf8',
     cloudOpacity: 0.72,
     vignetteStrength: 0.65,
+    backdropImageUrl: bgAuroraMistImg,
   },
   {
     id: 'golden-worship',
@@ -388,6 +415,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fde68a',
     cloudOpacity: 0.68,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgStageRaysImg,
   },
   {
     id: 'neon-grace',
@@ -400,6 +428,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#c4b5fd',
     cloudOpacity: 0.65,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgStageRaysImg,
   },
   {
     id: 'midnight-cathedral',
@@ -412,6 +441,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#e9d5ff',
     cloudOpacity: 0.75,
     vignetteStrength: 0.76,
+    backdropImageUrl: bgCloudsGloryImg,
   },
   {
     id: 'minimalist-clean',
@@ -424,6 +454,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#f8fafc',
     cloudOpacity: 0.4,
     vignetteStrength: 0.6,
+    backdropImageUrl: bgStarsBokehImg,
   },
   // Raios de luz e feixes de palco
   {
@@ -437,6 +468,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fde68a',
     cloudOpacity: 0.65,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgStageRaysImg,
   },
   {
     id: 'ceia-veludo',
@@ -449,6 +481,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fcd34d',
     cloudOpacity: 0.72,
     vignetteStrength: 0.74,
+    backdropImageUrl: bgLiquidWavesImg,
   },
   {
     id: 'gloria-royal',
@@ -461,6 +494,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#60a5fa',
     cloudOpacity: 0.62,
     vignetteStrength: 0.64,
+    backdropImageUrl: bgStageRaysImg,
   },
   {
     id: 'feixes-dourados',
@@ -473,6 +507,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fbbf24',
     cloudOpacity: 0.58,
     vignetteStrength: 0.66,
+    backdropImageUrl: bgStageRaysImg,
   },
 
   // Partículas e brilhos flutuantes
@@ -487,6 +522,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#93c5fd',
     cloudOpacity: 0.54,
     vignetteStrength: 0.66,
+    backdropImageUrl: bgStarsBokehImg,
   },
   {
     id: 'brasas-vivas',
@@ -499,6 +535,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fdba74',
     cloudOpacity: 0.54,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgFireEmbersImg,
   },
 
   // Ondas de aurora e seda fluida
@@ -513,6 +550,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#38bdf8',
     cloudOpacity: 0.52,
     vignetteStrength: 0.62,
+    backdropImageUrl: bgAuroraMistImg,
   },
   {
     id: 'seda-violeta',
@@ -525,6 +563,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#a5b4fc',
     cloudOpacity: 0.54,
     vignetteStrength: 0.66,
+    backdropImageUrl: bgLiquidWavesImg,
   },
 
   // Céu estrelado e nebulosa suave
@@ -539,6 +578,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#93c5fd',
     cloudOpacity: 0.56,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgStarsBokehImg,
   },
   {
     id: 'noite-infinita',
@@ -551,6 +591,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#c7d2fe',
     cloudOpacity: 0.54,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgStarsBokehImg,
   },
 
   // Linhas geométricas modernas para jovens
@@ -565,6 +606,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#60a5fa',
     cloudOpacity: 0.45,
     vignetteStrength: 0.66,
+    backdropImageUrl: bgStageRaysImg,
   },
   {
     id: 'horizonte-prisma',
@@ -577,6 +619,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#818cf8',
     cloudOpacity: 0.46,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgAuroraMistImg,
   },
 
   // Névoa volumétrica clássica (todos os presets existentes preservados)
@@ -591,6 +634,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#38bdf8',
     cloudOpacity: 0.74,
     vignetteStrength: 0.66,
+    backdropImageUrl: bgLiquidWavesImg,
   },
   {
     id: 'brasa-dourada',
@@ -603,6 +647,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#f59e0b',
     cloudOpacity: 0.7,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgFireEmbersImg,
   },
   {
     id: 'noite-adoracao',
@@ -615,6 +660,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#cbd5e1',
     cloudOpacity: 0.68,
     vignetteStrength: 0.72,
+    backdropImageUrl: bgCloudsGloryImg,
   },
   {
     id: 'carmesim-solene',
@@ -627,6 +673,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#fb7185',
     cloudOpacity: 0.68,
     vignetteStrength: 0.7,
+    backdropImageUrl: bgLiquidWavesImg,
   },
   {
     id: 'esmeralda-sagrada',
@@ -639,6 +686,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     accentColor: '#34d399',
     cloudOpacity: 0.78,
     vignetteStrength: 0.62,
+    backdropImageUrl: bgAuroraMistImg,
   },
   {
     id: 'puro-minimal',
@@ -652,6 +700,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     cloudOpacity: 0.16,
     vignetteStrength: 0.4,
     minimal: true,
+    backdropImageUrl: bgStarsBokehImg,
   },
 ];
 
@@ -668,6 +717,7 @@ const LEGACY_PRESETS: Record<string, ThemePreset> = {
     accentColor: '#818cf8',
     cloudOpacity: 0.72,
     vignetteStrength: 0.68,
+    backdropImageUrl: bgStarsBokehImg,
   },
   'alvorada-suave': {
     id: 'alvorada-suave',
@@ -680,6 +730,7 @@ const LEGACY_PRESETS: Record<string, ThemePreset> = {
     accentColor: '#d9f99d',
     cloudOpacity: 0.66,
     vignetteStrength: 0.66,
+    backdropImageUrl: bgCloudsGloryImg,
   },
 };
 

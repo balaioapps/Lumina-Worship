@@ -4,6 +4,7 @@ import {
   Film,
   Image as ImageIcon,
   Instagram,
+  Layers,
   LayoutTemplate,
   ListMusic,
   Plus,
@@ -13,10 +14,19 @@ import {
   Shapes,
   Sparkles,
   Star,
+  Trash2,
   Type,
   Upload,
   X,
 } from 'lucide-react';
+import {
+  STUDIO_ASSET_CATEGORY_LABELS,
+  STUDIO_BACKGROUND_ASSETS,
+  type StudioAssetCategory,
+  type StudioAssetKind,
+  type StudioAssetRatio,
+  type StudioBackgroundAsset,
+} from '../../data/studioAssetPack';
 import {
   STUDIO_BG_CATEGORY_LABELS,
   STUDIO_COLOR_PALETTES_PRO,
@@ -47,6 +57,10 @@ import {
 import { STUDIO_TEMPLATES } from '../../data/studioTemplates';
 import { THEME_PRESETS } from '../../data/themes';
 import { useStudioFavorites } from '../../lib/studioFavorites';
+import { getStudioFormatMeta } from '../../lib/studioFormats';
+import type { StudioUserTemplate } from '../../lib/studioLibrary';
+import { StudioArtCanvas } from './StudioArtCanvas';
+import { StudioTemplateThumbnail } from './StudioTemplateThumbnail';
 import {
   STUDIO_CATEGORY_LABELS,
   type StudioArt,
@@ -75,7 +89,11 @@ interface StudioGalleryPanelProps {
   onApplyFontPairing: (pairing: StudioFontPairing) => void;
   onAddBlock: (kind: StudioLayerKind) => void;
   onAddGraphic: (graphicId: string) => void;
+  onAddAssetLayer?: (asset: StudioBackgroundAsset) => void;
   onUploadMedia?: (files: FileList) => Promise<void>;
+  userTemplates?: StudioUserTemplate[];
+  onCreateFromUserTemplate?: (template: StudioUserTemplate) => void;
+  onDeleteUserTemplate?: (templateId: string) => void;
 }
 
 const LIVE_BLOCKS: Array<{ kind: StudioLayerKind; label: string; icon: typeof Type }> = [
@@ -92,9 +110,9 @@ const LIVE_BLOCKS: Array<{ kind: StudioLayerKind; label: string; icon: typeof Ty
   { kind: 'ticker', label: 'Letreiro', icon: Repeat },
 ];
 
-type BgSubTab = 'gradients' | 'themes' | 'patterns' | 'atmosphere' | 'palettes' | 'media';
+type BgSubTab = 'images' | 'gradients' | 'themes' | 'patterns' | 'atmosphere' | 'palettes' | 'media';
 type TextSubTab = 'styles' | 'fonts' | 'pairings';
-type ElemSubTab = 'live' | StudioGraphicCategory;
+type ElemSubTab = 'live' | 'all' | StudioGraphicCategory;
 
 function buildGradientPreviewCss(preset: StudioGradientPreset): string {
   if (preset.kind === 'mesh' && preset.meshColors) {
@@ -196,7 +214,11 @@ export function StudioGalleryPanel({
   onApplyFontPairing,
   onAddBlock,
   onAddGraphic,
+  onAddAssetLayer,
   onUploadMedia,
+  userTemplates = [],
+  onCreateFromUserTemplate,
+  onDeleteUserTemplate,
 }: StudioGalleryPanelProps) {
   const { favorites, toggle: toggleFav, isFavorite } = useStudioFavorites();
 
@@ -205,8 +227,11 @@ export function StudioGalleryPanel({
   const [onlyFavs, setOnlyFavs] = useState(false);
 
   // Category filters
-  const [tplCat, setTplCat] = useState<'all' | StudioArtCategory>('all');
-  const [bgSub, setBgSub] = useState<BgSubTab>('gradients');
+  const [tplCat, setTplCat] = useState<'all' | 'mine' | StudioArtCategory>('all');
+  const [bgSub, setBgSub] = useState<BgSubTab>('images');
+  const [assetCat, setAssetCat] = useState<'all' | StudioAssetCategory>('all');
+  const [assetRatio, setAssetRatio] = useState<'all' | StudioAssetRatio>('all');
+  const [assetKind, setAssetKind] = useState<'all' | StudioAssetKind>('all');
   const [bgCat, setBgCat] = useState<'all' | StudioBgCategory>('all');
   const [patCat, setPatCat] = useState<'all' | 'geometrico' | 'sacro' | 'editorial' | 'palco'>('all');
   const [palCat, setPalCat] = useState<'all' | StudioBgCategory>('all');
@@ -217,8 +242,19 @@ export function StudioGalleryPanel({
 
   const q = norm(query.trim());
 
-  // ── 1. MODELOS (42 templates) ─────────────────────────────────────────────
+  // ── 1. MODELOS (42 templates + modelos próprios) ──────────────────────────
+  const filteredUserTemplates = useMemo(() => {
+    return userTemplates.filter((ut) => {
+      if (q) {
+        const hay = norm(`${ut.name} ${STUDIO_CATEGORY_LABELS[ut.category]}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [q, userTemplates]);
+
   const filteredTemplates = useMemo(() => {
+    if (tplCat === 'mine') return [];
     return STUDIO_TEMPLATES.filter((tpl) => {
       if (tplCat !== 'all' && tpl.category !== tplCat) return false;
       if (onlyFavs && !favorites.templates.includes(tpl.id)) return false;
@@ -231,6 +267,20 @@ export function StudioGalleryPanel({
   }, [favorites.templates, onlyFavs, q, tplCat]);
 
   // ── 2. FUNDOS ─────────────────────────────────────────────────────────────
+  const filteredAssets = useMemo(() => {
+    return STUDIO_BACKGROUND_ASSETS.filter((a) => {
+      if (assetCat !== 'all' && a.category !== assetCat) return false;
+      if (assetRatio !== 'all' && a.ratio !== assetRatio) return false;
+      if (assetKind !== 'all' && a.kind !== assetKind) return false;
+      if (onlyFavs && !favorites.backgrounds.includes(a.mediaId)) return false;
+      if (q) {
+        const hay = norm(`${a.name} ${a.tags.join(' ')} ${STUDIO_ASSET_CATEGORY_LABELS[a.category]} ${a.ratio}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [assetCat, assetKind, assetRatio, favorites.backgrounds, onlyFavs, q]);
+
   const filteredGradients = useMemo(() => {
     return STUDIO_GRADIENT_PRESETS.filter((g) => {
       if (bgCat !== 'all' && g.category !== bgCat) return false;
@@ -315,11 +365,11 @@ export function StudioGalleryPanel({
     });
   }, [q]);
 
-  // ── 4. ELEMENTOS (128+ SVGs) ──────────────────────────────────────────────
+  // ── 4. ELEMENTOS (196+ SVGs Offline) ──────────────────────────────────────
   const filteredGraphics = useMemo(() => {
     if (elemSub === 'live') return [];
     return STUDIO_GRAPHICS.filter((g) => {
-      if (g.category !== elemSub) return false;
+      if (elemSub !== 'all' && g.category !== elemSub) return false;
       if (onlyFavs && !favorites.graphics.includes(g.id)) return false;
       if (q) {
         const hay = norm(`${g.name} ${g.tags.join(' ')}`);
@@ -333,8 +383,9 @@ export function StudioGalleryPanel({
   // TAB: MODELOS
   // ═══════════════════════════════════════════════════════════════════════════
   if (tab === 'templates') {
-    const categories: Array<{ id: 'all' | StudioArtCategory; label: string }> = [
+    const categories: Array<{ id: 'all' | 'mine' | StudioArtCategory; label: string }> = [
       { id: 'all', label: `Todos (${STUDIO_TEMPLATES.length})` },
+      { id: 'mine', label: `Meus modelos (${userTemplates.length})` },
       { id: 'culto', label: 'Culto' },
       { id: 'evento', label: 'Evento' },
       { id: 'ministerio', label: 'Ministério' },
@@ -375,34 +426,89 @@ export function StudioGalleryPanel({
           ))}
         </div>
 
-        {filteredTemplates.length === 0 ? (
+        {tplCat === 'mine' ? (
+          filteredUserTemplates.length === 0 ? (
+            <p className="py-6 text-center text-xs text-studio-muted">
+              Você ainda não salvou modelos próprios. Use o botão “Salvar modelo” no topo do estúdio.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {filteredUserTemplates.map((ut) => {
+                const fm = getStudioFormatMeta(ut.format);
+                return (
+                  <div
+                    key={ut.id}
+                    className="group relative overflow-hidden rounded-lg border border-studio-border bg-studio-surface shadow-sm transition-all hover:border-blue-500"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onCreateFromUserTemplate?.(ut)}
+                      className="block w-full text-left"
+                    >
+                      <div className={`relative w-full overflow-hidden border-b border-studio-border/60 bg-black ${fm.aspectClass}`}>
+                        <StudioArtCanvas
+                          art={ut.artSnapshot}
+                          isPreview
+                          disableAnimations
+                        />
+                      </div>
+                      <div className="p-2">
+                        <div className="truncate text-xs font-semibold text-studio-text group-hover:text-blue-500">
+                          {ut.name}
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-studio-muted tabular-nums">
+                          {STUDIO_CATEGORY_LABELS[ut.category]} · {fm.label}
+                        </div>
+                      </div>
+                    </button>
+                    {onDeleteUserTemplate && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteUserTemplate(ut.id)}
+                        title="Excluir modelo salvo"
+                        className="absolute right-1.5 top-1.5 rounded bg-black/60 p-1 text-white/80 backdrop-blur-sm transition-colors hover:bg-rose-600 hover:text-white"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : filteredTemplates.length === 0 ? (
           <p className="py-6 text-center text-xs text-studio-muted">
             Nenhum modelo encontrado para esse filtro.
           </p>
         ) : (
-          <div className="space-y-2">
+          <div className={getStudioFormatMeta(format).galleryTwoCol ? 'grid grid-cols-2 gap-2' : 'space-y-2.5'}>
             {filteredTemplates.map((tpl) => {
               const fav = isFavorite('templates', tpl.id);
+              const twoCol = getStudioFormatMeta(format).galleryTwoCol;
               return (
                 <div
                   key={tpl.id}
-                  className="group relative overflow-hidden rounded-lg border border-studio-border bg-studio-surface transition-colors hover:border-blue-500"
+                  className="group relative overflow-hidden rounded-lg border border-studio-border bg-studio-surface shadow-sm transition-all hover:border-blue-500 hover:shadow-md"
                 >
                   <button
                     type="button"
                     onClick={() => onCreateFromTemplate(tpl.id)}
-                    className="w-full text-left"
+                    className="block w-full text-left"
                   >
-                    <div
-                      className="h-12 w-full"
-                      style={{ background: tpl.previewBgCss }}
-                    />
-                    <div className="p-2.5 pr-8">
+                    <div className="relative overflow-hidden border-b border-studio-border/60 bg-black">
+                      <StudioTemplateThumbnail
+                        templateId={tpl.id}
+                        format={format}
+                        fallbackBgCss={tpl.previewBgCss}
+                      />
+                    </div>
+                    <div className={twoCol ? 'p-2' : 'p-2.5 pr-3'}>
                       <div className="truncate text-xs font-semibold text-studio-text group-hover:text-blue-500">
                         {tpl.name}
                       </div>
-                      <div className="mt-0.5 line-clamp-1 text-[11px] text-studio-muted">
-                        {STUDIO_CATEGORY_LABELS[tpl.category]} · {tpl.description}
+                      <div className="mt-0.5 line-clamp-1 text-[10px] text-studio-muted">
+                        {STUDIO_CATEGORY_LABELS[tpl.category]}
+                        {!twoCol ? ` · ${tpl.description}` : ''}
                       </div>
                     </div>
                   </button>
@@ -410,8 +516,8 @@ export function StudioGalleryPanel({
                     type="button"
                     onClick={() => toggleFav('templates', tpl.id)}
                     title={fav ? 'Remover dos favoritos' : 'Favoritar modelo'}
-                    className={`absolute right-2 top-2 rounded bg-black/45 p-1 transition-colors ${
-                      fav ? 'text-amber-400' : 'text-white/70 hover:text-white'
+                    className={`absolute right-1.5 top-1.5 rounded bg-black/55 p-1 backdrop-blur-sm transition-colors ${
+                      fav ? 'text-amber-400' : 'text-white/80 hover:text-white'
                     }`}
                   >
                     <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
@@ -430,12 +536,23 @@ export function StudioGalleryPanel({
   // ═══════════════════════════════════════════════════════════════════════════
   if (tab === 'backgrounds') {
     const subTabs: Array<{ id: BgSubTab; label: string }> = [
+      { id: 'images', label: 'Imagens' },
       { id: 'gradients', label: 'Degradês' },
       { id: 'themes', label: 'Temas' },
       { id: 'patterns', label: 'Padrões' },
       { id: 'atmosphere', label: 'Atmosfera' },
       { id: 'palettes', label: 'Paletas' },
       { id: 'media', label: 'Mídia' },
+    ];
+
+    const assetCats: Array<{ id: 'all' | StudioAssetCategory; label: string }> = [
+      { id: 'all', label: 'Todas' },
+      { id: 'adoracao', label: 'Adoração' },
+      { id: 'natureza', label: 'Natureza' },
+      { id: 'editorial', label: 'Editorial' },
+      { id: 'eventos', label: 'Eventos' },
+      { id: 'sacro', label: 'Santa Ceia' },
+      { id: 'avisos', label: 'Avisos' },
     ];
 
     const bgCats: Array<{ id: 'all' | StudioBgCategory; label: string }> = [
@@ -456,7 +573,7 @@ export function StudioGalleryPanel({
 
     return (
       <div className="space-y-2.5">
-        <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
+        <div className="flex flex-wrap gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
           {subTabs.map((s) => (
             <button
               key={s.id}
@@ -465,7 +582,7 @@ export function StudioGalleryPanel({
                 setBgSub(s.id);
                 setOnlyFavs(false);
               }}
-              className={`rounded px-1.5 py-1 text-[10px] font-medium whitespace-nowrap transition-colors ${
+              className={`rounded px-2 py-1 text-[10px] font-medium whitespace-nowrap transition-colors ${
                 bgSub === s.id
                   ? 'bg-blue-600 text-white'
                   : 'text-studio-muted hover:text-studio-text'
@@ -490,15 +607,166 @@ export function StudioGalleryPanel({
                 onToggleFavs={() => setOnlyFavs((v) => !v)}
                 favCount={favorites[favBucket].length}
                 placeholder={
-                  bgSub === 'gradients'
-                    ? `Buscar ${STUDIO_GRADIENT_PRESETS.length} degradês e meshes...`
-                    : bgSub === 'themes'
-                      ? `Buscar ${THEME_PRESETS.length} temas 60fps...`
-                      : bgSub === 'patterns'
-                        ? `Buscar ${STUDIO_PATTERNS.length - 1} padrões vetoriais...`
-                        : `Buscar ${STUDIO_COLOR_PALETTES_PRO.length} paletas...`
+                  bgSub === 'images'
+                    ? `Buscar ${STUDIO_BACKGROUND_ASSETS.length} fundos e cenários...`
+                    : bgSub === 'gradients'
+                      ? `Buscar ${STUDIO_GRADIENT_PRESETS.length} degradês e meshes...`
+                      : bgSub === 'themes'
+                        ? `Buscar ${THEME_PRESETS.length} temas 60fps...`
+                        : bgSub === 'patterns'
+                          ? `Buscar ${STUDIO_PATTERNS.length - 1} padrões vetoriais...`
+                          : `Buscar ${STUDIO_COLOR_PALETTES_PRO.length} paletas...`
                 }
               />
+            )}
+
+            {/* Biblioteca de Imagens & Cenários Offline (30 itens) */}
+            {bgSub === 'images' && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
+                  {(
+                    [
+                      { id: 'all', label: `Todos (${STUDIO_BACKGROUND_ASSETS.length})` },
+                      { id: 'photo', label: 'Fotos (6)' },
+                      { id: 'illustration', label: 'Ilustr. (24)' },
+                    ] as const
+                  ).map((k) => (
+                    <button
+                      key={k.id}
+                      type="button"
+                      onClick={() => setAssetKind(k.id)}
+                      className={`rounded px-1 py-1 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                        assetKind === k.id
+                          ? 'bg-studio-surface text-studio-text shadow-sm'
+                          : 'text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-1">
+                  {assetCats.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setAssetCat(c.id)}
+                      className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                        assetCat === c.id
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px] text-studio-muted mr-0.5">Formato:</span>
+                  {(['all', '4:5', '9:16', '16:9'] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setAssetRatio(r)}
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-medium tabular-nums whitespace-nowrap ${
+                        assetRatio === r
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {r === 'all' ? 'Todos' : r}
+                    </button>
+                  ))}
+                </div>
+
+                {filteredAssets.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-studio-muted">
+                    Nenhum fundo encontrado para esse filtro.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {filteredAssets.map((asset) => {
+                      const fav = isFavorite('backgrounds', asset.mediaId);
+                      const isActive =
+                        activeBg?.kind === 'media' && activeBg.mediaId === asset.mediaId;
+                      return (
+                        <div
+                          key={asset.id}
+                          className={`group relative overflow-hidden rounded-md border bg-studio-surface transition-colors ${
+                            isActive
+                              ? 'border-blue-500 ring-1 ring-blue-500/40'
+                              : 'border-studio-border hover:border-blue-500/70'
+                          }`}
+                        >
+                          <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
+                            <img
+                              src={asset.url}
+                              alt={asset.name}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            />
+                            <span className="absolute left-1 top-1 rounded bg-black/65 px-1 py-0.5 text-[9px] font-medium text-white tabular-nums backdrop-blur-sm">
+                              {asset.ratio}
+                            </span>
+                            {asset.kind === 'photo' && (
+                              <span className="absolute bottom-1 left-1 rounded bg-amber-500/90 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-slate-950">
+                                HD
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => toggleFav('backgrounds', asset.mediaId)}
+                              title={fav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+                              className={`absolute right-1 top-1 rounded bg-black/55 p-0.5 backdrop-blur-sm ${
+                                fav
+                                  ? 'text-amber-400'
+                                  : 'text-white/75 opacity-0 group-hover:opacity-100'
+                              }`}
+                            >
+                              <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                            </button>
+                          </div>
+                          <div className="p-1.5 space-y-1">
+                            <div className="truncate text-[10px] font-medium text-studio-text" title={asset.name}>
+                              {asset.name}
+                            </div>
+                            <div className="grid grid-cols-2 gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateBackground({
+                                    kind: 'media',
+                                    mediaId: asset.mediaId,
+                                    mediaKind: 'image',
+                                    mediaFit: 'cover',
+                                    scrimOpacity: asset.recommendedScrim,
+                                    blurPx: 0,
+                                  })
+                                }
+                                className="rounded border border-studio-border bg-studio-bg py-0.5 text-[10px] font-medium text-studio-text transition-colors hover:border-blue-500 hover:bg-blue-600 hover:text-white"
+                                title="Definir como plano de fundo da arte"
+                              >
+                                Fundo
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onAddAssetLayer?.(asset)}
+                                className="flex items-center justify-center gap-0.5 rounded border border-studio-border bg-studio-bg py-0.5 text-[10px] font-medium text-studio-body transition-colors hover:border-blue-500 hover:text-blue-500"
+                                title="Inserir como camada de imagem (aceita arco, círculo e duotone)"
+                              >
+                                <Layers className="h-2.5 w-2.5" />
+                                Camada
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Degradês & Mesh (84 presets) */}
@@ -1198,11 +1466,16 @@ export function StudioGalleryPanel({
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // TAB: ELEMENTOS (11 Blocos Ao Vivo + 128 Vetores SVG 4K Offline)
+  // TAB: ELEMENTOS (11 Blocos Ao Vivo + 196+ Vetores SVG 4K Offline)
   // ═══════════════════════════════════════════════════════════════════════════
   const elemSubTabs: Array<{ id: ElemSubTab; label: string }> = [
     { id: 'live', label: 'Ao Vivo' },
+    { id: 'all', label: `Todos (${STUDIO_GRAPHICS.length})` },
     { id: 'cristaos', label: 'Cristãos' },
+    { id: 'selos', label: 'Selos & Fitas' },
+    { id: 'botanico', label: 'Botânico' },
+    { id: 'redes', label: 'Redes & Avisos' },
+    { id: 'abstratos', label: 'Abstratos' },
     { id: 'molduras', label: 'Molduras' },
     { id: 'divisores', label: 'Divisores' },
     { id: 'formas', label: 'Formas' },
@@ -1252,7 +1525,7 @@ export function StudioGalleryPanel({
             onlyFavs={onlyFavs}
             onToggleFavs={() => setOnlyFavs((v) => !v)}
             favCount={favorites.graphics.length}
-            placeholder="Buscar cruz, moldura, divisor, selo..."
+            placeholder={`Buscar em ${STUDIO_GRAPHICS.length} vetores, selos e ícones...`}
           />
 
           {filteredGraphics.length === 0 ? (

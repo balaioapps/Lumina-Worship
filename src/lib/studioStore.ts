@@ -101,10 +101,12 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
 
+const VALID_STUDIO_FORMATS = new Set(['16:9', '9:16', '1:1', '4:5']);
+
 function sanitizeArt(raw: unknown): StudioArt | null {
   if (!isObject(raw)) return null;
   if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
-  if (raw.format !== '16:9' && raw.format !== '9:16') return null;
+  if (typeof raw.format !== 'string' || !VALID_STUDIO_FORMATS.has(raw.format)) return null;
   if (!isObject(raw.background) || !Array.isArray(raw.layers)) return null;
   return cloneDeep(raw as unknown as StudioArt);
 }
@@ -112,7 +114,7 @@ function sanitizeArt(raw: unknown): StudioArt | null {
 function sanitizePlaylist(raw: unknown): StudioPlaylist | null {
   if (!isObject(raw)) return null;
   if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
-  if (raw.format !== '16:9' && raw.format !== '9:16') return null;
+  if (typeof raw.format !== 'string' || !VALID_STUDIO_FORMATS.has(raw.format)) return null;
   if (!Array.isArray(raw.items)) return null;
   return cloneDeep(raw as unknown as StudioPlaylist);
 }

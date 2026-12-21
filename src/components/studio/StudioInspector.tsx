@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  FlipHorizontal2,
+  FlipVertical2,
   Lock,
   Plus,
   RotateCcw,
@@ -15,6 +17,11 @@ import {
   Unlock,
   Upload,
 } from 'lucide-react';
+import {
+  STUDIO_ASSET_CATEGORY_LABELS,
+  STUDIO_BACKGROUND_ASSETS,
+  getStudioAssetById,
+} from '../../data/studioAssetPack';
 import {
   STUDIO_OVERLAY_EFFECTS,
   STUDIO_PATTERNS,
@@ -31,6 +38,8 @@ import {
   type StudioGraphicCategory,
 } from '../../data/studioGraphics';
 import { THEME_PRESETS } from '../../data/themes';
+import { IMAGE_MASK_OPTIONS } from '../../lib/studioFormats';
+import { DUOTONE_PRESETS } from '../../lib/studioPhotoEffects';
 import {
   STUDIO_BLEND_MODE_LABELS,
   STUDIO_CATEGORY_LABELS,
@@ -47,9 +56,12 @@ import {
   type StudioBackground,
   type StudioBgKind,
   type StudioBlendMode,
+  type StudioBorderStyle,
   type StudioColorPalette,
+  type StudioDuotonePresetId,
   type StudioEntranceAnim,
   type StudioFontFamily,
+  type StudioImageMask,
   type StudioLayer,
   type StudioLoopAnim,
   type StudioOverlayEffectId,
@@ -142,7 +154,16 @@ const SHAPE_VARIANT_LABELS: Record<StudioShapeVariant, string> = {
 };
 
 const FONT_GROUPS: StudioFontCategory[] = ['display', 'sans', 'serif', 'classic', 'script', 'mono'];
-const GRAPHIC_GROUPS: StudioGraphicCategory[] = ['cristaos', 'molduras', 'divisores', 'formas'];
+const GRAPHIC_GROUPS: StudioGraphicCategory[] = [
+  'cristaos',
+  'selos',
+  'botanico',
+  'redes',
+  'abstratos',
+  'molduras',
+  'divisores',
+  'formas',
+];
 
 export function StudioInspector({
   art,
@@ -351,7 +372,17 @@ export function StudioInspector({
               <select
                 value={bg.mediaId ?? ''}
                 onChange={(e) => {
-                  const chosen = availableImages.find((m) => m.id === e.target.value);
+                  const val = e.target.value;
+                  const asset = getStudioAssetById(val);
+                  if (asset) {
+                    updateBg({
+                      mediaId: asset.mediaId,
+                      mediaKind: 'image',
+                      scrimOpacity: asset.recommendedScrim,
+                    });
+                    return;
+                  }
+                  const chosen = availableImages.find((m) => m.id === val);
                   updateBg({
                     mediaId: chosen?.id ?? null,
                     mediaKind: chosen?.kind ?? 'image',
@@ -360,12 +391,23 @@ export function StudioInspector({
                 className={selectCls}
               >
                 <option value="">— Selecione uma mídia —</option>
-                {availableImages.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.kind === 'video' ? '[Vídeo] ' : '[Img] '}
-                    {m.name}
-                  </option>
-                ))}
+                {availableImages.length > 0 && (
+                  <optgroup label="Mídia enviada do PC">
+                    {availableImages.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.kind === 'video' ? '[Vídeo] ' : '[Img] '}
+                        {m.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label={`Biblioteca Offline (${STUDIO_BACKGROUND_ASSETS.length})`}>
+                  {STUDIO_BACKGROUND_ASSETS.map((a) => (
+                    <option key={a.id} value={a.mediaId}>
+                      [{STUDIO_ASSET_CATEGORY_LABELS[a.category]}] {a.name} ({a.ratio})
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
             {onUploadMedia && (
@@ -1196,7 +1238,17 @@ export function StudioInspector({
             <select
               value={ly.mediaId ?? ''}
               onChange={(e) => {
-                const chosen = availableImages.find((m) => m.id === e.target.value);
+                const val = e.target.value;
+                const asset = getStudioAssetById(val);
+                if (asset) {
+                  onUpdateLayer(ly.id, (prev) => ({
+                    ...prev,
+                    mediaId: asset.mediaId,
+                    mediaKind: 'image',
+                  }));
+                  return;
+                }
+                const chosen = availableImages.find((m) => m.id === val);
                 onUpdateLayer(ly.id, (prev) => ({
                   ...prev,
                   mediaId: chosen?.id ?? null,
@@ -1206,12 +1258,25 @@ export function StudioInspector({
               className={selectCls}
             >
               <option value="">— Selecione da biblioteca —</option>
-              {availableImages.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.kind === 'video' ? '[Vídeo] ' : '[Img] '}
-                  {m.name}
-                </option>
-              ))}
+              {availableImages.length > 0 && (
+                <optgroup label="Mídia enviada do PC">
+                  {availableImages.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.kind === 'video' ? '[Vídeo] ' : '[Img] '}
+                      {m.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {ly.kind === 'image' && (
+                <optgroup label={`Biblioteca Offline (${STUDIO_BACKGROUND_ASSETS.length})`}>
+                  {STUDIO_BACKGROUND_ASSETS.map((a) => (
+                    <option key={a.id} value={a.mediaId}>
+                      [{STUDIO_ASSET_CATEGORY_LABELS[a.category]}] {a.name} ({a.ratio})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             {onUploadMedia && (
               <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body hover:border-blue-500">
@@ -1228,6 +1293,257 @@ export function StudioInspector({
                 />
               </label>
             )}
+
+            {/* Molduras / Máscaras de imagem */}
+            <div className="pt-1">
+              <Label>Moldura / Corte</Label>
+              <div className="grid grid-cols-3 gap-1">
+                {IMAGE_MASK_OPTIONS.map((opt) => {
+                  const active = (ly.imageMask ?? 'none') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer(ly.id, (prev) => ({
+                          ...prev,
+                          imageMask: opt.id as StudioImageMask,
+                        }))
+                      }
+                      className={`rounded-md border px-1.5 py-1 text-[10px] font-medium transition-colors ${
+                        active
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500/60'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <div>
+                <Label>{`Zoom interno (${Math.round((ly.imageScale ?? 1) * 100)}%)`}</Label>
+                <input
+                  type="range"
+                  min={1}
+                  max={2.5}
+                  step={0.05}
+                  value={ly.imageScale ?? 1}
+                  onChange={(e) =>
+                    onUpdateLayer(ly.id, (prev) => ({
+                      ...prev,
+                      imageScale: Number(e.target.value),
+                    }))
+                  }
+                  className="w-full accent-blue-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label>{`Foco X (${Math.round(ly.imagePosX ?? 50)}%)`}</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={ly.imagePosX ?? 50}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (prev) => ({
+                        ...prev,
+                        imagePosX: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+                <div>
+                  <Label>{`Foco Y (${Math.round(ly.imagePosY ?? 50)}%)`}</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={ly.imagePosY ?? 50}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (prev) => ({
+                        ...prev,
+                        imagePosY: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Duotone & Tintas */}
+            <div className="space-y-2 border-t border-studio-border-subtle pt-2">
+              <Label>Duotone / Estilo de cor</Label>
+              <div className="grid grid-cols-4 gap-1">
+                {DUOTONE_PRESETS.map((preset) => {
+                  const active = (ly.imageDuotone ?? 'none') === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer(ly.id, (prev) => ({
+                          ...prev,
+                          imageDuotone: preset.id as StudioDuotonePresetId,
+                          imageTintOpacity: preset.id === 'none' ? 0 : undefined,
+                          imageTintColor: preset.id === 'none' ? undefined : prev.imageTintColor,
+                        }))
+                      }
+                      title={preset.label}
+                      className={`group flex flex-col items-center gap-0.5 rounded-md border p-1 transition-colors ${
+                        active
+                          ? 'border-blue-500 bg-blue-500/12'
+                          : 'border-studio-border bg-studio-surface hover:border-blue-500/50'
+                      }`}
+                    >
+                      <span
+                        className="h-4 w-full rounded-[3px]"
+                        style={{ background: preset.swatch }}
+                      />
+                      <span className="max-w-full truncate text-[9px] font-medium text-studio-body">
+                        {preset.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 pt-1">
+                <div>
+                  <Label>Tinta</Label>
+                  <input
+                    type="color"
+                    value={ly.imageTintColor ?? '#1d4ed8'}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (prev) => ({
+                        ...prev,
+                        imageTintColor: e.target.value,
+                        imageTintOpacity: Math.max(0.25, prev.imageTintOpacity ?? 0.35),
+                      }))
+                    }
+                    className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                  />
+                </div>
+                <div>
+                  <Label>{`Força ${Math.round((ly.imageTintOpacity ?? 0) * 100)}%`}</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.9}
+                    step={0.05}
+                    value={ly.imageTintOpacity ?? 0}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (prev) => ({
+                        ...prev,
+                        imageTintOpacity: Number(e.target.value),
+                        imageTintColor: prev.imageTintColor ?? '#1d4ed8',
+                      }))
+                    }
+                    className="mt-1.5 w-full accent-blue-500"
+                  />
+                </div>
+                <div>
+                  <Label>Mescla</Label>
+                  <select
+                    value={ly.imageTintBlend ?? 'multiply'}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (prev) => ({
+                        ...prev,
+                        imageTintBlend: e.target.value as StudioBlendMode,
+                      }))
+                    }
+                    className={`${selectCls} px-1 text-[10px]`}
+                  >
+                    <option value="multiply">Multipl.</option>
+                    <option value="overlay">Overlay</option>
+                    <option value="soft-light">Suave</option>
+                    <option value="screen">Screen</option>
+                    <option value="normal">Normal</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Estilo da borda e recuo interno */}
+            <div className="space-y-2 border-t border-studio-border-subtle pt-2">
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'solid', label: 'Sólida' },
+                    { id: 'dashed', label: 'Tracejada' },
+                    { id: 'double', label: 'Dupla' },
+                  ] as Array<{ id: StudioBorderStyle; label: string }>
+                ).map((b) => {
+                  const active = (st.borderStyle ?? 'solid') === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer(ly.id, (p) => ({
+                          ...p,
+                          style: {
+                            ...p.style,
+                            borderStyle: b.id,
+                            borderWidth: Math.max(b.id === 'double' ? 4 : 2, p.style.borderWidth ?? 0),
+                            borderColor: p.style.borderColor ?? '#ffffff',
+                          },
+                        }))
+                      }
+                      className={`rounded border py-1 text-[10px] font-medium transition-colors ${
+                        active
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500/60'
+                      }`}
+                    >
+                      {b.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label>{`Espessura (${st.borderWidth ?? 0}px)`}</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={14}
+                    step={1}
+                    value={st.borderWidth ?? 0}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, borderWidth: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+                <div>
+                  <Label>{`Recuo interno (${(st.imagePaddingCqw ?? 0).toFixed(1)})`}</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={4}
+                    step={0.2}
+                    value={st.imagePaddingCqw ?? 0}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, imagePaddingCqw: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         )}
         {ly.kind === 'shape' && (
@@ -1734,7 +2050,161 @@ export function StudioInspector({
                 />
               </div>
             </div>
+
+            {/* Sombra personalizada */}
+            <div className="space-y-1.5 border-t border-studio-border-subtle pt-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-studio-muted">
+                  Sombra personalizada
+                </span>
+                {(typeof st.textShadowOffsetX === 'number' ||
+                  typeof st.textShadowOffsetY === 'number' ||
+                  typeof st.textShadowBlur === 'number' ||
+                  typeof st.textShadowColor === 'string' ||
+                  typeof st.textShadowOpacity === 'number') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: {
+                          ...p.style,
+                          textShadowOffsetX: undefined,
+                          textShadowOffsetY: undefined,
+                          textShadowBlur: undefined,
+                          textShadowColor: undefined,
+                          textShadowOpacity: undefined,
+                        },
+                      }))
+                    }
+                    className="text-[10px] font-medium text-blue-500 hover:underline"
+                  >
+                    Limpar sombra
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <div>
+                  <Label>{`X (${st.textShadowOffsetX ?? 0}px)`}</Label>
+                  <input
+                    type="range"
+                    min={-30}
+                    max={30}
+                    value={st.textShadowOffsetX ?? 0}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textShadowOffsetX: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+                <div>
+                  <Label>{`Y (${st.textShadowOffsetY ?? 4}px)`}</Label>
+                  <input
+                    type="range"
+                    min={-30}
+                    max={30}
+                    value={st.textShadowOffsetY ?? 4}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textShadowOffsetY: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+                <div>
+                  <Label>{`Desf. (${st.textShadowBlur ?? 16})`}</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={50}
+                    value={st.textShadowBlur ?? 16}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textShadowBlur: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label>Cor da sombra</Label>
+                  <input
+                    type="color"
+                    value={st.textShadowColor ?? '#000000'}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textShadowColor: e.target.value },
+                      }))
+                    }
+                    className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                  />
+                </div>
+                <div>
+                  <Label>{`Opac. (${Math.round((st.textShadowOpacity ?? 0.65) * 100)}%)`}</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={st.textShadowOpacity ?? 0.65}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textShadowOpacity: Number(e.target.value) },
+                      }))
+                    }
+                    className="mt-1.5 w-full accent-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
+
+          {/* Curvatura de texto (apenas camada text) */}
+          {ly.kind === 'text' && (
+            <div className="space-y-1.5 border-t border-studio-border-subtle pt-2">
+              <div className="flex items-center justify-between">
+                <Label>{`Curvatura (${st.textCurve ?? 0}%)`}</Label>
+                {(st.textCurve ?? 0) !== 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textCurve: 0 },
+                      }))
+                    }
+                    className="text-[10px] font-medium text-blue-500 hover:underline"
+                  >
+                    Zerar 0%
+                  </button>
+                )}
+              </div>
+              <input
+                type="range"
+                min={-100}
+                max={100}
+                step={2}
+                value={st.textCurve ?? 0}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, textCurve: Number(e.target.value) },
+                  }))
+                }
+                className="w-full accent-blue-500"
+              />
+            </div>
+          )}
 
           {/* Highlight / Tarja */}
           <div className="grid grid-cols-2 gap-2 border-t border-studio-border-subtle pt-2">
@@ -1860,6 +2330,44 @@ export function StudioInspector({
               className="w-full accent-blue-500"
             />
           </div>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          <button
+            type="button"
+            onClick={() => onUpdateLayer(ly.id, (p) => ({ ...p, flipX: !p.flipX }))}
+            className={`flex items-center justify-center gap-1 rounded border py-1 text-[11px] transition-colors ${
+              ly.flipX
+                ? 'border-blue-500 bg-blue-500/15 text-blue-500'
+                : 'border-studio-border text-studio-body hover:border-blue-500'
+            }`}
+            title="Espelhar horizontalmente"
+          >
+            <FlipHorizontal2 className="h-3 w-3" />
+            Esp. H
+          </button>
+          <button
+            type="button"
+            onClick={() => onUpdateLayer(ly.id, (p) => ({ ...p, flipY: !p.flipY }))}
+            className={`flex items-center justify-center gap-1 rounded border py-1 text-[11px] transition-colors ${
+              ly.flipY
+                ? 'border-blue-500 bg-blue-500/15 text-blue-500'
+                : 'border-studio-border text-studio-body hover:border-blue-500'
+            }`}
+            title="Espelhar verticalmente"
+          >
+            <FlipVertical2 className="h-3 w-3" />
+            Esp. V
+          </button>
+          <button
+            type="button"
+            disabled={!ly.rotation}
+            onClick={() => onUpdateLayer(ly.id, (p) => ({ ...p, rotation: 0 }))}
+            className="flex items-center justify-center gap-1 rounded border border-studio-border py-1 text-[11px] text-studio-body hover:border-blue-500 disabled:opacity-40"
+            title="Zerar rotação"
+          >
+            <RotateCcw className="h-3 w-3" />
+            0°
+          </button>
         </div>
       </Section>
 

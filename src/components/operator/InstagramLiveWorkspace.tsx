@@ -133,6 +133,7 @@ export function InstagramLiveWorkspace({
   const [busyAction, setBusyAction] = useState(false);
   const [confirmingStop, setConfirmingStop] = useState(false);
   const [testingSignal, setTestingSignal] = useState(false);
+  const [videoDims, setVideoDims] = useState<{ w: number; h: number } | null>(null);
 
   const liveStateRef = useRef(liveState);
   liveStateRef.current = liveState;
@@ -198,9 +199,34 @@ export function InstagramLiveWorkspace({
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
+  // Poll real incoming camera dimensions for discreet preview metadata
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const v = activeVideoElRef.current;
+      const img = fallbackImgElRef.current;
+      if (v && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+        setVideoDims((prev) =>
+          prev && prev.w === v.videoWidth && prev.h === v.videoHeight
+            ? prev
+            : { w: v.videoWidth, h: v.videoHeight }
+        );
+      } else if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setVideoDims((prev) =>
+          prev && prev.w === img.naturalWidth && prev.h === img.naturalHeight
+            ? prev
+            : { w: img.naturalWidth, h: img.naturalHeight }
+        );
+      } else {
+        setVideoDims((prev) => (prev === null ? prev : null));
+      }
+    }, 800);
+    return () => window.clearInterval(id);
+  }, []);
+
   const isLive = status.state === 'live';
   const isStarting = status.state === 'starting' || status.state === 'reconnecting';
   const phoneReady = feedStatus.active && feedStatus.source === 'remote';
+  const currentSceneMode = config.sceneMode ?? 'camera';
   const canStart = Boolean(config.rtmpUrl.trim() && config.streamKey.trim());
 
   const handleToggleBroadcast = async () => {
@@ -378,7 +404,59 @@ export function InstagramLiveWorkspace({
                 )}
               </div>
 
-              <div className="mt-3 flex items-center justify-center gap-2">
+              {/* 1-Click Scene Switcher */}
+              <div className="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-studio-bg p-1">
+                {(
+                  [
+                    { id: 'camera', label: 'Câmera' },
+                    { id: 'camera-art', label: 'Câmera + Arte' },
+                    { id: 'standby', label: 'Espera / Arte' },
+                  ] as const
+                ).map((item) => {
+                  const active = currentSceneMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        onUpdateConfig({ sceneMode: item.id });
+                        if (item.id === 'camera-art') onToggleStudioArtOverlay?.(true);
+                        else if (item.id === 'standby') onToggleStudioArtOverlay?.(false);
+                      }}
+                      className={`h-8 whitespace-nowrap rounded-md px-1.5 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-pink-600 text-white shadow-sm'
+                          : 'text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Unboxed real camera resolution & connection metadata */}
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-studio-muted tabular-nums">
+                <span>
+                  {videoDims ? `${videoDims.w}×${videoDims.h}` : 'Sem sinal de câmera'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {config.videoSource === 'remote'
+                    ? phoneReady
+                      ? phoneTransport === 'webrtc'
+                        ? 'Celular · Fluido'
+                        : 'Celular · Reserva'
+                      : 'Espera automática'
+                    : localCameraActive
+                      ? 'Câmera PC'
+                      : 'Espera automática'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{config.audioMuted ? 'Áudio mudo' : hasAudioSignal ? 'Áudio ativo' : 'Aguardando áudio'}</span>
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => onUpdateConfig({ fit: config.fit === 'cover' ? 'contain' : 'cover' })}
@@ -449,6 +527,15 @@ export function InstagramLiveWorkspace({
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
                 <div>
                   A transmissão direta via RTMPS roda no <strong>aplicativo Windows (.exe)</strong> com FFmpeg embutido. Aqui você já pode visualizar e preparar toda a cena vertical e overlays.
+                </div>
+              </div>
+            )}
+
+            {isLive && config.videoSource === 'remote' && !phoneReady && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/50 bg-amber-500/15 p-3.5 text-xs text-amber-950 dark:text-amber-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div>
+                  <strong>Câmera sem fio desconectada.</strong> A Live mudou automaticamente para a tela de espera da igreja para evitar tela preta e retomará o vídeo assim que o celular voltar.
                 </div>
               </div>
             )}
@@ -1009,7 +1096,21 @@ export function InstagramLiveWorkspace({
                         <button
                           key={art.id}
                           type="button"
-                          onClick={() => onSelectStudioArt916(active ? null : art.id)}
+                          onClick={() => {
+                            if (active) {
+                              onSelectStudioArt916(null);
+                              if (currentSceneMode === 'camera-art') {
+                                onUpdateConfig({ sceneMode: 'camera' });
+                              }
+                            } else {
+                              onSelectStudioArt916(art.id);
+                              if (currentSceneMode === 'camera') {
+                                onUpdateConfig({
+                                  sceneMode: activeStudioArtAsOverlay ? 'camera-art' : 'standby',
+                                });
+                              }
+                            }
+                          }}
                           className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
                             active
                               ? 'border-pink-500 bg-pink-500/15 text-studio-text'
