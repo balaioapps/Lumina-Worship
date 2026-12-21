@@ -319,4 +319,3 @@ export function formatPreacherTimer(seconds: number): string {
   }
   return `${prefix}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
-
