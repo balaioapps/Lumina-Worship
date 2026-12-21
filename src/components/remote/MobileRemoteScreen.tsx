@@ -1135,9 +1135,13 @@ export function MobileRemoteScreen() {
             Nenhum PDF ou deck de slides de pregação importado.
           </div>
         ) : (
-          <div className="divide-y divide-studio-border-subtle">
+          <div className="grid grid-cols-2 gap-2.5 p-3">
             {snapshot.sermonDecks.map((deck) => {
               const isLive = snapshot.activeIds?.deckId === deck.id;
+              const thumbUrl =
+                deck.hasThumb && deck.coverMediaId && pin
+                  ? `/api/remote/media-thumb/${encodeURIComponent(deck.coverMediaId)}?pin=${encodeURIComponent(pin)}`
+                  : null;
               return (
                 <button
                   key={deck.id}
@@ -1150,20 +1154,39 @@ export function MobileRemoteScreen() {
                     });
                     setActiveTab('live');
                   }}
-                  className={`flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
-                    isLive ? 'bg-blue-600/20 text-white' : 'text-studio-body hover:bg-studio-elevated'
+                  className={`group overflow-hidden rounded-xl border text-left transition-all ${
+                    isLive
+                      ? 'border-blue-500 bg-blue-600/15 ring-1 ring-blue-500/45'
+                      : 'border-studio-border bg-studio-bg hover:border-studio-muted/60'
                   }`}
                 >
-                  <Layers className="h-4 w-4 shrink-0 text-blue-400" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-studio-text">{deck.name}</div>
-                    <div className="text-xs text-studio-muted tabular-nums">
-                      {deck.slideCount} slides
+                  <div className="relative aspect-video w-full overflow-hidden bg-black">
+                    {thumbUrl ? (
+                      <img
+                        src={thumbUrl}
+                        alt={deck.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-blue-400/80">
+                        <Layers className="h-5 w-5" />
+                      </div>
+                    )}
+                    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/85 via-black/35 to-transparent px-2 pb-1.5 pt-4 text-[10px]">
+                      <span className="font-mono font-semibold text-white/95 tabular-nums">
+                        {deck.slideCount} {deck.slideCount === 1 ? 'slide' : 'slides'}
+                      </span>
+                      {isLive && (
+                        <span className="font-bold uppercase tracking-wider text-blue-300">
+                          No Ar
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">
-                    {isLive ? 'No Ar' : 'Projetar'}
-                  </span>
+                  <div className="truncate px-2.5 py-2 text-[11px] font-semibold text-studio-text">
+                    {deck.name}
+                  </div>
                 </button>
               );
             })}

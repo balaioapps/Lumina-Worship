@@ -161,6 +161,30 @@ export type InstagramThemeId =
   | 'dourado-moderno'
   | 'minimal-claro';
 
+export interface PixTextScales {
+  badge?: number;
+  headline?: number;
+  subtitle?: number;
+  keyLabel?: number;
+  pixKey?: number;
+  merchantName?: number;
+  bankInfo?: number;
+  verseText?: number;
+  qrCaption?: number;
+  qrSize?: number;
+}
+
+export interface InstagramTextScales {
+  badge?: number;
+  headline?: number;
+  subtitle?: number;
+  profileLabel?: number;
+  handle?: number;
+  ctaText?: number;
+  qrCaption?: number;
+  qrSize?: number;
+}
+
 export interface PixOfferConfig {
   headline: string;
   subtitle: string;
@@ -172,6 +196,7 @@ export interface PixOfferConfig {
   themeId?: PixThemeId;
   customBgMediaId?: string | null;
   bgOverlayOpacity?: number;
+  textScales?: PixTextScales;
 }
 
 export interface InstagramConfig {
@@ -182,6 +207,7 @@ export interface InstagramConfig {
   themeId?: InstagramThemeId;
   customBgMediaId?: string | null;
   bgOverlayOpacity?: number;
+  textScales?: InstagramTextScales;
 }
 
 export interface CountdownState {
@@ -455,6 +481,8 @@ export interface RemoteSermonDeckSummary {
   id: string;
   name: string;
   slideCount: number;
+  coverMediaId?: string | null;
+  hasThumb?: boolean;
 }
 
 export interface RemoteMediaSummary {

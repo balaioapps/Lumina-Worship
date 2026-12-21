@@ -320,11 +320,16 @@ function buildRemoteSnapshot(
       blockCount: o.blocks.length,
       translation: o.translation,
     })),
-    sermonDecks: sermonDecks.map((d) => ({
-      id: d.id,
-      name: d.name,
-      slideCount: d.slides.length,
-    })),
+    sermonDecks: sermonDecks.map((d) => {
+      const coverMediaId = d.slides[0]?.mediaId ?? null;
+      return {
+        id: d.id,
+        name: d.name,
+        slideCount: d.slides.length,
+        coverMediaId,
+        hasThumb: Boolean(coverMediaId && thumbReadyIds?.has(coverMediaId)),
+      };
+    }),
     mediaItems: mediaList.map((m) => ({
       id: m.id,
       name: m.name,
@@ -2632,13 +2637,21 @@ function OperatorStudio() {
     }
   };
 
-  // Sync compact JPEG thumbnails to the remote server so phones see real PC media previews
+  // Sync compact JPEG thumbnails to the remote server so phones see real PC media & sermon slide previews
   useEffect(() => {
-    if (!operatorRemotePin || unifiedMediaItems.length === 0) return;
+    if (!operatorRemotePin || (unifiedMediaItems.length === 0 && sermonDecks.length === 0)) return;
     let cancelled = false;
 
+    const candidates: Array<{ id: string; kind: 'image' | 'video' }> = [
+      ...unifiedMediaItems.map((item) => ({ id: item.id, kind: item.kind })),
+      ...sermonDecks
+        .map((deck) => deck.slides[0]?.mediaId ?? null)
+        .filter((id): id is string => Boolean(id))
+        .map((id) => ({ id, kind: 'image' as const })),
+    ];
+
     const syncMissingThumbs = async () => {
-      for (const item of unifiedMediaItems) {
+      for (const item of candidates) {
         if (cancelled) break;
         if (syncedThumbIdsRef.current.has(item.id)) continue;
         syncedThumbIdsRef.current.add(item.id);
@@ -2678,7 +2691,7 @@ function OperatorStudio() {
     return () => {
       cancelled = true;
     };
-  }, [operatorRemotePin, unifiedMediaItems]);
+  }, [operatorRemotePin, unifiedMediaItems, sermonDecks]);
 
   // Subscribe as operator to receive Wi-Fi Mobile Remote commands, presence updates, camera status, and Emet LAN Bridge events
   useEffect(() => {

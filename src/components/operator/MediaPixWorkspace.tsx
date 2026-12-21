@@ -9,10 +9,14 @@ import {
   Film,
   Image as ImageIcon,
   Instagram,
+  Layers,
+  LayoutGrid,
   ListPlus,
   Loader2,
+  Minus,
   Pause,
   Play,
+  Plus,
   Presentation,
   QrCode,
   Repeat,
@@ -21,6 +25,7 @@ import {
   Star,
   Trash2,
   Tv,
+  Type,
   Upload,
   Volume2,
   VolumeX,
@@ -47,10 +52,12 @@ import {
 import { buildPixBrCode } from '../../lib/pixBrCode';
 import type {
   InstagramConfig,
+  InstagramTextScales,
   InstagramThemeId,
   LiveOutputState,
   MediaFitMode,
   PixOfferConfig,
+  PixTextScales,
   PixThemeId,
   PresentationMediaItem,
   SermonDeck,
@@ -94,21 +101,27 @@ function SermonSlideThumb({
   index,
   total,
   label,
+  deckName,
   fit,
   isLive,
   onClick,
   onMoveLeft,
   onMoveRight,
+  onOpenDeck,
+  onDeleteSingleDeck,
 }: {
   mediaId: string;
   index: number;
   total: number;
   label: string;
+  deckName?: string;
   fit: MediaFitMode;
   isLive: boolean;
   onClick: () => void;
   onMoveLeft?: () => void;
   onMoveRight?: () => void;
+  onOpenDeck?: () => void;
+  onDeleteSingleDeck?: () => void;
 }) {
   const { url } = useCustomMediaUrl(mediaId);
   return (
@@ -140,7 +153,7 @@ function SermonSlideThumb({
             <Presentation className="h-5 w-5" />
           </div>
         )}
-        {(onMoveLeft || onMoveRight) && total > 1 && (
+        {((onMoveLeft || onMoveRight) && total > 1) || onOpenDeck || onDeleteSingleDeck ? (
           <div className="absolute right-1.5 top-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             {index > 0 && onMoveLeft && (
               <button
@@ -168,19 +181,555 @@ function SermonSlideThumb({
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             )}
+            {onOpenDeck && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenDeck();
+                }}
+                title="Gerenciar apresentação"
+                className="flex h-6 w-6 items-center justify-center rounded bg-black/75 text-white/90 hover:bg-blue-600 hover:text-white"
+              >
+                <Layers className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {onDeleteSingleDeck && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteSingleDeck();
+                }}
+                title="Excluir imagem"
+                className="flex h-6 w-6 items-center justify-center rounded bg-black/75 text-white/90 hover:bg-rose-600 hover:text-white"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
-        )}
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2.5 pb-1.5 pt-5 text-[11px]">
-          <span className="font-mono font-semibold text-studio-text tabular-nums">
-            {String(index + 1).padStart(2, '0')}
-          </span>
+        ) : null}
+        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-2.5 pb-1.5 pt-6 text-[11px]">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0 font-mono font-semibold text-white tabular-nums">
+              {String(index + 1).padStart(2, '0')}
+            </span>
+            {deckName && (
+              <span className="truncate text-[10px] text-white/80">{deckName}</span>
+            )}
+          </div>
           {isLive && (
-            <span className="font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">No Ar</span>
+            <span className="shrink-0 font-bold uppercase tracking-wider text-blue-300">No Ar</span>
           )}
         </div>
       </div>
     </div>
   );
+}
+
+function SermonDeckThumbCard({
+  deck,
+  selected,
+  isLive,
+  isFavorite,
+  onSelect,
+  onProjectFirst,
+  onToggleFavorite,
+  onDelete,
+}: {
+  deck: SermonDeck;
+  selected: boolean;
+  isLive: boolean;
+  isFavorite: boolean;
+  onSelect: () => void;
+  onProjectFirst: () => void;
+  onToggleFavorite: () => void;
+  onDelete: () => void;
+}) {
+  const { url } = useCustomMediaUrl(deck.slides[0]?.mediaId ?? null);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onSelect}
+      onDoubleClick={onProjectFirst}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+      className={`group relative cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
+        selected
+          ? 'border-blue-500 ring-2 ring-blue-500/40 bg-blue-600/10'
+          : isLive
+            ? 'border-blue-400 bg-blue-600/10'
+            : 'border-studio-border bg-studio-panel hover:border-studio-muted/60'
+      }`}
+    >
+      <div className="relative aspect-video w-full overflow-hidden bg-black">
+        {url ? (
+          <img
+            src={url}
+            alt={deck.name}
+            className={`h-full w-full ${deck.fit === 'cover' ? 'object-cover' : 'object-contain'}`}
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-studio-subtle">
+            <Presentation className="h-5 w-5" />
+          </div>
+        )}
+        <div className="absolute right-1.5 top-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite();
+            }}
+            title={isFavorite ? 'Remover dos favoritos' : 'Favoritar apresentação'}
+            className={`flex h-6 w-6 items-center justify-center rounded bg-black/75 transition-colors hover:bg-black ${
+              isFavorite ? 'text-amber-400' : 'text-white/90'
+            }`}
+          >
+            <Star className={`h-3 w-3 ${isFavorite ? 'fill-amber-400' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+            title="Excluir apresentação"
+            className="flex h-6 w-6 items-center justify-center rounded bg-black/75 text-white/90 hover:bg-rose-600 hover:text-white"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/90 via-black/45 to-transparent px-2 pb-1.5 pt-5 text-[10px]">
+          <span className="font-mono font-semibold text-white/95 tabular-nums">
+            {deck.slides.length} {deck.slides.length === 1 ? 'slide' : 'slides'}
+          </span>
+          {isLive && (
+            <span className="font-bold uppercase tracking-wider text-blue-300">No Ar</span>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5 bg-studio-panel px-2.5 py-1.5">
+        {isFavorite && <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />}
+        <span className="truncate text-[11px] font-medium text-studio-text">{deck.name}</span>
+      </div>
+    </div>
+  );
+}
+
+function InlineTextSizeControl({
+  label,
+  value,
+  min = 0.5,
+  max = 2.0,
+  step = 0.05,
+  accent = 'blue',
+  onChange,
+}: {
+  label?: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  accent?: 'blue' | 'pink';
+  onChange: (next: number) => void;
+}) {
+  const clamp = (n: number) => Math.round(Math.max(min, Math.min(max, n)) * 100) / 100;
+  const pct = Math.round(clamp(value) * 100);
+  const accentClass = accent === 'pink' ? 'accent-pink-500' : 'accent-blue-500';
+  return (
+    <div className="flex items-center gap-1.5">
+      {label && (
+        <span className="mr-0.5 whitespace-nowrap text-[11px] text-studio-muted">{label}</span>
+      )}
+      <button
+        type="button"
+        onClick={() => onChange(clamp(value - step))}
+        title="Diminuir tamanho"
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
+      >
+        <Minus className="h-2.5 w-2.5" />
+      </button>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={clamp(value)}
+        onChange={(e) => onChange(clamp(Number(e.target.value)))}
+        aria-label={label ? `Tamanho de ${label}` : 'Tamanho do texto'}
+        className={`h-1.5 w-20 cursor-pointer ${accentClass}`}
+      />
+      <button
+        type="button"
+        onClick={() => onChange(clamp(value + step))}
+        title="Aumentar tamanho"
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
+      >
+        <Plus className="h-2.5 w-2.5" />
+      </button>
+      <span className="w-9 text-right font-mono text-[10px] font-semibold text-studio-muted tabular-nums">
+        {pct}%
+      </span>
+    </div>
+  );
+}
+
+function QrScreenLivePreview({
+  mode,
+  pixConfig,
+  instagramConfig,
+  qrDataUrl,
+}: {
+  mode: 'pix' | 'instagram';
+  pixConfig?: PixOfferConfig;
+  instagramConfig?: InstagramConfig;
+  qrDataUrl: string | null;
+}) {
+  const customBgId =
+    mode === 'pix'
+      ? (pixConfig?.customBgMediaId ?? null)
+      : (instagramConfig?.customBgMediaId ?? null);
+  const bg = useCustomMediaUrl(customBgId);
+  const hasCustomBg = Boolean(bg.url);
+  const clampText = (v?: number) => Math.max(0.5, Math.min(2.2, v ?? 1));
+  const clampQr = (v?: number) => Math.max(0.6, Math.min(1.4, v ?? 1));
+
+  if (mode === 'pix' && pixConfig) {
+    const qrTheme = getPixQrTheme(pixConfig.themeId);
+    const useLightText = hasCustomBg ? true : !qrTheme.isLight;
+    const overlayAlpha = Math.max(0.15, Math.min(0.88, pixConfig.bgOverlayOpacity ?? 0.55));
+    const ts = pixConfig.textScales ?? {};
+    const qrDim = `${(25.5 * clampQr(ts.qrSize)).toFixed(2)}cqw`;
+    return (
+      <div
+        className="relative aspect-video w-full overflow-hidden rounded-xl border border-studio-border bg-[#070B12] shadow-md"
+        style={{ containerType: 'inline-size' }}
+      >
+        {!hasCustomBg && (
+          <div className="absolute inset-0" style={{ background: qrTheme.backgroundCss }} />
+        )}
+        {hasCustomBg &&
+          (bg.kind === 'video' ? (
+            <video
+              src={bg.url ?? undefined}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            <img
+              src={bg.url ?? undefined}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ))}
+        {hasCustomBg && (
+          <div
+            className="absolute inset-0"
+            style={{ backgroundColor: `rgba(5, 8, 14, ${overlayAlpha})` }}
+          />
+        )}
+
+        <div className="relative z-10 flex h-full w-full items-center justify-between gap-[4.5cqw] px-[7cqw] py-[5cqw]">
+          <div className="flex min-w-0 flex-1 flex-col items-start text-left">
+            <span
+              className="font-display-sans font-extrabold uppercase tracking-[0.24em]"
+              style={{
+                fontSize: `${(1.55 * clampText(ts.badge)).toFixed(2)}cqw`,
+                color: hasCustomBg ? '#6ee7b7' : qrTheme.accentHex,
+              }}
+            >
+              CONTRIBUIÇÃO VIA PIX
+            </span>
+            <h3
+              className="font-editorial-serif font-bold italic drop-shadow-[0_6px_28px_rgba(0,0,0,0.42)]"
+              style={{
+                fontSize: `${(6.1 * clampText(ts.headline)).toFixed(2)}cqw`,
+                lineHeight: 1.05,
+                marginTop: '1cqw',
+                color: useLightText ? '#FFFFFF' : qrTheme.headlineColor,
+              }}
+            >
+              {pixConfig.headline || 'Dízimos e Ofertas'}
+            </h3>
+            {pixConfig.subtitle && (
+              <p
+                className="font-display-sans font-medium"
+                style={{
+                  fontSize: `${(2.15 * clampText(ts.subtitle)).toFixed(2)}cqw`,
+                  lineHeight: 1.35,
+                  marginTop: '1.4cqw',
+                  maxWidth: '52cqw',
+                  color: useLightText ? 'rgba(255,255,255,0.88)' : qrTheme.subtitleColor,
+                }}
+              >
+                {pixConfig.subtitle}
+              </p>
+            )}
+            <div
+              className="mt-[2.6cqw] rounded-[1.2cqw] border px-[2.4cqw] py-[1.6cqw] backdrop-blur-md"
+              style={{
+                maxWidth: '54cqw',
+                backgroundColor: hasCustomBg ? 'rgba(0,0,0,0.52)' : qrTheme.cardBgCss,
+                borderColor: hasCustomBg ? 'rgba(255,255,255,0.22)' : qrTheme.cardBorderCss,
+              }}
+            >
+              <div
+                className="font-display-sans font-bold uppercase tracking-[0.18em]"
+                style={{
+                  fontSize: `${(1.25 * clampText(ts.keyLabel)).toFixed(2)}cqw`,
+                  color: hasCustomBg ? '#6ee7b7' : qrTheme.accentHex,
+                }}
+              >
+                CHAVE PIX
+              </div>
+              <div
+                className="mt-[0.4cqw] break-all font-mono font-bold tabular-nums"
+                style={{
+                  fontSize: `${(2.85 * clampText(ts.pixKey)).toFixed(2)}cqw`,
+                  lineHeight: 1.15,
+                  color: useLightText ? '#FFFFFF' : '#0f172a',
+                }}
+              >
+                {pixConfig.pixKey || 'Chave não configurada'}
+              </div>
+              {pixConfig.merchantName && (
+                <div
+                  className="mt-[0.5cqw] font-display-sans font-medium"
+                  style={{
+                    fontSize: `${(1.55 * clampText(ts.merchantName)).toFixed(2)}cqw`,
+                    color: useLightText ? 'rgba(255,255,255,0.82)' : 'rgba(30,41,59,0.85)',
+                  }}
+                >
+                  {pixConfig.merchantName}
+                </div>
+              )}
+              {pixConfig.bankInfo && (
+                <div
+                  className="mt-[0.3cqw] font-display-sans"
+                  style={{
+                    fontSize: `${(1.35 * clampText(ts.bankInfo)).toFixed(2)}cqw`,
+                    color: useLightText ? 'rgba(255,255,255,0.68)' : 'rgba(51,65,85,0.75)',
+                  }}
+                >
+                  {pixConfig.bankInfo}
+                </div>
+              )}
+            </div>
+            {pixConfig.verseText && (
+              <p
+                className="mt-[2.2cqw] font-editorial-serif italic"
+                style={{
+                  fontSize: `${(1.95 * clampText(ts.verseText)).toFixed(2)}cqw`,
+                  lineHeight: 1.35,
+                  maxWidth: '52cqw',
+                  color: useLightText ? 'rgba(255,255,255,0.82)' : 'rgba(51,65,85,0.85)',
+                }}
+              >
+                {pixConfig.verseText}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-col items-center">
+            <div
+              className="rounded-[2.4cqw] p-[0.45cqw] shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+              style={{ background: qrTheme.qrFrameCss }}
+            >
+              <div className="rounded-[2cqw] bg-white p-[1.9cqw]">
+                {qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt="Prévia QR Code PIX"
+                    className="block"
+                    style={{ width: qrDim, height: qrDim }}
+                  />
+                ) : (
+                  <div
+                    className="flex items-center justify-center bg-slate-100 text-center font-medium text-slate-600"
+                    style={{ width: qrDim, height: qrDim, fontSize: '1.5cqw' }}
+                  >
+                    Informe uma chave PIX
+                  </div>
+                )}
+              </div>
+            </div>
+            <span
+              className="mt-[1.4cqw] font-display-sans font-bold uppercase tracking-[0.2em]"
+              style={{
+                fontSize: `${(1.3 * clampText(ts.qrCaption)).toFixed(2)}cqw`,
+                color: useLightText ? 'rgba(255,255,255,0.8)' : 'rgba(30,41,59,0.75)',
+              }}
+            >
+              ESCANEIE COM O APP DO BANCO
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === 'instagram' && instagramConfig) {
+    const qrTheme = getInstagramQrTheme(instagramConfig.themeId);
+    const useLightText = hasCustomBg ? true : !qrTheme.isLight;
+    const overlayAlpha = Math.max(0.15, Math.min(0.88, instagramConfig.bgOverlayOpacity ?? 0.52));
+    const ts = instagramConfig.textScales ?? {};
+    const qrDim = `${(25.5 * clampQr(ts.qrSize)).toFixed(2)}cqw`;
+    const displayHandle = formatInstagramDisplay(instagramConfig.handle);
+    return (
+      <div
+        className="relative aspect-video w-full overflow-hidden rounded-xl border border-studio-border bg-[#0C0714] shadow-md"
+        style={{ containerType: 'inline-size' }}
+      >
+        {!hasCustomBg && (
+          <div className="absolute inset-0" style={{ background: qrTheme.backgroundCss }} />
+        )}
+        {hasCustomBg &&
+          (bg.kind === 'video' ? (
+            <video
+              src={bg.url ?? undefined}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            <img
+              src={bg.url ?? undefined}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ))}
+        {hasCustomBg && (
+          <div
+            className="absolute inset-0"
+            style={{ backgroundColor: `rgba(8, 6, 14, ${overlayAlpha})` }}
+          />
+        )}
+
+        <div className="relative z-10 flex h-full w-full items-center justify-between gap-[4.5cqw] px-[7cqw] py-[5cqw]">
+          <div className="flex min-w-0 flex-1 flex-col items-start text-left">
+            <span
+              className="font-display-sans font-extrabold uppercase tracking-[0.24em]"
+              style={{
+                fontSize: `${(1.55 * clampText(ts.badge)).toFixed(2)}cqw`,
+                color: hasCustomBg ? '#f9a8d4' : qrTheme.accentHex,
+              }}
+            >
+              INSTAGRAM OFICIAL
+            </span>
+            <h3
+              className="font-editorial-serif font-bold italic drop-shadow-[0_6px_28px_rgba(0,0,0,0.42)]"
+              style={{
+                fontSize: `${(6.1 * clampText(ts.headline)).toFixed(2)}cqw`,
+                lineHeight: 1.05,
+                marginTop: '1cqw',
+                color: useLightText ? '#FFFFFF' : qrTheme.headlineColor,
+              }}
+            >
+              {instagramConfig.headline || 'Siga a nossa Igreja'}
+            </h3>
+            {instagramConfig.subtitle && (
+              <p
+                className="font-display-sans font-medium"
+                style={{
+                  fontSize: `${(2.15 * clampText(ts.subtitle)).toFixed(2)}cqw`,
+                  lineHeight: 1.35,
+                  marginTop: '1.4cqw',
+                  maxWidth: '52cqw',
+                  color: useLightText ? 'rgba(255,255,255,0.88)' : qrTheme.subtitleColor,
+                }}
+              >
+                {instagramConfig.subtitle}
+              </p>
+            )}
+            <div
+              className="mt-[2.6cqw] rounded-[1.2cqw] border px-[2.6cqw] py-[1.7cqw] backdrop-blur-md"
+              style={{
+                maxWidth: '54cqw',
+                backgroundColor: hasCustomBg ? 'rgba(0,0,0,0.52)' : qrTheme.cardBgCss,
+                borderColor: hasCustomBg ? 'rgba(244,114,182,0.4)' : qrTheme.cardBorderCss,
+              }}
+            >
+              <div
+                className="font-display-sans font-bold uppercase tracking-[0.18em]"
+                style={{
+                  fontSize: `${(1.25 * clampText(ts.profileLabel)).toFixed(2)}cqw`,
+                  color: hasCustomBg ? '#f9a8d4' : qrTheme.accentHex,
+                }}
+              >
+                NOSSO PERFIL
+              </div>
+              <div
+                className="mt-[0.4cqw] break-all font-display-sans font-extrabold"
+                style={{
+                  fontSize: `${(3.6 * clampText(ts.handle)).toFixed(2)}cqw`,
+                  lineHeight: 1.1,
+                  color: useLightText ? '#FFFFFF' : '#0f172a',
+                }}
+              >
+                {displayHandle || '@suaigreja'}
+              </div>
+              {instagramConfig.ctaText && (
+                <div
+                  className="mt-[0.7cqw] font-display-sans"
+                  style={{
+                    fontSize: `${(1.45 * clampText(ts.ctaText)).toFixed(2)}cqw`,
+                    color: useLightText ? 'rgba(255,255,255,0.78)' : 'rgba(51,65,85,0.78)',
+                  }}
+                >
+                  {instagramConfig.ctaText}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col items-center">
+            <div
+              className="rounded-[2.4cqw] p-[0.55cqw] shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+              style={{ background: qrTheme.qrFrameCss }}
+            >
+              <div className="rounded-[2cqw] bg-white p-[1.9cqw]">
+                {qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt={`Prévia QR Code Instagram ${displayHandle}`}
+                    className="block"
+                    style={{ width: qrDim, height: qrDim }}
+                  />
+                ) : (
+                  <div
+                    className="flex items-center justify-center bg-slate-100 text-center font-medium text-slate-600"
+                    style={{ width: qrDim, height: qrDim, fontSize: '1.5cqw' }}
+                  >
+                    Informe o @ da igreja
+                  </div>
+                )}
+              </div>
+            </div>
+            <span
+              className="mt-[1.4cqw] font-display-sans font-bold uppercase tracking-[0.2em]"
+              style={{
+                fontSize: `${(1.3 * clampText(ts.qrCaption)).toFixed(2)}cqw`,
+                color: useLightText ? 'rgba(255,255,255,0.82)' : 'rgba(30,41,59,0.75)',
+              }}
+            >
+              APONTE A CÂMERA DO CELULAR
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
 }
 
 function MediaThumbnailCard({
@@ -666,6 +1215,7 @@ export function MediaPixWorkspace({
   const [instagramQrPreviewUrl, setInstagramQrPreviewUrl] = useState<string | null>(null);
   const [deckImportProgress, setDeckImportProgress] = useState<ImportProgress | null>(null);
   const [deckError, setDeckError] = useState<string | null>(null);
+  const [deckViewMode, setDeckViewMode] = useState<'all-thumbs' | 'by-deck'>('all-thumbs');
 
   const { favorites, toggleMediaItemFavorite, toggleSermonDeckFavorite } = useFavorites();
   const favoriteMediaSet = useMemo(() => new Set(favorites.mediaItems), [favorites.mediaItems]);
@@ -678,6 +1228,34 @@ export function MediaPixWorkspace({
       return bFav - aFav;
     });
   }, [sermonDecks, favoriteDeckSet]);
+
+  const allFlattenedSlides = useMemo(() => {
+    const items: Array<{ deck: SermonDeck; slide: SermonDeck['slides'][number]; slideIndex: number }> = [];
+    for (const deck of sortedSermonDecks) {
+      deck.slides.forEach((slide, slideIndex) => {
+        items.push({ deck, slide, slideIndex });
+      });
+    }
+    return items;
+  }, [sortedSermonDecks]);
+
+  const setPixTextScale = (key: keyof PixTextScales, value: number) => {
+    onUpdatePixConfig({
+      textScales: {
+        ...(pixConfig.textScales ?? {}),
+        [key]: value,
+      },
+    });
+  };
+
+  const setInstagramTextScale = (key: keyof InstagramTextScales, value: number) => {
+    onUpdateInstagramConfig({
+      textScales: {
+        ...(instagramConfig.textScales ?? {}),
+        [key]: value,
+      },
+    });
+  };
 
   const favoriteMediaCount = useMemo(
     () => mediaItems.filter((item) => favoriteMediaSet.has(item.id)).length,
@@ -1225,46 +1803,102 @@ export function MediaPixWorkspace({
             </div>
           ) : (
             <div className="mt-4 space-y-4">
-              {/* Saved Decks Strip */}
-              <div className="flex flex-wrap items-center gap-2">
-                {sortedSermonDecks.map((deck) => {
-                  const selected = activeDeck?.id === deck.id;
-                  const isDeckFav = favoriteDeckSet.has(deck.id);
-                  const isDeckLive =
-                    liveState.content.kind === 'sermon' &&
-                    liveState.content.deckId === deck.id &&
-                    !liveState.logoMode &&
-                    !liveState.countdown.active;
-                  return (
-                    <button
-                      key={deck.id}
-                      type="button"
-                      onClick={() => onSelectDeck(deck.id)}
-                      className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                        selected
-                          ? 'border-blue-500 bg-blue-600/15 text-blue-900 dark:text-white'
-                          : 'border-studio-border bg-studio-panel text-studio-body hover:bg-studio-elevated'
-                      }`}
-                    >
-                      {isDeckFav && (
-                        <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
-                      )}
-                      <span className="max-w-[200px] truncate">{deck.name}</span>
-                      <span className="font-mono text-[11px] text-studio-muted tabular-nums">
-                        {deck.slides.length}
-                      </span>
-                      {isDeckLive && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                          No Ar
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+              {/* View mode toggle: All thumbnails together vs Grouped by presentation */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
+                  <button
+                    type="button"
+                    onClick={() => setDeckViewMode('all-thumbs')}
+                    className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                      deckViewMode === 'all-thumbs'
+                        ? 'bg-blue-600 text-white'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    Todas as miniaturas ({allFlattenedSlides.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeckViewMode('by-deck')}
+                    className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                      deckViewMode === 'by-deck'
+                        ? 'bg-blue-600 text-white'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    Por apresentação ({sortedSermonDecks.length})
+                  </button>
+                </div>
+                <span className="text-[11px] text-studio-muted">
+                  Clique em qualquer miniatura para projetar imediatamente
+                </span>
               </div>
 
+              {deckViewMode === 'all-thumbs' ? (
+                <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(176px,1fr))]">
+                  {allFlattenedSlides.map(({ deck, slide, slideIndex }) => {
+                    const isLive =
+                      liveState.content.kind === 'sermon' &&
+                      liveState.content.deckId === deck.id &&
+                      liveState.content.slideIndex === slideIndex &&
+                      !liveState.logoMode &&
+                      !liveState.countdown.active;
+                    return (
+                      <SermonSlideThumb
+                        key={`${deck.id}-${slide.id}`}
+                        mediaId={slide.mediaId}
+                        index={slideIndex}
+                        total={deck.slides.length}
+                        label={slide.label}
+                        deckName={deck.name}
+                        fit={deck.fit}
+                        isLive={isLive}
+                        onClick={() => onProjectSermonSlide(deck, slideIndex)}
+                        onOpenDeck={() => {
+                          onSelectDeck(deck.id);
+                          setDeckViewMode('by-deck');
+                        }}
+                        onDeleteSingleDeck={
+                          deck.slides.length === 1
+                            ? () => void onDeleteSermonDeck(deck.id)
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              ) : (
+                <>
+                  {/* Saved Decks Thumbnail Grid */}
+                  <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(176px,1fr))]">
+                    {sortedSermonDecks.map((deck) => {
+                      const selected = activeDeck?.id === deck.id;
+                      const isDeckFav = favoriteDeckSet.has(deck.id);
+                      const isDeckLive =
+                        liveState.content.kind === 'sermon' &&
+                        liveState.content.deckId === deck.id &&
+                        !liveState.logoMode &&
+                        !liveState.countdown.active;
+                      return (
+                        <SermonDeckThumbCard
+                          key={deck.id}
+                          deck={deck}
+                          selected={selected}
+                          isLive={isDeckLive}
+                          isFavorite={isDeckFav}
+                          onSelect={() => onSelectDeck(deck.id)}
+                          onProjectFirst={() => onProjectSermonSlide(deck, 0)}
+                          onToggleFavorite={() => toggleSermonDeckFavorite(deck.id)}
+                          onDelete={() => void onDeleteSermonDeck(deck.id)}
+                        />
+                      );
+                    })}
+                  </div>
+
               {/* Active Deck Controls + Slide Thumbnail Grid */}
-              {activeDeck && (
+              {deckViewMode === 'by-deck' && activeDeck && (
                 <div className="rounded-xl border border-studio-border bg-studio-bg p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -1340,7 +1974,7 @@ export function MediaPixWorkspace({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                  <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(176px,1fr))]">
                     {activeDeck.slides.map((sl, idx) => {
                       const isLive =
                         liveState.content.kind === 'sermon' &&
@@ -1374,6 +2008,8 @@ export function MediaPixWorkspace({
                   </div>
                 </div>
               )}
+                </>
+              )}
             </div>
           )}
         </section>
@@ -1382,69 +2018,31 @@ export function MediaPixWorkspace({
 
         {/* Dedicated PIX Offering Screen Configurator Tab */}
         {activeSubTab === 'pix' && (
-        <section className="mx-auto max-w-3xl rounded-xl border border-studio-border bg-studio-surface p-6">
-          <div className="flex items-start justify-between gap-3">
+        <section className="mx-auto max-w-4xl rounded-xl border border-studio-border bg-studio-surface p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <QrCode className="h-4 w-4 text-blue-400" />
                 <h2 className="text-base font-semibold text-studio-text">Dízimos e Ofertas (PIX)</h2>
               </div>
               <p className="mt-0.5 text-xs text-studio-muted">
-                Gera QR Code oficial do Banco Central (BR Code) 100% offline para qualquer aplicativo bancário.
+                Gera QR Code oficial do Banco Central (BR Code) 100% offline. Ajuste o tamanho de cada texto e do QR Code com prévia real 16:9.
               </p>
+            </div>
+            <div className="text-[11px] font-medium text-studio-muted">
+              Tema: <span className="text-studio-text">{getPixQrTheme(pixConfig.themeId).name}</span>
             </div>
           </div>
 
-          {/* Live QR Preview Strip */}
-          {(() => {
-            const activePixTheme = getPixQrTheme(pixConfig.themeId);
-            return (
-              <div
-                className="mt-4 flex flex-wrap items-center gap-5 rounded-xl border p-4 shadow-sm"
-                style={{
-                  background: activePixTheme.backgroundCss,
-                  borderColor: activePixTheme.cardBorderCss,
-                }}
-              >
-                <div
-                  className="shrink-0 rounded-xl p-1 shadow"
-                  style={{
-                    background:
-                      activePixTheme.qrFrameCss === 'transparent'
-                        ? 'rgba(255,255,255,0.22)'
-                        : activePixTheme.qrFrameCss,
-                  }}
-                >
-                  <div className="h-32 w-32 overflow-hidden rounded-lg bg-white p-2">
-                    {qrPreviewUrl ? (
-                      <img src={qrPreviewUrl} alt="Prévia QR Code PIX" className="h-full w-full" />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-center text-[10px] text-slate-500">
-                        Informe a chave
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div
-                    className="text-[11px] font-semibold uppercase tracking-wider"
-                    style={{ color: activePixTheme.accentHex }}
-                  >
-                    QR Code Validado · {activePixTheme.name}
-                  </div>
-                  <div
-                    className="mt-1 truncate font-mono text-sm font-semibold tabular-nums"
-                    style={{ color: activePixTheme.headlineColor }}
-                  >
-                    {pixConfig.pixKey || 'Sem chave configurada'}
-                  </div>
-                  <div
-                    className="mt-0.5 truncate text-xs"
-                    style={{ color: activePixTheme.subtitleColor }}
-                  >
-                    {pixConfig.merchantName} · {pixConfig.merchantCity}
-                  </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+          {/* Live 16:9 Preview */}
+          <div className="mt-4">
+            <QrScreenLivePreview
+              mode="pix"
+              pixConfig={pixConfig}
+              qrDataUrl={qrPreviewUrl}
+            />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={onProjectPix}
@@ -1457,27 +2055,35 @@ export function MediaPixWorkspace({
                   type="button"
                   onClick={onAddPixToService}
                   title="Adicionar tela PIX ao roteiro do culto"
-                  className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    activePixTheme.isLight
-                      ? 'border-slate-300 bg-white/90 text-slate-800 hover:bg-white'
-                      : 'border-white/25 bg-black/35 text-white hover:bg-black/50'
-                  }`}
+                  className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-bg px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text"
                 >
                   <ListPlus className="h-3.5 w-3.5" />
                   Roteiro
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => onUpdatePixConfig({ textScales: {} })}
+                className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-bg px-2.5 text-[11px] font-medium text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Restaurar tamanhos (100%)
+              </button>
             </div>
           </div>
-            );
-          })()}
 
-          {/* PIX Form Fields */}
+          {/* PIX Form Fields with individual text-size controls */}
           <div className="mt-5 space-y-3.5">
             <div>
-              <label className="mb-1 block text-xs text-studio-muted">
-                Chave PIX (CNPJ, E-mail, Telefone +55 ou Chave Aleatória)
-              </label>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs text-studio-muted">
+                  Chave PIX (CNPJ, E-mail, Telefone +55 ou Chave Aleatória)
+                </label>
+                <InlineTextSizeControl
+                  value={pixConfig.textScales?.pixKey ?? 1}
+                  onChange={(v) => setPixTextScale('pixKey', v)}
+                />
+              </div>
               <input
                 type="text"
                 value={pixConfig.pixKey}
@@ -1489,7 +2095,13 @@ export function MediaPixWorkspace({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs text-studio-muted">Nome do recebedor</label>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs text-studio-muted">Nome do recebedor</label>
+                  <InlineTextSizeControl
+                    value={pixConfig.textScales?.merchantName ?? 1}
+                    onChange={(v) => setPixTextScale('merchantName', v)}
+                  />
+                </div>
                 <input
                   type="text"
                   maxLength={25}
@@ -1513,7 +2125,13 @@ export function MediaPixWorkspace({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-studio-muted">Título na tela</label>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs text-studio-muted">Título na tela</label>
+                <InlineTextSizeControl
+                  value={pixConfig.textScales?.headline ?? 1}
+                  onChange={(v) => setPixTextScale('headline', v)}
+                />
+              </div>
               <input
                 type="text"
                 value={pixConfig.headline}
@@ -1523,7 +2141,13 @@ export function MediaPixWorkspace({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-studio-muted">Subtítulo</label>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs text-studio-muted">Subtítulo</label>
+                <InlineTextSizeControl
+                  value={pixConfig.textScales?.subtitle ?? 1}
+                  onChange={(v) => setPixTextScale('subtitle', v)}
+                />
+              </div>
               <input
                 type="text"
                 value={pixConfig.subtitle}
@@ -1533,9 +2157,15 @@ export function MediaPixWorkspace({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-studio-muted">
-                Dados bancários opcionais (Agência / Conta)
-              </label>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs text-studio-muted">
+                  Dados bancários opcionais (Agência / Conta)
+                </label>
+                <InlineTextSizeControl
+                  value={pixConfig.textScales?.bankInfo ?? 1}
+                  onChange={(v) => setPixTextScale('bankInfo', v)}
+                />
+              </div>
               <input
                 type="text"
                 value={pixConfig.bankInfo}
@@ -1546,13 +2176,59 @@ export function MediaPixWorkspace({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-studio-muted">Versículo de oferta</label>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs text-studio-muted">Versículo de oferta</label>
+                <InlineTextSizeControl
+                  value={pixConfig.textScales?.verseText ?? 1}
+                  onChange={(v) => setPixTextScale('verseText', v)}
+                />
+              </div>
               <textarea
                 rows={2}
                 value={pixConfig.verseText}
                 onChange={(e) => onUpdatePixConfig({ verseText: e.target.value })}
                 className="w-full resize-none rounded-lg border border-studio-border bg-studio-bg p-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
               />
+            </div>
+
+            {/* Fixed labels & QR Code size panel */}
+            <div className="rounded-xl border border-studio-border bg-studio-bg p-4">
+              <div className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-studio-text">
+                <Type className="h-3.5 w-3.5 text-blue-400" />
+                Rótulos fixos e QR Code
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[11px] text-studio-muted">Selo (“Contribuição via PIX”)</span>
+                  <InlineTextSizeControl
+                    value={pixConfig.textScales?.badge ?? 1}
+                    onChange={(v) => setPixTextScale('badge', v)}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[11px] text-studio-muted">Rótulo (“Chave PIX”)</span>
+                  <InlineTextSizeControl
+                    value={pixConfig.textScales?.keyLabel ?? 1}
+                    onChange={(v) => setPixTextScale('keyLabel', v)}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[11px] text-studio-muted">Legenda abaixo do QR</span>
+                  <InlineTextSizeControl
+                    value={pixConfig.textScales?.qrCaption ?? 1}
+                    onChange={(v) => setPixTextScale('qrCaption', v)}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[11px] text-studio-muted">Tamanho do QR Code</span>
+                  <InlineTextSizeControl
+                    value={pixConfig.textScales?.qrSize ?? 1}
+                    min={0.6}
+                    max={1.4}
+                    onChange={(v) => setPixTextScale('qrSize', v)}
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1573,100 +2249,76 @@ export function MediaPixWorkspace({
 
         {/* Dedicated Instagram QR Code Configurator Tab */}
         {activeSubTab === 'instagram' && (
-        <section className="mx-auto max-w-3xl rounded-xl border border-studio-border bg-studio-surface p-6">
-          <div className="flex items-start justify-between gap-3">
+        <section className="mx-auto max-w-4xl rounded-xl border border-studio-border bg-studio-surface p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <Instagram className="h-4 w-4 text-pink-400" />
                 <h2 className="text-base font-semibold text-studio-text">Instagram Oficial (QR Code)</h2>
               </div>
               <p className="mt-0.5 text-xs text-studio-muted">
-                Digite apenas o @ da igreja e o QR Code é gerado automaticamente para levar direto ao perfil no Instagram.
+                Digite apenas o @ da igreja e ajuste o tamanho de cada texto e do QR Code com prévia real 16:9.
               </p>
+            </div>
+            <div className="text-[11px] font-medium text-studio-muted">
+              Tema: <span className="text-studio-text">{getInstagramQrTheme(instagramConfig.themeId).name}</span>
             </div>
           </div>
 
-          {/* Live QR Preview Strip */}
-          {(() => {
-            const activeInstaTheme = getInstagramQrTheme(instagramConfig.themeId);
-            return (
-              <div
-                className="mt-4 flex flex-wrap items-center gap-5 rounded-xl border p-4 shadow-sm"
-                style={{
-                  background: activeInstaTheme.backgroundCss,
-                  borderColor: activeInstaTheme.cardBorderCss,
-                }}
-              >
-                <div
-                  className="shrink-0 rounded-xl p-1 shadow"
-                  style={{
-                    background:
-                      activeInstaTheme.qrFrameCss === 'transparent'
-                        ? 'rgba(255,255,255,0.22)'
-                        : activeInstaTheme.qrFrameCss,
-                  }}
+          {/* Live 16:9 Preview */}
+          <div className="mt-4">
+            <QrScreenLivePreview
+              mode="instagram"
+              instagramConfig={instagramConfig}
+              qrDataUrl={instagramQrPreviewUrl}
+            />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!instagramUrl}
+                  onClick={onProjectInstagram}
+                  className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-pink-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-pink-500 disabled:opacity-45"
                 >
-                  <div className="h-32 w-32 overflow-hidden rounded-lg bg-white p-2">
-                    {instagramQrPreviewUrl ? (
-                      <img
-                        src={instagramQrPreviewUrl}
-                        alt={`Prévia QR Code Instagram ${instagramDisplayHandle}`}
-                        className="h-full w-full"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-center text-[10px] text-slate-500">
-                        Informe o @
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div
-                    className="text-[11px] font-semibold uppercase tracking-wider"
-                    style={{ color: activeInstaTheme.accentHex }}
+                  <Tv className="h-3.5 w-3.5" />
+                  {isInstagramLive ? 'Tela Instagram No Ar' : 'Projetar Instagram'}
+                </button>
+                {instagramUrl && (
+                  <a
+                    href={instagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 max-w-[260px] items-center gap-1.5 rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
                   >
-                    Link Direto · {activeInstaTheme.name}
-                  </div>
-                  <div
-                    className="mt-1 truncate text-base font-bold"
-                    style={{ color: activeInstaTheme.headlineColor }}
-                  >
-                    {instagramDisplayHandle || '@suaigreja'}
-                  </div>
-                  {instagramUrl && (
-                    <a
-                      href={instagramUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-xs underline-offset-2 hover:underline"
-                      style={{ color: activeInstaTheme.subtitleColor }}
-                    >
-                      <span className="truncate">{instagramUrl}</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
-                  )}
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={!instagramUrl}
-                      onClick={onProjectInstagram}
-                      className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-pink-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-pink-500 disabled:opacity-45"
-                    >
-                      <Tv className="h-3.5 w-3.5" />
-                      {isInstagramLive ? 'Tela Instagram No Ar' : 'Projetar Instagram'}
-                    </button>
-                  </div>
-                </div>
+                    <span className="truncate">{instagramDisplayHandle || instagramUrl}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" />
+                  </a>
+                )}
               </div>
-            );
-          })()}
+              <button
+                type="button"
+                onClick={() => onUpdateInstagramConfig({ textScales: {} })}
+                className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-bg px-2.5 text-[11px] font-medium text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Restaurar tamanhos (100%)
+              </button>
+            </div>
+          </div>
 
-          {/* Instagram Form Fields */}
+          {/* Instagram Form Fields with individual text-size controls */}
           <div className="mt-5 space-y-3.5">
             <div>
-              <label className="mb-1 block text-xs text-studio-muted">
-                @ da Igreja no Instagram (ou cole o link completo do perfil)
-              </label>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs text-studio-muted">
+                  @ da Igreja no Instagram (ou cole o link completo do perfil)
+                </label>
+                <InlineTextSizeControl
+                  accent="pink"
+                  value={instagramConfig.textScales?.handle ?? 1}
+                  onChange={(v) => setInstagramTextScale('handle', v)}
+                />
+              </div>
               <div className="relative">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-pink-400">
                   @
@@ -1685,7 +2337,14 @@ export function MediaPixWorkspace({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-studio-muted">Título na tela</label>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs text-studio-muted">Título na tela</label>
+                <InlineTextSizeControl
+                  accent="pink"
+                  value={instagramConfig.textScales?.headline ?? 1}
+                  onChange={(v) => setInstagramTextScale('headline', v)}
+                />
+              </div>
               <input
                 type="text"
                 value={instagramConfig.headline}
@@ -1696,7 +2355,14 @@ export function MediaPixWorkspace({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-studio-muted">Subtítulo</label>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs text-studio-muted">Subtítulo</label>
+                <InlineTextSizeControl
+                  accent="pink"
+                  value={instagramConfig.textScales?.subtitle ?? 1}
+                  onChange={(v) => setInstagramTextScale('subtitle', v)}
+                />
+              </div>
               <input
                 type="text"
                 value={instagramConfig.subtitle}
@@ -1707,9 +2373,16 @@ export function MediaPixWorkspace({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-studio-muted">
-                Texto abaixo do @ (opcional)
-              </label>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs text-studio-muted">
+                  Texto abaixo do @ (opcional)
+                </label>
+                <InlineTextSizeControl
+                  accent="pink"
+                  value={instagramConfig.textScales?.ctaText ?? 1}
+                  onChange={(v) => setInstagramTextScale('ctaText', v)}
+                />
+              </div>
               <input
                 type="text"
                 value={instagramConfig.ctaText}
@@ -1717,6 +2390,50 @@ export function MediaPixWorkspace({
                 placeholder="Agenda da semana · Fotos · Avisos · Transmissões"
                 className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-pink-500 focus:outline-none"
               />
+            </div>
+
+            {/* Fixed labels & QR Code size panel */}
+            <div className="rounded-xl border border-studio-border bg-studio-bg p-4">
+              <div className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-studio-text">
+                <Type className="h-3.5 w-3.5 text-pink-400" />
+                Rótulos fixos e QR Code
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[11px] text-studio-muted">Selo (“Instagram Oficial”)</span>
+                  <InlineTextSizeControl
+                    accent="pink"
+                    value={instagramConfig.textScales?.badge ?? 1}
+                    onChange={(v) => setInstagramTextScale('badge', v)}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[11px] text-studio-muted">Rótulo (“Nosso Perfil”)</span>
+                  <InlineTextSizeControl
+                    accent="pink"
+                    value={instagramConfig.textScales?.profileLabel ?? 1}
+                    onChange={(v) => setInstagramTextScale('profileLabel', v)}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[11px] text-studio-muted">Legenda abaixo do QR</span>
+                  <InlineTextSizeControl
+                    accent="pink"
+                    value={instagramConfig.textScales?.qrCaption ?? 1}
+                    onChange={(v) => setInstagramTextScale('qrCaption', v)}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[11px] text-studio-muted">Tamanho do QR Code</span>
+                  <InlineTextSizeControl
+                    accent="pink"
+                    value={instagramConfig.textScales?.qrSize ?? 1}
+                    min={0.6}
+                    max={1.4}
+                    onChange={(v) => setInstagramTextScale('qrSize', v)}
+                  />
+                </div>
+              </div>
             </div>
           </div>
 

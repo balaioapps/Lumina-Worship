@@ -419,6 +419,10 @@ export function ProjectionCanvas({
       const useLightText = hasCustomBg ? true : !qrTheme.isLight;
       const showThemedBackdrop = hasCustomBg || qrTheme.id !== 'global';
       const overlayAlpha = Math.max(0.15, Math.min(0.88, config.bgOverlayOpacity ?? 0.55));
+      const ts = config.textScales ?? {};
+      const clampText = (v?: number) => Math.max(0.5, Math.min(2.2, v ?? 1));
+      const clampQr = (v?: number) => Math.max(0.6, Math.min(1.4, v ?? 1));
+      const qrDim = `${(25.5 * clampQr(ts.qrSize)).toFixed(2)}cqw`;
       return (
         <div key={contentKey} className={`relative flex h-full w-full items-center ${lineAnimClass}`}>
           {showThemedBackdrop && (
@@ -455,12 +459,12 @@ export function ProjectionCanvas({
             </div>
           )}
 
-          <div className="relative z-10 flex h-full w-full items-center justify-between gap-[5cqw] px-[8cqw] py-[6cqw]">
+          <div className="relative z-10 flex h-full w-full items-center justify-between gap-[4.5cqw] px-[7cqw] py-[5cqw]">
             <div className="flex min-w-0 flex-1 flex-col items-start text-left">
               <span
                 className="font-display-sans font-extrabold uppercase tracking-[0.24em]"
                 style={{
-                  fontSize: `${(1.55 * fontScale).toFixed(2)}cqw`,
+                  fontSize: `${(1.55 * fontScale * clampText(ts.badge)).toFixed(2)}cqw`,
                   color: hasCustomBg ? '#6ee7b7' : qrTheme.accentHex,
                 }}
               >
@@ -469,7 +473,7 @@ export function ProjectionCanvas({
               <h2
                 className={`font-editorial-serif italic font-bold drop-shadow-[0_6px_28px_rgba(0,0,0,0.42)] ${serifAnimClass}`}
                 style={{
-                  fontSize: `${(6.1 * fontScale).toFixed(2)}cqw`,
+                  fontSize: `${(6.1 * fontScale * clampText(ts.headline)).toFixed(2)}cqw`,
                   lineHeight: 1.05,
                   marginTop: '1cqw',
                   color: useLightText ? '#FFFFFF' : qrTheme.headlineColor,
@@ -481,10 +485,10 @@ export function ProjectionCanvas({
                 <p
                   className="font-display-sans font-medium"
                   style={{
-                    fontSize: `${(2.15 * fontScale).toFixed(2)}cqw`,
+                    fontSize: `${(2.15 * fontScale * clampText(ts.subtitle)).toFixed(2)}cqw`,
                     lineHeight: 1.35,
                     marginTop: '1.4cqw',
-                    maxWidth: '48cqw',
+                    maxWidth: '52cqw',
                     color: useLightText ? 'rgba(255,255,255,0.88)' : qrTheme.subtitleColor,
                   }}
                 >
@@ -493,9 +497,9 @@ export function ProjectionCanvas({
               )}
 
               <div
-                className="mt-[2.8cqw] rounded-[1.2cqw] border px-[2.4cqw] py-[1.6cqw] backdrop-blur-md"
+                className="mt-[2.6cqw] rounded-[1.2cqw] border px-[2.4cqw] py-[1.6cqw] backdrop-blur-md"
                 style={{
-                  maxWidth: '50cqw',
+                  maxWidth: '54cqw',
                   backgroundColor: hasCustomBg ? 'rgba(0,0,0,0.52)' : qrTheme.cardBgCss,
                   borderColor: hasCustomBg ? 'rgba(255,255,255,0.22)' : qrTheme.cardBorderCss,
                 }}
@@ -503,7 +507,7 @@ export function ProjectionCanvas({
                 <div
                   className="font-display-sans font-bold uppercase tracking-[0.18em]"
                   style={{
-                    fontSize: `${(1.25 * fontScale).toFixed(2)}cqw`,
+                    fontSize: `${(1.25 * fontScale * clampText(ts.keyLabel)).toFixed(2)}cqw`,
                     color: hasCustomBg ? '#6ee7b7' : qrTheme.accentHex,
                   }}
                 >
@@ -512,7 +516,8 @@ export function ProjectionCanvas({
                 <div
                   className="mt-[0.4cqw] break-all font-mono font-bold tabular-nums"
                   style={{
-                    fontSize: `${(2.85 * fontScale).toFixed(2)}cqw`,
+                    fontSize: `${(2.85 * fontScale * clampText(ts.pixKey)).toFixed(2)}cqw`,
+                    lineHeight: 1.15,
                     color: useLightText ? '#FFFFFF' : '#0f172a',
                   }}
                 >
@@ -522,7 +527,7 @@ export function ProjectionCanvas({
                   <div
                     className="mt-[0.5cqw] font-display-sans font-medium"
                     style={{
-                      fontSize: `${(1.55 * fontScale).toFixed(2)}cqw`,
+                      fontSize: `${(1.55 * fontScale * clampText(ts.merchantName)).toFixed(2)}cqw`,
                       color: useLightText ? 'rgba(255,255,255,0.82)' : 'rgba(30,41,59,0.85)',
                     }}
                   >
@@ -533,7 +538,7 @@ export function ProjectionCanvas({
                   <div
                     className="mt-[0.3cqw] font-display-sans"
                     style={{
-                      fontSize: `${(1.35 * fontScale).toFixed(2)}cqw`,
+                      fontSize: `${(1.35 * fontScale * clampText(ts.bankInfo)).toFixed(2)}cqw`,
                       color: useLightText ? 'rgba(255,255,255,0.68)' : 'rgba(51,65,85,0.75)',
                     }}
                   >
@@ -544,11 +549,11 @@ export function ProjectionCanvas({
 
               {config.verseText && (
                 <p
-                  className="mt-[2.4cqw] font-editorial-serif italic"
+                  className="mt-[2.2cqw] font-editorial-serif italic"
                   style={{
-                    fontSize: `${(1.95 * fontScale).toFixed(2)}cqw`,
+                    fontSize: `${(1.95 * fontScale * clampText(ts.verseText)).toFixed(2)}cqw`,
                     lineHeight: 1.35,
-                    maxWidth: '48cqw',
+                    maxWidth: '52cqw',
                     color: useLightText ? 'rgba(255,255,255,0.82)' : 'rgba(51,65,85,0.85)',
                   }}
                 >
@@ -571,12 +576,12 @@ export function ProjectionCanvas({
                       src={pixQrDataUrl}
                       alt="QR Code PIX"
                       className="block"
-                      style={{ width: '25.5cqw', height: '25.5cqw' }}
+                      style={{ width: qrDim, height: qrDim }}
                     />
                   ) : (
                     <div
                       className="flex items-center justify-center bg-slate-100 text-center font-medium text-slate-600"
-                      style={{ width: '25.5cqw', height: '25.5cqw', fontSize: '1.5cqw' }}
+                      style={{ width: qrDim, height: qrDim, fontSize: '1.5cqw' }}
                     >
                       Informe uma chave PIX
                     </div>
@@ -586,7 +591,7 @@ export function ProjectionCanvas({
               <span
                 className="mt-[1.4cqw] font-display-sans font-bold uppercase tracking-[0.2em]"
                 style={{
-                  fontSize: `${(1.3 * fontScale).toFixed(2)}cqw`,
+                  fontSize: `${(1.3 * fontScale * clampText(ts.qrCaption)).toFixed(2)}cqw`,
                   color: useLightText ? 'rgba(255,255,255,0.8)' : 'rgba(30,41,59,0.75)',
                 }}
               >
@@ -606,6 +611,10 @@ export function ProjectionCanvas({
       const useLightText = hasCustomBg ? true : !qrTheme.isLight;
       const showThemedBackdrop = hasCustomBg || qrTheme.id !== 'global';
       const overlayAlpha = Math.max(0.15, Math.min(0.88, config.bgOverlayOpacity ?? 0.52));
+      const ts = config.textScales ?? {};
+      const clampText = (v?: number) => Math.max(0.5, Math.min(2.2, v ?? 1));
+      const clampQr = (v?: number) => Math.max(0.6, Math.min(1.4, v ?? 1));
+      const qrDim = `${(25.5 * clampQr(ts.qrSize)).toFixed(2)}cqw`;
       const displayHandle = formatInstagramDisplay(config.handle);
       return (
         <div key={contentKey} className={`relative flex h-full w-full items-center ${lineAnimClass}`}>
@@ -643,12 +652,12 @@ export function ProjectionCanvas({
             </div>
           )}
 
-          <div className="relative z-10 flex h-full w-full items-center justify-between gap-[5cqw] px-[8cqw] py-[6cqw]">
+          <div className="relative z-10 flex h-full w-full items-center justify-between gap-[4.5cqw] px-[7cqw] py-[5cqw]">
             <div className="flex min-w-0 flex-1 flex-col items-start text-left">
               <span
                 className="font-display-sans font-extrabold uppercase tracking-[0.24em]"
                 style={{
-                  fontSize: `${(1.55 * fontScale).toFixed(2)}cqw`,
+                  fontSize: `${(1.55 * fontScale * clampText(ts.badge)).toFixed(2)}cqw`,
                   color: hasCustomBg ? '#f9a8d4' : qrTheme.accentHex,
                 }}
               >
@@ -657,7 +666,7 @@ export function ProjectionCanvas({
               <h2
                 className={`font-editorial-serif italic font-bold drop-shadow-[0_6px_28px_rgba(0,0,0,0.42)] ${serifAnimClass}`}
                 style={{
-                  fontSize: `${(6.1 * fontScale).toFixed(2)}cqw`,
+                  fontSize: `${(6.1 * fontScale * clampText(ts.headline)).toFixed(2)}cqw`,
                   lineHeight: 1.05,
                   marginTop: '1cqw',
                   color: useLightText ? '#FFFFFF' : qrTheme.headlineColor,
@@ -669,10 +678,10 @@ export function ProjectionCanvas({
                 <p
                   className="font-display-sans font-medium"
                   style={{
-                    fontSize: `${(2.15 * fontScale).toFixed(2)}cqw`,
+                    fontSize: `${(2.15 * fontScale * clampText(ts.subtitle)).toFixed(2)}cqw`,
                     lineHeight: 1.35,
                     marginTop: '1.4cqw',
-                    maxWidth: '48cqw',
+                    maxWidth: '52cqw',
                     color: useLightText ? 'rgba(255,255,255,0.88)' : qrTheme.subtitleColor,
                   }}
                 >
@@ -681,9 +690,9 @@ export function ProjectionCanvas({
               )}
 
               <div
-                className="mt-[2.8cqw] rounded-[1.2cqw] border px-[2.6cqw] py-[1.7cqw] backdrop-blur-md"
+                className="mt-[2.6cqw] rounded-[1.2cqw] border px-[2.6cqw] py-[1.7cqw] backdrop-blur-md"
                 style={{
-                  maxWidth: '50cqw',
+                  maxWidth: '54cqw',
                   backgroundColor: hasCustomBg ? 'rgba(0,0,0,0.52)' : qrTheme.cardBgCss,
                   borderColor: hasCustomBg ? 'rgba(244,114,182,0.4)' : qrTheme.cardBorderCss,
                 }}
@@ -691,7 +700,7 @@ export function ProjectionCanvas({
                 <div
                   className="font-display-sans font-bold uppercase tracking-[0.18em]"
                   style={{
-                    fontSize: `${(1.25 * fontScale).toFixed(2)}cqw`,
+                    fontSize: `${(1.25 * fontScale * clampText(ts.profileLabel)).toFixed(2)}cqw`,
                     color: hasCustomBg ? '#f9a8d4' : qrTheme.accentHex,
                   }}
                 >
@@ -700,7 +709,7 @@ export function ProjectionCanvas({
                 <div
                   className="mt-[0.4cqw] break-all font-display-sans font-extrabold"
                   style={{
-                    fontSize: `${(3.6 * fontScale).toFixed(2)}cqw`,
+                    fontSize: `${(3.6 * fontScale * clampText(ts.handle)).toFixed(2)}cqw`,
                     lineHeight: 1.1,
                     color: useLightText ? '#FFFFFF' : '#0f172a',
                   }}
@@ -711,7 +720,7 @@ export function ProjectionCanvas({
                   <div
                     className="mt-[0.7cqw] font-display-sans"
                     style={{
-                      fontSize: `${(1.45 * fontScale).toFixed(2)}cqw`,
+                      fontSize: `${(1.45 * fontScale * clampText(ts.ctaText)).toFixed(2)}cqw`,
                       color: useLightText ? 'rgba(255,255,255,0.78)' : 'rgba(51,65,85,0.78)',
                     }}
                   >
@@ -735,12 +744,12 @@ export function ProjectionCanvas({
                       src={instagramQrDataUrl}
                       alt={`QR Code Instagram ${displayHandle}`}
                       className="block"
-                      style={{ width: '25.5cqw', height: '25.5cqw' }}
+                      style={{ width: qrDim, height: qrDim }}
                     />
                   ) : (
                     <div
                       className="flex items-center justify-center bg-slate-100 text-center font-medium text-slate-600"
-                      style={{ width: '25.5cqw', height: '25.5cqw', fontSize: '1.5cqw' }}
+                      style={{ width: qrDim, height: qrDim, fontSize: '1.5cqw' }}
                     >
                       Informe o @ da igreja
                     </div>
@@ -750,7 +759,7 @@ export function ProjectionCanvas({
               <span
                 className="mt-[1.4cqw] font-display-sans font-bold uppercase tracking-[0.2em]"
                 style={{
-                  fontSize: `${(1.3 * fontScale).toFixed(2)}cqw`,
+                  fontSize: `${(1.3 * fontScale * clampText(ts.qrCaption)).toFixed(2)}cqw`,
                   color: useLightText ? 'rgba(255,255,255,0.82)' : 'rgba(30,41,59,0.75)',
                 }}
               >
