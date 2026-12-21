@@ -114,6 +114,21 @@ const chordSearchCache = new Map<string, CachedEntry<unknown>>();
 const chordFetchCache = new Map<string, CachedEntry<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
 const CHORD_CACHE_TTL_MS = 1000 * 60 * 30; // 30 minutes
+const MAX_BIBLE_CACHE_ENTRIES = 400;
+const MAX_SEARCH_CACHE_ENTRIES = 200;
+
+function setBoundedCache<T>(
+  cache: Map<string, CachedEntry<T>>,
+  key: string,
+  entry: CachedEntry<T>,
+  maxSize: number
+) {
+  if (cache.size >= maxSize && !cache.has(key)) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  cache.set(key, entry);
+}
 
 const jsonBiblePromises = new Map<string, Promise<JsonBibleBook[]>>();
 
@@ -196,6 +211,13 @@ async function fetchWithTimeout(url: string, headers: Record<string, string>, ti
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(), payment=(), usb=()');
+    next();
+  });
   app.use(express.json({ limit: '2mb' }));
 
   // Health check
@@ -205,7 +227,7 @@ async function startServer() {
 
   // Online Lyrics Search Proxy (LRCLIB — free, open, keyless, great Brazilian worship coverage)
   app.get('/api/lyrics/search', async (req: Request, res: Response) => {
-    const query = String(req.query.q ?? '').trim();
+    const query = String(req.query.q ?? '').trim().slice(0, 120);
     if (query.length < 2) {
       res.status(400).json({ error: 'Digite ao menos 2 caracteres para buscar.' });
       return;
@@ -272,10 +294,12 @@ async function startServer() {
         if (cleaned.length >= 20) break;
       }
 
-      lyricsSearchCache.set(cacheKey, {
-        data: cleaned,
-        expiresAt: Date.now() + CACHE_TTL_MS,
-      });
+      setBoundedCache(
+        lyricsSearchCache,
+        cacheKey,
+        { data: cleaned, expiresAt: Date.now() + CACHE_TTL_MS },
+        MAX_SEARCH_CACHE_ENTRIES
+      );
 
       res.json({ results: cleaned, cached: false });
     } catch {
@@ -372,10 +396,12 @@ async function startServer() {
         if (results.length >= 16) break;
       }
 
-      chordSearchCache.set(cacheKey, {
-        data: results,
-        expiresAt: Date.now() + CHORD_CACHE_TTL_MS,
-      });
+      setBoundedCache(
+        chordSearchCache,
+        cacheKey,
+        { data: results, expiresAt: Date.now() + CHORD_CACHE_TTL_MS },
+        MAX_SEARCH_CACHE_ENTRIES
+      );
 
       res.json({ results, cached: false });
     } catch {
@@ -455,10 +481,12 @@ async function startServer() {
         chordSheet: plainChordSheet,
       };
 
-      chordFetchCache.set(rawPath, {
-        data: payload,
-        expiresAt: Date.now() + CHORD_CACHE_TTL_MS,
-      });
+      setBoundedCache(
+        chordFetchCache,
+        rawPath,
+        { data: payload, expiresAt: Date.now() + CHORD_CACHE_TTL_MS },
+        MAX_SEARCH_CACHE_ENTRIES
+      );
 
       res.json({ ...payload, cached: false });
     } catch {
@@ -544,10 +572,12 @@ async function startServer() {
         }))
         .sort((a, b) => a.verse - b.verse);
 
-      bibleChapterCache.set(cacheKey, {
-        data: verses,
-        expiresAt: Date.now() + CACHE_TTL_MS,
-      });
+      setBoundedCache(
+        bibleChapterCache,
+        cacheKey,
+        { data: verses, expiresAt: Date.now() + CACHE_TTL_MS },
+        MAX_BIBLE_CACHE_ENTRIES
+      );
 
       res.json({ translation, bookId, chapter, verses, cached: false });
     } catch {
@@ -656,10 +686,12 @@ async function startServer() {
               .map((v) => ({ verse: v.verse as number, text: stripHtml(v.text as string) }))
               .sort((a, b) => a.verse - b.verse);
 
-            bibleChapterCache.set(cacheKey, {
-              data: verses,
-              expiresAt: Date.now() + CACHE_TTL_MS,
-            });
+            setBoundedCache(
+              bibleChapterCache,
+              cacheKey,
+              { data: verses, expiresAt: Date.now() + CACHE_TTL_MS },
+              MAX_BIBLE_CACHE_ENTRIES
+            );
             chapters[chapter] = verses;
           })
         );
@@ -676,7 +708,7 @@ async function startServer() {
   // Bible Keyword Search Proxy across 15 Portuguese translations
   app.get('/api/bible/search/:translation', async (req: Request, res: Response) => {
     const translation = normalizeTranslationParam(req.params.translation);
-    const q = String(req.query.q ?? '').trim();
+    const q = String(req.query.q ?? '').trim().slice(0, 120);
 
     if (!SUPPORTED_BIBLE_TRANSLATIONS.has(translation) || q.length < 3) {
       res.status(400).json({ error: 'Digite ao menos 3 caracteres para pesquisar na Bíblia.' });
@@ -756,12 +788,90 @@ async function startServer() {
   // Wi-Fi Mobile Remote Control (Real-Time SSE + PIN + LAN IP Detection)
   // ---------------------------------------------------------------------------
   let remotePin = String(crypto.randomInt(1000, 10000));
+  const emetOperatorSecret = crypto.randomBytes(16).toString('hex');
+  const IS_CLOUD_HOSTED = Boolean(process.env.K_SERVICE);
+
   const safeEqualSecret = (a: string, b: string): boolean => {
     const bufA = Buffer.from(a, 'utf8');
     const bufB = Buffer.from(b, 'utf8');
     if (bufA.length !== bufB.length) return false;
     return crypto.timingSafeEqual(bufA, bufB);
   };
+
+  const isLoopbackSocket = (req: Request): boolean => {
+    const addr = String(req.socket?.remoteAddress ?? '');
+    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  };
+
+  // Enforce operator privilege: local loopback on LAN deployments; same-origin non-remote tab on Cloud Run
+  const isOperatorCaller = (req: Request): boolean => {
+    const providedOpKey = String(req.headers['x-operator-key'] ?? '').trim();
+    if (providedOpKey && safeEqualSecret(providedOpKey, emetOperatorSecret)) {
+      return true;
+    }
+    if (isLoopbackSocket(req)) {
+      const referer = String(req.headers.referer ?? '');
+      if (/[?&]mode=(remote|stage)\b/i.test(referer)) return false;
+      return true;
+    }
+    if (!IS_CLOUD_HOSTED) {
+      return false;
+    }
+    const referer = String(req.headers.referer ?? '');
+    if (/[?&]mode=(remote|stage)\b/i.test(referer)) {
+      return false;
+    }
+    const secFetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
+    if (secFetchSite === 'same-origin' || secFetchSite === 'none') {
+      return true;
+    }
+    const origin = String(req.headers.origin ?? '');
+    const host = String(req.headers.host ?? '');
+    if (origin && host) {
+      try {
+        return new URL(origin).host === host;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  // Sliding-window PIN brute-force rate limiter (max 15 invalid attempts / 5 min per IP)
+  const PIN_WINDOW_MS = 5 * 60 * 1000;
+  const PIN_MAX_FAILURES = 15;
+  const pinFailuresByIp = new Map<string, { count: number; resetAt: number }>();
+
+  const getRateLimitKey = (req: Request): string => {
+    const raw = IS_CLOUD_HOSTED
+      ? String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? 'unknown').split(',')[0]
+      : String(req.socket?.remoteAddress ?? 'unknown');
+    return raw.replace(/^::ffff:/, '').trim() || 'unknown';
+  };
+
+  const verifyRemotePin = (req: Request, providedPin: string): { ok: boolean; rateLimited: boolean } => {
+    const key = getRateLimitKey(req);
+    const now = Date.now();
+    const record = pinFailuresByIp.get(key);
+    if (record && record.resetAt > now && record.count >= PIN_MAX_FAILURES) {
+      return { ok: false, rateLimited: true };
+    }
+    if (safeEqualSecret(providedPin, remotePin)) {
+      pinFailuresByIp.delete(key);
+      return { ok: true, rateLimited: false };
+    }
+    if (!record || record.resetAt <= now) {
+      if (pinFailuresByIp.size >= 500) {
+        const oldest = pinFailuresByIp.keys().next().value;
+        if (oldest !== undefined) pinFailuresByIp.delete(oldest);
+      }
+      pinFailuresByIp.set(key, { count: 1, resetAt: now + PIN_WINDOW_MS });
+    } else {
+      record.count += 1;
+    }
+    return { ok: false, rateLimited: false };
+  };
+
   let latestRemoteSnapshot: unknown = null;
   let latestStagePayload: unknown = null;
   let boundHttpsPort: number | null = null;
@@ -808,19 +918,49 @@ async function startServer() {
   const getLanUrls = (port: number, protocol: 'http' | 'https' = 'http'): string[] =>
     getLanIpv4Addresses().map((ip) => `${protocol}://${ip}:${port}`);
 
-  app.get('/api/remote/info', (_req: Request, res: Response) => {
-    res.json({
-      pin: remotePin,
-      port: PORT,
-      lanUrls: getLanUrls(PORT, 'http'),
-      httpsPort: boundHttpsPort,
-      httpsLanUrls: boundHttpsPort ? getLanUrls(boundHttpsPort, 'https') : [],
-      connectedRemotes: remoteStreams.size,
-      connectedStageScreens: stageStreams.size,
-    });
+  app.get('/api/remote/info', (req: Request, res: Response) => {
+    const operatorAllowed = isOperatorCaller(req);
+    if (operatorAllowed) {
+      res.json({
+        pin: remotePin,
+        port: PORT,
+        lanUrls: getLanUrls(PORT, 'http'),
+        httpsPort: boundHttpsPort,
+        httpsLanUrls: boundHttpsPort ? getLanUrls(boundHttpsPort, 'https') : [],
+        connectedRemotes: remoteStreams.size,
+        connectedStageScreens: stageStreams.size,
+      });
+      return;
+    }
+
+    const suppliedPin = String(req.query.pin ?? req.headers['x-lumina-pin'] ?? '');
+    if (suppliedPin) {
+      const check = verifyRemotePin(req, suppliedPin);
+      if (check.rateLimited) {
+        res.status(429).json({ error: 'Muitas tentativas de PIN. Aguarde alguns minutos.' });
+        return;
+      }
+      if (check.ok) {
+        res.json({
+          port: PORT,
+          lanUrls: getLanUrls(PORT, 'http'),
+          httpsPort: boundHttpsPort,
+          httpsLanUrls: boundHttpsPort ? getLanUrls(boundHttpsPort, 'https') : [],
+          connectedRemotes: remoteStreams.size,
+          connectedStageScreens: stageStreams.size,
+        });
+        return;
+      }
+    }
+
+    res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
   });
 
-  app.post('/api/remote/pin/rotate', (_req: Request, res: Response) => {
+  app.post('/api/remote/pin/rotate', (req: Request, res: Response) => {
+    if (!isOperatorCaller(req)) {
+      res.status(403).json({ error: 'Apenas o operador pode gerar um novo PIN.' });
+      return;
+    }
     remotePin = String(crypto.randomInt(1000, 10000));
     for (const client of remoteStreams) {
       sendSse(client, 'auth_error', { reason: 'pin_rotated' });
@@ -835,21 +975,29 @@ async function startServer() {
     const role = String(req.query.role ?? 'remote');
     const pin = String(req.query.pin ?? '');
 
+    if (role === 'operator' && !isOperatorCaller(req)) {
+      res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
+      return;
+    }
+
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
-    if (role === 'remote' && !safeEqualSecret(pin, remotePin)) {
-      sendSse(res, 'auth_error', { reason: 'invalid_pin' });
-      res.end();
-      return;
+    if (role !== 'operator') {
+      const check = verifyRemotePin(req, pin);
+      if (!check.ok) {
+        sendSse(res, 'auth_error', { reason: check.rateLimited ? 'rate_limited' : 'invalid_pin' });
+        res.end();
+        return;
+      }
     }
 
     const pool = role === 'operator' ? operatorStreams : remoteStreams;
     pool.add(res);
 
-    if (role === 'remote') {
+    if (role !== 'operator') {
       sendSse(res, 'snapshot', latestRemoteSnapshot);
       broadcastPresence();
     } else {
@@ -871,13 +1019,17 @@ async function startServer() {
     req.on('close', () => {
       clearInterval(heartbeat);
       pool.delete(res);
-      if (role === 'remote') {
+      if (role !== 'operator') {
         broadcastPresence();
       }
     });
   });
 
   app.post('/api/remote/state', (req: Request, res: Response) => {
+    if (!isOperatorCaller(req)) {
+      res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
+      return;
+    }
     if (req.body !== null && req.body !== undefined && typeof req.body !== 'object') {
       res.status(400).json({ error: 'Snapshot inválido.' });
       return;
@@ -918,6 +1070,10 @@ async function startServer() {
   });
 
   app.post('/api/stage/state', (req: Request, res: Response) => {
+    if (!isOperatorCaller(req)) {
+      res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
+      return;
+    }
     const body = req.body;
     if (!body || typeof body !== 'object' || !('liveState' in body)) {
       res.status(400).json({ error: 'Payload de retorno de palco inválido.' });
@@ -932,8 +1088,11 @@ async function startServer() {
 
   app.post('/api/remote/command', (req: Request, res: Response) => {
     const { pin, command } = (req.body ?? {}) as { pin?: string; command?: { action?: string; index?: number } };
-    if (!safeEqualSecret(String(pin ?? ''), remotePin)) {
-      res.status(401).json({ error: 'PIN inválido.' });
+    const check = verifyRemotePin(req, String(pin ?? ''));
+    if (!check.ok) {
+      res
+        .status(check.rateLimited ? 429 : 401)
+        .json({ error: check.rateLimited ? 'Muitas tentativas de PIN. Aguarde alguns minutos.' : 'PIN inválido.' });
       return;
     }
     const allowed = new Set([
@@ -1076,9 +1235,17 @@ async function startServer() {
     }),
     (req: Request, res: Response) => {
       const source = req.query.source === 'local' ? 'local' : 'remote';
-      if (source === 'remote' && !safeEqualSecret(String(req.query.pin ?? ''), remotePin)) {
-        res.status(401).json({ error: 'PIN inválido.' });
-        return;
+      if (source === 'local') {
+        if (!isOperatorCaller(req)) {
+          res.status(403).json({ error: 'Apenas o operador pode enviar câmera local.' });
+          return;
+        }
+      } else {
+        const check = verifyRemotePin(req, String(req.query.pin ?? ''));
+        if (!check.ok) {
+          res.status(check.rateLimited ? 429 : 401).json({ error: 'PIN inválido.' });
+          return;
+        }
       }
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
         res.status(400).json({ error: 'Frame inválido.' });
@@ -1128,8 +1295,14 @@ async function startServer() {
 
   app.post('/api/camera/stop', (req: Request, res: Response) => {
     const source = req.query.source === 'local' ? 'local' : req.query.source === 'remote' ? 'remote' : null;
-    if (source === 'remote' && !safeEqualSecret(String(req.query.pin ?? ''), remotePin)) {
-      res.status(401).json({ error: 'PIN inválido.' });
+    if (source === 'remote') {
+      const check = verifyRemotePin(req, String(req.query.pin ?? ''));
+      if (!check.ok) {
+        res.status(check.rateLimited ? 429 : 401).json({ error: 'PIN inválido.' });
+        return;
+      }
+    } else if (!isOperatorCaller(req)) {
+      res.status(403).json({ error: 'Apenas o operador pode encerrar a câmera local.' });
       return;
     }
     if (!source || cameraFeedState.source === source) {
@@ -1186,9 +1359,17 @@ async function startServer() {
   app.post('/api/camera/rtc/broadcaster', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const source: 'remote' | 'local' = body.source === 'local' ? 'local' : 'remote';
-    if (source === 'remote' && !safeEqualSecret(String(body.pin ?? ''), remotePin)) {
-      res.status(401).json({ error: 'PIN inválido.' });
-      return;
+    if (source === 'local') {
+      if (!isOperatorCaller(req)) {
+        res.status(403).json({ error: 'Apenas o operador pode transmitir câmera local.' });
+        return;
+      }
+    } else {
+      const check = verifyRemotePin(req, String(body.pin ?? ''));
+      if (!check.ok) {
+        res.status(check.rateLimited ? 429 : 401).json({ error: 'PIN inválido.' });
+        return;
+      }
     }
     const sessionId = String(body.sessionId ?? '').slice(0, 64);
     if (!sessionId) {
@@ -1226,6 +1407,12 @@ async function startServer() {
   app.post('/api/camera/rtc/stop', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const sessionId = String(body.sessionId ?? '');
+    const pinOk = body.pin ? safeEqualSecret(String(body.pin), remotePin) : false;
+    const matchesActiveSession = Boolean(sessionId && rtcBroadcaster?.sessionId === sessionId);
+    if (!isOperatorCaller(req) && !pinOk && !matchesActiveSession) {
+      res.status(403).json({ error: 'Não autorizado.' });
+      return;
+    }
     if (!sessionId || rtcBroadcaster?.sessionId === sessionId) {
       rtcBroadcaster = null;
       rtcToBroadcaster = [];
@@ -1245,6 +1432,10 @@ async function startServer() {
     if (!active) {
       res.json({ ok: true, broadcaster: null });
       return;
+    }
+    if (rtcToViewer.size >= 64 && !rtcToViewer.has(viewerId)) {
+      const oldest = rtcToViewer.keys().next().value;
+      if (oldest !== undefined) rtcToViewer.delete(oldest);
     }
     rtcToViewer.set(viewerId, []);
     rtcToBroadcaster.push({ from: viewerId, type: 'viewer_join', payload: null });
@@ -1268,6 +1459,15 @@ async function startServer() {
     }
 
     if (role === 'broadcaster') {
+      const active = getActiveRtcBroadcaster();
+      if (!active || active.sessionId !== sessionId) {
+        res.status(403).json({ error: 'Sessão de transmissão inválida.' });
+        return;
+      }
+      if (rtcToViewer.size >= 64 && !rtcToViewer.has(viewerId)) {
+        const oldest = rtcToViewer.keys().next().value;
+        if (oldest !== undefined) rtcToViewer.delete(oldest);
+      }
       const queue = rtcToViewer.get(viewerId) ?? [];
       queue.push({ sessionId, type, payload });
       if (queue.length > 120) queue.shift();
@@ -1356,6 +1556,10 @@ async function startServer() {
       limit: '512kb',
     }),
     (req: Request, res: Response) => {
+      if (!isOperatorCaller(req)) {
+        res.status(403).json({ error: 'Apenas o operador pode enviar prévia.' });
+        return;
+      }
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
         res.status(400).json({ error: 'Frame inválido.' });
         return;
@@ -1366,8 +1570,9 @@ async function startServer() {
   );
 
   app.get('/api/ig-preview/latest.jpg', (req: Request, res: Response) => {
-    if (!safeEqualSecret(String(req.query.pin ?? ''), remotePin)) {
-      res.status(401).json({ error: 'PIN inválido.' });
+    const check = verifyRemotePin(req, String(req.query.pin ?? ''));
+    if (!check.ok) {
+      res.status(check.rateLimited ? 429 : 401).json({ error: 'PIN inválido.' });
       return;
     }
     if (!latestIgPreviewFrame) {
@@ -1380,6 +1585,10 @@ async function startServer() {
   });
 
   app.post('/api/ig-preview/rtc/broadcaster', (req: Request, res: Response) => {
+    if (!isOperatorCaller(req)) {
+      res.status(403).json({ error: 'Apenas o operador pode transmitir prévia.' });
+      return;
+    }
     const body = (req.body ?? {}) as Record<string, unknown>;
     const sessionId = String(body.sessionId ?? '').slice(0, 64);
     if (!sessionId) {
@@ -1400,6 +1609,10 @@ async function startServer() {
   });
 
   app.post('/api/ig-preview/rtc/stop', (req: Request, res: Response) => {
+    if (!isOperatorCaller(req)) {
+      res.status(403).json({ error: 'Apenas o operador pode encerrar prévia.' });
+      return;
+    }
     const body = (req.body ?? {}) as Record<string, unknown>;
     const sessionId = String(body.sessionId ?? '');
     if (!sessionId || igPreviewBroadcaster?.sessionId === sessionId) {
@@ -1412,14 +1625,22 @@ async function startServer() {
 
   app.post('/api/ig-preview/rtc/viewer-join', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    if (!safeEqualSecret(String(body.pin ?? ''), remotePin)) {
-      res.status(401).json({ error: 'PIN inválido.' });
+    const check = verifyRemotePin(req, String(body.pin ?? ''));
+    if (!check.ok) {
+      res.status(check.rateLimited ? 429 : 401).json({ error: 'PIN inválido.' });
       return;
     }
     const viewerId = String(body.viewerId ?? '').slice(0, 64);
     if (!viewerId) {
       res.status(400).json({ error: 'viewerId obrigatório.' });
       return;
+    }
+    if (igPreviewViewerSeen.size >= 64 && !igPreviewViewerSeen.has(viewerId)) {
+      const oldest = igPreviewViewerSeen.keys().next().value;
+      if (oldest !== undefined) {
+        igPreviewViewerSeen.delete(oldest);
+        igPreviewToViewer.delete(oldest);
+      }
     }
     igPreviewViewerSeen.set(viewerId, Date.now());
     const active = getActiveIgPreviewBroadcaster();
@@ -1439,9 +1660,17 @@ async function startServer() {
   app.post('/api/ig-preview/rtc/signal', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const role = body.role === 'broadcaster' ? 'broadcaster' : 'viewer';
-    if (role === 'viewer' && !safeEqualSecret(String(body.pin ?? ''), remotePin)) {
-      res.status(401).json({ error: 'PIN inválido.' });
-      return;
+    if (role === 'broadcaster') {
+      if (!isOperatorCaller(req)) {
+        res.status(403).json({ error: 'Apenas o operador pode sinalizar prévia.' });
+        return;
+      }
+    } else {
+      const check = verifyRemotePin(req, String(body.pin ?? ''));
+      if (!check.ok) {
+        res.status(check.rateLimited ? 429 : 401).json({ error: 'PIN inválido.' });
+        return;
+      }
     }
     const sessionId = String(body.sessionId ?? '').slice(0, 64);
     const viewerId = String(body.viewerId ?? '').slice(0, 64);
@@ -1486,8 +1715,9 @@ async function startServer() {
       return;
     }
 
-    if (!safeEqualSecret(String(req.query.pin ?? ''), remotePin)) {
-      res.status(401).json({ error: 'PIN inválido.' });
+    const check = verifyRemotePin(req, String(req.query.pin ?? ''));
+    if (!check.ok) {
+      res.status(check.rateLimited ? 429 : 401).json({ error: 'PIN inválido.' });
       return;
     }
     const viewerId = String(req.query.viewerId ?? '');
@@ -1530,7 +1760,6 @@ async function startServer() {
   }
 
   const EMET_DISCOVERY_UDP_PORT = 37920;
-  const emetOperatorSecret = crypto.randomBytes(16).toString('hex');
   const emetPairRequests = new Map<string, EmetPairRequestRecord>();
   const emetAuthorizedClients = new Map<string, EmetAuthorizedRecord>();
 
@@ -1740,7 +1969,8 @@ async function startServer() {
     const body = (req.body ?? {}) as { clientId?: string; deviceName?: string };
     const ip = extractClientIp(req);
     const clientId =
-      String(body.clientId ?? '').trim() || `emet-${crypto.createHash('sha1').update(ip).digest('hex').slice(0, 10)}`;
+      String(body.clientId ?? '').trim().slice(0, 80) ||
+      `emet-${crypto.createHash('sha1').update(ip).digest('hex').slice(0, 10)}`;
     const deviceName = String(body.deviceName ?? '').trim().slice(0, 60) || `Emet (${ip})`;
 
     // Always require explicit operator authorization for every connection attempt

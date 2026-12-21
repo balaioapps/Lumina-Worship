@@ -54,6 +54,12 @@ import {
   STUDIO_GRAPHICS,
   type StudioGraphicCategory,
 } from '../../data/studioGraphics';
+import {
+  STUDIO_TEXT_COMBOS,
+  STUDIO_TEXT_COMBO_CATEGORY_LABELS,
+  type StudioTextCombo,
+  type StudioTextComboCategory,
+} from '../../data/studioTextCombos';
 import { STUDIO_TEMPLATES } from '../../data/studioTemplates';
 import { THEME_PRESETS } from '../../data/themes';
 import { useStudioFavorites } from '../../lib/studioFavorites';
@@ -87,6 +93,7 @@ interface StudioGalleryPanelProps {
   onApplyTextStyle: (preset: StudioTextStylePreset) => void;
   onApplyFont: (fontId: StudioFontFamily) => void;
   onApplyFontPairing: (pairing: StudioFontPairing) => void;
+  onAddTextCombo?: (combo: StudioTextCombo) => void;
   onAddBlock: (kind: StudioLayerKind) => void;
   onAddGraphic: (graphicId: string) => void;
   onAddAssetLayer?: (asset: StudioBackgroundAsset) => void;
@@ -111,7 +118,7 @@ const LIVE_BLOCKS: Array<{ kind: StudioLayerKind; label: string; icon: typeof Ty
 ];
 
 type BgSubTab = 'images' | 'gradients' | 'themes' | 'patterns' | 'atmosphere' | 'palettes' | 'media';
-type TextSubTab = 'styles' | 'fonts' | 'pairings';
+type TextSubTab = 'combos' | 'styles' | 'fonts' | 'pairings';
 type ElemSubTab = 'live' | 'all' | StudioGraphicCategory;
 
 function buildGradientPreviewCss(preset: StudioGradientPreset): string {
@@ -212,6 +219,7 @@ export function StudioGalleryPanel({
   onApplyTextStyle,
   onApplyFont,
   onApplyFontPairing,
+  onAddTextCombo,
   onAddBlock,
   onAddGraphic,
   onAddAssetLayer,
@@ -236,7 +244,8 @@ export function StudioGalleryPanel({
   const [bgCat, setBgCat] = useState<'all' | StudioBgCategory>('all');
   const [patCat, setPatCat] = useState<'all' | 'geometrico' | 'sacro' | 'editorial' | 'palco'>('all');
   const [palCat, setPalCat] = useState<'all' | StudioBgCategory>('all');
-  const [textSub, setTextSub] = useState<TextSubTab>('styles');
+  const [textSub, setTextSub] = useState<TextSubTab>('combos');
+  const [comboCat, setComboCat] = useState<'all' | StudioTextComboCategory>('all');
   const [textStyleCat, setTextStyleCat] = useState<'all' | StudioTextStyleCategory>('all');
   const [fontCat, setFontCat] = useState<'all' | StudioFontCategory>('all');
   const [elemSub, setElemSub] = useState<ElemSubTab>('live');
@@ -1231,10 +1240,30 @@ export function StudioGalleryPanel({
   // ═══════════════════════════════════════════════════════════════════════════
   if (tab === 'text') {
     const subTabs: Array<{ id: TextSubTab; label: string }> = [
+      { id: 'combos', label: `Prontos (${STUDIO_TEXT_COMBOS.length})` },
       { id: 'styles', label: `Efeitos (${STUDIO_TEXT_STYLE_PRESETS.length})` },
       { id: 'fonts', label: `Fontes (${STUDIO_FONTS.length})` },
-      { id: 'pairings', label: `Combos (${STUDIO_FONT_PAIRINGS.length})` },
+      { id: 'pairings', label: `Pares (${STUDIO_FONT_PAIRINGS.length})` },
     ];
+
+    const comboCats: Array<{ id: 'all' | StudioTextComboCategory; label: string }> = [
+      { id: 'all', label: 'Todos' },
+      { id: 'culto', label: 'Culto' },
+      { id: 'instagram', label: 'Instagram' },
+      { id: 'editorial', label: 'Editorial' },
+      { id: 'conferencia', label: 'Conferência' },
+    ];
+
+    const filteredCombos = STUDIO_TEXT_COMBOS.filter((c) => {
+      if (comboCat !== 'all' && c.category !== comboCat) return false;
+      if (q) {
+        const hay = norm(
+          `${c.name} ${STUDIO_TEXT_COMBO_CATEGORY_LABELS[c.category]} ${c.tags.join(' ')} ${c.pieces.map((p) => p.text).join(' ')}`
+        );
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
 
     const styleCats: Array<{ id: 'all' | StudioTextStyleCategory; label: string }> = [
       { id: 'all', label: 'Todos' },
@@ -1285,7 +1314,7 @@ export function StudioGalleryPanel({
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
+        <div className="grid grid-cols-2 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
           {subTabs.map((s) => (
             <button
               key={s.id}
@@ -1311,15 +1340,111 @@ export function StudioGalleryPanel({
           onlyFavs={onlyFavs}
           onToggleFavs={() => setOnlyFavs((v) => !v)}
           favCount={textSub === 'fonts' ? favorites.fonts.length : favorites.textStyles.length}
-          showFavToggle={textSub !== 'pairings'}
+          showFavToggle={textSub === 'styles' || textSub === 'fonts'}
           placeholder={
-            textSub === 'styles'
-              ? 'Buscar ouro, neon, contorno, 3D...'
-              : textSub === 'fonts'
-                ? 'Buscar fonte (Bebas, Cinzel, Playfair...)'
-                : 'Buscar combinação de fontes...'
+            textSub === 'combos'
+              ? 'Buscar combinação de texto...'
+              : textSub === 'styles'
+                ? 'Buscar ouro, neon, contorno, 3D...'
+                : textSub === 'fonts'
+                  ? 'Buscar fonte (Bebas, Cinzel, Playfair...)'
+                  : 'Buscar par de fontes...'
           }
         />
+
+        {textSub === 'combos' && (
+          <>
+            <p className="text-[10px] text-studio-muted">
+              Clique para inserir o conjunto tipográfico já agrupado no palco.
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {comboCats.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setComboCat(c.id)}
+                  className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                    comboCat === c.id
+                      ? 'bg-blue-600 text-white'
+                      : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {filteredCombos.map((combo) => {
+                const mainPiece =
+                  combo.pieces.find((p) => (p.style.fontSizeCqw ?? 0) >= 6) ??
+                  combo.pieces[1] ??
+                  combo.pieces[0];
+                const kicker = combo.pieces[0] !== mainPiece ? combo.pieces[0] : null;
+                const eff = mainPiece.style.textEffect ?? 'none';
+                const effCol = mainPiece.style.textEffectColor ?? '#38bdf8';
+                return (
+                  <button
+                    key={combo.id}
+                    type="button"
+                    onClick={() => onAddTextCombo?.(combo)}
+                    className="group overflow-hidden rounded-lg border border-studio-border text-left transition-colors hover:border-blue-500"
+                  >
+                    <div
+                      className="flex h-24 flex-col items-center justify-center gap-0.5 px-2 text-center"
+                      style={{ background: combo.previewBg }}
+                    >
+                      {kicker && (
+                        <span
+                          className="max-w-full truncate text-[7px] font-bold tracking-widest uppercase"
+                          style={{
+                            fontFamily: resolveStudioFontCss(kicker.style.fontFamily),
+                            color: kicker.style.color ?? '#cbd5e1',
+                            backgroundColor: kicker.style.textHighlightColor
+                              ? kicker.style.textHighlightColor
+                              : undefined,
+                            padding: kicker.style.textHighlightColor ? '1px 4px' : undefined,
+                            borderRadius: kicker.style.textHighlightColor ? '3px' : undefined,
+                          }}
+                        >
+                          {kicker.text.split('\n')[0]}
+                        </span>
+                      )}
+                      <span
+                        className="max-w-full truncate text-[15px] font-extrabold leading-tight"
+                        style={{
+                          fontFamily: resolveStudioFontCss(mainPiece.style.fontFamily),
+                          fontStyle: mainPiece.style.italic ? 'italic' : 'normal',
+                          textDecoration: mainPiece.style.underline ? 'underline' : undefined,
+                          color:
+                            eff === 'hollow' || eff === 'splice'
+                              ? 'transparent'
+                              : mainPiece.style.color ?? '#ffffff',
+                          WebkitTextStroke:
+                            eff === 'hollow' || eff === 'splice'
+                              ? `1px ${mainPiece.style.color ?? '#ffffff'}`
+                              : undefined,
+                          textShadow:
+                            eff === 'splice'
+                              ? `2px 2px 0 ${effCol}`
+                              : eff === 'echo'
+                                ? `2px 2px 0 ${effCol}88, 4px 4px 0 ${effCol}44`
+                                : eff === 'glitch'
+                                  ? `-1.5px 0 0 #00f5ff, 1.5px 0 0 ${effCol}`
+                                  : undefined,
+                        }}
+                      >
+                        {mainPiece.text.split('\n')[0]}
+                      </span>
+                    </div>
+                    <div className="truncate bg-studio-surface px-2 py-1 text-[10px] font-medium text-studio-text">
+                      {combo.name}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         {textSub === 'styles' && (
           <>

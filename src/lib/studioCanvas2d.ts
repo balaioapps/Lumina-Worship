@@ -155,6 +155,11 @@ function loadCachedQr(
   const existing = qrImageCache.get(payload);
   if (existing) return existing.complete ? existing : null;
 
+  if (qrImageCache.size >= 120) {
+    const oldestKey = qrImageCache.keys().next().value;
+    if (oldestKey) qrImageCache.delete(oldestKey);
+  }
+
   const img = new Image();
   qrImageCache.set(payload, img);
   void fetcher(payload)
@@ -167,30 +172,48 @@ function loadCachedQr(
   return null;
 }
 
+function sanitizeSvgColor2d(value: string | undefined, fallback: string): string {
+  const clean = String(value ?? '').trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(clean)) return clean;
+  if (/^(?:rgb|rgba|hsl|hsla)\([0-9.,%\s/+-]+\)$/i.test(clean)) return clean;
+  if (/^[a-zA-Z]{3,24}$/.test(clean)) return clean;
+  return fallback;
+}
+
 function loadCachedGraphicImg(
   graphicId: string,
   color: string,
   fillMode: 'solid' | 'gradient' | 'outline',
   g1: string,
-  g2: string
+  g2: string,
+  strokeWidth = 3
 ): HTMLImageElement | null {
   const item = getStudioGraphicById(graphicId);
   if (!item) return null;
-  const key = `${graphicId}|${color}|${fillMode}|${g1}|${g2}`;
+  const safeColor = sanitizeSvgColor2d(color, '#fbbf24');
+  const safeG1 = sanitizeSvgColor2d(g1, safeColor);
+  const safeG2 = sanitizeSvgColor2d(g2, '#ffffff');
+  const safeStrokeW = Math.max(0.5, Math.min(24, Number.isFinite(strokeWidth) ? strokeWidth : 3));
+  const key = `${graphicId}|${safeColor}|${fillMode}|${safeG1}|${safeG2}|${safeStrokeW}`;
   const existing = svgGraphicCache.get(key);
   if (existing) return existing.complete && existing.naturalWidth > 0 ? existing : null;
+
+  if (svgGraphicCache.size >= 240) {
+    const oldestKey = svgGraphicCache.keys().next().value;
+    if (oldestKey) svgGraphicCache.delete(oldestKey);
+  }
 
   let body = item.svg;
   let defs = '';
   if (fillMode === 'gradient') {
-    defs = `<defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${g1}"/><stop offset="100%" stop-color="${g2}"/></linearGradient></defs>`;
+    defs = `<defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${safeG1}"/><stop offset="100%" stop-color="${safeG2}"/></linearGradient></defs>`;
     body = body.replace(/currentColor/g, 'url(#g)');
   } else if (fillMode === 'outline') {
     body = body
-      .replace(/fill="currentColor"/g, `fill="none" stroke="${color}" stroke-width="3"`)
-      .replace(/stroke="currentColor"/g, `stroke="${color}"`);
+      .replace(/fill="currentColor"/g, `fill="none" stroke="${safeColor}" stroke-width="${safeStrokeW}"`)
+      .replace(/stroke="currentColor"/g, `stroke="${safeColor}"`);
   } else {
-    body = body.replace(/currentColor/g, color);
+    body = body.replace(/currentColor/g, safeColor);
   }
   const preserve =
     item.category === 'molduras' || item.category === 'divisores' ? 'none' : 'xMidYMid meet';
@@ -555,7 +578,8 @@ export function drawStudioArtOnLiveCanvas(
         col,
         layer.style.graphicFillMode ?? 'solid',
         g1,
-        g2
+        g2,
+        layer.style.graphicStrokeWidth ?? 3
       );
       if (gImg) {
         ctx.drawImage(gImg, 0, 0, w, h);
@@ -684,30 +708,121 @@ export function drawStudioArtOnLiveCanvas(
 
       const strokeW = layer.style.textStrokeWidth ?? 0;
       const curveVal = layer.style.textCurve ?? 0;
+      const textEffect = layer.style.textEffect ?? 'none';
+      const effThick = Math.max(1, Math.min(10, layer.style.textEffectThickness ?? 3));
+      const effOffPx = Math.max(1, Math.min(15, layer.style.textEffectOffset ?? 6)) * fs * 0.015;
+      const baseColor =
+        layer.style.color && layer.style.color !== 'transparent' ? layer.style.color : '#ffffff';
+      const effColor =
+        layer.style.textEffectColor ??
+        (textEffect === 'glitch' ? '#ff006e' : textEffect === 'splice' ? '#38bdf8' : baseColor);
+
       if (Math.abs(curveVal) >= 2) {
+        if (textEffect === 'splice') {
+          ctx.save();
+          ctx.translate(effOffPx, effOffPx);
+          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, effColor);
+          ctx.restore();
+        } else if (textEffect === 'echo') {
+          ctx.save();
+          ctx.globalAlpha *= 0.26;
+          ctx.translate(effOffPx * 2, effOffPx * 2);
+          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, effColor);
+          ctx.restore();
+          ctx.save();
+          ctx.globalAlpha *= 0.54;
+          ctx.translate(effOffPx, effOffPx);
+          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, effColor);
+          ctx.restore();
+        } else if (textEffect === 'glitch') {
+          ctx.save();
+          ctx.globalAlpha *= 0.88;
+          ctx.translate(-effOffPx, -effOffPx * 0.4);
+          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, '#00f5ff');
+          ctx.restore();
+          ctx.save();
+          ctx.globalAlpha *= 0.88;
+          ctx.translate(effOffPx, effOffPx * 0.4);
+          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, effColor);
+          ctx.restore();
+        }
         drawCurvedText2d(
           ctx,
           raw,
           w,
           h,
           curveVal,
-          strokeW,
-          layer.style.textStrokeColor ?? '#09090b',
+          textEffect === 'hollow' || textEffect === 'splice' ? effThick * 0.7 : strokeW,
+          textEffect === 'hollow' || textEffect === 'splice'
+            ? baseColor
+            : layer.style.textStrokeColor ?? '#09090b',
           fs,
-          resolvedFill
+          textEffect === 'hollow' || textEffect === 'splice' ? 'transparent' : resolvedFill
         );
       } else {
         lines.forEach((line, i) => {
           const ly = startY + i * lh;
-          if (strokeW > 0) {
-            ctx.strokeStyle = layer.style.textStrokeColor ?? '#09090b';
-            ctx.lineWidth = Math.max(1.5, strokeW * fs * 0.045);
+
+          // Back-pass Canva signature effects
+          if (textEffect === 'splice') {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.fillStyle = effColor;
+            ctx.fillText(line, tx + effOffPx, ly + effOffPx, w);
+            ctx.restore();
+          } else if (textEffect === 'echo') {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.fillStyle = effColor;
+            ctx.globalAlpha *= 0.26;
+            ctx.fillText(line, tx + effOffPx * 2, ly + effOffPx * 2, w);
+            ctx.restore();
+
+            ctx.save();
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.fillStyle = effColor;
+            ctx.globalAlpha *= 0.54;
+            ctx.fillText(line, tx + effOffPx, ly + effOffPx, w);
+            ctx.restore();
+          } else if (textEffect === 'glitch') {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.globalAlpha *= 0.88;
+            ctx.fillStyle = '#00f5ff';
+            ctx.fillText(line, tx - effOffPx, ly - effOffPx * 0.4, w);
+            ctx.fillStyle = effColor;
+            ctx.fillText(line, tx + effOffPx, ly + effOffPx * 0.4, w);
+            ctx.restore();
+          }
+
+          if (textEffect === 'hollow' || textEffect === 'splice') {
+            ctx.save();
+            ctx.strokeStyle = baseColor;
+            ctx.lineWidth = Math.max(1.5, effThick * fs * 0.028);
             ctx.lineJoin = 'round';
             ctx.strokeText(line, tx, ly, w);
+            ctx.restore();
+          } else {
+            if (strokeW > 0) {
+              ctx.strokeStyle = layer.style.textStrokeColor ?? '#09090b';
+              ctx.lineWidth = Math.max(1.5, strokeW * fs * 0.045);
+              ctx.lineJoin = 'round';
+              ctx.strokeText(line, tx, ly, w);
+            }
+            if (layer.style.color !== 'transparent' || layer.style.textGradient) {
+              ctx.fillStyle = resolvedFill;
+              ctx.fillText(line, tx, ly, w);
+            }
           }
-          if (layer.style.color !== 'transparent' || layer.style.textGradient) {
-            ctx.fillText(line, tx, ly, w);
-          }
+
           if (layer.style.underline || layer.style.strikethrough) {
             const tw = Math.min(w, ctx.measureText(line).width);
             const lx = align === 'left' ? 0 : align === 'right' ? w - tw : (w - tw) / 2;
@@ -715,7 +830,7 @@ export function drawStudioArtOnLiveCanvas(
             ctx.shadowBlur = 0;
             ctx.shadowOffsetX = 0;
             ctx.shadowOffsetY = 0;
-            ctx.strokeStyle = layer.style.textGradient?.[0] ?? layer.style.color ?? '#ffffff';
+            ctx.strokeStyle = layer.style.textGradient?.[0] ?? baseColor;
             ctx.lineWidth = Math.max(1.5, fs * 0.068);
             ctx.lineCap = 'round';
             if (layer.style.underline) {

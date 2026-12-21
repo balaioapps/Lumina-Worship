@@ -39,10 +39,21 @@ function parseOpenLyricsXml(xmlText: string, fallbackTitle: string): Song | null
       }
       const linesEls = Array.from(verse.querySelectorAll('lines'));
       for (const lineEl of linesEls) {
-        const cleaned = lineEl.innerHTML
-          .replace(/<br\s*\/?>/gi, '\n')
-          .replace(/<[^>]+>/g, '')
-          .trim();
+        const parts: string[] = [];
+        const walkNodes = (node: Node) => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            parts.push(node.textContent ?? '');
+          } else if (node.nodeType === Node.ELEMENT_NODE) {
+            const tag = (node as Element).tagName.toLowerCase();
+            if (tag === 'br') {
+              parts.push('\n');
+            } else {
+              node.childNodes.forEach(walkNodes);
+            }
+          }
+        };
+        lineEl.childNodes.forEach(walkNodes);
+        const cleaned = parts.join('').trim();
         if (cleaned) rawBlocks.push(cleaned);
       }
     }

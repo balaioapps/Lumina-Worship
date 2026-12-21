@@ -48,6 +48,7 @@ import {
   STUDIO_EASING_LABELS,
   STUDIO_ENTRANCE_LABELS,
   STUDIO_LOOP_LABELS,
+  STUDIO_TEXT_EFFECT_LABELS,
   STUDIO_TEXT_SHADOW_LABELS,
   STUDIO_TRANSITION_LABELS,
   type StudioAgendaItem,
@@ -67,6 +68,7 @@ import {
   type StudioLoopAnim,
   type StudioOverlayEffectId,
   type StudioShapeVariant,
+  type StudioTextEffect,
   type StudioTextShadowStyle,
   type StudioTextureId,
   type StudioTransition,
@@ -1976,6 +1978,147 @@ export function StudioInspector({
                     className="w-full accent-blue-500"
                   />
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Canva Signature Effects (Vazado, Emenda, Eco, Glitch) */}
+          <div className="space-y-2 border-t border-studio-border-subtle pt-2">
+            <div className="flex items-center justify-between">
+              <Label>Efeitos especiais (Canva)</Label>
+              {st.textEffect && st.textEffect !== 'none' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayer(ly.id, (p) => ({
+                      ...p,
+                      style: { ...p.style, textEffect: 'none' },
+                    }))
+                  }
+                  className="text-[10px] font-medium text-blue-500 hover:underline"
+                >
+                  Limpar
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-5 gap-1">
+              {(['none', 'hollow', 'splice', 'echo', 'glitch'] as StudioTextEffect[]).map((eff) => {
+                const active = (st.textEffect ?? 'none') === eff;
+                return (
+                  <button
+                    key={eff}
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: {
+                          ...p.style,
+                          textEffect: eff,
+                          textEffectThickness: p.style.textEffectThickness ?? 3,
+                          textEffectOffset: p.style.textEffectOffset ?? 6,
+                          textEffectColor:
+                            eff === 'glitch'
+                              ? '#ff006e'
+                              : eff === 'splice'
+                                ? p.style.textEffectColor ?? art.accentColor ?? '#38bdf8'
+                                : p.style.textEffectColor ?? p.style.color ?? '#fbbf24',
+                        },
+                      }))
+                    }
+                    className={`flex flex-col items-center justify-center rounded-md border py-1.5 transition-colors ${
+                      active
+                        ? 'border-blue-500 bg-blue-600/15 text-blue-500'
+                        : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    <span
+                      className="text-sm font-black leading-none"
+                      style={
+                        eff === 'hollow'
+                          ? { color: 'transparent', WebkitTextStroke: '1.2px currentColor' }
+                          : eff === 'splice'
+                            ? {
+                                color: 'transparent',
+                                WebkitTextStroke: '1.1px currentColor',
+                                textShadow: '2px 2px 0 #38bdf8',
+                              }
+                            : eff === 'echo'
+                              ? {
+                                  textShadow: '2px 2px 0 rgba(59,130,246,0.55), 4px 4px 0 rgba(59,130,246,0.28)',
+                                }
+                              : eff === 'glitch'
+                                ? { textShadow: '-1.5px 0 0 #00f5ff, 1.5px 0 0 #ff006e' }
+                                : undefined
+                      }
+                    >
+                      Ag
+                    </span>
+                    <span className="mt-1 text-[9px] font-medium leading-none">
+                      {STUDIO_TEXT_EFFECT_LABELS[eff]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {st.textEffect && st.textEffect !== 'none' && (
+              <div className="space-y-2 pt-1">
+                {(st.textEffect === 'hollow' || st.textEffect === 'splice') && (
+                  <div>
+                    <Label>{`Espessura do traço (${st.textEffectThickness ?? 3})`}</Label>
+                    <input
+                      type="range"
+                      min={1}
+                      max={10}
+                      step={0.5}
+                      value={st.textEffectThickness ?? 3}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (p) => ({
+                          ...p,
+                          style: { ...p.style, textEffectThickness: Number(e.target.value) },
+                        }))
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+                )}
+                {st.textEffect !== 'hollow' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label>{`Deslocamento (${st.textEffectOffset ?? 6})`}</Label>
+                      <input
+                        type="range"
+                        min={1}
+                        max={15}
+                        step={1}
+                        value={st.textEffectOffset ?? 6}
+                        onChange={(e) =>
+                          onUpdateLayer(ly.id, (p) => ({
+                            ...p,
+                            style: { ...p.style, textEffectOffset: Number(e.target.value) },
+                          }))
+                        }
+                        className="mt-1.5 w-full accent-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <Label>Cor do efeito</Label>
+                      <input
+                        type="color"
+                        value={
+                          st.textEffectColor ??
+                          (st.textEffect === 'glitch' ? '#ff006e' : art.accentColor ?? '#38bdf8')
+                        }
+                        onChange={(e) =>
+                          onUpdateLayer(ly.id, (p) => ({
+                            ...p,
+                            style: { ...p.style, textEffectColor: e.target.value },
+                          }))
+                        }
+                        className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

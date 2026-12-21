@@ -250,6 +250,8 @@ export type StudioTextShadowStyle =
   | 'double'
   | 'retro';
 
+export type StudioTextEffect = 'none' | 'hollow' | 'splice' | 'echo' | 'glitch';
+
 export type StudioBlendMode =
   | 'normal'
   | 'screen'
@@ -320,6 +322,14 @@ export interface StudioLayerStyle {
   textGlowColor?: string;
   textGlowSize?: number; // 0..40
   textShadowStyle?: StudioTextShadowStyle;
+  /** Canva-style signature text effect */
+  textEffect?: StudioTextEffect;
+  /** Secondary color for splice/echo/glitch effects */
+  textEffectColor?: string;
+  /** Offset distance 1..15 (default 6) for splice/echo/glitch */
+  textEffectOffset?: number;
+  /** Stroke thickness 1..10 (default 3) for hollow/splice */
+  textEffectThickness?: number;
   /** Curved text arc intensity (-100 = frown down, +100 = smile up, 0 = straight) */
   textCurve?: number;
   /** Fine custom drop shadow controls */
@@ -644,6 +654,14 @@ export const STUDIO_TEXT_SHADOW_LABELS: Record<StudioTextShadowStyle, string> = 
   neon: 'Brilho Neon',
   double: 'Contorno duplo',
   retro: 'Retrô deslocada',
+};
+
+export const STUDIO_TEXT_EFFECT_LABELS: Record<StudioTextEffect, string> = {
+  none: 'Normal',
+  hollow: 'Vazado',
+  splice: 'Emenda',
+  echo: 'Eco',
+  glitch: 'Glitch',
 };
 
 export const STUDIO_BLEND_MODE_LABELS: Record<StudioBlendMode, string> = {

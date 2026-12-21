@@ -259,6 +259,21 @@ function StudioCurvedText({
     return undefined;
   })();
 
+  const effect = style.textEffect ?? 'none';
+  const effThickness = Math.max(1, Math.min(10, style.textEffectThickness ?? 3));
+  const effOffset = Math.max(1, Math.min(15, style.textEffectOffset ?? 6));
+  const effColor = style.textEffectColor ?? (effect === 'glitch' ? '#ff006e' : style.color ?? '#fbbf24');
+  const baseFill = hasGrad ? `url(#${gradId})` : style.color ?? '#ffffff';
+  const outlineCol = style.color && style.color !== 'transparent' ? style.color : '#ffffff';
+  const offPx = effOffset * 1.4;
+  const textFontStyle: CSSProperties = {
+    fontFamily: resolveStudioFontCss(style.fontFamily ?? 'sans'),
+    fontSize: `${fs}px`,
+    fontWeight: style.fontWeight ?? 700,
+    fontStyle: style.italic ? 'italic' : 'normal',
+    letterSpacing: style.letterSpacingEm ? `${style.letterSpacingEm}em` : undefined,
+  };
+
   return (
     <svg
       viewBox="0 0 1000 400"
@@ -282,17 +297,60 @@ function StudioCurvedText({
           </linearGradient>
         )}
       </defs>
+      {effect === 'splice' && (
+        <text fill={effColor} transform={`translate(${offPx}, ${offPx})`} style={textFontStyle}>
+          <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
+            {text}
+          </textPath>
+        </text>
+      )}
+      {effect === 'echo' && (
+        <>
+          <text fill={effColor} opacity={0.26} transform={`translate(${offPx * 2}, ${offPx * 2})`} style={textFontStyle}>
+            <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
+              {text}
+            </textPath>
+          </text>
+          <text fill={effColor} opacity={0.54} transform={`translate(${offPx}, ${offPx})`} style={textFontStyle}>
+            <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
+              {text}
+            </textPath>
+          </text>
+        </>
+      )}
+      {effect === 'glitch' && (
+        <>
+          <text fill="#00f5ff" opacity={0.85} transform={`translate(${-offPx}, ${-offPx * 0.35})`} style={textFontStyle}>
+            <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
+              {text}
+            </textPath>
+          </text>
+          <text fill={effColor} opacity={0.85} transform={`translate(${offPx}, ${offPx * 0.35})`} style={textFontStyle}>
+            <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
+              {text}
+            </textPath>
+          </text>
+        </>
+      )}
       <text
-        fill={hasGrad ? `url(#${gradId})` : style.color ?? '#ffffff'}
-        stroke={strokeW > 0 ? style.textStrokeColor ?? '#09090b' : undefined}
-        strokeWidth={strokeW > 0 ? Math.max(1, strokeW * 1.4) : undefined}
+        fill={effect === 'hollow' || effect === 'splice' ? 'none' : baseFill}
+        stroke={
+          effect === 'hollow' || effect === 'splice'
+            ? outlineCol
+            : strokeW > 0
+              ? style.textStrokeColor ?? '#09090b'
+              : undefined
+        }
+        strokeWidth={
+          effect === 'hollow' || effect === 'splice'
+            ? Math.max(1.5, effThickness * 1.45)
+            : strokeW > 0
+              ? Math.max(1, strokeW * 1.4)
+              : undefined
+        }
         style={{
-          fontFamily: resolveStudioFontCss(style.fontFamily ?? 'sans'),
-          fontSize: `${fs}px`,
-          fontWeight: style.fontWeight ?? 700,
-          fontStyle: style.italic ? 'italic' : 'normal',
-          letterSpacing: style.letterSpacingEm ? `${style.letterSpacingEm}em` : undefined,
-          paintOrder: strokeW > 0 ? 'stroke fill' : undefined,
+          ...textFontStyle,
+          paintOrder: strokeW > 0 || effect === 'hollow' || effect === 'splice' ? 'stroke fill' : undefined,
         }}
       >
         <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
@@ -381,6 +439,150 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
   }
 
   return out;
+}
+
+function StudioRichTextSpan({
+  text,
+  style,
+}: {
+  text: string;
+  style: StudioLayerStyle;
+}) {
+  const effect = style.textEffect ?? 'none';
+  if (effect === 'none') {
+    return <span style={buildTextInnerStyle(style)}>{text}</span>;
+  }
+
+  const thickness = Math.max(1, Math.min(10, style.textEffectThickness ?? 3));
+  const offset = Math.max(1, Math.min(15, style.textEffectOffset ?? 6));
+  const offEm = (offset * 0.015).toFixed(3);
+  const off2Em = (offset * 0.03).toFixed(3);
+  const strokeEm = (thickness * 0.024).toFixed(3);
+  const baseColor = style.color && style.color !== 'transparent' ? style.color : '#ffffff';
+  const secondaryColor =
+    style.textEffectColor ??
+    (effect === 'glitch' ? '#ff006e' : effect === 'splice' ? '#38bdf8' : baseColor);
+
+  const baseInner = buildTextInnerStyle(style);
+
+  if (effect === 'hollow') {
+    const hollowStyle: CSSProperties = {
+      ...baseInner,
+      backgroundImage: undefined,
+      WebkitBackgroundClip: undefined,
+      backgroundClip: undefined,
+      color: 'transparent',
+      WebkitTextFillColor: 'transparent',
+      WebkitTextStroke: `${strokeEm}em ${baseColor}`,
+      paintOrder: 'stroke fill',
+    };
+    return <span style={hollowStyle}>{text}</span>;
+  }
+
+  const ghostBase: CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    pointerEvents: 'none',
+    userSelect: 'none',
+    display: 'inline-block',
+  };
+
+  if (effect === 'splice') {
+    const frontStyle: CSSProperties = {
+      ...baseInner,
+      position: 'relative',
+      zIndex: 2,
+      backgroundImage: undefined,
+      WebkitBackgroundClip: undefined,
+      backgroundClip: undefined,
+      color: 'transparent',
+      WebkitTextFillColor: 'transparent',
+      WebkitTextStroke: `${strokeEm}em ${baseColor}`,
+      paintOrder: 'stroke fill',
+      textShadow: undefined,
+    };
+    return (
+      <span className="relative inline-block w-full">
+        <span
+          aria-hidden="true"
+          style={{
+            ...ghostBase,
+            zIndex: 1,
+            color: secondaryColor,
+            transform: `translate(${offEm}em, ${offEm}em)`,
+          }}
+        >
+          {text}
+        </span>
+        <span style={frontStyle}>{text}</span>
+      </span>
+    );
+  }
+
+  if (effect === 'echo') {
+    return (
+      <span className="relative inline-block w-full">
+        <span
+          aria-hidden="true"
+          style={{
+            ...ghostBase,
+            zIndex: 1,
+            color: secondaryColor,
+            opacity: 0.26,
+            transform: `translate(${off2Em}em, ${off2Em}em)`,
+          }}
+        >
+          {text}
+        </span>
+        <span
+          aria-hidden="true"
+          style={{
+            ...ghostBase,
+            zIndex: 2,
+            color: secondaryColor,
+            opacity: 0.54,
+            transform: `translate(${offEm}em, ${offEm}em)`,
+          }}
+        >
+          {text}
+        </span>
+        <span style={{ ...baseInner, position: 'relative', zIndex: 3 }}>{text}</span>
+      </span>
+    );
+  }
+
+  // glitch
+  const yGlitch = (offset * 0.006).toFixed(3);
+  return (
+    <span className="relative inline-block w-full">
+      <span
+        aria-hidden="true"
+        style={{
+          ...ghostBase,
+          zIndex: 1,
+          color: '#00f5ff',
+          opacity: 0.88,
+          transform: `translate(-${offEm}em, -${yGlitch}em)`,
+        }}
+      >
+        {text}
+      </span>
+      <span
+        aria-hidden="true"
+        style={{
+          ...ghostBase,
+          zIndex: 2,
+          color: secondaryColor,
+          opacity: 0.88,
+          transform: `translate(${offEm}em, ${yGlitch}em)`,
+        }}
+      >
+        {text}
+      </span>
+      <span style={{ ...baseInner, position: 'relative', zIndex: 3 }}>{text}</span>
+    </span>
+  );
 }
 
 // ─── Procedural Offline Texture Overlay ──────────────────────────────────────
@@ -770,7 +972,6 @@ function sanitizeSvgColor(value: string | undefined, fallback: string): string {
 function StudioGraphicLayer({ layer }: { layer: StudioLayer }) {
   const item = getStudioGraphicById(layer.graphicId);
   const gradId = useMemo(() => `sg-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
-  if (!item) return null;
 
   const fillMode = layer.style.graphicFillMode ?? 'solid';
   const primaryColor = sanitizeSvgColor(layer.style.color, '#fbbf24');
@@ -781,21 +982,25 @@ function StudioGraphicLayer({ layer }: { layer: StudioLayer }) {
     0.5,
     Math.min(24, Number.isFinite(layer.style.graphicStrokeWidth) ? Number(layer.style.graphicStrokeWidth) : 3)
   );
+  const itemSvg = item?.svg ?? '';
 
   const svgMarkup = useMemo(() => {
+    if (!itemSvg) return '';
     if (fillMode === 'gradient') {
-      return item.svg.replace(/currentColor/g, `url(#${gradId})`);
+      return itemSvg.replace(/currentColor/g, `url(#${gradId})`);
     }
     if (fillMode === 'outline') {
-      return item.svg
+      return itemSvg
         .replace(/fill="currentColor"/g, `fill="none" stroke="${primaryColor}" stroke-width="${safeStrokeWidth}"`)
         .replace(/stroke="currentColor"/g, `stroke="${primaryColor}"`);
     }
-    return item.svg.replace(/currentColor/g, primaryColor);
-  }, [item.svg, fillMode, gradId, primaryColor, safeStrokeWidth]);
+    return itemSvg.replace(/currentColor/g, primaryColor);
+  }, [itemSvg, fillMode, gradId, primaryColor, safeStrokeWidth]);
+
+  if (!item) return null;
 
   const glow = layer.style.textGlowSize && layer.style.textGlowSize > 0
-    ? `drop-shadow(0 0 ${layer.style.textGlowSize}px ${layer.style.textGlowColor ?? primaryColor})`
+    ? `drop-shadow(0 0 ${layer.style.textGlowSize}px ${sanitizeSvgColor(layer.style.textGlowColor, primaryColor)})`
     : layer.style.boxShadow
       ? 'drop-shadow(0 10px 24px rgba(0,0,0,0.45))'
       : undefined;
@@ -1741,7 +1946,7 @@ export function StudioArtCanvas({
                       <StudioCurvedText layer={layer} isVertical={isVertical} />
                     ) : (
                       <div>
-                        <span style={buildTextInnerStyle(layer.style)}>{layer.text ?? ''}</span>
+                        <StudioRichTextSpan text={layer.text ?? ''} style={layer.style} />
                       </div>
                     )}
                   </div>

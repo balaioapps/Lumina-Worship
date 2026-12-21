@@ -8,6 +8,7 @@ import {
   Italic,
   Minus,
   Plus,
+  Sparkles,
   Strikethrough,
   Underline,
 } from 'lucide-react';
@@ -17,12 +18,14 @@ import {
   type StudioFontCategory,
 } from '../../data/studioFonts';
 import { IMAGE_MASK_OPTIONS } from '../../lib/studioFormats';
-import type {
-  StudioArt,
-  StudioFontFamily,
-  StudioImageMask,
-  StudioLayer,
-  StudioLayerStyle,
+import {
+  STUDIO_TEXT_EFFECT_LABELS,
+  type StudioArt,
+  type StudioFontFamily,
+  type StudioImageMask,
+  type StudioLayer,
+  type StudioLayerStyle,
+  type StudioTextEffect,
 } from '../../types/studio';
 import { CanvaColorGrid, CanvaColorPopover } from './CanvaColorPopover';
 
@@ -40,11 +43,13 @@ export function StudioFormatToolbar({
   onUpdateLayer,
 }: StudioFormatToolbarProps) {
   const [highlightOpen, setHighlightOpen] = useState(false);
+  const [effectsOpen, setEffectsOpen] = useState(false);
   const [spacingOpen, setSpacingOpen] = useState(false);
   const [opacityOpen, setOpacityOpen] = useState(false);
   const [gradOpen, setGradOpen] = useState(false);
 
   const highlightRef = useRef<HTMLDivElement>(null);
+  const effectsRef = useRef<HTMLDivElement>(null);
   const spacingRef = useRef<HTMLDivElement>(null);
   const opacityRef = useRef<HTMLDivElement>(null);
   const gradRef = useRef<HTMLDivElement>(null);
@@ -53,6 +58,9 @@ export function StudioFormatToolbar({
     const onDown = (e: PointerEvent) => {
       if (highlightRef.current && !highlightRef.current.contains(e.target as Node)) {
         setHighlightOpen(false);
+      }
+      if (effectsRef.current && !effectsRef.current.contains(e.target as Node)) {
+        setEffectsOpen(false);
       }
       if (spacingRef.current && !spacingRef.current.contains(e.target as Node)) {
         setSpacingOpen(false);
@@ -67,6 +75,7 @@ export function StudioFormatToolbar({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setHighlightOpen(false);
+        setEffectsOpen(false);
         setSpacingOpen(false);
         setOpacityOpen(false);
         setGradOpen(false);
@@ -422,6 +431,162 @@ export function StudioFormatToolbar({
               </div>
             )}
           </div>
+
+          {/* Canva Text Effects popover (Vazado, Emenda, Eco, Glitch) */}
+          {layer.kind === 'text' && (
+            <div ref={effectsRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setEffectsOpen((v) => !v)}
+                title="Efeitos de texto (Vazado, Emenda, Eco, Glitch)"
+                className={`flex h-7 items-center gap-1 rounded border px-2 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                  (st.textEffect && st.textEffect !== 'none') || effectsOpen
+                    ? 'border-blue-500 bg-blue-600/15 text-blue-500'
+                    : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                <Sparkles className="h-3 w-3" />
+                <span>
+                  {st.textEffect && st.textEffect !== 'none'
+                    ? STUDIO_TEXT_EFFECT_LABELS[st.textEffect]
+                    : 'Efeitos'}
+                </span>
+              </button>
+
+              {effectsOpen && (
+                <div className="absolute left-0 top-full z-50 mt-1.5 w-[248px] space-y-2.5 rounded-lg border border-studio-border bg-studio-surface p-2.5 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+                      Efeitos de Texto
+                    </span>
+                    {st.textEffect && st.textEffect !== 'none' && (
+                      <button
+                        type="button"
+                        onClick={() => patchStyle({ textEffect: 'none' })}
+                        className="text-[10px] font-medium text-rose-500 hover:underline"
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-1">
+                    {(['none', 'hollow', 'splice', 'echo', 'glitch'] as StudioTextEffect[]).map((eff) => {
+                      const active = (st.textEffect ?? 'none') === eff;
+                      return (
+                        <button
+                          key={eff}
+                          type="button"
+                          onClick={() =>
+                            patchStyle({
+                              textEffect: eff,
+                              textEffectThickness: st.textEffectThickness ?? 3,
+                              textEffectOffset: st.textEffectOffset ?? 6,
+                              textEffectColor:
+                                eff === 'glitch'
+                                  ? '#ff006e'
+                                  : eff === 'splice'
+                                    ? st.textEffectColor ?? art.accentColor ?? '#38bdf8'
+                                    : st.textEffectColor ?? st.color ?? '#fbbf24',
+                            })
+                          }
+                          className={`flex flex-col items-center justify-center rounded-md border py-1.5 transition-colors ${
+                            active
+                              ? 'border-blue-500 bg-blue-600/15 text-blue-500'
+                              : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                          }`}
+                        >
+                          <span
+                            className="text-sm font-black leading-none"
+                            style={
+                              eff === 'hollow'
+                                ? {
+                                    color: 'transparent',
+                                    WebkitTextStroke: '1.2px currentColor',
+                                  }
+                                : eff === 'splice'
+                                  ? {
+                                      color: 'transparent',
+                                      WebkitTextStroke: '1.1px currentColor',
+                                      textShadow: '2px 2px 0 #38bdf8',
+                                    }
+                                  : eff === 'echo'
+                                    ? {
+                                        textShadow: '2px 2px 0 rgba(59,130,246,0.55), 4px 4px 0 rgba(59,130,246,0.28)',
+                                      }
+                                    : eff === 'glitch'
+                                      ? {
+                                          textShadow: '-1.5px 0 0 #00f5ff, 1.5px 0 0 #ff006e',
+                                        }
+                                      : undefined
+                            }
+                          >
+                            Ag
+                          </span>
+                          <span className="mt-1 text-[9px] font-medium leading-none">
+                            {STUDIO_TEXT_EFFECT_LABELS[eff]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {st.textEffect && st.textEffect !== 'none' && (
+                    <div className="space-y-2 border-t border-studio-border-subtle pt-2">
+                      {(st.textEffect === 'hollow' || st.textEffect === 'splice') && (
+                        <div>
+                          <div className="mb-0.5 flex justify-between text-[10px] text-studio-muted">
+                            <span>Espessura</span>
+                            <span className="tabular-nums">{st.textEffectThickness ?? 3}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={1}
+                            max={10}
+                            step={0.5}
+                            value={st.textEffectThickness ?? 3}
+                            onChange={(e) => patchStyle({ textEffectThickness: Number(e.target.value) })}
+                            className="w-full accent-blue-500"
+                          />
+                        </div>
+                      )}
+
+                      {st.textEffect !== 'hollow' && (
+                        <div>
+                          <div className="mb-0.5 flex justify-between text-[10px] text-studio-muted">
+                            <span>Deslocamento</span>
+                            <span className="tabular-nums">{st.textEffectOffset ?? 6}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={1}
+                            max={15}
+                            step={1}
+                            value={st.textEffectOffset ?? 6}
+                            onChange={(e) => patchStyle({ textEffectOffset: Number(e.target.value) })}
+                            className="w-full accent-blue-500"
+                          />
+                        </div>
+                      )}
+
+                      {st.textEffect !== 'hollow' && (
+                        <div>
+                          <div className="mb-1 text-[10px] text-studio-muted">
+                            {st.textEffect === 'glitch' ? 'Cor secundária do Glitch' : 'Cor do efeito'}
+                          </div>
+                          <CanvaColorGrid
+                            value={st.textEffectColor ?? (st.textEffect === 'glitch' ? '#ff006e' : art.accentColor)}
+                            onChange={(hex) => patchStyle({ textEffectColor: hex })}
+                            documentColors={documentColors}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 

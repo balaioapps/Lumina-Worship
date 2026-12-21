@@ -29,7 +29,9 @@ import {
   Folder,
   FolderPlus,
   Grid3x3,
+  GripVertical,
   Group,
+  Keyboard,
   Layers,
   LayoutTemplate,
   Lock,
@@ -54,6 +56,7 @@ import {
   Undo2,
   Ungroup,
   Unlock,
+  Wand2,
   X,
 } from 'lucide-react';
 import type { StudioFontPairing, StudioTextStylePreset } from '../../data/studioFonts';
@@ -94,10 +97,21 @@ import {
   addArtPage,
   deleteArtPage,
   duplicateArtPage,
+  getArtPages,
   moveArtPage,
   selectArtPage,
   syncActivePage,
 } from '../../lib/studioPages';
+import {
+  SHUFFLE_VARIANT_LABELS,
+  applyDesignStyleToArt,
+  type StudioDesignStyle,
+} from '../../data/studioDesignStyles';
+import {
+  instantiateTextComboLayers,
+  type StudioTextCombo,
+} from '../../data/studioTextCombos';
+import { magicResizeArt } from '../../lib/studioMagicResize';
 import {
   discardArtDraft,
   discardPlaylistDraft,
@@ -142,7 +156,9 @@ import { StudioFormatToolbar } from './StudioFormatToolbar';
 import { StudioGalleryPanel } from './StudioGalleryPanel';
 import type { StudioBackgroundAsset } from '../../data/studioAssetPack';
 import { StudioInspector } from './StudioInspector';
+import { StudioMagicResizeModal } from './StudioMagicResizeModal';
 import { StudioRulersOverlay } from './StudioRulersOverlay';
+import { StudioStylesPanel } from './StudioStylesPanel';
 
 interface StudioWorkspaceProps {
   catalog: StudioCatalogState;
@@ -159,7 +175,7 @@ interface StudioWorkspaceProps {
   onBackToLumina?: () => void;
 }
 
-type LeftTab = 'templates' | 'arts' | 'backgrounds' | 'text' | 'elements' | 'brand' | 'layers';
+type LeftTab = 'templates' | 'styles' | 'arts' | 'backgrounds' | 'text' | 'elements' | 'brand' | 'layers';
 
 export function StudioWorkspace({
   catalog,
@@ -264,11 +280,18 @@ export function StudioWorkspace({
   const [loopPreviewPlaying, setLoopPreviewPlaying] = useState(true);
   const [loopElapsedMs, setLoopElapsedMs] = useState(0);
 
-  // Inline double-click editing, rotation feedback, format converter dropdown & right-click context menu
+  // Inline double-click editing, rotation feedback, Magic Resize, drag layers & right-click menu
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [rotatingAngle, setRotatingAngle] = useState<number | null>(null);
-  const [convertMenuOpen, setConvertMenuOpen] = useState(false);
-  const convertMenuRef = useRef<HTMLDivElement | null>(null);
+  const [magicResizeOpen, setMagicResizeOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [draggingLayerId, setDraggingLayerId] = useState<string | null>(null);
+  const [layerDropTarget, setLayerDropTarget] = useState<{
+    id: string;
+    pos: 'before' | 'after';
+  } | null>(null);
+  const [renamingLayerId, setRenamingLayerId] = useState<string | null>(null);
+  const [renamingLayerName, setRenamingLayerName] = useState('');
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -537,6 +560,139 @@ export function StudioWorkspace({
         return;
       }
 
+      if (section === 'arts' && activeArt && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        const unlocked = activeArt.layers.filter((l) => selectedLayerIds.includes(l.id) && !l.locked);
+        if (unlocked.length === 0) return;
+        const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+        const now = Date.now();
+        const groupMap = new Map<string, string>();
+        const clones = unlocked.map((l, idx) => {
+          let nextGroup = l.groupId;
+          if (l.groupId) {
+            if (!groupMap.has(l.groupId)) {
+              groupMap.set(l.groupId, `grp-${now.toString(36)}-${idx}`);
+            }
+            nextGroup = groupMap.get(l.groupId);
+          }
+          return {
+            ...JSON.parse(JSON.stringify(l)),
+            id: `ly-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+            name: `${l.name} (cópia)`,
+            groupId: nextGroup,
+            x: Math.min(92, Number((l.x + 2.5).toFixed(1))),
+            y: Math.min(92, Number((l.y + 2.5).toFixed(1))),
+            zIndex: maxZ + idx + 1,
+          } as StudioLayer;
+        });
+        updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, ...clones] }));
+        setSelection(clones.map((c) => c.id));
+        setEditMode('free');
+        flash(clones.length === 1 ? 'Camada duplicada (Ctrl+D).' : `${clones.length} camadas duplicadas.`);
+        return;
+      }
+
+      // Canva single-key quick insert shortcuts (T = Texto, R = Retângulo, C = Círculo, L = Linha, ? = Atalhos)
+      if (
+        section === 'arts' &&
+        activeArt &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !editingLayerId &&
+        !exportModalOpen &&
+        !magicResizeOpen &&
+        !saveTplModal.open &&
+        !fullscreenPreview
+      ) {
+        const lower = e.key.toLowerCase();
+        if (e.key === '?') {
+          e.preventDefault();
+          setShortcutsOpen((v) => !v);
+          return;
+        }
+        if (lower === 't' || lower === 'r' || lower === 'c' || lower === 'l') {
+          e.preventDefault();
+          const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+          let created: StudioLayer;
+          if (lower === 't') {
+            created = createDefaultLayer('text', activeArt.format, maxZ + 1);
+            created.text = 'Seu texto aqui';
+          } else if (lower === 'r') {
+            const base = createDefaultLayer('shape', activeArt.format, maxZ + 1);
+            created = {
+              ...base,
+              name: 'Retângulo',
+              width: 36,
+              height: 22,
+              x: 32,
+              y: 39,
+              style: {
+                ...base.style,
+                shapeVariant: 'rect',
+                bgColor: activeArt.accentColor || '#3b82f6',
+                bgOpacity: 0.9,
+                borderRadius: 16,
+                borderWidth: 0,
+              },
+            };
+          } else if (lower === 'c') {
+            const base = createDefaultLayer('shape', activeArt.format, maxZ + 1);
+            const meta = getStudioFormatMeta(activeArt.format);
+            const w = 26;
+            const h = Number(Math.min(52, Math.max(14, w * meta.ratio)).toFixed(1));
+            created = {
+              ...base,
+              name: 'Círculo',
+              width: w,
+              height: h,
+              x: Number(((100 - w) / 2).toFixed(1)),
+              y: Number(((100 - h) / 2).toFixed(1)),
+              style: {
+                ...base.style,
+                shapeVariant: 'circle',
+                bgColor: activeArt.accentColor || '#3b82f6',
+                bgOpacity: 0.9,
+                borderWidth: 0,
+              },
+            };
+          } else {
+            const base = createDefaultLayer('shape', activeArt.format, maxZ + 1);
+            created = {
+              ...base,
+              name: 'Linha divisória',
+              width: 56,
+              height: 1.2,
+              x: 22,
+              y: 49.4,
+              style: {
+                ...base.style,
+                shapeVariant: 'line',
+                bgColor: activeArt.accentColor || '#ffffff',
+                bgOpacity: 1,
+                borderWidth: 0,
+              },
+            };
+          }
+          updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, created] }));
+          setSelection([created.id]);
+          setEditMode('free');
+          if (lower === 't') {
+            setEditingLayerId(created.id);
+          }
+          flash(
+            lower === 't'
+              ? 'Texto inserido (atalho T).'
+              : lower === 'r'
+                ? 'Retângulo inserido (atalho R).'
+                : lower === 'c'
+                  ? 'Círculo inserido (atalho C).'
+                  : 'Linha inserida (atalho L).'
+          );
+          return;
+        }
+      }
+
       if (section === 'arts' && editMode === 'free' && selectedUnlockedLayers.length > 0) {
         const step = e.shiftKey ? 2 : 0.5;
         const idSet = new Set(selectedUnlockedLayers.map((l) => l.id));
@@ -599,10 +755,14 @@ export function StudioWorkspace({
     canvasZoom,
     clearSelection,
     editMode,
+    editingLayerId,
+    exportModalOpen,
     flash,
     fullscreenPreview,
     handleRedo,
     handleUndo,
+    magicResizeOpen,
+    saveTplModal.open,
     section,
     selectedLayerIds,
     selectedUnlockedLayers,
@@ -854,15 +1014,65 @@ export function StudioWorkspace({
     }
 
     if (layer.locked) return;
-    const movedIds =
+    const baseMovedIds =
       mode === 'resize'
         ? [layer.id]
         : activeArt.layers
             .filter((l) => nextSelectedIds.includes(l.id) && !l.locked)
             .map((l) => l.id);
+
+    // Canva-style Alt + Drag: immediately spawn a clone and drag the duplicate
+    if (mode === 'move' && e.altKey && baseMovedIds.length > 0) {
+      const preCloneSnapshot = activeArt;
+      const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+      const now = Date.now();
+      const groupMap = new Map<string, string>();
+      const sourceLayers = activeArt.layers.filter((l) => baseMovedIds.includes(l.id));
+      const clones: StudioLayer[] = sourceLayers.map((src, idx) => {
+        let nextGroup = src.groupId;
+        if (src.groupId) {
+          if (!groupMap.has(src.groupId)) {
+            groupMap.set(src.groupId, `grp-${now.toString(36)}-${idx}`);
+          }
+          nextGroup = groupMap.get(src.groupId);
+        }
+        return {
+          ...JSON.parse(JSON.stringify(src)),
+          id: `ly-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+          name: `${src.name} (cópia)`,
+          groupId: nextGroup,
+          zIndex: maxZ + idx + 1,
+        } as StudioLayer;
+      });
+      const clonedIds = clones.map((c) => c.id);
+      const primaryIdx = Math.max(0, sourceLayers.findIndex((s) => s.id === layer.id));
+      const primaryClone = clones[primaryIdx] ?? clones[0];
+      const origLayers: Record<string, { x: number; y: number; width: number; height: number }> = {};
+      for (const c of clones) {
+        origLayers[c.id] = { x: c.x, y: c.y, width: c.width, height: c.height };
+      }
+      updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, ...clones] }), false);
+      setSelection(clonedIds);
+      flash(clones.length === 1 ? 'Cópia criada com Alt + Arrastar.' : `${clones.length} cópias criadas com Alt + Arrastar.`);
+      dragRef.current = {
+        mode: 'move',
+        layerId: primaryClone.id,
+        movedIds: clonedIds,
+        origLayers,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: primaryClone.x,
+        origY: primaryClone.y,
+        origW: primaryClone.width,
+        origH: primaryClone.height,
+        snapshot: preCloneSnapshot,
+      };
+      return;
+    }
+
     const origLayers: Record<string, { x: number; y: number; width: number; height: number }> = {};
     for (const l of activeArt.layers) {
-      if (movedIds.includes(l.id)) {
+      if (baseMovedIds.includes(l.id)) {
         origLayers[l.id] = { x: l.x, y: l.y, width: l.width, height: l.height };
       }
     }
@@ -870,7 +1080,7 @@ export function StudioWorkspace({
       mode,
       handle,
       layerId: layer.id,
-      movedIds,
+      movedIds: baseMovedIds,
       origLayers,
       startX: e.clientX,
       startY: e.clientY,
@@ -977,17 +1187,14 @@ export function StudioWorkspace({
   };
 
   useEffect(() => {
-    if (!contextMenu && !convertMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
+    if (!contextMenu && !shortcutsOpen) return;
+    const onDown = () => {
       if (contextMenu) setContextMenu(null);
-      if (convertMenuOpen && convertMenuRef.current && !convertMenuRef.current.contains(e.target as Node)) {
-        setConvertMenuOpen(false);
-      }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setContextMenu(null);
-        setConvertMenuOpen(false);
+        setShortcutsOpen(false);
       }
     };
     window.addEventListener('mousedown', onDown);
@@ -996,7 +1203,7 @@ export function StudioWorkspace({
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [contextMenu, convertMenuOpen]);
+  }, [contextMenu, shortcutsOpen]);
 
   const startMarquee = (e: React.PointerEvent) => {
     if (editMode !== 'free' || !activeArt || spaceHeld) return;
@@ -1322,6 +1529,100 @@ export function StudioWorkspace({
     setSelection([layer.id]);
     setEditMode('free');
     flash(`Imagem "${asset.name}" inserida como camada.`);
+  };
+
+  const handleAddTextCombo = (combo: StudioTextCombo) => {
+    if (!activeArt) {
+      flash('Crie ou escolha uma arte primeiro.');
+      return;
+    }
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const created = instantiateTextComboLayers(combo, activeArt.format, maxZ);
+    updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, ...created] }));
+    setSelection(created.map((c) => c.id));
+    setEditMode('free');
+    flash(`Combinação "${combo.name}" adicionada (duplo clique para editar).`);
+  };
+
+  const handleApplyDesignStyle = (
+    style: StudioDesignStyle,
+    opts: { mode: 'combined' | 'colors' | 'fonts'; shuffleStep: number; applyAllPages: boolean }
+  ) => {
+    if (!activeArt) {
+      flash('Crie ou escolha uma arte primeiro.');
+      return;
+    }
+    updateActiveArt((prev) => applyDesignStyleToArt(prev, style, opts));
+    const variantLabel = SHUFFLE_VARIANT_LABELS[((opts.shuffleStep % 4) + 4) % 4];
+    flash(
+      opts.mode === 'fonts'
+        ? `Fontes "${style.name}" aplicadas.`
+        : `Estilo "${style.name}" · ${variantLabel}${opts.applyAllPages ? ' (todas as páginas)' : ''}.`
+    );
+  };
+
+  const handleMagicConvertInPlace = (targetFormat: StudioFormat) => {
+    if (!activeArt) return;
+    updateActiveArt((prev) => magicResizeArt(prev, targetFormat, { inPlace: true }));
+    setFormat(targetFormat);
+    clearSelection();
+    flash(`Arte convertida para ${getStudioFormatMeta(targetFormat).label}.`);
+  };
+
+  const handleMagicCreateCopies = (targetFormats: StudioFormat[]) => {
+    if (!activeArt || targetFormats.length === 0) return;
+    const now = Date.now();
+    const newRecords: StudioArtRecord[] = targetFormats.map((fmt) => {
+      const resized = magicResizeArt(activeArt, fmt, { inPlace: false });
+      return {
+        id: resized.id,
+        draft: resized,
+        published: null,
+        publishedAt: null,
+        updatedAt: now,
+      };
+    });
+    onChangeCatalog({
+      ...catalog,
+      arts: [...newRecords, ...catalog.arts],
+    });
+    const first = newRecords[0];
+    setFormat(first.draft.format);
+    setSelectedArtId(first.id);
+    clearSelection();
+    setHistoryPast([]);
+    setHistoryFuture([]);
+    flash(
+      newRecords.length === 1
+        ? `Cópia mágica criada em ${getStudioFormatMeta(first.draft.format).label}.`
+        : `${newRecords.length} versões criadas pelo Redimensionamento Mágico.`
+    );
+  };
+
+  const handleReorderLayers = (
+    sourceId: string,
+    targetId: string,
+    position: 'before' | 'after'
+  ) => {
+    if (!activeArt || sourceId === targetId) return;
+    updateActiveArt((prev) => {
+      // Visual list displays highest zIndex first (descending)
+      const desc = [...prev.layers].sort((a, b) => b.zIndex - a.zIndex);
+      const fromIdx = desc.findIndex((l) => l.id === sourceId);
+      if (fromIdx === -1) return prev;
+      const [moved] = desc.splice(fromIdx, 1);
+      const toIdx = desc.findIndex((l) => l.id === targetId);
+      if (toIdx === -1) return prev;
+      const insertAt = position === 'before' ? toIdx : toIdx + 1;
+      desc.splice(insertAt, 0, moved);
+      const total = desc.length;
+      const zMap = new Map<string, number>();
+      desc.forEach((l, i) => zMap.set(l.id, total - i));
+      return {
+        ...prev,
+        layers: prev.layers.map((l) => ({ ...l, zIndex: zMap.get(l.id) ?? l.zIndex })),
+      };
+    });
   };
 
   const handleUpdateBackground = (patch: Partial<StudioBackground>) => {
@@ -2118,47 +2419,15 @@ export function StudioWorkspace({
                 <BookmarkPlus className="h-3.5 w-3.5 text-blue-500" />
                 Salvar modelo
               </button>
-              <div ref={convertMenuRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setConvertMenuOpen((v) => !v)}
-                  title="Criar cópia adaptada em outro formato (4:5, 1:1, 9:16 ou 16:9)"
-                  className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
-                >
-                  <ArrowLeftRight className="h-3.5 w-3.5 text-blue-500" />
-                  Adaptar formato
-                  <ChevronDown className="h-3 w-3 opacity-70" />
-                </button>
-                {convertMenuOpen && (
-                  <div className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-studio-border bg-studio-panel p-1.5 shadow-2xl">
-                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-studio-muted">
-                      Duplicar e adaptar para
-                    </div>
-                    {STUDIO_FORMAT_ORDER.filter((f) => f !== activeArtRecord.draft.format).map((targetFmt) => {
-                      const meta = getStudioFormatMeta(targetFmt);
-                      return (
-                        <button
-                          key={targetFmt}
-                          type="button"
-                          onClick={() => {
-                            setConvertMenuOpen(false);
-                            handleDuplicateArt(activeArtRecord, targetFmt);
-                          }}
-                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-studio-elevated"
-                        >
-                          <div>
-                            <div className="text-xs font-semibold text-studio-text">{meta.label}</div>
-                            <div className="text-[10px] text-studio-muted">{meta.channelHint}</div>
-                          </div>
-                          <span className="font-mono text-[10px] text-studio-muted tabular-nums">
-                            {meta.width}×{meta.height}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => setMagicResizeOpen(true)}
+                title="Redimensionamento Mágico para Feed 4:5, 1:1, Story 9:16 e Telão 16:9"
+                className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 text-blue-500" />
+                Redimensionar
+              </button>
               <button
                 type="button"
                 onClick={() => setExportModalOpen(true)}
@@ -2322,14 +2591,15 @@ export function StudioWorkspace({
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Left Rail */}
           <aside className="flex w-80 shrink-0 flex-col border-r border-studio-border bg-studio-panel">
-            <div className="grid grid-cols-7 gap-0.5 border-b border-studio-border p-1">
+            <div className="grid grid-cols-4 gap-0.5 border-b border-studio-border p-1">
               {(
                 [
                   { id: 'templates', label: 'Modelos', icon: LayoutTemplate },
-                  { id: 'arts', label: 'Artes', icon: Sparkles },
+                  { id: 'styles', label: 'Estilos', icon: Wand2 },
                   { id: 'backgrounds', label: 'Fundos', icon: Palette },
                   { id: 'text', label: 'Texto', icon: Type },
                   { id: 'elements', label: 'Vetores', icon: Shapes },
+                  { id: 'arts', label: 'Artes', icon: Sparkles },
                   { id: 'brand', label: 'Marca', icon: Paintbrush },
                   { id: 'layers', label: 'Camadas', icon: Layers },
                 ] as const
@@ -2338,7 +2608,7 @@ export function StudioWorkspace({
                   key={id}
                   type="button"
                   onClick={() => setLeftTab(id)}
-                  className={`flex flex-col items-center gap-0.5 rounded px-0.5 py-1.5 text-[9px] font-medium transition-colors ${
+                  className={`flex flex-col items-center gap-0.5 rounded px-1 py-1.5 text-[10px] font-medium whitespace-nowrap transition-colors ${
                     leftTab === id
                       ? 'bg-studio-surface text-blue-500'
                       : 'text-studio-muted hover:text-studio-text'
@@ -2367,6 +2637,7 @@ export function StudioWorkspace({
                   onApplyTextStyle={handleApplyTextStyle}
                   onApplyFont={handleApplyFont}
                   onApplyFontPairing={handleApplyFontPairing}
+                  onAddTextCombo={handleAddTextCombo}
                   onAddBlock={handleAddBlock}
                   onAddGraphic={handleAddGraphic}
                   onAddAssetLayer={handleAddAssetLayer}
@@ -2374,6 +2645,13 @@ export function StudioWorkspace({
                   userTemplates={userTemplates}
                   onCreateFromUserTemplate={handleCreateFromUserTemplate}
                   onDeleteUserTemplate={handleDeleteUserTemplate}
+                />
+              )}
+
+              {leftTab === 'styles' && (
+                <StudioStylesPanel
+                  pageCount={activeArt ? getArtPages(activeArt).length : 1}
+                  onApplyStyle={handleApplyDesignStyle}
                 />
               )}
 
@@ -2664,13 +2942,51 @@ export function StudioWorkspace({
 
               {leftTab === 'layers' && activeArt && (
                 <div className="space-y-1.5">
+                  <p className="text-[10px] text-studio-muted">
+                    Arraste para reordenar · Duplo clique no nome para renomear.
+                  </p>
                   {[...activeArt.layers]
                     .sort((a, b) => b.zIndex - a.zIndex)
                     .map((ly) => {
                       const sel = selectedLayerIds.includes(ly.id) || ly.id === selectedLayerId;
+                      const isDragging = draggingLayerId === ly.id;
+                      const dropBefore =
+                        layerDropTarget?.id === ly.id && layerDropTarget.pos === 'before';
+                      const dropAfter =
+                        layerDropTarget?.id === ly.id && layerDropTarget.pos === 'after';
                       return (
                         <div
                           key={ly.id}
+                          draggable={renamingLayerId !== ly.id}
+                          onDragStart={(e) => {
+                            setDraggingLayerId(ly.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', ly.id);
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            if (!draggingLayerId || draggingLayerId === ly.id) return;
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const pos =
+                              e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                            setLayerDropTarget({ id: ly.id, pos });
+                          }}
+                          onDragLeave={() => {
+                            setLayerDropTarget((prev) => (prev?.id === ly.id ? null : prev));
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const srcId = draggingLayerId ?? e.dataTransfer.getData('text/plain');
+                            if (srcId && srcId !== ly.id && layerDropTarget) {
+                              handleReorderLayers(srcId, ly.id, layerDropTarget.pos);
+                            }
+                            setDraggingLayerId(null);
+                            setLayerDropTarget(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingLayerId(null);
+                            setLayerDropTarget(null);
+                          }}
                           onClick={(e) => {
                             const gids = expandWithGroup(activeArt, ly.id);
                             if (e.shiftKey) {
@@ -2684,12 +3000,26 @@ export function StudioWorkspace({
                             }
                             setEditMode('free');
                           }}
-                          className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs ${
+                          className={`relative flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs transition-opacity ${
+                            isDragging ? 'opacity-45' : ''
+                          } ${
                             sel
                               ? 'border-blue-500 bg-blue-600/10 text-studio-text'
                               : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500/40'
                           }`}
                         >
+                          {dropBefore && (
+                            <div className="pointer-events-none absolute -top-1 left-1 right-1 h-0.5 rounded-full bg-blue-500" />
+                          )}
+                          {dropAfter && (
+                            <div className="pointer-events-none absolute -bottom-1 left-1 right-1 h-0.5 rounded-full bg-blue-500" />
+                          )}
+                          <span
+                            title="Arrastar para reordenar"
+                            className="cursor-grab text-studio-muted/70 hover:text-studio-text active:cursor-grabbing"
+                          >
+                            <GripVertical className="h-3.5 w-3.5" />
+                          </span>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -2697,10 +3027,50 @@ export function StudioWorkspace({
                               updateLayer(ly.id, (p) => ({ ...p, visible: !p.visible }));
                             }}
                             className="text-studio-muted hover:text-studio-text"
+                            title={ly.visible ? 'Ocultar camada' : 'Mostrar camada'}
                           >
                             {ly.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                           </button>
-                          <span className="min-w-0 flex-1 truncate">{ly.name}</span>
+                          {renamingLayerId === ly.id ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              value={renamingLayerName}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => setRenamingLayerName(e.target.value)}
+                              onBlur={() => {
+                                const trimmed = renamingLayerName.trim();
+                                if (trimmed && trimmed !== ly.name) {
+                                  updateLayer(ly.id, (p) => ({ ...p, name: trimmed }));
+                                }
+                                setRenamingLayerId(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const trimmed = renamingLayerName.trim();
+                                  if (trimmed && trimmed !== ly.name) {
+                                    updateLayer(ly.id, (p) => ({ ...p, name: trimmed }));
+                                  }
+                                  setRenamingLayerId(null);
+                                } else if (e.key === 'Escape') {
+                                  setRenamingLayerId(null);
+                                }
+                              }}
+                              className="min-w-0 flex-1 rounded border border-blue-500 bg-studio-bg px-1.5 py-0.5 text-xs text-studio-text outline-none"
+                            />
+                          ) : (
+                            <span
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                setRenamingLayerId(ly.id);
+                                setRenamingLayerName(ly.name);
+                              }}
+                              title="Duplo clique para renomear"
+                              className="min-w-0 flex-1 truncate"
+                            >
+                              {ly.name}
+                            </span>
+                          )}
                           {ly.groupId && (
                             <span title="Camada agrupada" className="shrink-0 text-blue-500">
                               <Group className="h-3 w-3" />
@@ -2713,6 +3083,7 @@ export function StudioWorkspace({
                               updateLayer(ly.id, (p) => ({ ...p, locked: !p.locked }));
                             }}
                             className="text-studio-muted hover:text-studio-text"
+                            title={ly.locked ? 'Desbloquear' : 'Bloquear'}
                           >
                             {ly.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3 opacity-40" />}
                           </button>
@@ -2723,6 +3094,7 @@ export function StudioWorkspace({
                               handleMoveLayerZ(ly.id, 'up');
                             }}
                             className="text-studio-muted hover:text-studio-text"
+                            title="Trazer para frente"
                           >
                             <ArrowUp className="h-3 w-3" />
                           </button>
@@ -2733,6 +3105,7 @@ export function StudioWorkspace({
                               handleMoveLayerZ(ly.id, 'down');
                             }}
                             className="text-studio-muted hover:text-studio-text"
+                            title="Enviar para trás"
                           >
                             <ArrowDown className="h-3 w-3" />
                           </button>
@@ -3357,12 +3730,63 @@ export function StudioWorkspace({
                   <span>{activeArt.defaultDurationSec}s no loop</span>
                   {editMode === 'free' && (
                     <span className="hidden lg:inline">
-                      · Shift+Clique seleciona vários · Ctrl+G agrupa · Alt desativa ímã · Ctrl+Scroll amplia
+                      · T Texto · R/C/L Formas · Alt+Arrastar duplica · Ctrl+G agrupa
                     </span>
                   )}
                 </div>
 
                 <div className="flex items-center gap-1">
+                  <div className="relative mr-1">
+                    <button
+                      type="button"
+                      onClick={() => setShortcutsOpen((v) => !v)}
+                      title="Ver atalhos rápidos do Estúdio (?)"
+                      className={`flex h-6 items-center gap-1 rounded border px-2 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                        shortcutsOpen
+                          ? 'border-blue-500 bg-blue-600/15 text-blue-500'
+                          : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      <Keyboard className="h-3 w-3" />
+                      <span>Atalhos</span>
+                    </button>
+                    {shortcutsOpen && (
+                      <div className="absolute bottom-full right-0 z-50 mb-2 w-72 rounded-xl border border-studio-border bg-studio-surface p-3 shadow-2xl">
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-studio-text">
+                            Atalhos estilo Canva
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShortcutsOpen(false)}
+                            className="text-studio-muted hover:text-studio-text"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <div className="space-y-1.5 text-[11px]">
+                          {[
+                            ['T', 'Inserir texto pronto para editar'],
+                            ['R / C / L', 'Inserir Retângulo, Círculo ou Linha'],
+                            ['Alt + Arrastar', 'Duplicar camada direto no canvas'],
+                            ['Ctrl + D', 'Duplicar seleção'],
+                            ['Ctrl + G', 'Agrupar (Shift+Ctrl+G desagrupa)'],
+                            ['Ctrl + Z / Y', 'Desfazer / Refazer'],
+                            ['Setas / Shift', 'Mover fino (0.5%) ou rápido (2%)'],
+                            ['Espaço + Arrastar', 'Mover o palco com zoom'],
+                          ].map(([keys, desc]) => (
+                            <div key={keys} className="flex items-center justify-between gap-2">
+                              <span className="text-studio-muted">{desc}</span>
+                              <kbd className="shrink-0 rounded border border-studio-border bg-studio-bg px-1.5 py-0.5 font-mono text-[10px] font-semibold text-studio-text">
+                                {keys}
+                              </kbd>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => stepZoom(-1)}
@@ -4132,6 +4556,13 @@ export function StudioWorkspace({
           </div>
         </div>
       )}
+      <StudioMagicResizeModal
+        open={magicResizeOpen}
+        art={activeArt}
+        onClose={() => setMagicResizeOpen(false)}
+        onConvertInPlace={handleMagicConvertInPlace}
+        onCreateMagicCopies={handleMagicCreateCopies}
+      />
     </div>
   );
 }

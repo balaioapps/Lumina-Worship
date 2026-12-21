@@ -316,7 +316,7 @@ export function MobileRemoteScreen() {
   useEffect(() => {
     if (!isInsecureLanContext || !isCameraTabOpen || !pin) return;
     let cancelled = false;
-    void fetch('/api/remote/info')
+    void fetch(`/api/remote/info?pin=${encodeURIComponent(pin)}`)
       .then((resp) => (resp.ok ? resp.json() : null))
       .then((data: { httpsPort?: number | null; httpsLanUrls?: string[] } | null) => {
         if (cancelled || !data) return;
