@@ -195,6 +195,7 @@ import {
 } from './lib/mediaStorage';
 import { generateMediaThumbnailDataUrl } from './lib/mediaThumbnails';
 import {
+  hasChordsInRawText,
   parseRawLyricsToSlides,
   regroupSongSlides,
   sanitizeProjectionSlideText,
@@ -1904,6 +1905,9 @@ function OperatorStudio() {
             prevSlide,
             nextSlide,
             allSlides: song.slides,
+            chordSheet:
+              song.chordSheet ||
+              (song.sourceLyrics && hasChordsInRawText(song.sourceLyrics) ? song.sourceLyrics : undefined),
           },
         };
       });
@@ -2549,7 +2553,14 @@ function OperatorStudio() {
         (effectiveOutgoingLiveState.content.kind === 'song'
           ? effectiveOutgoingLiveState.content.allSlides
           : undefined),
-      songChordSheet: currentSong?.chordSheet,
+      songChordSheet:
+        currentSong?.chordSheet ||
+        (currentSong?.sourceLyrics && hasChordsInRawText(currentSong.sourceLyrics)
+          ? currentSong.sourceLyrics
+          : undefined) ||
+        (effectiveOutgoingLiveState.content.kind === 'song'
+          ? effectiveOutgoingLiveState.content.chordSheet
+          : undefined),
       songOriginalKey:
         currentSong?.originalKey ??
         currentSong?.musicalKey ??

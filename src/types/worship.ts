@@ -352,6 +352,7 @@ export type LiveContent =
       prevSlide?: SongSlide | null;
       nextSlide?: SongSlide | null;
       allSlides?: SongSlide[];
+      chordSheet?: string;
     }
   | {
       kind: 'bible';

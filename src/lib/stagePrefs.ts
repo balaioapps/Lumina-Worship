@@ -1,7 +1,7 @@
 import type { MusiciansLayoutMode, StageAlert, StageProfile, StageTheme } from '../types/worship';
 
 export const STAGE_PROFILE_STORAGE_KEY = 'lumina_stage_device_profile_v1';
-export const MUSICIANS_PREFS_STORAGE_KEY = 'lumina_stage_musicians_prefs_v1';
+export const MUSICIANS_PREFS_STORAGE_KEY = 'lumina_stage_musicians_prefs_v2';
 export const PULPIT_PREFS_STORAGE_KEY = 'lumina_stage_pulpit_prefs_v1';
 
 export type MusiciansLayoutPreference = 'global' | MusiciansLayoutMode;
@@ -217,9 +217,19 @@ export function saveStageProfile(profile: StageProfile | null) {
 
 export function loadMusiciansPrefs(): MusiciansLocalPrefs {
   try {
-    const raw = localStorage.getItem(MUSICIANS_PREFS_STORAGE_KEY);
-    if (!raw) return DEFAULT_MUSICIANS_PREFS;
-    const parsed = JSON.parse(raw) as Partial<MusiciansLocalPrefs>;
+    let raw = localStorage.getItem(MUSICIANS_PREFS_STORAGE_KEY);
+    let legacyParsed: Partial<MusiciansLocalPrefs> | null = null;
+    if (!raw) {
+      const v1 = localStorage.getItem('lumina_stage_musicians_prefs_v1');
+      if (v1) {
+        try {
+          legacyParsed = JSON.parse(v1);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    const parsed = (raw ? JSON.parse(raw) : (legacyParsed ?? {})) as Partial<MusiciansLocalPrefs>;
     const layoutOverride: MusiciansLayoutPreference =
       parsed.layoutOverride === 'auto' ||
       parsed.layoutOverride === '1col' ||
@@ -231,7 +241,7 @@ export function loadMusiciansPrefs(): MusiciansLocalPrefs {
     return {
       ...DEFAULT_MUSICIANS_PREFS,
       ...parsed,
-      showChords: typeof parsed.showChords === 'boolean' ? parsed.showChords : true,
+      showChords: raw && typeof parsed.showChords === 'boolean' ? parsed.showChords : true,
       layoutOverride,
       fontOffset:
         typeof parsed.fontOffset === 'number' && Number.isFinite(parsed.fontOffset)

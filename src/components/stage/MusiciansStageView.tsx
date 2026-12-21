@@ -60,7 +60,7 @@ function formatClockShort(date: Date): string {
   });
 }
 
-function buildFallbackLyricBlocks(slides: SongSlide[]): ChordSheetBlock[] {
+function buildFallbackBlocksFromSlides(slides: SongSlide[]): ChordSheetBlock[] {
   if (slides.length === 0) return [];
   const blocks: ChordSheetBlock[] = [];
   let currentSection: string | undefined;
@@ -86,9 +86,23 @@ function buildFallbackLyricBlocks(slides: SongSlide[]): ChordSheetBlock[] {
     }
     if (sec) {
       currentSection = sec;
-    } else if (!sec && currentLines.length >= 4) {
-      flush();
     }
+
+    if (slide.chordLines && slide.chordLines.length > 0) {
+      for (const pair of slide.chordLines) {
+        if (pair.chords && pair.chords.trim()) {
+          currentLines.push({ kind: 'pair', chords: pair.chords, lyric: pair.lyric });
+        } else if (pair.lyric && pair.lyric.trim()) {
+          currentLines.push({ kind: 'lyric', lyric: pair.lyric });
+        }
+      }
+      continue;
+    }
+
+    if (slide.chords && slide.chords.trim()) {
+      currentLines.push({ kind: 'chords', chords: slide.chords });
+    }
+
     const rawLines = slide.text
       .replace(/\r\n/g, '\n')
       .split('\n')
@@ -96,10 +110,6 @@ function buildFallbackLyricBlocks(slides: SongSlide[]): ChordSheetBlock[] {
       .filter(Boolean);
     for (const line of rawLines) {
       currentLines.push({ kind: 'lyric', lyric: line });
-    }
-    if (!sec && currentLines.length >= 4) {
-      flush();
-      currentSection = undefined;
     }
   }
   flush();
@@ -202,7 +212,7 @@ export function MusiciansStageView({
     return [songContent.slide];
   }, [payload?.songSlides, songContent]);
 
-  const rawChordSheet = payload?.songChordSheet ?? '';
+  const rawChordSheet = payload?.songChordSheet || songContent?.chordSheet || '';
 
   const parsedBlocks: ChordSheetBlock[] = useMemo(() => {
     if (!songContent) return [];
@@ -210,7 +220,7 @@ export function MusiciansStageView({
       const fromSheet = parseChordSheetToBlocks(rawChordSheet);
       if (fromSheet.length > 0) return fromSheet;
     }
-    return buildFallbackLyricBlocks(allSlides);
+    return buildFallbackBlocksFromSlides(allSlides);
   }, [allSlides, rawChordSheet, songContent]);
 
   const hasChordData = useMemo(
@@ -234,7 +244,7 @@ export function MusiciansStageView({
         lyricOnly.push({ ...blk, lines });
       }
     }
-    return lyricOnly.length > 0 ? lyricOnly : buildFallbackLyricBlocks(allSlides);
+    return lyricOnly.length > 0 ? lyricOnly : buildFallbackBlocksFromSlides(allSlides);
   }, [allSlides, hasChordData, parsedBlocks, prefs.showChords]);
 
   // Band global transposition + personal device capo
@@ -673,8 +683,18 @@ export function MusiciansStageView({
       {/* Main Full-Song Sheet Canvas */}
       <main className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 sm:px-6 sm:py-4">
         {songContent ? (
-          <div
-            className={`${resolvedColumns === 1 ? 'mx-auto max-w-4xl' : 'w-full'} [font-variant-ligatures:none]`}
+          <>
+            {!hasChordData && (
+              <div
+                className={`mb-3 flex items-center justify-between rounded-lg border px-3.5 py-2 text-xs ${palette.border} ${palette.surfaceMuted}`}
+              >
+                <span className={palette.label}>
+                  Esta música está cadastrada apenas com letra (sem cifras). Para que os acordes apareçam aqui, importe a música online ou cole a cifra no Acervo (aba Cifra dos Músicos).
+                </span>
+              </div>
+            )}
+            <div
+              className={`${resolvedColumns === 1 ? 'mx-auto max-w-4xl' : 'w-full'} [font-variant-ligatures:none]`}
             style={{
               columnCount: resolvedColumns,
               columnGap: resolvedColumns > 1 ? '1.75rem' : undefined,
@@ -758,7 +778,8 @@ export function MusiciansStageView({
               </section>
             ))}
           </div>
-        ) : (
+        </>
+      ) : (
           /* Non-Song Live Content Fallback */
           <div
             className={`flex h-full flex-col items-center justify-center rounded-xl border p-6 text-center ${palette.border} ${palette.surface}`}

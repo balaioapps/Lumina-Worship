@@ -389,7 +389,10 @@ const CHORD_TOKEN_REGEX = new RegExp(`^${CHORD_BODY_SOURCE}$`);
 const INLINE_CHORD_TAG_REGEX = new RegExp(`\\[(${CHORD_BODY_SOURCE})\\]`, 'g');
 
 function normalizeRawSpaces(raw: string): string {
-  return raw.replace(/\u00a0/g, ' ').replace(/\t/g, '    ');
+  return raw
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\t/g, '    ');
 }
 
 const METADATA_NOISE_LINE_REGEX =

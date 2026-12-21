@@ -70,13 +70,16 @@ async function fetchAllowlisted(targetUrl, headers = {}, timeoutMs = 8000) {
   if (parsed.protocol !== 'https:' || !ALLOWED_UPSTREAM_HOSTS.has(parsed.hostname)) {
     throw new Error('Host externo não permitido.');
   }
+  const isCifraClub = parsed.hostname.includes('cifraclub.com.br');
+  const defaultUserAgent = isCifraClub
+    ? 'CifraClub/5.0.0 (Android; 10)'
+    : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(parsed.toString(), {
       headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'User-Agent': defaultUserAgent,
         Accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
         'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8',
         ...headers,
@@ -453,6 +456,9 @@ function stripTablatureBlocksAndLines(rawText) {
 function extractCifraFromHtml(html) {
   let musicalKey = '';
   const tomMatch =
+    html.match(/data-anchor=["']--chord-tone["'][^>]*>([A-Ga-g][#b♯♭]?(?:m|maj7|m7|dim|sus\d*)?)/i) ||
+    html.match(/Tom<!-- -->:[\s\S]*?<button[^>]*>([A-Ga-g][#b♯♭]?(?:m|maj7|m7|dim|sus\d*)?)/i) ||
+    html.match(/Tom:?\s*<button[^>]*>([A-Ga-g][#b♯♭]?(?:m|maj7|m7|dim|sus\d*)?)/i) ||
     html.match(/id=["']cifra_tom["'][^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/i) ||
     html.match(/tom:\s*<a[^>]*>([^<]+)<\/a>/i);
   if (tomMatch && tomMatch[1]) {
@@ -477,6 +483,7 @@ function extractCifraFromHtml(html) {
 
   const decoded = decodeHtmlEntities(
     withoutTabs
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<\/(?:div|p|li|tr)>/gi, '\n')
       .replace(/<[^>]+>/g, '')

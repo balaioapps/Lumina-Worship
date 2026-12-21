@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileText, Music2, Save, Sparkles, X } from 'lucide-react';
+import { FileText, Loader2, Music2, Save, Search, Sparkles, X } from 'lucide-react';
 import {
   extractMusicMetadataFromRaw,
   hasChordsInRawText,
@@ -171,6 +171,48 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
     }
     if (!originalKey.trim() && detected.musicalKey) {
       setOriginalKey(detected.musicalKey);
+    }
+  };
+
+  const [fetchingChords, setFetchingChords] = useState(false);
+
+  const handleFetchChordsOnline = async () => {
+    if (!title.trim()) {
+      setFormError('Informe ao menos o título da música para buscar a cifra online.');
+      return;
+    }
+    setFetchingChords(true);
+    setFormError(null);
+    setSyncMessage(null);
+    try {
+      const params = new URLSearchParams();
+      params.set('title', title.trim());
+      if (artist.trim()) params.set('artist', artist.trim());
+      const resp = await fetch(`/api/songs/fetch?${params.toString()}`);
+      const data = (await resp.json()) as {
+        rawText?: string;
+        musicalKey?: string;
+        hasChords?: boolean;
+        error?: string;
+      };
+      if (!resp.ok || !data.rawText) {
+        setFormError(data.error || 'Não foi possível encontrar a cifra online para esta música.');
+        return;
+      }
+      if (!data.hasChords && !hasChordsInRawText(data.rawText)) {
+        setFormError('A música foi encontrada apenas com letra, sem cifras no catálogo.');
+        return;
+      }
+      const withoutTabs = stripTablaturesFromRawLyrics(data.rawText);
+      setChordSheet(withoutTabs.replace(/\r\n/g, '\n').replace(/^\s*\n+|\s+$/g, ''));
+      if (data.musicalKey && !originalKey.trim()) {
+        setOriginalKey(data.musicalKey);
+      }
+      setSyncMessage('Cifra completa carregada com sucesso do Cifra Club!');
+    } catch {
+      setFormError('Erro ao buscar cifra online. Verifique sua conexão.');
+    } finally {
+      setFetchingChords(false);
     }
   };
 
@@ -521,15 +563,31 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
                 <span className="font-medium text-studio-body">
                   Folha Completa (Cifra + Letra)
                 </span>
-                <button
-                  type="button"
-                  disabled={!chordSheet.trim()}
-                  onClick={handleExtractCleanLyricsFromChords}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-studio-border bg-studio-bg px-2.5 text-[11px] font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text disabled:opacity-45"
-                >
-                  <Sparkles className="h-3 w-3 text-blue-400" />
-                  <span>Extrair letra limpa para o Telão</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={fetchingChords || !title.trim()}
+                    onClick={handleFetchChordsOnline}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-medium text-amber-300 transition-colors hover:bg-amber-500/20 disabled:opacity-45"
+                  >
+                    {fetchingChords ? (
+                      <Loader2 className="h-3 w-3 animate-spin text-amber-400" />
+                    ) : (
+                      <Search className="h-3 w-3 text-amber-400" />
+                    )}
+                    <span>Buscar Cifra Online</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!chordSheet.trim()}
+                    onClick={handleExtractCleanLyricsFromChords}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-studio-border bg-studio-bg px-2.5 text-[11px] font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text disabled:opacity-45"
+                  >
+                    <Sparkles className="h-3 w-3 text-blue-400" />
+                    <span>Extrair letra limpa para o Telão</span>
+                  </button>
+                </div>
               </div>
 
               <textarea

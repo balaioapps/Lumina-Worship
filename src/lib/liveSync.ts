@@ -3,6 +3,7 @@ import { createDefaultDmxConfig } from '../data/defaultDmx';
 import { DEFAULT_NOTICES } from '../data/defaultNotices';
 import { DEFAULT_SONGS, LEGACY_DEFAULT_SONG_IDS } from '../data/defaultSongs';
 import {
+  hasChordsInRawText,
   parseRawLyricsToSlides,
   sanitizeProjectionSlideText,
   stripTablaturesFromRawLyrics,
@@ -212,9 +213,14 @@ function sanitizeLoadedSong(song: Song): Song {
     }))
     .filter((sl, _idx, arr) => Boolean(sl.text) || arr.length === 1);
 
+  const resolvedChordSheet =
+    song.chordSheet ||
+    (cleanedSource && hasChordsInRawText(cleanedSource) ? cleanedSource : undefined);
+
   return {
     ...song,
     sourceLyrics: cleanedSource,
+    chordSheet: resolvedChordSheet,
     slides: sanitizedSlides.length > 0 ? sanitizedSlides : song.slides,
   };
 }
