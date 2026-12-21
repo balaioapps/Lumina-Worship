@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
+import { resolveActiveProjectionCustomMediaId } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import {
   LIVE_STATE_STORAGE_KEY,
@@ -16,7 +17,12 @@ export function ProjectorScreen() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const hideTimerRef = useRef<number | null>(null);
 
-  const customMedia = useCustomMediaUrl(liveState.settings.customMediaId);
+  const customMedia = useCustomMediaUrl(
+    resolveActiveProjectionCustomMediaId(liveState.settings, liveState.content.kind, {
+      logoMode: liveState.logoMode,
+      countdownActive: liveState.countdown.active,
+    })
+  );
 
   useEffect(() => {
     document.title = 'Projetor — Lumina Worship';

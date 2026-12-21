@@ -1,3 +1,4 @@
+import { DEFAULT_BIBLE_THEME_ID } from '../data/themes';
 import { createDefaultDmxConfig } from '../data/defaultDmx';
 import { DEFAULT_NOTICES } from '../data/defaultNotices';
 import { DEFAULT_SONGS, LEGACY_DEFAULT_SONG_IDS } from '../data/defaultSongs';
@@ -141,6 +142,8 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
     settings: {
       themeId: 'gloria-royal',
       customMediaId: null,
+      bibleThemeId: DEFAULT_BIBLE_THEME_ID,
+      bibleCustomMediaId: null,
       motionSpeed: 1.0,
       smokeIntensity: 0.55,
       smokeSpeed: 0.85,

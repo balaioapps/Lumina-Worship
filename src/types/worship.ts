@@ -128,7 +128,7 @@ export interface ThemePreset {
   cloudOpacity: number;
   vignetteStrength: number;
   minimal?: boolean;
-  collection?: 'cmg';
+  collection?: 'cmg' | 'bible';
   /** Optional bundled 16:9 photographic artwork blended with live atmospheric FX */
   backdropImageUrl?: string;
 }
@@ -443,6 +443,8 @@ export type LiveContent =
 export interface ProjectionSettings {
   themeId: string;
   customMediaId: string | null;
+  bibleThemeId?: string;
+  bibleCustomMediaId?: string | null;
   motionSpeed: number; // 0.25 to 2.0
   smokeIntensity?: number; // 0.0 to 1.0 (default 0.55)
   smokeSpeed?: number; // 0.0 to 2.0 (default 0.85)
@@ -478,6 +480,32 @@ export interface InstagramLiveOverlays {
   pix: boolean;
 }
 
+export type InstagramOverlaySlotKey = 'primary' | 'lowerThird' | 'logo';
+
+export interface InstagramOverlayItemLayout {
+  x: number; // 0..100 (% center horizontal)
+  y: number; // 0..100 (% center vertical)
+  scale: number; // 0.45..2.2
+  widthPct?: number; // 40..96 (card width % for primary & lowerThird)
+}
+
+export interface InstagramOverlayLayoutMap {
+  primary: InstagramOverlayItemLayout;
+  lowerThird: InstagramOverlayItemLayout;
+  logo: InstagramOverlayItemLayout;
+}
+
+export type InstagramLiveConfigPatch = Partial<
+  Omit<InstagramLiveConfig, 'overlays' | 'overlayLayout'>
+> & {
+  overlays?: Partial<InstagramLiveOverlays>;
+  overlayLayout?: Partial<{
+    primary: Partial<InstagramOverlayItemLayout>;
+    lowerThird: Partial<InstagramOverlayItemLayout>;
+    logo: Partial<InstagramOverlayItemLayout>;
+  }>;
+};
+
 export interface InstagramLiveConfig {
   videoSource: 'local' | 'remote';
   audioSource: 'local' | 'remote';
@@ -492,6 +520,7 @@ export interface InstagramLiveConfig {
   rtmpUrl: string;
   streamKey: string;
   overlays: InstagramLiveOverlays;
+  overlayLayout?: InstagramOverlayLayoutMap;
 }
 
 export interface InstagramLiveStatus {
@@ -521,6 +550,7 @@ export interface RemoteInstagramLiveSummary {
     hasStreamKey: boolean;
     streamKeyLast4: string;
     overlays: InstagramLiveOverlays;
+    overlayLayout?: InstagramOverlayLayoutMap;
   };
   status: InstagramLiveStatus;
   phoneReady: boolean;
@@ -723,6 +753,8 @@ export interface RemoteSnapshot {
   settings: {
     themeId: string;
     customMediaId?: string | null;
+    bibleThemeId?: string;
+    bibleCustomMediaId?: string | null;
     fontScale: number;
     verticalPosition: LyricVerticalPosition;
     typographyStyle: TypographyStyle;
@@ -826,9 +858,7 @@ export type RemoteCommand =
     }
   | {
       action: 'IG_LIVE_UPDATE_CONFIG';
-      patch: Partial<Omit<InstagramLiveConfig, 'overlays'>> & {
-        overlays?: Partial<InstagramLiveOverlays>;
-      };
+      patch: InstagramLiveConfigPatch;
     }
   | { action: 'IG_LIVE_START' }
   | { action: 'IG_LIVE_STOP' }
@@ -836,12 +866,14 @@ export type RemoteCommand =
       action: 'UPDATE_SETTINGS';
       patch: Partial<{
         themeId: string;
+        bibleThemeId: string;
         fontScale: number;
         verticalPosition: LyricVerticalPosition;
         typographyStyle: TypographyStyle;
         scrimOpacity: number;
         logoWatermark: boolean;
         customMediaId: string | null;
+        bibleCustomMediaId: string | null;
       }>;
     }
   | { action: 'DMX_TRIGGER_SCENE'; sceneId: string }

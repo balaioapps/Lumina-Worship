@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { getInstagramQrTheme, getPixQrTheme } from '../../data/qrThemes';
-import { getThemeById } from '../../data/themes';
+import { getThemeById, resolveActiveProjectionThemeId } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { buildInstagramUrl, formatInstagramDisplay } from '../../lib/instagramLink';
 import { buildPixBrCode } from '../../lib/pixBrCode';
@@ -48,7 +48,12 @@ export function ProjectionCanvas({
   localCameraStream: _localCameraStream = null,
   isPreview = false,
 }: ProjectionCanvasProps) {
-  const theme = getThemeById(state.settings.themeId);
+  const theme = getThemeById(
+    resolveActiveProjectionThemeId(state.settings, state.content.kind, {
+      logoMode: state.logoMode,
+      countdownActive: state.countdown.active,
+    })
+  );
   const [liveRemaining, setLiveRemaining] = useState(state.countdown.remainingSeconds);
   const [pixQrDataUrl, setPixQrDataUrl] = useState<string | null>(null);
   const [instagramQrDataUrl, setInstagramQrDataUrl] = useState<string | null>(null);

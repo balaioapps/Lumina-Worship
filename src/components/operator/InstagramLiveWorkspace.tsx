@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -16,9 +16,11 @@ import {
   Mic,
   MicOff,
   Minimize2,
+  Move,
   Music,
   QrCode,
   Radio,
+  RotateCcw,
   Shield,
   Smartphone,
   Square,
@@ -28,19 +30,23 @@ import {
   Wifi,
 } from 'lucide-react';
 import {
+  DEFAULT_INSTAGRAM_OVERLAY_LAYOUT,
   IG_LIVE_DEFAULT_RTMP_URL,
   IG_LIVE_HEIGHT,
   IG_LIVE_WIDTH,
   drawInstagramLiveFrame,
-  drawInstagramSafeAreaGuide,
   formatLiveDuration,
+  measureInstagramOverlayBoxes,
+  sanitizeInstagramOverlayLayout,
 } from '../../lib/instagramLiveCompositor';
 import type { StudioArt } from '../../types/studio';
 import type {
   InstagramConfig,
   InstagramLiveConfig,
+  InstagramLiveConfigPatch,
   InstagramLiveOverlays,
   InstagramLiveStatus,
+  InstagramOverlaySlotKey,
   LiveOutputState,
   PixOfferConfig,
 } from '../../types/worship';
@@ -67,11 +73,7 @@ interface InstagramLiveWorkspaceProps {
   fallbackImgEl: HTMLImageElement | null;
   logoImgEl: HTMLImageElement | null;
   isDesktopApp: boolean;
-  onUpdateConfig: (
-    patch: Partial<Omit<InstagramLiveConfig, 'overlays'>> & {
-      overlays?: Partial<InstagramLiveOverlays>;
-    }
-  ) => void;
+  onUpdateConfig: (patch: InstagramLiveConfigPatch) => void;
   onStartLocalCamera: (deviceId?: string) => Promise<boolean>;
   onStopLocalCamera: () => void;
   onStartLive: () => Promise<void>;
@@ -130,7 +132,11 @@ export function InstagramLiveWorkspace({
   instagramConfig,
 }: InstagramLiveWorkspaceProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [showSafeGuide, setShowSafeGuide] = useState(true);
+  const previewStageRef = useRef<HTMLDivElement | null>(null);
+  const [selectedOverlayKey, setSelectedOverlayKey] =
+    useState<InstagramOverlaySlotKey>('primary');
+  const [dragMode, setDragMode] = useState<'move' | 'scale' | 'width' | null>(null);
+  const [snapCenterX, setSnapCenterX] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [showGuideSteps, setShowGuideSteps] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
@@ -142,8 +148,6 @@ export function InstagramLiveWorkspace({
   liveStateRef.current = liveState;
   const configRef = useRef(config);
   configRef.current = config;
-  const showGuideRef = useRef(showSafeGuide);
-  showGuideRef.current = showSafeGuide;
   const activeVideoElRef = useRef(activeVideoEl);
   activeVideoElRef.current = activeVideoEl;
   const broadcastCanvasElRef = useRef(broadcastCanvasEl);
@@ -173,7 +177,87 @@ export function InstagramLiveWorkspace({
   const igConfigRef = useRef(instagramConfig);
   igConfigRef.current = instagramConfig;
 
-  // Render crisp 9:16 live preview canvas reflecting exact Instagram Live broadcast + optional safe-area guide
+  const overlayLayout = useMemo(
+    () => sanitizeInstagramOverlayLayout(config.overlayLayout),
+    [config.overlayLayout]
+  );
+
+  const overlayBoxes = useMemo(
+    () => measureInstagramOverlayBoxes(config, liveState, logoImgEl),
+    [config, liveState, logoImgEl]
+  );
+
+  const beginOverlayDrag = (
+    e: React.PointerEvent,
+    slotKey: InstagramOverlaySlotKey,
+    mode: 'move' | 'scale' | 'width'
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const stageEl = previewStageRef.current;
+    if (!stageEl) return;
+    const rect = stageEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    setSelectedOverlayKey(slotKey);
+    setDragMode(mode);
+
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const initial = sanitizeInstagramOverlayLayout(configRef.current.overlayLayout)[slotKey];
+    const minScale = slotKey === 'logo' ? 0.45 : 0.55;
+    const maxScale = slotKey === 'logo' ? 2.2 : 1.85;
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const dxPx = moveEvent.clientX - startClientX;
+      const dyPx = moveEvent.clientY - startClientY;
+
+      if (mode === 'move') {
+        const rawX = Math.max(0, Math.min(100, initial.x + (dxPx / rect.width) * 100));
+        const rawY = Math.max(0, Math.min(100, initial.y + (dyPx / rect.height) * 100));
+        const nearCenter = Math.abs(rawX - 50) <= 1.5;
+        setSnapCenterX(nearCenter);
+        const finalX = nearCenter ? 50 : Math.round(rawX * 10) / 10;
+        const finalY = Math.round(rawY * 10) / 10;
+        onUpdateConfig({
+          overlayLayout: {
+            [slotKey]: { x: finalX, y: finalY },
+          },
+        });
+      } else if (mode === 'scale') {
+        const delta = (dxPx / rect.width + dyPx / rect.height) * 1.45;
+        const nextScale = Math.max(minScale, Math.min(maxScale, initial.scale + delta));
+        onUpdateConfig({
+          overlayLayout: {
+            [slotKey]: { scale: Math.round(nextScale * 100) / 100 },
+          },
+        });
+      } else if (mode === 'width' && slotKey !== 'logo') {
+        const baseW = initial.widthPct ?? 89;
+        const deltaW = (dxPx / rect.width) * 200;
+        const nextW = Math.max(40, Math.min(96, Math.round(baseW + deltaW)));
+        onUpdateConfig({
+          overlayLayout: {
+            [slotKey]: { widthPct: nextW },
+          },
+        });
+      }
+    };
+
+    const handleUp = () => {
+      setDragMode(null);
+      setSnapCenterX(false);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+  };
+
+  // Render crisp 9:16 live preview canvas reflecting exact Instagram Live broadcast
   useEffect(() => {
     let rafId = 0;
     let lastDraw = 0;
@@ -187,9 +271,6 @@ export function InstagramLiveWorkspace({
             const sourceBroadcast = broadcastCanvasElRef.current;
             if (isStreamingRef.current && sourceBroadcast) {
               ctx.drawImage(sourceBroadcast, 0, 0, IG_LIVE_WIDTH, IG_LIVE_HEIGHT);
-              if (showGuideRef.current) {
-                drawInstagramSafeAreaGuide(ctx, IG_LIVE_WIDTH, IG_LIVE_HEIGHT);
-              }
             } else {
               drawInstagramLiveFrame({
                 ctx,
@@ -200,7 +281,6 @@ export function InstagramLiveWorkspace({
                 logoImgEl: logoImgElRef.current,
                 config: configRef.current,
                 liveState: liveStateRef.current,
-                showSafeAreaGuide: showGuideRef.current,
                 studioArt: activeStudioArtRef.current,
                 studioArtStartedAtMs: activeStudioArtStartedRef.current,
                 studioArtAsOverlay: activeStudioOverlayRef.current,
@@ -393,29 +473,102 @@ export function InstagramLiveWorkspace({
                 <span className="text-xs font-semibold text-studio-text">
                   Prévia da Live (720×1280 HD)
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowSafeGuide((v) => !v)}
-                  className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-semibold transition-colors ${
-                    showSafeGuide
-                      ? 'border-pink-500/60 bg-pink-500/15 text-pink-700 dark:text-pink-300'
-                      : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
-                  }`}
-                >
-                  <Eye className="h-3 w-3" />
-                  Área segura
-                </button>
+                <span className="flex items-center gap-1 whitespace-nowrap text-[10px] font-medium text-studio-muted">
+                  <Move className="h-3 w-3 text-pink-500" />
+                  Arraste livremente
+                </span>
               </div>
 
-              <div className="relative mx-auto aspect-[9/16] w-full max-w-[300px] overflow-hidden rounded-xl border border-studio-border bg-black shadow-lg">
+              <div
+                ref={previewStageRef}
+                className="relative mx-auto aspect-[9/16] w-full max-w-[300px] select-none overflow-hidden rounded-xl border border-studio-border bg-black shadow-lg"
+              >
                 <canvas
                   ref={previewCanvasRef}
                   width={IG_LIVE_WIDTH}
                   height={IG_LIVE_HEIGHT}
-                  className="h-full w-full object-contain"
+                  className="pointer-events-none h-full w-full object-contain"
                 />
+
+                {/* Vertical center alignment guide shown only when snapping near 50% */}
+                {dragMode === 'move' && snapCenterX && (
+                  <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-pink-400/80" />
+                )}
+
+                {/* Interactive Overlay Handles (Primary, Lower-third Notice, Logo) */}
+                {(
+                  [
+                    { key: 'primary', label: 'Texto Principal', allowWidth: true },
+                    { key: 'lowerThird', label: 'Aviso', allowWidth: true },
+                    { key: 'logo', label: 'Logo', allowWidth: false },
+                  ] as const
+                ).map(({ key, label, allowWidth }) => {
+                  const box = overlayBoxes[key];
+                  const isSelected = selectedOverlayKey === key;
+                  if (!box.active && !isSelected) return null;
+
+                  return (
+                    <div
+                      key={key}
+                      role="button"
+                      tabIndex={0}
+                      onPointerDown={(e) => beginOverlayDrag(e, key, 'move')}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedOverlayKey(key);
+                        }
+                      }}
+                      title={`${label} — arraste para mover ou use as alças para redimensionar`}
+                      style={{
+                        left: `${box.xPct}%`,
+                        top: `${box.yPct}%`,
+                        width: `${box.wPct}%`,
+                        height: `${box.hPct}%`,
+                      }}
+                      className={`group absolute cursor-grab rounded-lg transition-colors active:cursor-grabbing ${
+                        isSelected
+                          ? 'z-20 border border-pink-400 bg-pink-500/10'
+                          : 'z-10 border border-transparent hover:border-white/50 hover:bg-white/5'
+                      } ${!box.active && isSelected ? 'border-dashed bg-slate-900/55' : ''}`}
+                    >
+                      {!box.active && isSelected && (
+                        <div className="pointer-events-none flex h-full w-full items-center justify-center px-2 text-center text-[10px] font-semibold text-pink-200">
+                          Prévia · {label}
+                        </div>
+                      )}
+
+                      {isSelected && (
+                        <div
+                          className={`pointer-events-none absolute left-0 flex items-center gap-1 whitespace-nowrap rounded bg-pink-600 px-1.5 py-0.5 text-[9px] font-bold text-white shadow ${
+                            box.yPct < 5 ? 'top-1 left-1' : '-top-5 left-0'
+                          }`}
+                        >
+                          {label}
+                        </div>
+                      )}
+
+                      {isSelected && allowWidth && (
+                        <div
+                          onPointerDown={(e) => beginOverlayDrag(e, key, 'width')}
+                          title="Arraste para ajustar largura do cartão"
+                          className="absolute -right-1.5 top-1/2 h-5 w-2.5 -translate-y-1/2 cursor-ew-resize rounded-sm border border-pink-300 bg-pink-600 shadow"
+                        />
+                      )}
+
+                      {isSelected && (
+                        <div
+                          onPointerDown={(e) => beginOverlayDrag(e, key, 'scale')}
+                          title="Arraste para aumentar ou diminuir"
+                          className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize rounded-sm border border-white bg-pink-500 shadow"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+
                 {isLive && (
-                  <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white shadow">
+                  <div className="pointer-events-none absolute left-2.5 top-2.5 z-30 flex items-center gap-1.5 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white shadow">
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
                     AO VIVO
                   </div>
@@ -1015,24 +1168,29 @@ export function InstagramLiveWorkspace({
               </div>
             </section>
 
-            {/* 3. Mirrored Projection Overlays */}
+            {/* 3. Mirrored Projection Overlays & Per-Item Position/Scale Inspector */}
             <section className="rounded-xl border border-studio-border bg-studio-surface p-5">
               <div className="mb-3">
                 <h2 className="text-sm font-bold text-studio-text">
-                  Textos da Projeção na Live (Área Segura)
+                  Textos, Logo e Posição na Live
                 </h2>
                 <p className="mt-0.5 text-xs text-studio-muted">
-                  Escolha o que aparece automaticamente sobre a câmera quando for ao ar no telão. Os textos ficam posicionados acima dos comentários do Instagram.
+                  Ative o que aparece sobre a câmera e arraste ou ajuste o tamanho e a posição de cada item livremente na prévia 9:16.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {overlayOptions.map(({ key, label, desc, icon: Icon }) => {
                   const enabled = Boolean(config.overlays[key]);
+                  const mappedSlot: InstagramOverlaySlotKey =
+                    key === 'lowerThird' ? 'lowerThird' : key === 'logo' ? 'logo' : 'primary';
                   return (
                     <button
                       key={key}
                       type="button"
-                      onClick={() => onUpdateConfig({ overlays: { [key]: !enabled } })}
+                      onClick={() => {
+                        onUpdateConfig({ overlays: { [key]: !enabled } });
+                        setSelectedOverlayKey(mappedSlot);
+                      }}
                       className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
                         enabled
                           ? 'border-pink-500/70 bg-pink-500/12 text-studio-text'
@@ -1054,6 +1212,232 @@ export function InstagramLiveWorkspace({
                   );
                 })}
               </div>
+
+              {/* Per-Item Position & Scale Controls */}
+              {(() => {
+                const slotTabs: Array<{
+                  key: InstagramOverlaySlotKey;
+                  label: string;
+                  hint: string;
+                }> = [
+                  {
+                    key: 'primary',
+                    label: 'Texto Principal',
+                    hint: 'Versículos, letras, esboço e PIX',
+                  },
+                  { key: 'lowerThird', label: 'Avisos', hint: 'Faixa de recados da igreja' },
+                  { key: 'logo', label: 'Logo', hint: 'Marca da igreja sobre a câmera' },
+                ];
+                const activeSlot = overlayLayout[selectedOverlayKey];
+                const isLogoSlot = selectedOverlayKey === 'logo';
+                const minScale = isLogoSlot ? 0.45 : 0.55;
+                const maxScale = isLogoSlot ? 2.2 : 1.85;
+                const activeTabMeta =
+                  slotTabs.find((t) => t.key === selectedOverlayKey) ?? slotTabs[0];
+
+                return (
+                  <div className="mt-4 rounded-xl border border-studio-border bg-studio-bg p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-studio-border pb-3">
+                      <div className="flex items-center gap-1 rounded-lg bg-studio-surface p-1">
+                        {slotTabs.map((tab) => {
+                          const isTabActive = selectedOverlayKey === tab.key;
+                          const isLiveOnStage = overlayBoxes[tab.key].active;
+                          return (
+                            <button
+                              key={tab.key}
+                              type="button"
+                              onClick={() => setSelectedOverlayKey(tab.key)}
+                              className={`flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[11px] font-semibold transition-colors shrink-0 ${
+                                isTabActive
+                                  ? 'bg-pink-600 text-white shadow-sm'
+                                  : 'text-studio-muted hover:text-studio-text'
+                              }`}
+                            >
+                              <span>{tab.label}</span>
+                              {isLiveOnStage && (
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    isTabActive ? 'bg-white' : 'bg-emerald-500'
+                                  }`}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateConfig({
+                              overlayLayout: {
+                                [selectedOverlayKey]:
+                                  DEFAULT_INSTAGRAM_OVERLAY_LAYOUT[selectedOverlayKey],
+                              },
+                            })
+                          }
+                          className="flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-body hover:text-studio-text shrink-0"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Restaurar item
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateConfig({
+                              overlayLayout: DEFAULT_INSTAGRAM_OVERLAY_LAYOUT,
+                            })
+                          }
+                          className="flex h-7 items-center whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-muted hover:text-studio-text shrink-0"
+                        >
+                          Restaurar tudo
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between text-[11px] text-studio-muted">
+                      <span>{activeTabMeta.hint}</span>
+                      <span className="font-mono tabular-nums">
+                        X {Math.round(activeSlot.x)}% · Y {Math.round(activeSlot.y)}% ·{' '}
+                        {Math.round(activeSlot.scale * 100)}%
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="space-y-1 text-[11px]">
+                        <div className="flex justify-between text-studio-muted">
+                          <span>Tamanho</span>
+                          <span className="font-mono text-studio-text tabular-nums">
+                            {Math.round(activeSlot.scale * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={minScale}
+                          max={maxScale}
+                          step={0.05}
+                          value={activeSlot.scale}
+                          onChange={(e) =>
+                            onUpdateConfig({
+                              overlayLayout: {
+                                [selectedOverlayKey]: { scale: Number(e.target.value) },
+                              },
+                            })
+                          }
+                          className="w-full accent-pink-500"
+                        />
+                      </label>
+
+                      {!isLogoSlot && (
+                        <label className="space-y-1 text-[11px]">
+                          <div className="flex justify-between text-studio-muted">
+                            <span>Largura do Cartão</span>
+                            <span className="font-mono text-studio-text tabular-nums">
+                              {Math.round(activeSlot.widthPct ?? 89)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={40}
+                            max={96}
+                            step={1}
+                            value={activeSlot.widthPct ?? 89}
+                            onChange={(e) =>
+                              onUpdateConfig({
+                                overlayLayout: {
+                                  [selectedOverlayKey]: { widthPct: Number(e.target.value) },
+                                },
+                              })
+                            }
+                            className="w-full accent-pink-500"
+                          />
+                        </label>
+                      )}
+
+                      <label className="space-y-1 text-[11px]">
+                        <div className="flex justify-between text-studio-muted">
+                          <span>Posição Horizontal (X)</span>
+                          <span className="font-mono text-studio-text tabular-nums">
+                            {Math.round(activeSlot.x)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          value={activeSlot.x}
+                          onChange={(e) =>
+                            onUpdateConfig({
+                              overlayLayout: {
+                                [selectedOverlayKey]: { x: Number(e.target.value) },
+                              },
+                            })
+                          }
+                          className="w-full accent-pink-500"
+                        />
+                      </label>
+
+                      <label className="space-y-1 text-[11px]">
+                        <div className="flex justify-between text-studio-muted">
+                          <span>Posição Vertical (Y)</span>
+                          <span className="font-mono text-studio-text tabular-nums">
+                            {Math.round(activeSlot.y)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          value={activeSlot.y}
+                          onChange={(e) =>
+                            onUpdateConfig({
+                              overlayLayout: {
+                                [selectedOverlayKey]: { y: Number(e.target.value) },
+                              },
+                            })
+                          }
+                          className="w-full accent-pink-500"
+                        />
+                      </label>
+                    </div>
+
+                    {/* Quick 1-click alignment anchors */}
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-studio-muted">
+                        Alinhar:
+                      </span>
+                      {(
+                        [
+                          { label: 'Topo', patch: { y: 12 } },
+                          { label: 'Centro V', patch: { y: 50 } },
+                          { label: 'Rodapé', patch: { y: 88 } },
+                          { label: 'Esquerda', patch: { x: 14 } },
+                          { label: 'Centro H', patch: { x: 50 } },
+                          { label: 'Direita', patch: { x: 86 } },
+                        ] as const
+                      ).map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() =>
+                            onUpdateConfig({
+                              overlayLayout: {
+                                [selectedOverlayKey]: preset.patch,
+                              },
+                            })
+                          }
+                          className="h-7 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-body hover:border-pink-500/60 hover:text-studio-text shrink-0"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 4. Published 9:16 Studio Arts (read-only live trigger) */}

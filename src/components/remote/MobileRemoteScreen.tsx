@@ -13,6 +13,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Flashlight,
   Globe,
   Image as ImageIcon,
   Instagram,
@@ -53,6 +54,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { useMobileCameraOptics } from '../../hooks/useMobileCameraOptics';
 import { useUiPreferences } from '../../hooks/useUiPreferences';
 import { formatLiveDuration } from '../../lib/instagramLiveCompositor';
 import { startCameraBroadcaster, startCameraViewer } from '../../lib/liveCameraRtc';
@@ -62,6 +64,7 @@ import type {
   RemoteSnapshot,
   ServiceItem,
 } from '../../types/worship';
+import { MobileCameraOpticsBar } from './MobileCameraOpticsBar';
 import { RemoteBibleTab } from './RemoteBibleTab';
 import { RemoteDmxTab } from './RemoteDmxTab';
 import { RemoteEscalasTab } from './RemoteEscalasTab';
@@ -293,7 +296,13 @@ export function MobileRemoteScreen() {
   const [igPreviewFallbackUrl, setIgPreviewFallbackUrl] = useState<string>('');
   const remoteRtmpDirtyRef = useRef(false);
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraViewfinderRef = useRef<HTMLDivElement | null>(null);
   const igPreviewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [zoomHudVisible, setZoomHudVisible] = useState(false);
+  const zoomHudTimerRef = useRef<number | null>(null);
+  const cameraOptics = useMobileCameraOptics(cameraStream, cameraActive);
+  const cameraOpticsZoomRef = useRef(cameraOptics.values.zoom);
+  cameraOpticsZoomRef.current = cameraOptics.values.zoom;
   const igLiveSnap = snapshot?.instagramLive ?? null;
   const igLiveIsLive = igLiveSnap?.status.state === 'live';
   const igLiveIsStarting =
@@ -559,6 +568,82 @@ export function MobileRemoteScreen() {
       }
     };
   }, [cameraStream]);
+
+  const showTemporaryZoomHud = useCallback(() => {
+    setZoomHudVisible(true);
+    if (zoomHudTimerRef.current !== null) {
+      window.clearTimeout(zoomHudTimerRef.current);
+    }
+    zoomHudTimerRef.current = window.setTimeout(() => {
+      setZoomHudVisible(false);
+      zoomHudTimerRef.current = null;
+    }, 1200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (zoomHudTimerRef.current !== null) {
+        window.clearTimeout(zoomHudTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Native 2-finger pinch-to-zoom directly on the phone camera viewfinder when zoom capability exists
+  const hasZoomCapability = Boolean(cameraOptics.capabilities.zoom);
+  const setCameraZoom = cameraOptics.setZoom;
+  useEffect(() => {
+    const el = cameraViewfinderRef.current;
+    if (!el || !cameraActive || !hasZoomCapability) return;
+
+    let pinching = false;
+    let startDist = 0;
+    let startZoom = 1;
+
+    const getTouchDist = (touches: TouchList) => {
+      const a = touches[0];
+      const b = touches[1];
+      return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const dist = getTouchDist(e.touches);
+        if (dist > 8) {
+          pinching = true;
+          startDist = dist;
+          startZoom = cameraOpticsZoomRef.current;
+          showTemporaryZoomHud();
+        }
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pinching || e.touches.length !== 2 || startDist <= 0) return;
+      e.preventDefault();
+      const curDist = getTouchDist(e.touches);
+      const nextZoom = startZoom * (curDist / startDist);
+      setCameraZoom(nextZoom);
+      showTemporaryZoomHud();
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinching = false;
+      }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [cameraActive, hasZoomCapability, setCameraZoom, showTemporaryZoomHud]);
 
   // Stream phone camera smoothly over LAN WebRTC (H.264 30fps, zero dual-encoding stutter!)
   useEffect(() => {
@@ -1904,7 +1989,10 @@ export function MobileRemoteScreen() {
       </div>
 
       {/* Phone Camera Preview & Local Mic Sender */}
-      <div className="relative flex min-h-[220px] shrink-0 flex-col items-center justify-center overflow-hidden rounded-2xl border border-studio-border bg-studio-panel">
+      <div
+        ref={cameraViewfinderRef}
+        className="relative flex min-h-[220px] shrink-0 flex-col items-center justify-center overflow-hidden rounded-2xl border border-studio-border bg-studio-panel"
+      >
         {cameraActive ? (
           <>
             <video
@@ -1914,24 +2002,47 @@ export function MobileRemoteScreen() {
               muted
               className="h-[240px] w-full object-cover"
             />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
             <div className="absolute left-3 top-3 flex items-center gap-2 rounded-lg bg-emerald-600/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md">
               <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
               ENVIANDO P/ PC · {cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}
             </div>
+
+            {cameraOptics.capabilities.zoom &&
+              (zoomHudVisible || cameraOptics.values.zoom > cameraOptics.capabilities.zoom.min + 0.05) && (
+                <div className="pointer-events-none absolute right-3 top-3 rounded-lg bg-black/70 px-2.5 py-1 font-mono text-xs font-bold text-white tabular-nums backdrop-blur-md">
+                  {cameraOptics.values.zoom.toFixed(1)}×
+                </div>
+              )}
+
             <div className="absolute bottom-3 flex flex-wrap items-center justify-center gap-2 px-3">
               <button
                 type="button"
                 disabled={cameraStarting}
                 onClick={handleFlipCamera}
-                className="flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/65 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/80 disabled:opacity-60"
+                className="flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/20 bg-black/65 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/80 disabled:opacity-60 shrink-0"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Alternar
               </button>
+              {cameraOptics.capabilities.torch && (
+                <button
+                  type="button"
+                  onClick={cameraOptics.toggleTorch}
+                  className={`flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-semibold backdrop-blur-md transition-colors shrink-0 ${
+                    cameraOptics.values.torch
+                      ? 'border-amber-400 bg-amber-500 text-slate-950'
+                      : 'border-white/20 bg-black/65 text-white hover:bg-black/80'
+                  }`}
+                >
+                  <Flashlight className="h-3.5 w-3.5" />
+                  Lanterna
+                </button>
+              )}
               <button
                 type="button"
                 onClick={stopCamera}
-                className="rounded-xl bg-red-600/95 px-3.5 py-2 text-xs font-semibold text-white shadow-lg hover:bg-red-500"
+                className="min-h-[44px] whitespace-nowrap rounded-xl bg-red-600/95 px-4 py-2 text-xs font-semibold text-white shadow-lg hover:bg-red-500 shrink-0"
               >
                 Desligar
               </button>
@@ -1948,7 +2059,7 @@ export function MobileRemoteScreen() {
               type="button"
               disabled={cameraStarting}
               onClick={() => void startCamera()}
-              className="mt-4 flex items-center gap-2 rounded-xl bg-pink-600 px-5 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-pink-500 disabled:opacity-60"
+              className="mt-4 flex min-h-[44px] items-center gap-2 rounded-xl bg-pink-600 px-5 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-pink-500 disabled:opacity-60"
             >
               {cameraStarting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {cameraStarting ? 'Conectando...' : 'Ligar Câmera e Microfone'}
@@ -1956,6 +2067,20 @@ export function MobileRemoteScreen() {
           </div>
         )}
       </div>
+
+      {cameraActive && (
+        <MobileCameraOpticsBar
+          capabilities={cameraOptics.capabilities}
+          values={cameraOptics.values}
+          onChangeZoom={(z) => {
+            cameraOptics.setZoom(z);
+            showTemporaryZoomHud();
+          }}
+          onChangeFocusMode={cameraOptics.setFocusMode}
+          onChangeFocusDistance={cameraOptics.setFocusDistance}
+          onChangeExposure={cameraOptics.setExposure}
+        />
+      )}
 
       {/* Phone Mic + Quality Controls */}
       <div className="grid grid-cols-1 gap-2 rounded-2xl border border-studio-border bg-studio-surface p-3">

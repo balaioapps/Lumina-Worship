@@ -82,6 +82,8 @@ export interface BackupMediaIndexEntry {
 export interface BackupChurchVisualSettings {
   themeId: string;
   customMediaId: string | null;
+  bibleThemeId?: string;
+  bibleCustomMediaId?: string | null;
   motionSpeed: number;
   scrimOpacity: number;
   fontScale: number;

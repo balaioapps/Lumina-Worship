@@ -1,4 +1,4 @@
-import type { BackgroundEffect, ThemePreset } from '../types/worship';
+import type { BackgroundEffect, LiveContent, ProjectionSettings, ThemePreset } from '../types/worship';
 import crossGloriaDouradaImg from '../assets/images/cross_gloria_dourada_1797799955847.jpg';
 import crossCalvarioImg from '../assets/images/cross_calvario_1797799956594.jpg';
 import crossAzulCelestialImg from '../assets/images/cross_azul_celestial_1797799959239.jpg';
@@ -9,12 +9,19 @@ import bgStageRaysImg from '../assets/images/bg_stage_rays_1797861484668.jpg';
 import bgLiquidWavesImg from '../assets/images/bg_liquid_waves_1797861482581.jpg';
 import bgAuroraMistImg from '../assets/images/bg_aurora_mist_1797861484251.jpg';
 import bgStarsBokehImg from '../assets/images/bg_stars_bokeh_1797861482664.jpg';
+import bibliaPergaminhoImg from '../assets/images/biblia_pergaminho_editorial_1797881428010.jpg';
+import bibliaLuzSantuarioImg from '../assets/images/biblia_luz_santuario_1797881428212.jpg';
+import bibliaVitralImg from '../assets/images/biblia_vitral_palavra_1797881428780.jpg';
+import bibliaCarvalhoImg from '../assets/images/biblia_carvalho_ouro_1797881430391.jpg';
 
-export type BackgroundFilterKey = 'all' | 'cmg' | BackgroundEffect;
+export type BackgroundFilterKey = 'all' | 'cmg' | 'bible' | BackgroundEffect;
+
+export const DEFAULT_BIBLE_THEME_ID = 'biblia-luz-santuario';
 
 export const BACKGROUND_EFFECT_LABELS: { id: BackgroundFilterKey; label: string }[] = [
   { id: 'all', label: 'Todos' },
   { id: 'cmg', label: 'Estilo CMG' },
+  { id: 'bible', label: 'Bíblia (Sóbrios)' },
   { id: 'cross', label: 'Cruz' },
   { id: 'fire', label: 'Fogo' },
   { id: 'clouds', label: 'Nuvens' },
@@ -702,6 +709,123 @@ export const THEME_PRESETS: ThemePreset[] = [
     minimal: true,
     backdropImageUrl: bgStarsBokehImg,
   },
+
+  // =========================================================================
+  // COLEÇÃO BÍBLIA SAGRADA — Sóbrios e Editoriais para Leitura Contínua
+  // =========================================================================
+  {
+    id: 'biblia-luz-santuario',
+    name: 'Luz no Santuário',
+    description: 'Pedra escura de santuário com facho dourado sereno para leitura bíblica solene.',
+    effect: 'rays',
+    collection: 'bible',
+    baseColor: '#0b0907',
+    midColor: '#2d2215',
+    glowColor: '#a17a3a',
+    accentColor: '#f5deb3',
+    cloudOpacity: 0.34,
+    vignetteStrength: 0.78,
+    backdropImageUrl: bibliaLuzSantuarioImg,
+  },
+  {
+    id: 'biblia-pergaminho-editorial',
+    name: 'Pergaminho Editorial',
+    description: 'Textura sépia envelhecida com vinheta suave e contraste editorial de alta leitura.',
+    effect: 'fog',
+    collection: 'bible',
+    baseColor: '#110c07',
+    midColor: '#3a2818',
+    glowColor: '#8c6639',
+    accentColor: '#ead8b8',
+    cloudOpacity: 0.32,
+    vignetteStrength: 0.8,
+    backdropImageUrl: bibliaPergaminhoImg,
+  },
+  {
+    id: 'biblia-vitral-palavra',
+    name: 'Vitral da Palavra',
+    description: 'Vitral arquitetônico em azul ardósia noturno com brilho âmbar discreto nas bordas.',
+    effect: 'mosaic',
+    collection: 'bible',
+    baseColor: '#060b14',
+    midColor: '#17253a',
+    glowColor: '#5b7fa6',
+    accentColor: '#f3d19c',
+    cloudOpacity: 0.34,
+    vignetteStrength: 0.78,
+    backdropImageUrl: bibliaVitralImg,
+  },
+  {
+    id: 'biblia-carvalho-ouro',
+    name: 'Carvalho & Bronze',
+    description: 'Madeira nobre escura com luz bronze escovada inspirada em púlpito clássico.',
+    effect: 'fog',
+    collection: 'bible',
+    baseColor: '#0c0805',
+    midColor: '#2e1e12',
+    glowColor: '#8d6435',
+    accentColor: '#ebd6b3',
+    cloudOpacity: 0.3,
+    vignetteStrength: 0.82,
+    backdropImageUrl: bibliaCarvalhoImg,
+  },
+  {
+    id: 'biblia-ardosia-leitura',
+    name: 'Ardósia de Leitura',
+    description: 'Ardósia escura limpa e minimalista para foco máximo em passagens bíblicas extensas.',
+    effect: 'fog',
+    collection: 'bible',
+    baseColor: '#070a0f',
+    midColor: '#131a24',
+    glowColor: '#334155',
+    accentColor: '#e2e8f0',
+    cloudOpacity: 0.22,
+    vignetteStrength: 0.72,
+    minimal: true,
+    backdropImageUrl: bibliaLuzSantuarioImg,
+  },
+  {
+    id: 'biblia-linho-ambar',
+    name: 'Linho & Âmbar',
+    description: 'Luz quente difusa sobre linho escuro acetinado para sermões expositivos.',
+    effect: 'halo',
+    collection: 'bible',
+    baseColor: '#100c08',
+    midColor: '#332518',
+    glowColor: '#926d42',
+    accentColor: '#f2dfc2',
+    cloudOpacity: 0.32,
+    vignetteStrength: 0.76,
+    backdropImageUrl: bibliaPergaminhoImg,
+  },
+  {
+    id: 'biblia-sepia-classica',
+    name: 'Sépia Clássica',
+    description: 'Feixe clássico âmbar suave sobre fundo sépia profundo sem distrações.',
+    effect: 'rays',
+    collection: 'bible',
+    baseColor: '#0f0b07',
+    midColor: '#382616',
+    glowColor: '#8f6736',
+    accentColor: '#f5e2c4',
+    cloudOpacity: 0.3,
+    vignetteStrength: 0.78,
+    backdropImageUrl: bibliaCarvalhoImg,
+  },
+  {
+    id: 'biblia-crepusculo-sereno',
+    name: 'Crepúsculo Sereno',
+    description: 'Horizonte índigo-ardósia calmo e equilibrado para leituras e pregações à noite.',
+    effect: 'clouds',
+    collection: 'bible',
+    baseColor: '#060a13',
+    midColor: '#162338',
+    glowColor: '#476489',
+    accentColor: '#dbe7f6',
+    cloudOpacity: 0.36,
+    vignetteStrength: 0.76,
+    backdropImageUrl: bibliaVitralImg,
+  },
 ];
 
 // Legacy preset aliases for full backward compatibility with saved songs
@@ -736,4 +860,40 @@ const LEGACY_PRESETS: Record<string, ThemePreset> = {
 
 export function getThemeById(id: string): ThemePreset {
   return THEME_PRESETS.find((t) => t.id === id) ?? LEGACY_PRESETS[id] ?? THEME_PRESETS[0];
+}
+
+export function getBibleThemePresets(): ThemePreset[] {
+  return THEME_PRESETS.filter((t) => t.collection === 'bible');
+}
+
+export function matchesBackgroundFilter(
+  preset: ThemePreset,
+  filter: BackgroundFilterKey
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'cmg') return preset.collection === 'cmg';
+  if (filter === 'bible') return preset.collection === 'bible';
+  return preset.effect === filter;
+}
+
+export function resolveActiveProjectionThemeId(
+  settings: Pick<ProjectionSettings, 'themeId' | 'bibleThemeId'>,
+  contentKind: LiveContent['kind'],
+  options?: { logoMode?: boolean; countdownActive?: boolean }
+): string {
+  if (contentKind === 'bible' && !options?.logoMode && !options?.countdownActive) {
+    return settings.bibleThemeId || DEFAULT_BIBLE_THEME_ID;
+  }
+  return settings.themeId;
+}
+
+export function resolveActiveProjectionCustomMediaId(
+  settings: Pick<ProjectionSettings, 'customMediaId' | 'bibleCustomMediaId'>,
+  contentKind: LiveContent['kind'],
+  options?: { logoMode?: boolean; countdownActive?: boolean }
+): string | null {
+  if (contentKind === 'bible' && !options?.logoMode && !options?.countdownActive) {
+    return settings.bibleCustomMediaId ?? null;
+  }
+  return settings.customMediaId ?? null;
 }

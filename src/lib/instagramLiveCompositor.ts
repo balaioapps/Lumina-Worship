@@ -2,7 +2,11 @@ import type { StudioArt } from '../types/studio';
 import type {
   InstagramConfig,
   InstagramLiveConfig,
+  InstagramLiveConfigPatch,
   InstagramLiveStatus,
+  InstagramOverlayItemLayout,
+  InstagramOverlayLayoutMap,
+  InstagramOverlaySlotKey,
   LiveOutputState,
   PixOfferConfig,
 } from '../types/worship';
@@ -10,10 +14,57 @@ import { drawStudioArtOnLiveCanvas } from './studioCanvas2d';
 
 export const IG_LIVE_WIDTH = 720;
 export const IG_LIVE_HEIGHT = 1280;
-const IG_LOGICAL_WIDTH = 720;
-const IG_LOGICAL_HEIGHT = 1280;
+export const IG_LOGICAL_WIDTH = 720;
+export const IG_LOGICAL_HEIGHT = 1280;
 export const IG_LIVE_DEFAULT_RTMP_URL = 'rtmps://live-upload.instagram.com:443/rtmp/';
-const IG_LIVE_STORAGE_KEY = 'lumina_instagram_live_config_v1';
+export const IG_LIVE_STORAGE_KEY = 'lumina_instagram_live_config_v1';
+
+export const DEFAULT_INSTAGRAM_OVERLAY_LAYOUT: InstagramOverlayLayoutMap = {
+  primary: { x: 50, y: 63, scale: 1, widthPct: 89 },
+  lowerThird: { x: 50, y: 18, scale: 1, widthPct: 89 },
+  logo: { x: 85, y: 10.5, scale: 1 },
+};
+
+function clampNum(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
+  return Math.max(min, Math.min(max, val));
+}
+
+function sanitizeOverlayItem(
+  raw: Partial<InstagramOverlayItemLayout> | undefined,
+  fallback: InstagramOverlayItemLayout,
+  hasWidth: boolean
+): InstagramOverlayItemLayout {
+  const x = typeof raw?.x === 'number' ? clampNum(raw.x, 0, 100) : fallback.x;
+  const y = typeof raw?.y === 'number' ? clampNum(raw.y, 0, 100) : fallback.y;
+  const scale =
+    typeof raw?.scale === 'number'
+      ? clampNum(raw.scale, hasWidth ? 0.55 : 0.45, hasWidth ? 1.85 : 2.2)
+      : fallback.scale;
+  if (!hasWidth) {
+    return { x, y, scale };
+  }
+  const widthPct =
+    typeof raw?.widthPct === 'number'
+      ? clampNum(raw.widthPct, 40, 96)
+      : fallback.widthPct ?? 89;
+  return { x, y, scale, widthPct };
+}
+
+export function sanitizeInstagramOverlayLayout(
+  raw?: Partial<{
+    primary: Partial<InstagramOverlayItemLayout>;
+    lowerThird: Partial<InstagramOverlayItemLayout>;
+    logo: Partial<InstagramOverlayItemLayout>;
+  }>,
+  base: InstagramOverlayLayoutMap = DEFAULT_INSTAGRAM_OVERLAY_LAYOUT
+): InstagramOverlayLayoutMap {
+  return {
+    primary: sanitizeOverlayItem(raw?.primary, base.primary, true),
+    lowerThird: sanitizeOverlayItem(raw?.lowerThird, base.lowerThird, true),
+    logo: sanitizeOverlayItem(raw?.logo, base.logo, false),
+  };
+}
 
 let blurBackdropCanvas: HTMLCanvasElement | null = null;
 function getBlurBackdropCanvas(): HTMLCanvasElement | null {
@@ -47,6 +98,7 @@ export const DEFAULT_INSTAGRAM_LIVE_CONFIG: InstagramLiveConfig = {
     logo: true,
     pix: false,
   },
+  overlayLayout: DEFAULT_INSTAGRAM_OVERLAY_LAYOUT,
 };
 
 export const DEFAULT_INSTAGRAM_LIVE_STATUS: InstagramLiveStatus = {
@@ -62,6 +114,35 @@ export const DEFAULT_INSTAGRAM_LIVE_STATUS: InstagramLiveStatus = {
   reconnectAttempt: 0,
   spawnSeq: 0,
 };
+
+export function mergeInstagramLiveConfig(
+  prev: InstagramLiveConfig,
+  patch: InstagramLiveConfigPatch
+): InstagramLiveConfig {
+  const prevLayout = sanitizeInstagramOverlayLayout(prev.overlayLayout);
+  const nextLayout = patch.overlayLayout
+    ? {
+        primary: sanitizeOverlayItem(patch.overlayLayout.primary, prevLayout.primary, true),
+        lowerThird: sanitizeOverlayItem(patch.overlayLayout.lowerThird, prevLayout.lowerThird, true),
+        logo: sanitizeOverlayItem(patch.overlayLayout.logo, prevLayout.logo, false),
+      }
+    : prevLayout;
+
+  return {
+    ...prev,
+    ...patch,
+    audioGain:
+      typeof patch.audioGain === 'number'
+        ? Math.max(0, Math.min(2, patch.audioGain))
+        : prev.audioGain,
+    audioDelayMs:
+      typeof patch.audioDelayMs === 'number'
+        ? Math.max(0, Math.min(1000, Math.round(patch.audioDelayMs)))
+        : prev.audioDelayMs,
+    overlays: patch.overlays ? { ...prev.overlays, ...patch.overlays } : prev.overlays,
+    overlayLayout: nextLayout,
+  };
+}
 
 export function loadInstagramLiveConfig(): InstagramLiveConfig {
   try {
@@ -94,6 +175,7 @@ export function loadInstagramLiveConfig(): InstagramLiveConfig {
         ...DEFAULT_INSTAGRAM_LIVE_CONFIG.overlays,
         ...(parsed.overlays ?? {}),
       },
+      overlayLayout: sanitizeInstagramOverlayLayout(parsed.overlayLayout),
     };
   } catch {
     return DEFAULT_INSTAGRAM_LIVE_CONFIG;
@@ -174,6 +256,309 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+export interface InstagramOverlayBox {
+  key: InstagramOverlaySlotKey;
+  xPct: number;
+  yPct: number;
+  wPct: number;
+  hPct: number;
+  active: boolean;
+}
+
+interface ComputedLogoGeometry {
+  key: 'logo';
+  active: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  canDraw: boolean;
+}
+
+interface ComputedPrimaryGeometry {
+  key: 'primary';
+  active: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  scale: number;
+  kind: 'bible' | 'song' | 'outline' | 'pix' | 'placeholder';
+  lines: string[];
+  refText?: string;
+  heading?: string;
+  lineH: number;
+  headerH: number;
+  pixKey?: string;
+  merchantName?: string;
+}
+
+interface ComputedLowerThirdGeometry {
+  key: 'lowerThird';
+  active: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  scale: number;
+  title: string;
+  body: string;
+}
+
+function placeBoxWithinCanvas(
+  centerXPct: number,
+  centerYPct: number,
+  w: number,
+  h: number,
+  logicalW: number,
+  logicalH: number
+): { x: number; y: number } {
+  const margin = 8;
+  const targetCx = (clampNum(centerXPct, 0, 100) / 100) * logicalW;
+  const targetCy = (clampNum(centerYPct, 0, 100) / 100) * logicalH;
+  const maxX = Math.max(margin, logicalW - w - margin);
+  const maxY = Math.max(margin, logicalH - h - margin);
+  return {
+    x: clampNum(targetCx - w / 2, margin, maxX),
+    y: clampNum(targetCy - h / 2, margin, maxY),
+  };
+}
+
+function computeOverlayGeometries(
+  ctx: CanvasRenderingContext2D,
+  config: InstagramLiveConfig,
+  liveState: LiveOutputState,
+  logoImgEl?: HTMLImageElement | null
+): {
+  logo: ComputedLogoGeometry;
+  primary: ComputedPrimaryGeometry;
+  lowerThird: ComputedLowerThirdGeometry;
+} {
+  const logicalW = IG_LOGICAL_WIDTH;
+  const logicalH = IG_LOGICAL_HEIGHT;
+  const layout = sanitizeInstagramOverlayLayout(config.overlayLayout);
+
+  // 1. Logo geometry
+  const logoLayout = layout.logo;
+  const hasLoadedLogo = Boolean(logoImgEl && logoImgEl.complete && logoImgEl.naturalWidth > 0);
+  const maxLogoW = 148 * logoLayout.scale;
+  const maxLogoH = 74 * logoLayout.scale;
+  let lw = Math.round(130 * logoLayout.scale);
+  let lh = Math.round(64 * logoLayout.scale);
+  if (hasLoadedLogo && logoImgEl) {
+    const ratio = Math.min(maxLogoW / logoImgEl.naturalWidth, maxLogoH / logoImgEl.naturalHeight);
+    lw = logoImgEl.naturalWidth * ratio;
+    lh = logoImgEl.naturalHeight * ratio;
+  }
+  const logoPos = placeBoxWithinCanvas(logoLayout.x, logoLayout.y, lw, lh, logicalW, logicalH);
+  const logo: ComputedLogoGeometry = {
+    key: 'logo',
+    active: Boolean(config.overlays.logo && hasLoadedLogo),
+    canDraw: Boolean(config.overlays.logo && hasLoadedLogo),
+    x: logoPos.x,
+    y: logoPos.y,
+    w: lw,
+    h: lh,
+  };
+
+  // 2. Primary overlay geometry (bible | song | outline | pix)
+  const primaryLayout = layout.primary;
+  const ps = primaryLayout.scale;
+  const cardW = Math.round(logicalW * ((primaryLayout.widthPct ?? 89) / 100));
+  const canShowPrimary = !liveState.blackout && !liveState.clearText && !liveState.logoMode;
+  const content = liveState.content;
+
+  let primaryKind: ComputedPrimaryGeometry['kind'] = 'placeholder';
+  let lines: string[] = [];
+  let refText = '';
+  let heading = '';
+  let lineH = Math.round(40 * ps);
+  let headerH = 0;
+  let cardH = Math.round(140 * ps);
+  let primaryActive = false;
+  let pixKey = '';
+  let merchantName = '';
+
+  if (canShowPrimary) {
+    if (content.kind === 'bible' && config.overlays.bible) {
+      const verseText = content.text?.trim() || '';
+      const verseRange =
+        content.endVerse > content.startVerse
+          ? `${content.startVerse}-${content.endVerse}`
+          : String(content.startVerse);
+      const baseRef = `${content.bookName} ${content.chapter}:${verseRange}`;
+      refText = `${baseRef}${content.translation ? ` · ${content.translation}` : ''}`.trim();
+      if (verseText) {
+        primaryKind = 'bible';
+        primaryActive = true;
+        const fontSize = Math.max(14, Math.round(31 * ps));
+        ctx.font = `italic 600 ${fontSize}px Georgia, "Times New Roman", serif`;
+        const innerPad = Math.round(48 * ps);
+        lines = wrapTextLines(ctx, verseText, Math.max(120, cardW - innerPad), 6);
+        lineH = Math.round(40 * ps);
+        cardH = Math.round(38 * ps) + lines.length * lineH + Math.round(46 * ps);
+      }
+    } else if (content.kind === 'song' && config.overlays.song) {
+      const lyricText = content.slide?.text?.trim() || '';
+      if (lyricText) {
+        primaryKind = 'song';
+        primaryActive = true;
+        const fontSize = Math.max(16, Math.round(36 * ps));
+        ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+        const innerPad = Math.round(44 * ps);
+        lines = wrapTextLines(ctx, lyricText, Math.max(120, cardW - innerPad), 5);
+        lineH = Math.round(46 * ps);
+        cardH = Math.round(44 * ps) + lines.length * lineH;
+      }
+    } else if (content.kind === 'outline' && config.overlays.outline) {
+      const bodyText = content.body?.trim() || content.headline?.trim() || '';
+      const rawHeading = content.body?.trim()
+        ? content.headline?.trim() || content.label?.trim() || content.outlineTitle || ''
+        : content.outlineTitle || content.label?.trim() || '';
+      if (bodyText || rawHeading) {
+        primaryKind = 'outline';
+        primaryActive = true;
+        heading = rawHeading;
+        const fontSize = Math.max(14, Math.round(28 * ps));
+        ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+        const innerPad = Math.round(48 * ps);
+        lines = wrapTextLines(ctx, bodyText || heading, Math.max(120, cardW - innerPad), 5);
+        lineH = Math.round(38 * ps);
+        headerH = heading && bodyText ? Math.round(34 * ps) : 0;
+        cardH = Math.round(42 * ps) + headerH + lines.length * lineH;
+      }
+    } else if (content.kind === 'pix' && config.overlays.pix && content.config.pixKey) {
+      primaryKind = 'pix';
+      primaryActive = true;
+      pixKey = content.config.pixKey;
+      merchantName = content.config.merchantName || '';
+      cardH = Math.round(128 * ps);
+    }
+  }
+
+  const primaryPos = placeBoxWithinCanvas(
+    primaryLayout.x,
+    primaryLayout.y,
+    cardW,
+    cardH,
+    logicalW,
+    logicalH
+  );
+  const primary: ComputedPrimaryGeometry = {
+    key: 'primary',
+    active: primaryActive,
+    x: primaryPos.x,
+    y: primaryPos.y,
+    w: cardW,
+    h: cardH,
+    scale: ps,
+    kind: primaryKind,
+    lines,
+    refText,
+    heading,
+    lineH,
+    headerH,
+    pixKey,
+    merchantName,
+  };
+
+  // 3. Lower-third Church Notice geometry
+  const ltLayout = layout.lowerThird;
+  const ls = ltLayout.scale;
+  const ltW = Math.round(logicalW * ((ltLayout.widthPct ?? 89) / 100));
+  const ltActive = Boolean(
+    config.overlays.lowerThird && liveState.lowerThird.active && liveState.lowerThird.title
+  );
+  const ltTitle = ltActive ? liveState.lowerThird.title : 'Aviso da Igreja';
+  const ltBody = ltActive ? liveState.lowerThird.body : '';
+  const ltH = Math.round((ltBody ? 96 : 64) * ls);
+  const ltPos = placeBoxWithinCanvas(ltLayout.x, ltLayout.y, ltW, ltH, logicalW, logicalH);
+  const lowerThird: ComputedLowerThirdGeometry = {
+    key: 'lowerThird',
+    active: ltActive,
+    x: ltPos.x,
+    y: ltPos.y,
+    w: ltW,
+    h: ltH,
+    scale: ls,
+    title: ltTitle,
+    body: ltBody,
+  };
+
+  return { logo, primary, lowerThird };
+}
+
+let measureScratchCanvas: HTMLCanvasElement | null = null;
+function getMeasureContext(): CanvasRenderingContext2D | null {
+  if (typeof document === 'undefined') return null;
+  if (!measureScratchCanvas) {
+    measureScratchCanvas = document.createElement('canvas');
+    measureScratchCanvas.width = 16;
+    measureScratchCanvas.height = 16;
+  }
+  return measureScratchCanvas.getContext('2d');
+}
+
+export function measureInstagramOverlayBoxes(
+  config: InstagramLiveConfig,
+  liveState: LiveOutputState,
+  logoImgEl?: HTMLImageElement | null
+): Record<InstagramOverlaySlotKey, InstagramOverlayBox> {
+  const ctx = getMeasureContext();
+  if (!ctx) {
+    const layout = sanitizeInstagramOverlayLayout(config.overlayLayout);
+    return {
+      primary: {
+        key: 'primary',
+        xPct: Math.max(0, layout.primary.x - (layout.primary.widthPct ?? 89) / 2),
+        yPct: Math.max(0, layout.primary.y - 6),
+        wPct: layout.primary.widthPct ?? 89,
+        hPct: 12,
+        active: false,
+      },
+      lowerThird: {
+        key: 'lowerThird',
+        xPct: Math.max(0, layout.lowerThird.x - (layout.lowerThird.widthPct ?? 89) / 2),
+        yPct: Math.max(0, layout.lowerThird.y - 3),
+        wPct: layout.lowerThird.widthPct ?? 89,
+        hPct: 6,
+        active: false,
+      },
+      logo: {
+        key: 'logo',
+        xPct: Math.max(0, layout.logo.x - 9),
+        yPct: Math.max(0, layout.logo.y - 2.5),
+        wPct: 18,
+        hPct: 5,
+        active: false,
+      },
+    };
+  }
+
+  const g = computeOverlayGeometries(ctx, config, liveState, logoImgEl);
+  const toBox = (item: {
+    key: InstagramOverlaySlotKey;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    active: boolean;
+  }): InstagramOverlayBox => ({
+    key: item.key,
+    xPct: (item.x / IG_LOGICAL_WIDTH) * 100,
+    yPct: (item.y / IG_LOGICAL_HEIGHT) * 100,
+    wPct: (item.w / IG_LOGICAL_WIDTH) * 100,
+    hPct: (item.h / IG_LOGICAL_HEIGHT) * 100,
+    active: item.active,
+  });
+
+  return {
+    primary: toBox(g.primary),
+    lowerThird: toBox(g.lowerThird),
+    logo: toBox(g.logo),
+  };
+}
+
 export interface DrawInstagramLiveFrameOptions {
   ctx: CanvasRenderingContext2D;
   width: number;
@@ -183,7 +568,6 @@ export interface DrawInstagramLiveFrameOptions {
   logoImgEl?: HTMLImageElement | null;
   config: InstagramLiveConfig;
   liveState: LiveOutputState;
-  showSafeAreaGuide?: boolean;
   studioArt?: StudioArt | null;
   studioArtStartedAtMs?: number;
   studioArtAsOverlay?: boolean;
@@ -200,7 +584,6 @@ export function drawInstagramLiveFrame({
   logoImgEl,
   config,
   liveState,
-  showSafeAreaGuide = false,
   studioArt = null,
   studioArtStartedAtMs = 0,
   studioArtAsOverlay = false,
@@ -355,184 +738,152 @@ export function drawInstagramLiveFrame({
   ctx.save();
   ctx.scale(overlayScaleX, overlayScaleY);
   const logicalW = IG_LOGICAL_WIDTH;
-  const logicalH = IG_LOGICAL_HEIGHT;
 
-  // 3. Subtle readability gradient (top & safe-area bottom)
+  // 3. Subtle top readability gradient
   const topGrad = ctx.createLinearGradient(0, 0, 0, 210);
   topGrad.addColorStop(0, 'rgba(0,0,0,0.45)');
   topGrad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = topGrad;
   ctx.fillRect(0, 0, logicalW, 210);
 
-  // 4. Church Logo (top-right inside safe area)
-  if (config.overlays.logo && logoImgEl && logoImgEl.complete && logoImgEl.naturalWidth > 0) {
-    const maxLogoW = 148;
-    const maxLogoH = 74;
-    const ratio = Math.min(maxLogoW / logoImgEl.naturalWidth, maxLogoH / logoImgEl.naturalHeight);
-    const lw = logoImgEl.naturalWidth * ratio;
-    const lh = logoImgEl.naturalHeight * ratio;
+  const geom = computeOverlayGeometries(ctx, config, liveState, logoImgEl);
+
+  // 4. Church Logo (free position & scale)
+  if (geom.logo.canDraw && logoImgEl) {
     ctx.save();
     ctx.globalAlpha = 0.92;
     ctx.shadowColor = 'rgba(0,0,0,0.65)';
     ctx.shadowBlur = 12;
-    ctx.drawImage(logoImgEl, logicalW - lw - 34, 96, lw, lh);
+    ctx.drawImage(logoImgEl, geom.logo.x, geom.logo.y, geom.logo.w, geom.logo.h);
     ctx.restore();
   }
 
-  // 5. Primary Mirrored Projection Overlay (SAFE AREA: Y = 620..880 — above IG comments!)
-  const safeAnchorBottom = Math.round(logicalH * 0.695); // ~890px (leaves bottom ~30% for Instagram comments!)
-  const padX = 38;
-  const maxCardW = logicalW - padX * 2;
-  const canShowPrimary = !liveState.blackout && !liveState.clearText && !liveState.logoMode;
+  // 5. Primary Mirrored Projection Overlay (free position, width & scale)
+  if (geom.primary.active) {
+    const p = geom.primary;
+    const ps = p.scale;
 
-  if (canShowPrimary) {
-    const content = liveState.content;
+    if (p.kind === 'bible') {
+      ctx.fillStyle = 'rgba(7, 10, 16, 0.78)';
+      drawRoundedRect(ctx, p.x, p.y, p.w, p.h, 20 * ps);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(96, 165, 250, 0.55)';
+      ctx.lineWidth = Math.max(1.2, 2 * ps);
+      ctx.stroke();
 
-    if (content.kind === 'bible' && config.overlays.bible) {
-      const verseText = content.text?.trim() || '';
-      const verseRange =
-        content.endVerse > content.startVerse
-          ? `${content.startVerse}-${content.endVerse}`
-          : String(content.startVerse);
-      const baseRef = `${content.bookName} ${content.chapter}:${verseRange}`;
-      const refText = `${baseRef}${content.translation ? ` · ${content.translation}` : ''}`.trim();
-      if (verseText) {
-        ctx.font = 'italic 600 31px Georgia, "Times New Roman", serif';
-        const lines = wrapTextLines(ctx, verseText, maxCardW - 48, 6);
-        const lineH = 40;
-        const cardH = 38 + lines.length * lineH + 46;
-        const cardY = safeAnchorBottom - cardH;
+      // Blue left accent bar
+      ctx.fillStyle = '#3b82f6';
+      drawRoundedRect(
+        ctx,
+        p.x + 12 * ps,
+        p.y + 18 * ps,
+        Math.max(3, 5 * ps),
+        Math.max(16, p.h - 36 * ps),
+        3 * ps
+      );
+      ctx.fill();
 
-        ctx.fillStyle = 'rgba(7, 10, 16, 0.78)';
-        drawRoundedRect(ctx, padX, cardY, maxCardW, cardH, 20);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(96, 165, 250, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      const fontSize = Math.max(14, Math.round(31 * ps));
+      ctx.font = `italic 600 ${fontSize}px Georgia, "Times New Roman", serif`;
+      p.lines.forEach((line, idx) => {
+        ctx.fillText(line, p.x + 30 * ps, p.y + 24 * ps + idx * p.lineH);
+      });
 
-        // Blue left accent bar
-        ctx.fillStyle = '#3b82f6';
-        drawRoundedRect(ctx, padX + 12, cardY + 18, 5, cardH - 36, 3);
-        ctx.fill();
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.font = 'italic 600 31px Georgia, "Times New Roman", serif';
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, padX + 30, cardY + 24 + idx * lineH);
-        });
-
+      if (p.refText) {
         ctx.fillStyle = '#93c5fd';
-        ctx.font = '700 20px system-ui, -apple-system, sans-serif';
-        ctx.fillText(refText.toUpperCase(), padX + 30, cardY + cardH - 34);
+        const refSize = Math.max(11, Math.round(20 * ps));
+        ctx.font = `700 ${refSize}px system-ui, -apple-system, sans-serif`;
+        ctx.fillText(p.refText.toUpperCase(), p.x + 30 * ps, p.y + p.h - 34 * ps);
       }
-    } else if (content.kind === 'song' && config.overlays.song) {
-      const lyricText = content.slide?.text?.trim() || '';
-      if (lyricText) {
-        ctx.font = '800 36px system-ui, -apple-system, sans-serif';
-        const lines = wrapTextLines(ctx, lyricText, maxCardW - 44, 5);
-        const lineH = 46;
-        const cardH = 44 + lines.length * lineH;
-        const cardY = safeAnchorBottom - cardH;
+    } else if (p.kind === 'song') {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+      drawRoundedRect(ctx, p.x, p.y, p.w, p.h, 20 * ps);
+      ctx.fill();
 
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
-        drawRoundedRect(ctx, padX, cardY, maxCardW, cardH, 20);
-        ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 10;
+      const fontSize = Math.max(16, Math.round(36 * ps));
+      ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+      p.lines.forEach((line, idx) => {
+        ctx.fillText(line, p.x + p.w / 2, p.y + 24 * ps + idx * p.lineH);
+      });
+      ctx.shadowBlur = 0;
+    } else if (p.kind === 'outline') {
+      ctx.fillStyle = 'rgba(9, 12, 18, 0.78)';
+      drawRoundedRect(ctx, p.x, p.y, p.w, p.h, 20 * ps);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+      ctx.lineWidth = Math.max(1.2, 2 * ps);
+      ctx.stroke();
 
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.shadowColor = 'rgba(0,0,0,0.6)';
-        ctx.shadowBlur = 10;
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, logicalW / 2, cardY + 24 + idx * lineH);
-        });
-        ctx.shadowBlur = 0;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      let cursorY = p.y + 22 * ps;
+      if (p.headerH > 0 && p.heading) {
+        ctx.fillStyle = '#fbbf24';
+        const hSize = Math.max(11, Math.round(18 * ps));
+        ctx.font = `700 ${hSize}px system-ui, -apple-system, sans-serif`;
+        ctx.fillText(p.heading.toUpperCase().slice(0, 44), p.x + 24 * ps, cursorY);
+        cursorY += p.headerH;
       }
-    } else if (content.kind === 'outline' && config.overlays.outline) {
-      const bodyText = content.body?.trim() || content.headline?.trim() || '';
-      const heading = content.body?.trim()
-        ? content.headline?.trim() || content.label?.trim() || content.outlineTitle || ''
-        : content.outlineTitle || content.label?.trim() || '';
-      if (bodyText || heading) {
-        ctx.font = '600 28px system-ui, -apple-system, sans-serif';
-        const lines = wrapTextLines(ctx, bodyText || heading, maxCardW - 48, 5);
-        const lineH = 38;
-        const headerH = heading && bodyText ? 34 : 0;
-        const cardH = 42 + headerH + lines.length * lineH;
-        const cardY = safeAnchorBottom - cardH;
-
-        ctx.fillStyle = 'rgba(9, 12, 18, 0.78)';
-        drawRoundedRect(ctx, padX, cardY, maxCardW, cardH, 20);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        let cursorY = cardY + 22;
-        if (headerH > 0) {
-          ctx.fillStyle = '#fbbf24';
-          ctx.font = '700 18px system-ui, -apple-system, sans-serif';
-          ctx.fillText(heading.toUpperCase().slice(0, 44), padX + 24, cursorY);
-          cursorY += headerH;
-        }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '600 28px system-ui, -apple-system, sans-serif';
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, padX + 24, cursorY + idx * lineH);
-        });
-      }
-    } else if (content.kind === 'pix' && config.overlays.pix && content.config.pixKey) {
-      const cardH = 128;
-      const cardY = safeAnchorBottom - cardH;
+      ctx.fillStyle = '#FFFFFF';
+      const fontSize = Math.max(14, Math.round(28 * ps));
+      ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+      p.lines.forEach((line, idx) => {
+        ctx.fillText(line, p.x + 24 * ps, cursorY + idx * p.lineH);
+      });
+    } else if (p.kind === 'pix' && p.pixKey) {
       ctx.fillStyle = 'rgba(6, 36, 28, 0.88)';
-      drawRoundedRect(ctx, padX, cardY, maxCardW, cardH, 18);
+      drawRoundedRect(ctx, p.x, p.y, p.w, p.h, 18 * ps);
       ctx.fill();
       ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(1.2, 2 * ps);
       ctx.stroke();
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = '#6ee7b7';
-      ctx.font = '700 16px system-ui, -apple-system, sans-serif';
-      ctx.fillText('CONTRIBUIÇÃO VIA PIX', padX + 24, cardY + 18);
+      ctx.font = `700 ${Math.max(10, Math.round(16 * ps))}px system-ui, -apple-system, sans-serif`;
+      ctx.fillText('CONTRIBUIÇÃO VIA PIX', p.x + 24 * ps, p.y + 18 * ps);
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '700 26px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(content.config.pixKey.slice(0, 38), padX + 24, cardY + 46);
+      ctx.font = `700 ${Math.max(14, Math.round(26 * ps))}px ui-monospace, SFMono-Regular, monospace`;
+      ctx.fillText(p.pixKey.slice(0, 38), p.x + 24 * ps, p.y + 46 * ps);
 
-      if (content.config.merchantName) {
+      if (p.merchantName) {
         ctx.fillStyle = 'rgba(255,255,255,0.8)';
-        ctx.font = '500 18px system-ui, -apple-system, sans-serif';
-        ctx.fillText(content.config.merchantName.slice(0, 42), padX + 24, cardY + 86);
+        ctx.font = `500 ${Math.max(11, Math.round(18 * ps))}px system-ui, -apple-system, sans-serif`;
+        ctx.fillText(p.merchantName.slice(0, 42), p.x + 24 * ps, p.y + 86 * ps);
       }
     }
   }
 
-  // 6. Lower-third Church Notice (positioned near top safe zone so it never overlaps primary verse/lyric)
-  if (config.overlays.lowerThird && liveState.lowerThird.active && liveState.lowerThird.title) {
-    const ltY = 186;
-    const ltH = liveState.lowerThird.body ? 96 : 64;
+  // 6. Lower-third Church Notice (free position, width & scale)
+  if (geom.lowerThird.active) {
+    const lt = geom.lowerThird;
+    const ls = lt.scale;
     ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
-    drawRoundedRect(ctx, padX, ltY, maxCardW, ltH, 16);
+    drawRoundedRect(ctx, lt.x, lt.y, lt.w, lt.h, 16 * ls);
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = Math.max(1, 1.5 * ls);
     ctx.stroke();
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#fbbf24';
-    ctx.font = '800 20px system-ui, -apple-system, sans-serif';
-    ctx.fillText(liveState.lowerThird.title.slice(0, 46), padX + 20, ltY + 16);
-    if (liveState.lowerThird.body) {
+    ctx.font = `800 ${Math.max(12, Math.round(20 * ls))}px system-ui, -apple-system, sans-serif`;
+    ctx.fillText(lt.title.slice(0, 46), lt.x + 20 * ls, lt.y + 16 * ls);
+    if (lt.body) {
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.font = '500 18px system-ui, -apple-system, sans-serif';
-      ctx.fillText(liveState.lowerThird.body.slice(0, 62), padX + 20, ltY + 50);
+      ctx.font = `500 ${Math.max(11, Math.round(18 * ls))}px system-ui, -apple-system, sans-serif`;
+      ctx.fillText(lt.body.slice(0, 62), lt.x + 20 * ls, lt.y + 50 * ls);
     }
   }
 
@@ -550,49 +901,6 @@ export function drawInstagramLiveFrame({
     });
   }
 
-  // 7. Optional visual Safe Area guide (PREVIEW ONLY — never sent to Instagram!)
-  if (showSafeAreaGuide) {
-    drawInstagramSafeAreaGuide(ctx, width, height);
-  }
-
   ctx.restore();
 }
 
-export function drawInstagramSafeAreaGuide(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number
-): void {
-  const overlayScaleX = width / IG_LOGICAL_WIDTH;
-  const overlayScaleY = height / IG_LOGICAL_HEIGHT;
-  const logicalW = IG_LOGICAL_WIDTH;
-  const logicalH = IG_LOGICAL_HEIGHT;
-
-  ctx.save();
-  ctx.scale(overlayScaleX, overlayScaleY);
-  // Top Instagram UI bar area
-  ctx.fillStyle = 'rgba(236, 72, 153, 0.14)';
-  ctx.fillRect(0, 0, logicalW, 86);
-  // Bottom Instagram comments/actions zone
-  const bottomZoneY = Math.round(logicalH * 0.71);
-  ctx.fillRect(0, bottomZoneY, logicalW, logicalH - bottomZoneY);
-
-  ctx.setLineDash([8, 6]);
-  ctx.strokeStyle = 'rgba(244, 114, 182, 0.85)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 86);
-  ctx.lineTo(logicalW, 86);
-  ctx.moveTo(0, bottomZoneY);
-  ctx.lineTo(logicalW, bottomZoneY);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.font = '700 18px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('ÁREA DO TOPO DO INSTAGRAM', logicalW / 2, 43);
-  ctx.fillText('ÁREA DE COMENTÁRIOS DO INSTAGRAM', logicalW / 2, bottomZoneY + 46);
-  ctx.restore();
-}

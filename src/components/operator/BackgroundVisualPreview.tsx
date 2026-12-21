@@ -4,6 +4,7 @@ import {
   BACKGROUND_EFFECT_LABELS,
   THEME_PRESETS,
   getThemeById,
+  matchesBackgroundFilter,
   type BackgroundFilterKey,
 } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
@@ -261,9 +262,7 @@ export function BackgroundPickerModal({
     if (effectFilter === 'favorites') {
       return THEME_PRESETS.filter((p) => favoriteThemeSet.has(p.id));
     }
-    if (effectFilter === 'all') return THEME_PRESETS;
-    if (effectFilter === 'cmg') return THEME_PRESETS.filter((p) => p.collection === 'cmg');
-    return THEME_PRESETS.filter((p) => p.effect === effectFilter);
+    return THEME_PRESETS.filter((p) => matchesBackgroundFilter(p, effectFilter));
   }, [effectFilter, favoriteThemeSet]);
 
   const visibleCustomMedia = useMemo(() => {

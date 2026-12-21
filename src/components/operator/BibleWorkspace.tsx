@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -11,6 +13,7 @@ import {
   Hash,
   ListPlus,
   Loader2,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Play,
@@ -37,9 +40,15 @@ import {
   isTranslationOfflineReady,
   searchOfflineBible,
 } from '../../data/offlineBible';
+import {
+  DEFAULT_BIBLE_THEME_ID,
+  getBibleThemePresets,
+  getThemeById,
+} from '../../data/themes';
 import { useFavorites } from '../../hooks/useFavorites';
 import { getHighlightSegments, normalizeBibleText } from '../../lib/bibleHighlight';
 import { splitBibleTextIntoParts } from '../../lib/biblePagination';
+import { ThemePresetArtwork } from './BackgroundVisualPreview';
 import { OfflineBibleManagerModal } from './OfflineBibleManagerModal';
 import type { BibleTranslation, BibleVerse, LiveOutputState } from '../../types/worship';
 
@@ -80,6 +89,7 @@ interface BibleWorkspaceProps {
     secondaryVerses?: BibleVerse[];
   }) => void;
   onToggleAutoSplit: () => void;
+  onSelectBibleTheme?: (themeId: string) => void;
   isBasicMode?: boolean;
   showCompareAndSplit?: boolean;
   showOfflineManager?: boolean;
@@ -146,6 +156,7 @@ export function BibleWorkspace({
   initialSelection,
   onChapterLoaded,
   onToggleAutoSplit,
+  onSelectBibleTheme,
   isBasicMode = false,
   showCompareAndSplit,
   showOfflineManager,
@@ -849,6 +860,14 @@ export function BibleWorkspace({
                 </span>
               )}
             </button>
+          )}
+
+          {onSelectBibleTheme && (
+            <BibleQuickThemePicker
+              activeThemeId={liveState.settings.bibleThemeId ?? DEFAULT_BIBLE_THEME_ID}
+              hasCustomMedia={Boolean(liveState.settings.bibleCustomMediaId)}
+              onSelectTheme={onSelectBibleTheme}
+            />
           )}
         </div>
       </div>
@@ -2066,6 +2085,125 @@ export function BibleWorkspace({
           onClose={() => setOfflineModalOpen(false)}
           onStatusChange={setOfflineReadyCount}
         />
+      )}
+    </div>
+  );
+}
+
+function BibleQuickThemePicker({
+  activeThemeId,
+  hasCustomMedia,
+  onSelectTheme,
+}: {
+  activeThemeId: string;
+  hasCustomMedia: boolean;
+  onSelectTheme: (themeId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const biblePresets = useMemo(() => getBibleThemePresets(), []);
+  const currentTheme = useMemo(() => getThemeById(activeThemeId), [activeThemeId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        title="Escolher fundo sóbrio exclusivo para projeção da Bíblia"
+        className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+          open
+            ? 'border-blue-500/70 bg-blue-600/15 text-studio-text'
+            : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500/50 hover:bg-studio-elevated hover:text-studio-text'
+        }`}
+      >
+        <Palette className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+        <span className="max-w-[132px] truncate">
+          {hasCustomMedia ? 'Mídia da Bíblia' : currentTheme.name}
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-studio-muted transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label="Temas de fundo da Bíblia Sagrada"
+          className="absolute right-0 top-full z-40 mt-2 w-80 overflow-hidden rounded-xl border border-studio-border bg-studio-panel shadow-2xl"
+        >
+          <div className="border-b border-studio-border px-3.5 py-2.5">
+            <div className="text-xs font-semibold text-studio-text">Fundo da Bíblia Sagrada</div>
+            <div className="mt-0.5 text-[11px] text-studio-muted">
+              Aplicado automaticamente em versículos sem alterar as músicas.
+            </div>
+          </div>
+          <div className="max-h-80 space-y-1 overflow-y-auto p-2">
+            {biblePresets.map((preset) => {
+              const active = !hasCustomMedia && activeThemeId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => {
+                    onSelectTheme(preset.id);
+                    setOpen(false);
+                  }}
+                  className={`group flex w-full items-center gap-2.5 rounded-lg border px-2 py-2 text-left transition-colors ${
+                    active
+                      ? 'border-blue-500/70 bg-blue-600/15'
+                      : 'border-transparent hover:border-studio-border hover:bg-studio-elevated'
+                  }`}
+                >
+                  <div
+                    className="relative h-9 w-16 shrink-0 overflow-hidden rounded-md border border-white/10"
+                    style={{
+                      background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
+                    }}
+                  >
+                    <ThemePresetArtwork preset={preset} idSuffix="bible-bar" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-semibold text-studio-text">
+                      {preset.name}
+                    </div>
+                    <div className="truncate text-[11px] text-studio-muted">
+                      {preset.description}
+                    </div>
+                  </div>
+                  {active && (
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
     </div>
   );

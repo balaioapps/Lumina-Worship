@@ -24,7 +24,9 @@ import {
 } from 'lucide-react';
 import {
   BACKGROUND_EFFECT_LABELS,
+  DEFAULT_BIBLE_THEME_ID,
   THEME_PRESETS,
+  matchesBackgroundFilter,
   type BackgroundFilterKey,
 } from '../../data/themes';
 import { EFFECT_SHORT_NAME, ThemePresetArtwork } from '../operator/BackgroundVisualPreview';
@@ -61,6 +63,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
   const [stageAlertInput, setStageAlertInput] = useState('');
   const [lowerTitle, setLowerTitle] = useState('');
   const [lowerBody, setLowerBody] = useState('');
+  const [themeTarget, setThemeTarget] = useState<'worship' | 'bible'>('worship');
   const [themeFilter, setThemeFilter] = useState<BackgroundFilterKey>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -1068,16 +1071,40 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                 <h3 className="text-sm font-semibold text-studio-text">Temas de Fundo ao Vivo</h3>
                 <span className="text-[11px] text-studio-muted">
                   {
-                    THEME_PRESETS.filter((t) =>
-                      themeFilter === 'all'
-                        ? true
-                        : themeFilter === 'cmg'
-                          ? t.collection === 'cmg'
-                          : t.effect === themeFilter
-                    ).length
+                    THEME_PRESETS.filter((t) => matchesBackgroundFilter(t, themeFilter)).length
                   }{' '}
                   fundos
                 </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-studio-border bg-studio-bg p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setThemeTarget('worship');
+                    if (themeFilter === 'bible') setThemeFilter('all');
+                  }}
+                  className={`h-8 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                    themeTarget === 'worship'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  Músicas &amp; Culto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setThemeTarget('bible');
+                    setThemeFilter('bible');
+                  }}
+                  className={`h-8 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                    themeTarget === 'bible'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  Bíblia Sagrada
+                </button>
               </div>
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 {BACKGROUND_EFFECT_LABELS.map((item) => {
@@ -1099,14 +1126,12 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                 })}
               </div>
               <div className="grid grid-cols-2 gap-2.5">
-                {THEME_PRESETS.filter((t) =>
-                  themeFilter === 'all'
-                    ? true
-                    : themeFilter === 'cmg'
-                      ? t.collection === 'cmg'
-                      : t.effect === themeFilter
-                ).map((theme) => {
-                  const active = settings.themeId === theme.id;
+                {THEME_PRESETS.filter((t) => matchesBackgroundFilter(t, themeFilter)).map((theme) => {
+                  const isBibleTarget = themeTarget === 'bible';
+                  const active = isBibleTarget
+                    ? (settings.bibleThemeId || DEFAULT_BIBLE_THEME_ID) === theme.id &&
+                      !settings.bibleCustomMediaId
+                    : settings.themeId === theme.id && !settings.customMediaId;
                   return (
                     <button
                       key={theme.id}
@@ -1114,7 +1139,9 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                       onClick={() =>
                         void onSendCommand({
                           action: 'UPDATE_SETTINGS',
-                          patch: { themeId: theme.id },
+                          patch: isBibleTarget
+                            ? { bibleThemeId: theme.id, bibleCustomMediaId: null }
+                            : { themeId: theme.id, customMediaId: null },
                         })
                       }
                       className={`group overflow-hidden rounded-xl border text-left transition-all ${
@@ -1130,14 +1157,25 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                         }}
                       >
                         <ThemePresetArtwork preset={theme} idSuffix="remote" />
-                        <div className="relative z-10 text-center leading-tight">
-                          <div className="font-display-sans text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/90">
-                            ELE ENTROU
+                        {isBibleTarget || theme.collection === 'bible' ? (
+                          <div className="relative z-10 px-1 text-center leading-snug">
+                            <div className="font-editorial-serif text-[10px] font-medium text-white/95 drop-shadow">
+                              “Lâmpada para os meus pés...”
+                            </div>
+                            <div className="mt-0.5 font-display-sans text-[8px] font-bold uppercase tracking-[0.14em] text-amber-200/85">
+                              SL 119:105
+                            </div>
                           </div>
-                          <div className="font-editorial-serif text-sm italic font-bold text-white drop-shadow">
-                            em casa
+                        ) : (
+                          <div className="relative z-10 text-center leading-tight">
+                            <div className="font-display-sans text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+                              ELE ENTROU
+                            </div>
+                            <div className="font-editorial-serif text-sm italic font-bold text-white drop-shadow">
+                              em casa
+                            </div>
                           </div>
-                        </div>
+                        )}
                         {active && (
                           <span className="absolute right-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
                             <Check className="h-3 w-3" />

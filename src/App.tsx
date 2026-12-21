@@ -111,6 +111,7 @@ import { postModuleSync, subscribeModuleSync } from './lib/moduleWindowSync';
 import { getBibleBookById, parseBibleReference } from './data/bibleBooks';
 import { normalizeBibleTranslation } from './data/bibleTranslations';
 import { fetchBibleChapter } from './data/offlineBible';
+import { DEFAULT_BIBLE_THEME_ID, resolveActiveProjectionCustomMediaId } from './data/themes';
 import { useCustomMediaUrl } from './hooks/useCustomMediaUrl';
 import { useFavorites } from './hooks/useFavorites';
 import { useInstagramLiveEngine } from './hooks/useInstagramLiveEngine';
@@ -422,12 +423,14 @@ function buildRemoteSnapshot(
     },
     settings: {
       themeId: state.settings.themeId,
+      bibleThemeId: state.settings.bibleThemeId ?? DEFAULT_BIBLE_THEME_ID,
       fontScale: state.settings.fontScale,
       verticalPosition: state.settings.verticalPosition,
       typographyStyle: state.settings.typographyStyle,
       scrimOpacity: state.settings.scrimOpacity,
       logoWatermark: state.settings.logoWatermark,
       customMediaId: state.settings.customMediaId ?? null,
+      bibleCustomMediaId: state.settings.bibleCustomMediaId ?? null,
     },
     ...(dmxCfg
       ? {
@@ -1342,7 +1345,17 @@ function OperatorStudio() {
   const activeBibleChapterRef = useRef<ActiveBibleChapter | null>(activeBibleChapter);
   activeBibleChapterRef.current = activeBibleChapter;
 
-  const customMediaResolved = useCustomMediaUrl(liveState.settings.customMediaId);
+  const displayedPreviewState = frozenLiveState ?? liveState;
+  const customMediaResolved = useCustomMediaUrl(
+    resolveActiveProjectionCustomMediaId(
+      displayedPreviewState.settings,
+      displayedPreviewState.content.kind,
+      {
+        logoMode: displayedPreviewState.logoMode,
+        countdownActive: displayedPreviewState.countdown.active,
+      }
+    )
+  );
 
   const stageTransposeHandlerRef = useRef<
     (songId: string, semitones: number, preferFlats?: boolean) => void
@@ -2388,6 +2401,7 @@ function OperatorStudio() {
         hasStreamKey: Boolean(trimmedKey),
         streamKeyLast4: trimmedKey ? trimmedKey.slice(-4) : '',
         overlays: igLive.config.overlays,
+        overlayLayout: igLive.config.overlayLayout,
       },
       status: igLive.status,
       phoneReady: cameraFeedStatus.active && cameraFeedStatus.source === 'remote',
@@ -4154,6 +4168,8 @@ function OperatorStudio() {
       churchSettings: {
         themeId: liveState.settings.themeId,
         customMediaId: liveState.settings.customMediaId,
+        bibleThemeId: liveState.settings.bibleThemeId ?? DEFAULT_BIBLE_THEME_ID,
+        bibleCustomMediaId: liveState.settings.bibleCustomMediaId ?? null,
         motionSpeed: liveState.settings.motionSpeed,
         scrimOpacity: liveState.settings.scrimOpacity,
         fontScale: liveState.settings.fontScale,
@@ -4436,8 +4452,14 @@ function OperatorStudio() {
         { method: 'DELETE' }
       ).catch(() => {});
     }
-    if (liveState.settings.customMediaId === id) {
-      handleUpdateSettings({ customMediaId: null });
+    if (
+      liveState.settings.customMediaId === id ||
+      liveState.settings.bibleCustomMediaId === id
+    ) {
+      handleUpdateSettings({
+        ...(liveState.settings.customMediaId === id ? { customMediaId: null } : {}),
+        ...(liveState.settings.bibleCustomMediaId === id ? { bibleCustomMediaId: null } : {}),
+      });
     }
     if (pixConfig.customBgMediaId === id) {
       handleUpdatePixConfig({ customBgMediaId: null });
@@ -6509,6 +6531,9 @@ function OperatorStudio() {
                 initialSelection={bibleJump}
                 onChapterLoaded={setActiveBibleChapter}
                 onToggleAutoSplit={handleToggleAutoSplit}
+                onSelectBibleTheme={(bibleThemeId) =>
+                  handleUpdateSettings({ bibleThemeId, bibleCustomMediaId: null })
+                }
                 isBasicMode={isBasicMode}
                 showCompareAndSplit={features.editing.bibleCompareAndSplit}
                 showOfflineManager={features.editing.bibleOffline}

@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
-import { Check, Film, Image as ImageIcon, Star, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Check, Film, Image as ImageIcon, Music, Star, Trash2, Upload } from 'lucide-react';
 import {
   BACKGROUND_EFFECT_LABELS,
+  DEFAULT_BIBLE_THEME_ID,
   THEME_PRESETS,
   getThemeById,
+  matchesBackgroundFilter,
   type BackgroundFilterKey,
 } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
@@ -111,6 +113,7 @@ export function ThemesWorkspace({
 }: ThemesWorkspaceProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const [editTarget, setEditTarget] = useState<'worship' | 'bible'>('worship');
   const [effectFilter, setEffectFilter] = useState<BackgroundFilterKey | 'favorites'>('all');
   const [onlyFavoriteTypography, setOnlyFavoriteTypography] = useState(false);
   const [onlyFavoriteCustomBg, setOnlyFavoriteCustomBg] = useState(false);
@@ -141,11 +144,36 @@ export function ThemesWorkspace({
 
   const churchLogoResolved = useCustomMediaUrl(settings.churchLogoId);
 
-  const previewMediaId = hoveredMediaId ?? (hoveredPresetId ? null : settings.customMediaId);
+  const activeTargetThemeId =
+    editTarget === 'bible'
+      ? settings.bibleThemeId || DEFAULT_BIBLE_THEME_ID
+      : settings.themeId;
+  const activeTargetMediaId =
+    editTarget === 'bible' ? (settings.bibleCustomMediaId ?? null) : settings.customMediaId;
+
+  const applyTargetTheme = (presetId: string) => {
+    if (editTarget === 'bible') {
+      onUpdateSettings({ bibleThemeId: presetId, bibleCustomMediaId: null });
+    } else {
+      onUpdateSettings({ themeId: presetId, customMediaId: null });
+    }
+  };
+
+  const applyTargetMedia = (mediaId: string) => {
+    if (editTarget === 'bible') {
+      onUpdateSettings({
+        bibleCustomMediaId: activeTargetMediaId === mediaId ? null : mediaId,
+      });
+    } else {
+      onUpdateSettings({ customMediaId: mediaId });
+    }
+  };
+
+  const previewMediaId = hoveredMediaId ?? (hoveredPresetId ? null : activeTargetMediaId);
   const previewMediaResolved = useCustomMediaUrl(previewMediaId);
   const previewTheme = useMemo(
-    () => getThemeById(hoveredPresetId ?? settings.themeId),
-    [hoveredPresetId, settings.themeId]
+    () => getThemeById(hoveredPresetId ?? activeTargetThemeId),
+    [hoveredPresetId, activeTargetThemeId]
   );
   const previewLabel = useMemo(() => {
     if (previewMediaId) {
@@ -164,9 +192,7 @@ export function ThemesWorkspace({
     if (effectFilter === 'favorites') {
       return THEME_PRESETS.filter((preset) => favoriteThemeSet.has(preset.id));
     }
-    if (effectFilter === 'all') return THEME_PRESETS;
-    if (effectFilter === 'cmg') return THEME_PRESETS.filter((preset) => preset.collection === 'cmg');
-    return THEME_PRESETS.filter((preset) => preset.effect === effectFilter);
+    return THEME_PRESETS.filter((preset) => matchesBackgroundFilter(preset, effectFilter));
   }, [effectFilter, favoriteThemeSet]);
 
   const visibleTypography = useMemo(() => {
@@ -227,58 +253,98 @@ export function ThemesWorkspace({
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Atmospheric & Generative Animated Presets */}
         <section className="rounded-xl border border-studio-border bg-studio-surface p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-studio-text">Fundos Animados em Tempo Real</h2>
               <p className="mt-0.5 text-xs text-studio-muted">
-                Coleção estilo Church Motion Graphics (Cruz, Fogo, Nuvens, Vidro Canelado, Fluxo Líquido, Halo, Topográfico e Vitral) mais clássicos a 60fps.
+                {editTarget === 'bible'
+                  ? 'Temas sóbrios e editoriais aplicados automaticamente sempre que um versículo bíblico for projetado.'
+                  : 'Coleção Church Motion Graphics e clássicos para músicas, louvor e tela de espera sem alterar o fundo da Bíblia.'}
               </p>
             </div>
 
-            {/* Interactive Effect Filter Control */}
+            {/* Target Switcher: Músicas & Culto vs Bíblia Sagrada */}
             <div
-              className="flex flex-wrap items-center gap-1 rounded-lg bg-studio-bg p-1"
+              className="flex shrink-0 items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1"
               role="group"
-              aria-label="Filtrar fundos por estilo de animação"
+              aria-label="Escolher destino do fundo"
             >
               <button
                 type="button"
-                onClick={() => setEffectFilter('favorites')}
-                className={`flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                  effectFilter === 'favorites'
-                    ? 'bg-amber-500 text-slate-950 font-semibold'
-                    : 'text-amber-700 dark:text-amber-300/90 hover:bg-studio-elevated hover:text-amber-900 dark:text-amber-200'
+                onClick={() => {
+                  setEditTarget('worship');
+                  if (effectFilter === 'bible') setEffectFilter('all');
+                }}
+                className={`flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  editTarget === 'worship'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-studio-muted hover:text-studio-text'
                 }`}
               >
-                <Star
-                  className={`h-3 w-3 ${
-                    effectFilter === 'favorites'
-                      ? 'fill-slate-950 text-slate-950'
-                      : favoritePresetCount > 0
-                        ? 'fill-amber-400 text-amber-400'
-                        : ''
-                  }`}
-                />
-                Favoritos{favoritePresetCount > 0 ? ` (${favoritePresetCount})` : ''}
+                <Music className="h-3.5 w-3.5 shrink-0" />
+                Músicas &amp; Culto
               </button>
-              {BACKGROUND_EFFECT_LABELS.map((item) => {
-                const active = effectFilter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setEffectFilter(item.id)}
-                    className={`h-7 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                      active
-                        ? 'bg-blue-600 text-white'
-                        : 'text-studio-muted hover:text-studio-text'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
+              <button
+                type="button"
+                onClick={() => {
+                  setEditTarget('bible');
+                  setEffectFilter('bible');
+                }}
+                className={`flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  editTarget === 'bible'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                Bíblia Sagrada
+              </button>
             </div>
+          </div>
+
+          {/* Interactive Effect Filter Control */}
+          <div
+            className="mt-3 flex flex-wrap items-center gap-1 rounded-lg bg-studio-bg p-1"
+            role="group"
+            aria-label="Filtrar fundos por estilo de animação"
+          >
+            <button
+              type="button"
+              onClick={() => setEffectFilter('favorites')}
+              className={`flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                effectFilter === 'favorites'
+                  ? 'bg-amber-500 text-slate-950 font-semibold'
+                  : 'text-amber-700 dark:text-amber-300/90 hover:bg-studio-elevated hover:text-amber-900 dark:text-amber-200'
+              }`}
+            >
+              <Star
+                className={`h-3 w-3 ${
+                  effectFilter === 'favorites'
+                    ? 'fill-slate-950 text-slate-950'
+                    : favoritePresetCount > 0
+                      ? 'fill-amber-400 text-amber-400'
+                      : ''
+                }`}
+              />
+              Favoritos{favoritePresetCount > 0 ? ` (${favoritePresetCount})` : ''}
+            </button>
+            {BACKGROUND_EFFECT_LABELS.map((item) => {
+              const active = effectFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setEffectFilter(item.id)}
+                  className={`h-7 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Real-Time Animated Background Preview Stage */}
@@ -294,16 +360,32 @@ export function ThemesWorkspace({
                 customMediaKind={previewMediaResolved.kind}
                 isPreview
               />
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-                <span className="font-display-sans text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/90 drop-shadow">
-                  ELE ESTÁ NA
-                </span>
-                <span className="font-editorial-serif text-3xl italic font-bold text-white drop-shadow">
-                  mesa
-                </span>
-              </div>
+              {editTarget === 'bible' ? (
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                  <span className="font-editorial-serif text-sm font-medium leading-snug text-white drop-shadow">
+                    “Porque Deus amou o mundo de tal maneira que deu o seu Filho unigênito...”
+                  </span>
+                  <span className="mt-1.5 font-display-sans text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200/90 drop-shadow">
+                    JOÃO 3:16 · NVI
+                  </span>
+                </div>
+              ) : (
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+                  <span className="font-display-sans text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/90 drop-shadow">
+                    ELE ESTÁ NA
+                  </span>
+                  <span className="font-editorial-serif text-3xl italic font-bold text-white drop-shadow">
+                    mesa
+                  </span>
+                </div>
+              )}
               <span className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white/90 backdrop-blur-sm">
-                {hoveredPresetId || hoveredMediaId ? 'Pré-visualizando' : 'Fundo ativo'} · {previewLabel}
+                {hoveredPresetId || hoveredMediaId
+                  ? 'Pré-visualizando'
+                  : editTarget === 'bible'
+                    ? 'Fundo ativo (Bíblia)'
+                    : 'Fundo ativo (Culto)'}{' '}
+                · {previewLabel}
               </span>
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
@@ -339,7 +421,8 @@ export function ThemesWorkspace({
           ) : (
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {visiblePresets.map((preset) => {
-                const active = settings.themeId === preset.id && !settings.customMediaId;
+                const active = activeTargetThemeId === preset.id && !activeTargetMediaId;
+                const isBiblePreset = editTarget === 'bible' || preset.collection === 'bible';
                 const isFav = favoriteThemeSet.has(preset.id);
                 return (
                   <div
@@ -351,11 +434,11 @@ export function ThemesWorkspace({
                       setHoveredPresetId(preset.id);
                     }}
                     onMouseLeave={() => setHoveredPresetId(null)}
-                    onClick={() => onUpdateSettings({ themeId: preset.id, customMediaId: null })}
+                    onClick={() => applyTargetTheme(preset.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        onUpdateSettings({ themeId: preset.id, customMediaId: null });
+                        applyTargetTheme(preset.id);
                       }
                     }}
                     className={`group cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
@@ -371,14 +454,25 @@ export function ThemesWorkspace({
                       }}
                     >
                       <ThemePresetArtwork preset={preset} idSuffix="themes" />
-                      <div className="relative z-10 text-center leading-tight">
-                        <div className="font-display-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/90">
-                          ELE ENTROU
+                      {isBiblePreset ? (
+                        <div className="relative z-10 px-1 text-center leading-snug">
+                          <div className="font-editorial-serif text-xs font-medium text-white/95 drop-shadow">
+                            “Lâmpada para os meus pés é a tua palavra.”
+                          </div>
+                          <div className="mt-0.5 font-display-sans text-[9px] font-bold uppercase tracking-[0.16em] text-amber-200/85">
+                            SL 119:105
+                          </div>
                         </div>
-                        <div className="font-editorial-serif text-xl italic font-bold text-white drop-shadow">
-                          em casa
+                      ) : (
+                        <div className="relative z-10 text-center leading-tight">
+                          <div className="font-display-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+                            ELE ENTROU
+                          </div>
+                          <div className="font-editorial-serif text-xl italic font-bold text-white drop-shadow">
+                            em casa
+                          </div>
                         </div>
-                      </div>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -660,7 +754,7 @@ export function ThemesWorkspace({
           ) : (
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {visibleCustomMedia.map((item) => {
-                const active = settings.customMediaId === item.id;
+                const active = activeTargetMediaId === item.id;
                 const isFav = favoriteCustomBgSet.has(item.id);
                 return (
                   <div
@@ -670,13 +764,13 @@ export function ThemesWorkspace({
                       setHoveredMediaId(item.id);
                     }}
                     onMouseLeave={() => setHoveredMediaId(null)}
-                    onClick={() => onUpdateSettings({ customMediaId: item.id })}
+                    onClick={() => applyTargetMedia(item.id)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        onUpdateSettings({ customMediaId: item.id });
+                        applyTargetMedia(item.id);
                       }
                     }}
                     className={`group cursor-pointer overflow-hidden rounded-lg border transition-all ${

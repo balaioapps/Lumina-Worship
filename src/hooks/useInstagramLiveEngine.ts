@@ -4,14 +4,16 @@ import { startCameraBroadcaster, startCameraViewer } from '../lib/liveCameraRtc'
 import {
   DEFAULT_INSTAGRAM_LIVE_STATUS,
   IG_LIVE_HEIGHT,
+  IG_LIVE_STORAGE_KEY,
   IG_LIVE_WIDTH,
   drawInstagramLiveFrame,
   loadInstagramLiveConfig,
+  mergeInstagramLiveConfig,
   saveInstagramLiveConfig,
 } from '../lib/instagramLiveCompositor';
 import type {
   InstagramLiveConfig,
-  InstagramLiveOverlays,
+  InstagramLiveConfigPatch,
   InstagramLiveStatus,
   LiveOutputState,
 } from '../types/worship';
@@ -431,7 +433,6 @@ export function useInstagramLiveEngine({
             logoImgEl: logoImgElRef.current,
             config: curCfg,
             liveState: liveStateRef.current,
-            showSafeAreaGuide: false,
             studioArt: studioArtRef.current,
             studioArtStartedAtMs: studioArtStartRef.current,
             studioArtAsOverlay: studioArtOverlayRef.current,
@@ -598,33 +599,26 @@ export function useInstagramLiveEngine({
     void refreshDevices();
   }, [enabled, refreshDevices, localCameraActive]);
 
-  // Update & persist config
-  const updateConfig = useCallback(
-    (
-      patch: Partial<Omit<InstagramLiveConfig, 'overlays'>> & {
-        overlays?: Partial<InstagramLiveOverlays>;
+  // Update & persist config (including nested overlays and overlayLayout slots)
+  const updateConfig = useCallback((patch: InstagramLiveConfigPatch) => {
+    setConfig((prev) => {
+      const next = mergeInstagramLiveConfig(prev, patch);
+      saveInstagramLiveConfig(next);
+      return next;
+    });
+  }, []);
+
+  // Keep config in sync if edited from a detached Live Instagram window
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === IG_LIVE_STORAGE_KEY) {
+        setConfig(loadInstagramLiveConfig());
       }
-    ) => {
-      setConfig((prev) => {
-        const next: InstagramLiveConfig = {
-          ...prev,
-          ...patch,
-          audioGain:
-            typeof patch.audioGain === 'number'
-              ? Math.max(0, Math.min(2, patch.audioGain))
-              : prev.audioGain,
-          audioDelayMs:
-            typeof patch.audioDelayMs === 'number'
-              ? Math.max(0, Math.min(1000, Math.round(patch.audioDelayMs)))
-              : prev.audioDelayMs,
-          overlays: patch.overlays ? { ...prev.overlays, ...patch.overlays } : prev.overlays,
-        };
-        saveInstagramLiveConfig(next);
-        return next;
-      });
-    },
-    []
-  );
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [enabled]);
 
   // Initialize / return Web Audio mixer graph (Gain + Lip-sync Delay + Analyser + StreamDestination)
   const ensureAudioGraph = useCallback(() => {
@@ -946,7 +940,6 @@ export function useInstagramLiveEngine({
         logoImgEl: logoImgElRef.current,
         config: curCfg,
         liveState: liveStateRef.current,
-        showSafeAreaGuide: false,
         studioArt: studioArtRef.current,
         studioArtStartedAtMs: studioArtStartRef.current,
         studioArtAsOverlay: studioArtOverlayRef.current,
