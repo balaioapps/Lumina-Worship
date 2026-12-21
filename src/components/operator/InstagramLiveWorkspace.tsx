@@ -32,6 +32,7 @@ import {
   IG_LIVE_HEIGHT,
   IG_LIVE_WIDTH,
   drawInstagramLiveFrame,
+  drawInstagramSafeAreaGuide,
   formatLiveDuration,
 } from '../../lib/instagramLiveCompositor';
 import type { StudioArt } from '../../types/studio';
@@ -62,6 +63,7 @@ interface InstagramLiveWorkspaceProps {
   phoneTransport: 'webrtc' | 'mjpeg' | 'none';
   igPreviewViewers: number;
   activeVideoEl: HTMLVideoElement | null;
+  broadcastCanvasEl?: HTMLCanvasElement | null;
   fallbackImgEl: HTMLImageElement | null;
   logoImgEl: HTMLImageElement | null;
   isDesktopApp: boolean;
@@ -105,6 +107,7 @@ export function InstagramLiveWorkspace({
   phoneTransport,
   igPreviewViewers,
   activeVideoEl,
+  broadcastCanvasEl = null,
   fallbackImgEl,
   logoImgEl,
   isDesktopApp,
@@ -143,6 +146,13 @@ export function InstagramLiveWorkspace({
   showGuideRef.current = showSafeGuide;
   const activeVideoElRef = useRef(activeVideoEl);
   activeVideoElRef.current = activeVideoEl;
+  const broadcastCanvasElRef = useRef(broadcastCanvasEl);
+  broadcastCanvasElRef.current = broadcastCanvasEl;
+  const isStreamingRef = useRef(
+    status.state === 'live' || status.state === 'starting' || status.state === 'reconnecting'
+  );
+  isStreamingRef.current =
+    status.state === 'live' || status.state === 'starting' || status.state === 'reconnecting';
   const fallbackImgElRef = useRef(fallbackImgEl);
   fallbackImgElRef.current = fallbackImgEl;
   const logoImgElRef = useRef(logoImgEl);
@@ -172,24 +182,32 @@ export function InstagramLiveWorkspace({
         lastDraw = now;
         const canvas = previewCanvasRef.current;
         if (canvas) {
-          const ctx = canvas.getContext('2d');
+          const ctx = canvas.getContext('2d', { alpha: false }) ?? canvas.getContext('2d');
           if (ctx) {
-            drawInstagramLiveFrame({
-              ctx,
-              width: IG_LIVE_WIDTH,
-              height: IG_LIVE_HEIGHT,
-              videoEl: activeVideoElRef.current,
-              fallbackImgEl: fallbackImgElRef.current,
-              logoImgEl: logoImgElRef.current,
-              config: configRef.current,
-              liveState: liveStateRef.current,
-              showSafeAreaGuide: showGuideRef.current,
-              studioArt: activeStudioArtRef.current,
-              studioArtStartedAtMs: activeStudioArtStartedRef.current,
-              studioArtAsOverlay: activeStudioOverlayRef.current,
-              pixConfig: pixConfigRef.current,
-              instagramConfig: igConfigRef.current,
-            });
+            const sourceBroadcast = broadcastCanvasElRef.current;
+            if (isStreamingRef.current && sourceBroadcast) {
+              ctx.drawImage(sourceBroadcast, 0, 0, IG_LIVE_WIDTH, IG_LIVE_HEIGHT);
+              if (showGuideRef.current) {
+                drawInstagramSafeAreaGuide(ctx, IG_LIVE_WIDTH, IG_LIVE_HEIGHT);
+              }
+            } else {
+              drawInstagramLiveFrame({
+                ctx,
+                width: IG_LIVE_WIDTH,
+                height: IG_LIVE_HEIGHT,
+                videoEl: activeVideoElRef.current,
+                fallbackImgEl: fallbackImgElRef.current,
+                logoImgEl: logoImgElRef.current,
+                config: configRef.current,
+                liveState: liveStateRef.current,
+                showSafeAreaGuide: showGuideRef.current,
+                studioArt: activeStudioArtRef.current,
+                studioArtStartedAtMs: activeStudioArtStartedRef.current,
+                studioArtAsOverlay: activeStudioOverlayRef.current,
+                pixConfig: pixConfigRef.current,
+                instagramConfig: igConfigRef.current,
+              });
+            }
           }
         }
       }
@@ -373,7 +391,7 @@ export function InstagramLiveWorkspace({
             <div className="rounded-xl border border-studio-border bg-studio-surface p-3.5">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-studio-text">
-                  Prévia da Live (1080×1920 Full HD)
+                  Prévia da Live (720×1280 HD)
                 </span>
                 <button
                   type="button"

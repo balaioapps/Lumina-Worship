@@ -8,6 +8,7 @@ import {
   parseRawLyricsToSlides,
   serializeSlidesToCanonicalLyrics,
   stripChordsFromRawLyrics,
+  stripTablaturesFromRawLyrics,
   type SongSlideDensity,
 } from '../../lib/typographyEngine';
 import type { Song } from '../../types/worship';
@@ -22,7 +23,9 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
   const initialCanonical = useMemo(
     () =>
       initialSong
-        ? initialSong.sourceLyrics || serializeSlidesToCanonicalLyrics(initialSong.slides)
+        ? stripTablaturesFromRawLyrics(
+            initialSong.sourceLyrics || serializeSlidesToCanonicalLyrics(initialSong.slides)
+          )
         : '',
     [initialSong]
   );
@@ -30,7 +33,12 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
   const [title, setTitle] = useState(initialSong?.title ?? '');
   const [artist, setArtist] = useState(initialSong?.artist ?? '');
   const [bpm, setBpm] = useState(initialSong?.bpm ? String(initialSong.bpm) : '');
-  // Show strictly clean lyrics (zero chords) in the operator editor
+  const [detectedKey, setDetectedKey] = useState<string | undefined>(
+    initialSong?.musicalKey ?? initialSong?.originalKey
+  );
+  // Hidden canonical source (aligned chords + lyrics, zero tablatures) used ONLY by Musicians Stage Return
+  const [hiddenCanonical, setHiddenCanonical] = useState(() => initialCanonical);
+  // Show strictly clean lyrics (zero chords, zero tablatures) in the operator editor
   const [rawLyrics, setRawLyrics] = useState(() =>
     initialCanonical ? stripChordsFromRawLyrics(initialCanonical) : ''
   );
@@ -87,6 +95,53 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
     if (!bpm.trim() && detected.bpm) {
       setBpm(String(detected.bpm));
     }
+    if (!detectedKey && detected.musicalKey) {
+      setDetectedKey(detected.musicalKey);
+    }
+  };
+
+  const handleRawLyricsPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = e.clipboardData?.getData('text/plain');
+    if (!pasted) return;
+
+    const withoutTabs = stripTablaturesFromRawLyrics(pasted);
+    const cleanPasted = stripChordsFromRawLyrics(withoutTabs);
+    const normalizedPasted = withoutTabs.replace(/\r\n/g, '\n').trim();
+    const hasHiddenMusicalData =
+      withoutTabs !== pasted ||
+      cleanPasted !== normalizedPasted;
+
+    if (!hasHiddenMusicalData) {
+      return;
+    }
+
+    e.preventDefault();
+    setFormError(null);
+
+    const detected = extractMusicMetadataFromRaw(pasted);
+    if (!bpm.trim() && detected.bpm) {
+      setBpm(String(detected.bpm));
+    }
+    if (detected.musicalKey) {
+      setDetectedKey(detected.musicalKey);
+    }
+
+    const target = e.currentTarget;
+    const selStart = target.selectionStart ?? rawLyrics.length;
+    const selEnd = target.selectionEnd ?? rawLyrics.length;
+    const before = rawLyrics.slice(0, selStart);
+    const after = rawLyrics.slice(selEnd);
+    const nextVisible = `${before}${cleanPasted}${after}`;
+
+    const replacingAll = !before.trim() && !after.trim();
+    setHiddenCanonical((prev) => {
+      if (replacingAll || !prev.trim()) {
+        return withoutTabs;
+      }
+      const prevWithCleanInsert = `${before}${cleanPasted}${after}`;
+      return `${mergeEditedLyricsWithHiddenChords(prevWithCleanInsert, prev)}\n${withoutTabs}`;
+    });
+    setRawLyrics(nextVisible);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -100,8 +155,10 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
       return;
     }
 
-    // Re-attach any hidden aligned chords from the original song (or preserve chords if pasted manually)
-    const canonicalWithHiddenChords = mergeEditedLyricsWithHiddenChords(rawLyrics, initialCanonical);
+    // Re-attach hidden aligned chords silently while ensuring zero chords/tablatures in lyrics or projection
+    const canonicalWithHiddenChords = stripTablaturesFromRawLyrics(
+      mergeEditedLyricsWithHiddenChords(rawLyrics, hiddenCanonical)
+    );
     const detected = extractMusicMetadataFromRaw(rawLyrics);
     const finalSlides = parseRawLyricsToSlides(canonicalWithHiddenChords, {
       stripChords: true,
@@ -109,8 +166,10 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
       density: slideDensity,
     });
 
-    const baseOriginalKey = initialSong?.originalKey ?? initialSong?.musicalKey ?? detected.musicalKey;
-    const effectiveMusicalKey = initialSong?.musicalKey ?? detected.musicalKey;
+    const baseOriginalKey =
+      initialSong?.originalKey ?? initialSong?.musicalKey ?? detectedKey ?? detected.musicalKey;
+    const effectiveMusicalKey =
+      initialSong?.musicalKey ?? detectedKey ?? detected.musicalKey;
 
     const song: Song = {
       id:
@@ -266,6 +325,7 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
             <textarea
               value={rawLyrics}
               onChange={(e) => handleRawLyricsChange(e.target.value)}
+              onPaste={handleRawLyricsPaste}
               placeholder={`[Verso 1]\nEle *entrou* em casa\nEle está na *mesa*\n\n[Refrão]\nA casa é *Sua*`}
               className="min-h-0 flex-1 resize-none rounded-lg border border-studio-border bg-studio-bg p-3.5 font-mono text-sm leading-relaxed text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
             />

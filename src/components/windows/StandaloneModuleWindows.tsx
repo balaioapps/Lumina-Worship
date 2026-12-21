@@ -702,6 +702,7 @@ export function InstagramLiveModuleWindow() {
             phoneTransport={igLive.phoneTransport}
             igPreviewViewers={igLive.igPreviewViewers}
             activeVideoEl={igLive.activeVideoEl}
+            broadcastCanvasEl={igLive.broadcastCanvasEl}
             fallbackImgEl={igLive.fallbackImgEl}
             logoImgEl={igLive.logoImgEl}
             isDesktopApp={isDesktopApp}

@@ -8,12 +8,23 @@ import type {
 } from '../types/worship';
 import { drawStudioArtOnLiveCanvas } from './studioCanvas2d';
 
-export const IG_LIVE_WIDTH = 1080;
-export const IG_LIVE_HEIGHT = 1920;
+export const IG_LIVE_WIDTH = 720;
+export const IG_LIVE_HEIGHT = 1280;
 const IG_LOGICAL_WIDTH = 720;
 const IG_LOGICAL_HEIGHT = 1280;
 export const IG_LIVE_DEFAULT_RTMP_URL = 'rtmps://live-upload.instagram.com:443/rtmp/';
 const IG_LIVE_STORAGE_KEY = 'lumina_instagram_live_config_v1';
+
+let blurBackdropCanvas: HTMLCanvasElement | null = null;
+function getBlurBackdropCanvas(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (!blurBackdropCanvas) {
+    blurBackdropCanvas = document.createElement('canvas');
+    blurBackdropCanvas.width = 180;
+    blurBackdropCanvas.height = 320;
+  }
+  return blurBackdropCanvas;
+}
 
 export const DEFAULT_INSTAGRAM_LIVE_CONFIG: InstagramLiveConfig = {
   videoSource: 'local',
@@ -49,6 +60,7 @@ export const DEFAULT_INSTAGRAM_LIVE_STATUS: InstagramLiveStatus = {
   bitrateKbps: 0,
   fps: 0,
   reconnectAttempt: 0,
+  spawnSeq: 0,
 };
 
 export function loadInstagramLiveConfig(): InstagramLiveConfig {
@@ -301,14 +313,31 @@ export function drawInstagramLiveFrame({
     const drawY = (height - drawH) / 2;
 
     if (config.fit === 'contain') {
-      // Soft blurred dark backdrop behind contain framing
-      ctx.save();
-      ctx.filter = 'blur(26px) brightness(0.45)';
+      // Fast downscaled blurred backdrop (180x320) avoids expensive full-HD Gaussian blur every frame
+      const blurCanvas = getBlurBackdropCanvas();
       const bgScale = Math.max(width / srcW, height / srcH);
       const bw = srcW * bgScale;
       const bh = srcH * bgScale;
-      ctx.drawImage(sourceEl, (width - bw) / 2, (height - bh) / 2, bw, bh);
-      ctx.restore();
+      if (blurCanvas) {
+        const bCtx = blurCanvas.getContext('2d', { alpha: false });
+        if (bCtx) {
+          const sx = blurCanvas.width / width;
+          const sy = blurCanvas.height / height;
+          bCtx.save();
+          bCtx.fillStyle = '#07090D';
+          bCtx.fillRect(0, 0, blurCanvas.width, blurCanvas.height);
+          bCtx.filter = 'blur(6px) brightness(0.45)';
+          bCtx.drawImage(
+            sourceEl,
+            ((width - bw) / 2) * sx,
+            ((height - bh) / 2) * sy,
+            bw * sx,
+            bh * sy
+          );
+          bCtx.restore();
+          ctx.drawImage(blurCanvas, 0, 0, width, height);
+        }
+      }
     }
 
     ctx.save();
@@ -523,34 +552,47 @@ export function drawInstagramLiveFrame({
 
   // 7. Optional visual Safe Area guide (PREVIEW ONLY — never sent to Instagram!)
   if (showSafeAreaGuide) {
-    ctx.save();
-    ctx.scale(overlayScaleX, overlayScaleY);
-    // Top Instagram UI bar area
-    ctx.fillStyle = 'rgba(236, 72, 153, 0.14)';
-    ctx.fillRect(0, 0, logicalW, 86);
-    // Bottom Instagram comments/actions zone
-    const bottomZoneY = Math.round(logicalH * 0.71);
-    ctx.fillRect(0, bottomZoneY, logicalW, logicalH - bottomZoneY);
-
-    ctx.setLineDash([8, 6]);
-    ctx.strokeStyle = 'rgba(244, 114, 182, 0.85)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 86);
-    ctx.lineTo(logicalW, 86);
-    ctx.moveTo(0, bottomZoneY);
-    ctx.lineTo(logicalW, bottomZoneY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ÁREA DO TOPO DO INSTAGRAM', logicalW / 2, 43);
-    ctx.fillText('ÁREA DE COMENTÁRIOS DO INSTAGRAM', logicalW / 2, bottomZoneY + 46);
-    ctx.restore();
+    drawInstagramSafeAreaGuide(ctx, width, height);
   }
 
+  ctx.restore();
+}
+
+export function drawInstagramSafeAreaGuide(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number
+): void {
+  const overlayScaleX = width / IG_LOGICAL_WIDTH;
+  const overlayScaleY = height / IG_LOGICAL_HEIGHT;
+  const logicalW = IG_LOGICAL_WIDTH;
+  const logicalH = IG_LOGICAL_HEIGHT;
+
+  ctx.save();
+  ctx.scale(overlayScaleX, overlayScaleY);
+  // Top Instagram UI bar area
+  ctx.fillStyle = 'rgba(236, 72, 153, 0.14)';
+  ctx.fillRect(0, 0, logicalW, 86);
+  // Bottom Instagram comments/actions zone
+  const bottomZoneY = Math.round(logicalH * 0.71);
+  ctx.fillRect(0, bottomZoneY, logicalW, logicalH - bottomZoneY);
+
+  ctx.setLineDash([8, 6]);
+  ctx.strokeStyle = 'rgba(244, 114, 182, 0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 86);
+  ctx.lineTo(logicalW, 86);
+  ctx.moveTo(0, bottomZoneY);
+  ctx.lineTo(logicalW, bottomZoneY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ÁREA DO TOPO DO INSTAGRAM', logicalW / 2, 43);
+  ctx.fillText('ÁREA DE COMENTÁRIOS DO INSTAGRAM', logicalW / 2, bottomZoneY + 46);
   ctx.restore();
 }

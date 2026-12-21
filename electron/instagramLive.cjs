@@ -74,7 +74,10 @@ function createInstagramLiveController({ onStatusChange }) {
   let activeMimeType = 'video/webm';
   let reconnectTimer = null;
   let elapsedTimer = null;
+  let watchdogTimer = null;
   let killedManually = false;
+  let spawnCounter = 0;
+  let lastProgressAt = 0;
 
   const state = {
     state: 'idle', // 'idle' | 'starting' | 'live' | 'reconnecting' | 'error'
@@ -87,6 +90,7 @@ function createInstagramLiveController({ onStatusChange }) {
     bitrateKbps: 0,
     fps: 0,
     reconnectAttempt: 0,
+    spawnSeq: 0,
   };
 
   const emitStatus = (patch = {}) => {
@@ -110,6 +114,10 @@ function createInstagramLiveController({ onStatusChange }) {
       clearInterval(elapsedTimer);
       elapsedTimer = null;
     }
+    if (watchdogTimer) {
+      clearInterval(watchdogTimer);
+      watchdogTimer = null;
+    }
   };
 
   const startElapsedTicker = () => {
@@ -122,6 +130,25 @@ function createInstagramLiveController({ onStatusChange }) {
       }
     }, 1000);
     if (typeof elapsedTimer.unref === 'function') elapsedTimer.unref();
+  };
+
+  const startWatchdog = (child) => {
+    if (watchdogTimer) clearInterval(watchdogTimer);
+    lastProgressAt = Date.now();
+    watchdogTimer = setInterval(() => {
+      if (proc !== child || !wantLive) return;
+      const queued = child.stdin && !child.stdin.destroyed ? child.stdin.writableLength : 0;
+      const stalledMs = Date.now() - lastProgressAt;
+      // If FFmpeg stops making progress for 12s while chunks pile up, force clean reconnect
+      if (state.state === 'live' && queued > 2 * 1024 * 1024 && stalledMs > 12000) {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // ignore
+        }
+      }
+    }, 3000);
+    if (typeof watchdogTimer.unref === 'function') watchdogTimer.unref();
   };
 
   const spawnFfmpeg = (isReconnect = false) => {
@@ -137,13 +164,24 @@ function createInstagramLiveController({ onStatusChange }) {
       return false;
     }
 
+    spawnCounter += 1;
+    const currentSpawnSeq = spawnCounter;
     const inputFormat = activeMimeType.includes('matroska') ? 'matroska' : 'webm';
     const args = [
       '-hide_banner',
       '-loglevel',
       'warning',
+      '-stats',
+      '-stats_period',
+      '1',
+      '-probesize',
+      '512k',
+      '-analyzeduration',
+      '500000',
       '-fflags',
-      '+genpts+nobuffer',
+      '+discardcorrupt',
+      '-thread_queue_size',
+      '512',
       '-f',
       inputFormat,
       '-i',
@@ -151,17 +189,19 @@ function createInstagramLiveController({ onStatusChange }) {
       '-c:v',
       'libx264',
       '-preset',
-      'veryfast',
+      'superfast',
       '-tune',
       'zerolatency',
       '-profile:v',
-      'high',
+      'main',
       '-level',
-      '4.1',
+      '3.1',
       '-s',
-      '1080x1920',
+      '720x1280',
       '-pix_fmt',
       'yuv420p',
+      '-fps_mode',
+      'cfr',
       '-r',
       '30',
       '-g',
@@ -171,19 +211,25 @@ function createInstagramLiveController({ onStatusChange }) {
       '-sc_threshold',
       '0',
       '-b:v',
-      '5000k',
+      '2600k',
       '-maxrate',
-      '6000k',
+      '3000k',
       '-bufsize',
-      '10000k',
+      '3000k',
+      '-af',
+      'aresample=async=1:first_pts=0',
       '-c:a',
       'aac',
       '-ar',
-      '48000',
+      '44100',
       '-ac',
       '2',
       '-b:a',
-      '192k',
+      '128k',
+      '-flvflags',
+      'no_duration_filesize',
+      '-tcp_nodelay',
+      '1',
       '-f',
       'flv',
       activeTargetUrl,
@@ -194,6 +240,7 @@ function createInstagramLiveController({ onStatusChange }) {
       state: isReconnect ? 'reconnecting' : 'starting',
       ffmpegAvailable: true,
       ffmpegPath,
+      spawnSeq: currentSpawnSeq,
       error: null,
     });
 
@@ -203,6 +250,7 @@ function createInstagramLiveController({ onStatusChange }) {
       windowsHide: true,
     });
     proc = child;
+    startWatchdog(child);
 
     let stderrTail = '';
     child.stderr.on('data', (chunk) => {
@@ -212,8 +260,17 @@ function createInstagramLiveController({ onStatusChange }) {
       const fpsMatch = /fps=\s*([\d.]+)/.exec(text);
       const bitrateMatch = /bitrate=\s*([\d.]+)kbits\/s/.exec(text);
       const patch = {};
-      if (fpsMatch) patch.fps = Math.round(Number(fpsMatch[1]) || 0);
-      if (bitrateMatch) patch.bitrateKbps = Math.round(Number(bitrateMatch[1]) || 0);
+      if (fpsMatch) {
+        const parsedFps = Math.round(Number(fpsMatch[1]) || 0);
+        if (parsedFps > 0) patch.fps = parsedFps;
+      }
+      if (bitrateMatch) {
+        const parsedKbps = Math.round(Number(bitrateMatch[1]) || 0);
+        if (parsedKbps > 0) patch.bitrateKbps = parsedKbps;
+      }
+      if (fpsMatch || bitrateMatch) {
+        lastProgressAt = Date.now();
+      }
       if (Object.keys(patch).length > 0) {
         if (state.state === 'starting' || state.state === 'reconnecting') {
           patch.state = 'live';
@@ -243,6 +300,10 @@ function createInstagramLiveController({ onStatusChange }) {
     child.on('exit', (code) => {
       if (proc !== child) return;
       proc = null;
+      if (watchdogTimer) {
+        clearInterval(watchdogTimer);
+        watchdogTimer = null;
+      }
       if (killedManually || !wantLive) {
         clearTimers();
         emitStatus({
@@ -289,7 +350,7 @@ function createInstagramLiveController({ onStatusChange }) {
       });
     });
 
-    // Promote to live after 2.2s if ffmpeg stays up cleanly without errors (since loglevel=warning hides stats line)
+    // Promote to live after 2.2s if ffmpeg stays up cleanly without errors
     setTimeout(() => {
       if (proc === child && wantLive && (state.state === 'starting' || state.state === 'reconnecting')) {
         if (!state.startedAt) state.startedAt = Date.now();
@@ -362,14 +423,28 @@ function createInstagramLiveController({ onStatusChange }) {
     return { ok, status: { ...state }, error: state.error };
   };
 
-  const writeChunk = (buffer) => {
+  const writeChunk = (buffer, chunkSpawnSeq) => {
     if (!proc || !proc.stdin || proc.stdin.destroyed || !buffer) return false;
+    if (
+      typeof chunkSpawnSeq === 'number' &&
+      chunkSpawnSeq > 0 &&
+      chunkSpawnSeq !== state.spawnSeq
+    ) {
+      // Drop stale chunks from a prior MediaRecorder generation cleanly
+      return false;
+    }
     try {
       const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
       if (buf.length === 0) return false;
       state.bytesSent += buf.length;
-      if (proc.stdin.writableLength > 8 * 1024 * 1024) {
-        // Drop old burst if network backpressures severely so memory stays flat
+      if (proc.stdin.writableLength > 20 * 1024 * 1024) {
+        // Severely deadlocked pipe: kill stalled FFmpeg to force a clean reconnect instead of corrupting EBML
+        const stalled = proc;
+        try {
+          stalled.kill('SIGKILL');
+        } catch {
+          // ignore
+        }
         return false;
       }
       proc.stdin.write(buf);

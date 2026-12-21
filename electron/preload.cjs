@@ -41,7 +41,7 @@ contextBridge.exposeInMainWorld('luminaDesktop', {
   igLive: {
     getStatus: () => ipcRenderer.invoke('lumina:ig-live-get-status'),
     start: (payload) => ipcRenderer.invoke('lumina:ig-live-start', payload),
-    writeChunk: (chunk) => ipcRenderer.send('lumina:ig-live-write-chunk', chunk),
+    writeChunk: (chunk, spawnSeq) => ipcRenderer.send('lumina:ig-live-write-chunk', chunk, spawnSeq),
     stop: () => ipcRenderer.invoke('lumina:ig-live-stop'),
     onStatusChanged: (callback) => {
       const handler = (_event, state) => callback(state);

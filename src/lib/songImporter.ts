@@ -1,5 +1,9 @@
 import type { SlideAlignment, Song, SongSlide } from '../types/worship';
-import { parseRawLyricsToSlides } from './typographyEngine';
+import {
+  parseRawLyricsToSlides,
+  sanitizeProjectionSlideText,
+  stripTablaturesFromRawLyrics,
+} from './typographyEngine';
 
 export interface ImportBatchResult {
   songs: Song[];
@@ -93,15 +97,18 @@ function parseJsonImport(jsonText: string, fallbackTitle: string): Song[] {
       const slides: SongSlide[] = record.slides
         .map((sl, idx): SongSlide | null => {
           if (typeof sl === 'string') {
+            const cleanedText = sanitizeProjectionSlideText(sl);
+            if (!cleanedText) return null;
             return {
               id: `imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
-              text: sl.trim(),
+              text: cleanedText,
               alignment: 'auto',
             };
           }
           if (sl && typeof sl === 'object') {
             const obj = sl as Record<string, unknown>;
-            const text = String(obj.text ?? obj.lyrics ?? '').trim();
+            const rawText = String(obj.text ?? obj.lyrics ?? '').trim();
+            const text = sanitizeProjectionSlideText(rawText);
             if (!text) return null;
             const alignment: SlideAlignment =
               obj.alignment === 'center' || obj.alignment === 'left' || obj.alignment === 'auto'
@@ -163,13 +170,15 @@ function parsePlainTextSong(text: string, fileName: string): Song | null {
     artist = dashSplit.slice(1).join(' - ').trim();
   }
 
-  const slides = parseRawLyricsToSlides(text, { stripChords: true });
+  const cleanedSource = stripTablaturesFromRawLyrics(text).trim();
+  const slides = parseRawLyricsToSlides(cleanedSource, { stripChords: true });
   if (slides.length === 0) return null;
 
   return {
     id: makeSongId(title),
     title,
     artist,
+    sourceLyrics: cleanedSource || undefined,
     slides,
     updatedAt: Date.now(),
   };

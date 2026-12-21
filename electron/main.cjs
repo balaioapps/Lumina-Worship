@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, powerSaveBlocker, safeStorage, screen, session, shell } = require('electron');
 const express = require('express');
 const crypto = require('node:crypto');
 const dgram = require('node:dgram');
@@ -273,8 +273,10 @@ async function startEmbeddedServer() {
             }
             if (!best || bestLen < 25) return null;
             const clone = best.cloneNode(true);
-            clone.querySelectorAll('.tablatura, [class*="tablatura"]').forEach((el) => el.remove());
+            clone.querySelectorAll('.tablatura, [class*="tablatura"], [data-tab]').forEach((el) => el.remove());
             const raw = String(clone.textContent || '')
+              .replace(/\u00a0/g, ' ')
+              .replace(/\t/g, '    ')
               .replace(/\r\n/g, '\n')
               .replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, '');
             return { musicalKey, chordSheet: raw };
@@ -2953,9 +2955,32 @@ app.whenReady().then(async () => {
     }
   });
 
+  let igLivePowerBlockerId = null;
+  const syncIgLivePowerBlocker = (liveStatusState) => {
+    const active =
+      liveStatusState === 'starting' ||
+      liveStatusState === 'live' ||
+      liveStatusState === 'reconnecting';
+    if (active) {
+      if (igLivePowerBlockerId === null || !powerSaveBlocker.isStarted(igLivePowerBlockerId)) {
+        igLivePowerBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+      }
+    } else if (igLivePowerBlockerId !== null) {
+      try {
+        if (powerSaveBlocker.isStarted(igLivePowerBlockerId)) {
+          powerSaveBlocker.stop(igLivePowerBlockerId);
+        }
+      } catch {
+        // ignore
+      }
+      igLivePowerBlockerId = null;
+    }
+  };
+
   // Instagram Live (9:16 FFmpeg RTMPS) controller
   const igLiveController = createInstagramLiveController({
     onStatusChange: (status) => {
+      syncIgLivePowerBlocker(status?.state);
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('lumina:ig-live-status', status);
       }
@@ -2971,8 +2996,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('lumina:ig-live-start', (_event, payload) =>
     igLiveController.start(payload || {})
   );
-  ipcMain.on('lumina:ig-live-write-chunk', (_event, chunk) => {
-    igLiveController.writeChunk(chunk);
+  ipcMain.on('lumina:ig-live-write-chunk', (_event, chunk, spawnSeq) => {
+    igLiveController.writeChunk(chunk, spawnSeq);
   });
   ipcMain.handle('lumina:ig-live-stop', () => igLiveController.stop());
 

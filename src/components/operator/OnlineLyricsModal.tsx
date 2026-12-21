@@ -4,6 +4,7 @@ import {
   extractMusicMetadataFromRaw,
   parseKineticSlide,
   parseRawLyricsToSlides,
+  stripTablaturesFromRawLyrics,
   type SongSlideDensity,
 } from '../../lib/typographyEngine';
 import type { Song } from '../../types/worship';
@@ -123,11 +124,12 @@ export function OnlineLyricsModal({
         return;
       }
 
-      const detected = extractMusicMetadataFromRaw(data.rawText);
+      const cleanedRawText = stripTablaturesFromRawLyrics(data.rawText);
+      const detected = extractMusicMetadataFromRaw(cleanedRawText);
       setLoadedById((prev) => ({
         ...prev,
         [item.id]: {
-          rawText: data.rawText!,
+          rawText: cleanedRawText,
           musicalKey: (data.musicalKey || detected.musicalKey || '').trim() || undefined,
           bpm: detected.bpm,
           source: data.source === 'cifraclub' ? 'cifraclub' : 'lrclib',

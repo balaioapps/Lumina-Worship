@@ -505,6 +505,7 @@ export interface InstagramLiveStatus {
   bitrateKbps: number;
   fps: number;
   reconnectAttempt: number;
+  spawnSeq?: number;
 }
 
 export interface RemoteInstagramLiveSummary {

@@ -248,6 +248,208 @@ async function searchLrclib(query, timeoutMs = 7000) {
   return cleaned;
 }
 
+/**
+ * Removes balanced HTML elements whose `class` contains `classKeyword` (e.g. `tablatura`),
+ * properly handling nested `<span>` tags like `<span class="tablatura"><span class="cnt">...</span></span>`.
+ */
+function stripBalancedTagByClass(html, classKeyword) {
+  let source = String(html || '');
+  const lowerKeyword = String(classKeyword || '').toLowerCase();
+  const openTagRe = /<(span|div|pre)\b[^>]*class=["'][^"']*["'][^>]*>/gi;
+  let result = '';
+  let cursor = 0;
+
+  while (cursor < source.length) {
+    openTagRe.lastIndex = cursor;
+    const match = openTagRe.exec(source);
+    if (!match) {
+      result += source.slice(cursor);
+      break;
+    }
+
+    const fullTag = match[0];
+    const tagName = match[1].toLowerCase();
+    const classMatch = fullTag.match(/class=["']([^"']*)["']/i);
+    const hasKeyword = classMatch && classMatch[1].toLowerCase().includes(lowerKeyword);
+
+    if (!hasKeyword) {
+      result += source.slice(cursor, match.index + fullTag.length);
+      cursor = match.index + fullTag.length;
+      continue;
+    }
+
+    // Append everything before the tablature container
+    result += source.slice(cursor, match.index);
+
+    // Scan balanced opening/closing tags of the same tagName
+    const nestedRe = new RegExp(`<(\\/)?${tagName}\\b[^>]*>`, 'gi');
+    nestedRe.lastIndex = match.index + fullTag.length;
+    let depth = 1;
+    let endIdx = source.length;
+    let nestedMatch;
+    while ((nestedMatch = nestedRe.exec(source)) !== null) {
+      const isClosing = Boolean(nestedMatch[1]);
+      const selfClosing = !isClosing && /\/\s*>$/.test(nestedMatch[0]);
+      if (isClosing) {
+        depth--;
+        if (depth === 0) {
+          endIdx = nestedMatch.index + nestedMatch[0].length;
+          break;
+        }
+      } else if (!selfClosing) {
+        depth++;
+      }
+    }
+    cursor = endIdx;
+  }
+
+  return result;
+}
+
+function isPlainTabStaffLine(line) {
+  const normalized = String(line || '')
+    .replace(/\u00a0/g, ' ')
+    .trim();
+  if (!normalized) return false;
+
+  // Classic tab staff line: "E|---0--2--|", "Bb|--1--3--|", "4|---0---", "e |-------|"
+  if (
+    /^(?:[A-Ga-g](?:#|b|♯|♭)?|[1-6])\s*\|{1,2}[-\s\d|hpbrvxstHPBRVXST~^/\\().*[\]<>+]*-{2,}[-\s\d|hpbrvxstHPBRVXST~^/\\().*[\]<>+]*\|?$/.test(
+      normalized
+    )
+  ) {
+    return true;
+  }
+
+  // Wrapped/unlabeled staff line: "|---0--2--3---|" or "---0--2h3---"
+  if (
+    /^\|?[-\s\d|hpbrvxstHPBRVXST~^/\\().*[\]<>+]*-{3,}[-\s\d|hpbrvxstHPBRVXST~^/\\().*[\]<>+]*\|?$/.test(
+      normalized
+    ) &&
+    (/\|/.test(normalized) || /\d/.test(normalized) || /-{5,}/.test(normalized))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function isTabHeaderOrLegendLine(line) {
+  const normalized = String(line || '')
+    .replace(/\u00a0/g, ' ')
+    .trim();
+  if (!normalized) return false;
+
+  // Explicit tab section headers: "[Tab - Intro]", "[Tab - Solo]", "Tablatura:", "[Tab 1]"
+  if (/^\[?\s*(?:tablatura|tab\b(?:\s*[-–:]\s*[^\]]+)?)\s*\]?:?$/i.test(normalized)) {
+    return true;
+  }
+
+  // Cifra Club tab legend lines at bottom: "| /  slide up", "| h  hammer-on", "h = hammer-on"
+  if (
+    /^\|?\s*(?:[hpbrvtx~+/\\]|br|pb)\s*(?:[-–=:]|\s{2,})\s*(?:hammer[\s-]?on|pull[\s-]?off|bend|release|pre[\s-]?bend|slide|vibrato|harm[ôo]nic|harmonic|mute|abafad|dead note|tap|ligado|arraste)/i.test(
+      normalized
+    )
+  ) {
+    return true;
+  }
+
+  if (/^(?:legenda|afina[çc][ãa]o|tuning)\s*:/i.test(normalized)) {
+    return true;
+  }
+
+  return false;
+}
+
+function isStandaloneSimpleChordLine(line) {
+  const trimmed = String(line || '')
+    .replace(/\u00a0/g, ' ')
+    .trim();
+  if (!trimmed || isPlainTabStaffLine(trimmed) || isTabHeaderOrLegendLine(trimmed)) return false;
+  const cleaned = trimmed
+    .replace(/\|\|:|:\|\||[|%—–]/g, ' ')
+    .replace(/\(?\b\d+x\b\)?/gi, ' ')
+    .trim();
+  if (!cleaned) return false;
+  const tokens = cleaned.split(/[\s,]+/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  const chordRe =
+    /^[A-G](?:#|b|♯|♭)?(?:maj|min|dim|aug|sus|add|m)?(?:\d{1,2}(?:M|\+|º|°|-)?)?(?:\([^)]+\))*(?:\/(?:[b#♯♭+-]?\d{1,2}[+-]?|[A-G](?:#|b|♯|♭)?))*$/;
+  return tokens.every((t) => {
+    const bare = t.replace(/^[([{"']+|[)\]}"',.;:]+$/g, '');
+    return bare.length > 0 && chordRe.test(bare);
+  });
+}
+
+function stripTablatureBlocksAndLines(rawText) {
+  const lines = String(rawText || '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\t/g, '    ')
+    .replace(/\r\n/g, '\n')
+    .split('\n');
+
+  const removeIndices = new Set();
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (isPlainTabStaffLine(line) || isTabHeaderOrLegendLine(line)) {
+      removeIndices.add(i);
+
+      // Walk backwards across immediate chord/sub-header lines attached ONLY to this tab staff
+      let back = i - 1;
+      let skippedBlank = false;
+      while (back >= 0) {
+        const prev = lines[back].trim();
+        if (!prev) {
+          if (skippedBlank) break;
+          skippedBlank = true;
+          back--;
+          continue;
+        }
+        if (
+          isTabHeaderOrLegendLine(prev) ||
+          /^parte\s+\d+\s+de\s+\d+$/i.test(prev) ||
+          isStandaloneSimpleChordLine(prev)
+        ) {
+          removeIndices.add(back);
+          back--;
+          continue;
+        }
+        break;
+      }
+    }
+  }
+
+  // Strip orphaned "Parte X de Y" tab headings directly preceding removed lines
+  for (let i = 0; i < lines.length; i++) {
+    if (removeIndices.has(i)) continue;
+    const trimmed = lines[i].trim();
+    if (/^parte\s+\d+\s+de\s+\d+$/i.test(trimmed)) {
+      // Look ahead up to 3 non-empty lines to see if they were all removed as tab
+      let j = i + 1;
+      let nonEmptyChecked = 0;
+      let leadsToTab = false;
+      while (j < lines.length && nonEmptyChecked < 2) {
+        if (lines[j].trim()) {
+          nonEmptyChecked++;
+          if (removeIndices.has(j)) {
+            leadsToTab = true;
+            break;
+          }
+        }
+        j++;
+      }
+      if (leadsToTab) removeIndices.add(i);
+    }
+  }
+
+  const kept = lines.filter((_line, idx) => !removeIndices.has(idx));
+  return kept
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, '');
+}
+
 function extractCifraFromHtml(html) {
   let musicalKey = '';
   const tomMatch =
@@ -270,18 +472,17 @@ function extractCifraFromHtml(html) {
     return null;
   }
 
-  // Remove tablature blocks before stripping HTML tags, while keeping exact spaces on chord lines
-  const withoutTabs = bestPre.replace(
-    /<span[^>]*class=["'][^"']*tablatura[^"']*["'][^>]*>[\s\S]*?<\/span>/gi,
-    ''
+  // Remove nested tablature containers cleanly before stripping remaining HTML tags
+  const withoutTabs = stripBalancedTagByClass(bestPre, 'tablatura');
+
+  const decoded = decodeHtmlEntities(
+    withoutTabs
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(?:div|p|li|tr)>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
   );
 
-  const plainChordSheet = decodeHtmlEntities(
-    withoutTabs.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
-  )
-    .replace(/\r\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, '');
+  const plainChordSheet = stripTablatureBlocksAndLines(decoded);
 
   if (plainChordSheet.trim().length < 20) {
     return null;
@@ -338,13 +539,13 @@ function registerSongSearchRoutes(app, options = {}) {
       try {
         const desktopData = await extractCifraViaHiddenWindow(pageUrl);
         if (desktopData && desktopData.chordSheet && desktopData.chordSheet.length >= 20) {
-          extracted = {
-            musicalKey: String(desktopData.musicalKey || '').trim().slice(0, 12),
-            chordSheet: String(desktopData.chordSheet)
-              .replace(/\r\n/g, '\n')
-              .replace(/\n{3,}/g, '\n\n')
-              .trim(),
-          };
+          const cleanedSheet = stripTablatureBlocksAndLines(desktopData.chordSheet);
+          if (cleanedSheet.trim().length >= 20) {
+            extracted = {
+              musicalKey: String(desktopData.musicalKey || '').trim().slice(0, 12),
+              chordSheet: cleanedSheet,
+            };
+          }
         }
       } catch {
         // Unable to extract via Chromium fallback
@@ -654,4 +855,6 @@ function registerSongSearchRoutes(app, options = {}) {
 
 module.exports = {
   registerSongSearchRoutes,
+  extractCifraFromHtml,
+  stripTablatureBlocksAndLines,
 };

@@ -1,6 +1,11 @@
 import { createDefaultDmxConfig } from '../data/defaultDmx';
 import { DEFAULT_NOTICES } from '../data/defaultNotices';
 import { DEFAULT_SONGS, LEGACY_DEFAULT_SONG_IDS } from '../data/defaultSongs';
+import {
+  parseRawLyricsToSlides,
+  sanitizeProjectionSlideText,
+  stripTablaturesFromRawLyrics,
+} from './typographyEngine';
 import type {
   DmxLightingConfig,
   EmetOutline,
@@ -11,6 +16,7 @@ import type {
   RecentHistoryItem,
   ServiceItem,
   Song,
+  SongSlide,
   StageBroadcastPayload,
   WorshipService,
 } from '../types/worship';
@@ -164,6 +170,50 @@ function normalizeMatchText(raw: string): string {
     .trim();
 }
 
+function sanitizeLoadedSong(song: Song): Song {
+  if (!song || !Array.isArray(song.slides)) return song;
+  const cleanedSource = song.sourceLyrics
+    ? stripTablaturesFromRawLyrics(song.sourceLyrics).trim() || undefined
+    : undefined;
+
+  // Check if any slide text contains chord/tab leakage that needs repair
+  const hasDirtySlide = song.slides.some(
+    (sl) => sanitizeProjectionSlideText(sl.text) !== sl.text
+  );
+
+  if (!hasDirtySlide && cleanedSource === song.sourceLyrics) {
+    return song;
+  }
+
+  // If canonical sourceLyrics exists and slides had chord/tab leakage, re-parse cleanly to preserve chord alignment too
+  if (hasDirtySlide && cleanedSource) {
+    const rebuilt = parseRawLyricsToSlides(cleanedSource, {
+      stripChords: true,
+      density: song.slideDensity,
+    });
+    if (rebuilt.length > 0) {
+      return {
+        ...song,
+        sourceLyrics: cleanedSource,
+        slides: rebuilt,
+      };
+    }
+  }
+
+  const sanitizedSlides: SongSlide[] = song.slides
+    .map((sl) => ({
+      ...sl,
+      text: sanitizeProjectionSlideText(sl.text),
+    }))
+    .filter((sl, _idx, arr) => Boolean(sl.text) || arr.length === 1);
+
+  return {
+    ...song,
+    sourceLyrics: cleanedSource,
+    slides: sanitizedSlides.length > 0 ? sanitizedSlides : song.slides,
+  };
+}
+
 export function loadSongs(): Song[] {
   try {
     const raw = localStorage.getItem(SONGS_STORAGE_KEY);
@@ -176,16 +226,19 @@ export function loadSongs(): Song[] {
 
     // One-time cleanup: remove old pre-loaded sample songs while keeping any user-created/downloaded songs
     const alreadyCleaned = localStorage.getItem(LEGACY_SONGS_CLEANED_KEY) === '1';
+    const baseList = alreadyCleaned
+      ? (parsed as Song[])
+      : (parsed as Song[]).filter(
+          (song: Song) => !song || !LEGACY_DEFAULT_SONG_IDS.has(song.id)
+        );
+    const repaired = baseList.map(sanitizeLoadedSong);
+
     if (!alreadyCleaned) {
-      const cleaned = parsed.filter(
-        (song: Song) => !song || !LEGACY_DEFAULT_SONG_IDS.has(song.id)
-      );
-      localStorage.setItem(SONGS_STORAGE_KEY, JSON.stringify(cleaned));
+      localStorage.setItem(SONGS_STORAGE_KEY, JSON.stringify(repaired));
       localStorage.setItem(LEGACY_SONGS_CLEANED_KEY, '1');
-      return cleaned;
     }
 
-    return parsed;
+    return repaired;
   } catch {
     return [];
   }
@@ -471,10 +524,38 @@ export function loadLiveState(fallbackSongs: Song[] = DEFAULT_SONGS): LiveOutput
     const parsed = JSON.parse(raw) as LiveOutputState;
     if (parsed && parsed.content && parsed.settings) {
       const defaults = createInitialLiveState(fallbackSongs);
-      const safeContent =
+      const rawContent =
         parsed.content.kind === 'song' && LEGACY_DEFAULT_SONG_IDS.has(parsed.content.songId)
           ? { kind: 'idle' as const }
           : parsed.content;
+      const safeContent =
+        rawContent.kind === 'song'
+          ? {
+              ...rawContent,
+              slide: {
+                ...rawContent.slide,
+                text: sanitizeProjectionSlideText(rawContent.slide.text),
+              },
+              prevSlide: rawContent.prevSlide
+                ? {
+                    ...rawContent.prevSlide,
+                    text: sanitizeProjectionSlideText(rawContent.prevSlide.text),
+                  }
+                : null,
+              nextSlide: rawContent.nextSlide
+                ? {
+                    ...rawContent.nextSlide,
+                    text: sanitizeProjectionSlideText(rawContent.nextSlide.text),
+                  }
+                : null,
+              allSlides: Array.isArray(rawContent.allSlides)
+                ? rawContent.allSlides.map((sl) => ({
+                    ...sl,
+                    text: sanitizeProjectionSlideText(sl.text),
+                  }))
+                : undefined,
+            }
+          : rawContent;
       return {
         ...defaults,
         ...parsed,

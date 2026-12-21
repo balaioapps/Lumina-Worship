@@ -9,6 +9,7 @@ import {
   getFreeEditorialSlot,
   parseKineticMultiLineSlide,
   parseKineticSlide,
+  sanitizeProjectionSlideText,
 } from '../../lib/typographyEngine';
 import type { LiveOutputState, NoticeCategory } from '../../types/worship';
 import { AtmosphericCanvas } from './AtmosphericCanvas';
@@ -808,13 +809,18 @@ export function ProjectionCanvas({
 
     // Song lyric slide — 4 editorial & LED typography styles
     if (state.content.kind === 'song') {
-      const kinetic = parseKineticSlide(state.content.slide, state.content.slideIndex);
+      const cleanSlideText = sanitizeProjectionSlideText(state.content.slide.text);
+      const safeSlide =
+        cleanSlideText === state.content.slide.text
+          ? state.content.slide
+          : { ...state.content.slide, text: cleanSlideText };
+      const kinetic = parseKineticSlide(safeSlide, state.content.slideIndex);
       const typoStyle = state.settings.typographyStyle || 'editorial';
       const isLeft =
         (typoStyle === 'editorial' || typoStyle === 'editorial-pulse') &&
         kinetic.resolvedAlignment === 'left';
       const plainLine = kinetic.tokens.join(' ');
-      const rawSlideText = state.content.slide.text;
+      const rawSlideText = safeSlide.text;
       const isMultiLineSlide = rawSlideText.includes('\n');
       const displayPlainText = isMultiLineSlide ? rawSlideText.replace(/\*/g, '') : plainLine;
       const charCount = rawSlideText.length;
@@ -833,7 +839,7 @@ export function ProjectionCanvas({
 
       if (isMultiLineSlide) {
         const multiLines = parseKineticMultiLineSlide(
-          state.content.slide,
+          safeSlide,
           state.content.slideIndex
         );
         const lineCount = multiLines.length;

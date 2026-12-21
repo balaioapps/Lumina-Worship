@@ -196,7 +196,9 @@ import { generateMediaThumbnailDataUrl } from './lib/mediaThumbnails';
 import {
   parseRawLyricsToSlides,
   regroupSongSlides,
+  sanitizeProjectionSlideText,
   serializeSlidesToCanonicalLyrics,
+  stripTablaturesFromRawLyrics,
   transposeMusicalKey,
   transposeSongChords,
   type SongSlideDensity,
@@ -2681,7 +2683,8 @@ function OperatorStudio() {
         break;
       }
       case 'IMPORT_AND_PROJECT_SONG': {
-        const slides = parseRawLyricsToSlides(cmd.lyrics, {
+        const cleanedRaw = stripTablaturesFromRawLyrics(cmd.lyrics).trim();
+        const slides = parseRawLyricsToSlides(cleanedRaw, {
           stripChords: true,
           splitLongLines: true,
         });
@@ -2690,6 +2693,7 @@ function OperatorStudio() {
           id: `song-remote-${Date.now().toString(36)}`,
           title: cmd.title.trim() || 'Música Sem Título',
           artist: cmd.artist.trim() || 'Adicionada pelo Remoto',
+          sourceLyrics: cleanedRaw || undefined,
           slides,
           updatedAt: Date.now(),
         };
@@ -3814,18 +3818,19 @@ function OperatorStudio() {
   };
 
   const handleUpdateSlideText = (songId: string, slideId: string, newText: string) => {
+    const cleanSlideText = sanitizeProjectionSlideText(newText) || newText.trim();
     let updatedSong: Song | null = null;
     setSongs((prev) =>
       prev.map((song) => {
         if (song.id !== songId) return song;
         const nextSlides = song.slides.map((sl) => {
           if (sl.id !== slideId) return sl;
-          const nextLines = newText.replace(/\r\n/g, '\n').split('\n');
+          const nextLines = cleanSlideText.replace(/\r\n/g, '\n').split('\n');
           const nextChordLines =
             sl.chordLines && sl.chordLines.length === nextLines.length
               ? sl.chordLines.map((pair, idx) => ({ ...pair, lyric: nextLines[idx] ?? pair.lyric }))
               : sl.chordLines;
-          return { ...sl, text: newText, chordLines: nextChordLines };
+          return { ...sl, text: cleanSlideText, chordLines: nextChordLines };
         });
         const nextSong: Song = {
           ...song,
@@ -6657,6 +6662,7 @@ function OperatorStudio() {
               phoneTransport={igLive.phoneTransport}
               igPreviewViewers={igLive.igPreviewViewers}
               activeVideoEl={igLive.activeVideoEl}
+              broadcastCanvasEl={igLive.broadcastCanvasEl}
               fallbackImgEl={igLive.fallbackImgEl}
               logoImgEl={igLive.logoImgEl}
               isDesktopApp={isDesktopApp}
@@ -7453,6 +7459,7 @@ function OperatorStudio() {
                     phoneTransport={igLive.phoneTransport}
                     igPreviewViewers={igLive.igPreviewViewers}
                     activeVideoEl={igLive.activeVideoEl}
+                    broadcastCanvasEl={igLive.broadcastCanvasEl}
                     fallbackImgEl={igLive.fallbackImgEl}
                     logoImgEl={igLive.logoImgEl}
                     isDesktopApp={isDesktopApp}

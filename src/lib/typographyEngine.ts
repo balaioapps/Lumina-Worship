@@ -372,27 +372,158 @@ export function getFreeEditorialSlot(slideIndex: number, songId?: string): FreeE
   return FREE_EDITORIAL_SLOTS[idx];
 }
 
-const CHORD_TOKEN_REGEX =
-  /^[A-G](#|b)?(m|maj|min|dim|aug|sus|add|M)?\d*(?:M|\+|º|°)?(?:\((?:b|#|\+|add|sus|maj|min|dim|aug)?\d+(?:\/(?:b|#|\+)?\d+)*\))*(?:\/[A-G](?:#|b)?)?$/;
+const CHORD_PAREN_PART =
+  '(?:\\((?:[b#♯♭+°ºø-]|add|sus|maj|min|dim|aug|M)?\\d{1,2}(?:[+-]|M)?(?:[,/](?:[b#♯♭+°ºø-]|add|sus|maj|min|dim|aug|M)?\\d{1,2}(?:[+-]|M)?)*\\))';
 
-const INLINE_CHORD_TAG_REGEX =
-  /\[([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?\d*(?:M|\+|º|°)?(?:\([^)]+\))*(?:\/[A-G](?:#|b)?)?)\]/g;
+const CHORD_BODY_SOURCE =
+  '[A-G](?:#|b|♯|♭)?' +
+  '(?:maj|min|dim|aug|sus|add|m)?' +
+  '(?:\\d{1,2}(?:M|\\+|º|°|-)?)?' +
+  '(?:(?:maj|min|dim|aug|sus|add|m)?\\d{0,2}(?:M|\\+|º|°|-)?)?' +
+  '(?:º|°|ø|\\+)?' +
+  `(?:${CHORD_PAREN_PART})*` +
+  '(?:\\/(?:[b#♯♭+-]?\\d{1,2}[+-]?|[A-G](?:#|b|♯|♭)?))*';
+
+const CHORD_TOKEN_REGEX = new RegExp(`^${CHORD_BODY_SOURCE}$`);
+
+const INLINE_CHORD_TAG_REGEX = new RegExp(`\\[(${CHORD_BODY_SOURCE})\\]`, 'g');
+
+function normalizeRawSpaces(raw: string): string {
+  return raw.replace(/\u00a0/g, ' ').replace(/\t/g, '    ');
+}
+
+const METADATA_NOISE_LINE_REGEX =
+  /^(?:tom|key|tonalidade|bpm|tempo|andamento|capo|capotraste|afina[çc][ãa]o|tuning|composi[çc][ãa]o|cifra\s*club|legenda)\s*[:=-]/i;
+
+const INSTRUMENTAL_SECTION_PREFIX_REGEX =
+  /^\[?\s*(?:intro|introdu[çc][ãa]o|introducao|solo|riff|interl[úu]dio|interludio|passagem|dedilhado|vamp|instrumental|turnaround|base|coda|outro|final)(?:\s+[^\]\n:]{0,24})?\s*\]?:?\s*/i;
+
+const VOCAL_SECTION_INLINE_PREFIX_REGEX =
+  /^\[?\s*(?:verso|estrofe|refr[ãa]o|refrao|coro|pr[ée]-refr[ãa]o|pre-refrao|pr[ée]-coro|pre-coro|ponte|bridge|chorus|verse|tag|parte|primeira parte|segunda parte|terceira parte|1ª parte|2ª parte|3ª parte)(?:\s*\d{0,2})?\s*\]?:?\s+/i;
+
+/**
+ * Returns true if a line is part of a guitar/bass ASCII tablature, tab header, or tab legend.
+ */
+export function isTablatureLine(line: string): boolean {
+  const trimmed = normalizeRawSpaces(line).trim();
+  if (!trimmed) return false;
+
+  // Classic tab staff line: "E|---0--2--|", "Bb|--1--3--|", "4|---0---", "e |-------|"
+  if (
+    /^(?:[A-Ga-g](?:#|b|♯|♭)?|[1-6])\s*\|{1,2}[-\s\d|hpbrvxstHPBRVXST~^/\\().*[\]<>+]*-{2,}[-\s\d|hpbrvxstHPBRVXST~^/\\().*[\]<>+]*\|?$/.test(
+      trimmed
+    )
+  ) {
+    return true;
+  }
+
+  // Continuation/unlabeled tab staff line: "|---0--2--3---|" or "---0--2h3---" or pure dash divider "------"
+  if (
+    /^\|?[-\s\d|hpbrvxstHPBRVXST~^/\\().*[\]<>+]*-{3,}[-\s\d|hpbrvxstHPBRVXST~^/\\().*[\]<>+]*\|?$/.test(
+      trimmed
+    ) &&
+    (/\|/.test(trimmed) || /\d/.test(trimmed) || /-{5,}/.test(trimmed))
+  ) {
+    return true;
+  }
+
+  // Tab section headers: "[Tab - Intro]", "[Tab - Solo]", "Tablatura:", "[Tab 1]"
+  if (/^\[?\s*(?:tablatura|tab\b(?:\s*[-–:]\s*[^\]]+)?)\s*\]?:?$/i.test(trimmed)) {
+    return true;
+  }
+
+  // Cifra Club tab technique legend: "| /  slide up", "| h  hammer-on", "h = hammer-on", "~ - vibrato"
+  if (
+    /^\|?\s*(?:[hpbrvtx~+/\\]|br|pb)\s*(?:[-–=:]|\s{2,})\s*(?:hammer[\s-]?on|pull[\s-]?off|bend|release|pre[\s-]?bend|slide|vibrato|harm[ôo]nic|harmonic|mute|abafad|dead note|tap|ligado|arraste)/i.test(
+      trimmed
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Strips all guitar/bass tablatures (staff blocks, [Tab - ...] headings, "Parte X de Y" tab headers,
+ * technique legends, and chord lines positioned strictly above a tab staff) while preserving
+ * lyrics and song chords cleanly.
+ */
+export function stripTablaturesFromRawLyrics(rawText: string): string {
+  const lines = normalizeRawSpaces(rawText).replace(/\r\n/g, '\n').split('\n');
+  const removeIndices = new Set<number>();
+
+  for (let i = 0; i < lines.length; i++) {
+    if (isTablatureLine(lines[i])) {
+      removeIndices.add(i);
+
+      // Remove chord lines / tab headers sitting immediately above the tab staff (with no lyrics)
+      let back = i - 1;
+      let skippedBlank = false;
+      while (back >= 0) {
+        const prevTrimmed = lines[back].trim();
+        if (!prevTrimmed) {
+          if (skippedBlank) break;
+          skippedBlank = true;
+          back--;
+          continue;
+        }
+        if (
+          isTablatureLine(prevTrimmed) ||
+          /^parte\s+\d+\s+de\s+\d+$/i.test(prevTrimmed) ||
+          isChordLine(lines[back])
+        ) {
+          removeIndices.add(back);
+          back--;
+          continue;
+        }
+        break;
+      }
+    }
+  }
+
+  // Also strip "Parte X de Y" headers right above removed tab blocks
+  for (let i = 0; i < lines.length; i++) {
+    if (removeIndices.has(i)) continue;
+    if (/^parte\s+\d+\s+de\s+\d+$/i.test(lines[i].trim())) {
+      let j = i + 1;
+      let checked = 0;
+      while (j < lines.length && checked < 2) {
+        if (lines[j].trim()) {
+          checked++;
+          if (removeIndices.has(j)) {
+            removeIndices.add(i);
+            break;
+          }
+        }
+        j++;
+      }
+    }
+  }
+
+  return lines.filter((_line, idx) => !removeIndices.has(idx)).join('\n');
+}
 
 /**
  * Returns true if a line looks purely like guitar chords (e.g. from Cifra Club).
  */
 export function isChordLine(line: string): boolean {
-  const trimmed = line.trim();
+  const normalized = normalizeRawSpaces(line);
+  const trimmed = normalized.trim();
   if (!trimmed) return false;
-  if (/^\[?(tom|key|tonalidade|capo|capotraste|bpm|tempo|andamento|afinação|tab)/i.test(trimmed)) {
+  if (isTablatureLine(trimmed)) return false;
+  if (METADATA_NOISE_LINE_REGEX.test(trimmed)) {
     return false;
   }
 
-  // Strip harmless inline section prefixes like "[Intro]" or repeat hints like "(2x)"
+  // Strip harmless inline section prefixes like "[Intro]", "Refrão:", "Ponte:" or repeat hints like "(2x)"
   const stripped = trimmed
-    .replace(/^\[?\s*(intro|introdução|introducao|solo|riff|interlúdio|interludio)\s*\d*\s*\]?:?\s*/i, '')
+    .replace(INSTRUMENTAL_SECTION_PREFIX_REGEX, '')
+    .replace(VOCAL_SECTION_INLINE_PREFIX_REGEX, '')
     .replace(/\(?\b\d+x\b\)?|\(?x\d+\)?/gi, ' ')
-    .replace(/\|\|:|:\|\||[|:%—–]/g, ' ')
+    .replace(/\|\|:|:\|\||[|%—–]/g, ' ')
+    .replace(/(?:^|\s)[-–—]+(?=\s|$)/g, ' ')
+    .replace(/(?:^|\s)\/(?=\s|$)/g, ' ')
     .trim();
 
   if (!stripped) return false;
@@ -401,19 +532,42 @@ export function isChordLine(line: string): boolean {
   if (parts.length === 0) return false;
 
   let chordCount = 0;
+  let allMatchedAreBareAorE = true;
+
   for (const part of parts) {
-    const cleaned = part.replace(/^[([{"']+|[)\]}"',.;:]+$/g, '');
+    let cleaned = part.replace(/^[([{"']+|[)\]}"',.;:*↓↑]+$/g, '');
+    const openParens = (cleaned.match(/\(/g) || []).length;
+    const closeParens = (cleaned.match(/\)/g) || []).length;
+    if (openParens > closeParens) {
+      const trailingParensMatch = part.match(/(\)+)[)\]}"',.;:*↓↑]*$/);
+      if (trailingParensMatch?.[1]) {
+        cleaned += ')'.repeat(Math.min(openParens - closeParens, trailingParensMatch[1].length));
+      }
+    }
     if (!cleaned) continue;
     if (CHORD_TOKEN_REGEX.test(cleaned)) {
       chordCount++;
+      if (cleaned !== 'A' && cleaned !== 'E') {
+        allMatchedAreBareAorE = false;
+      }
     }
   }
 
-  return chordCount > 0 && chordCount / parts.length >= 0.65;
+  if (chordCount === 0) return false;
+
+  // Guard against ALL-CAPS Portuguese lyric lines like "E A GLÓRIA" or "A TI SENHOR"
+  if (allMatchedAreBareAorE) {
+    if (chordCount < parts.length) return false;
+    if (parts.length === 2 && !/ {2,}|[|\-–—]/.test(trimmed)) return false;
+    return true;
+  }
+
+  if (chordCount === parts.length) return true;
+  return chordCount >= 2 && chordCount / parts.length >= 0.75;
 }
 
 const SECTION_HEADER_REGEX =
-  /^\[?\s*(verso|estrofe|refrão|refrao|coro|pré-refrão|pre-refrao|ponte|bridge|chorus|verse|intro|introdução|introducao|final|outro|declaração|declaracao|espontâneo|espontaneo|interlúdio|interludio|tag|parte|primeira parte|segunda parte|terceira parte|pré-coro|pre-coro|solo)\s*[\dA-Za-z]*\s*\]?:?$/i;
+  /^[[(]?\s*(verso|estrofe|refrão|refrao|coro|pré-refrão|pre-refrao|pré\s*-\s*refrão|pre\s*-\s*refrao|ponte|bridge|chorus|verse|intro|introdução|introducao|final|outro|declaração|declaracao|espontâneo|espontaneo|interlúdio|interludio|passagem|base|instrumental|vamp|riff|dedilhado|coda|refrão final|refrao final|tag|parte|primeira parte|segunda parte|terceira parte|1ª parte|2ª parte|3ª parte|pré-coro|pre-coro|solo)(?:\s+[^\]\n:]{0,28})?\s*[\])]?:?$/i;
 
 export function extractMusicMetadataFromRaw(rawText: string): {
   musicalKey?: string;
@@ -423,10 +577,10 @@ export function extractMusicMetadataFromRaw(rawText: string): {
   let bpm: number | undefined;
 
   const keyMatch = rawText.match(
-    /(?:^|\n)\s*(?:tom|key|tonalidade)\s*[:=-]\s*([A-Ga-g](?:#|b)?(?:m|maj7|m7|dim|sus\d?)?)/i
+    /(?:^|\n)\s*(?:tom|key|tonalidade)\s*[:=-]\s*([A-Ga-g](?:#|b|♯|♭)?(?:m|maj7|m7|dim|sus\d?)?)/i
   );
   if (keyMatch?.[1]) {
-    const rawKey = keyMatch[1].trim();
+    const rawKey = keyMatch[1].trim().replace(/♯/g, '#').replace(/♭/g, 'b');
     musicalKey = rawKey.charAt(0).toUpperCase() + rawKey.slice(1);
   }
 
@@ -453,12 +607,12 @@ function normalizeAlignedPair(rawChordLine: string | undefined, rawLyricLine: st
   lyric: string;
   cleanText: string;
 } {
-  const lyricExpanded = rawLyricLine.replace(/\t/g, '    ').replace(/\s+$/, '');
+  const lyricExpanded = normalizeRawSpaces(rawLyricLine).replace(/\s+$/, '');
   const cleanText = lyricExpanded.trim();
   if (!rawChordLine || !rawChordLine.trim()) {
     return { chords: '', lyric: cleanText, cleanText };
   }
-  const chordExpanded = rawChordLine.replace(/\t/g, '    ').replace(/\s+$/, '');
+  const chordExpanded = normalizeRawSpaces(rawChordLine).replace(/\s+$/, '');
   const chordLead = leadingSpaceCount(chordExpanded);
   const lyricLead = leadingSpaceCount(lyricExpanded);
   const commonLead = Math.min(chordLead, lyricLead);
@@ -812,25 +966,64 @@ export function serializeSlidesToCanonicalLyrics(slides: SongSlide[]): string {
 }
 
 /**
- * Returns clean lyric-only text (with sections, ZERO chord lines) for the Operator UI editor.
+ * Returns clean lyric-only text (with sections, ZERO chord lines, ZERO tablatures) for the Operator UI editor.
  */
 export function stripChordsFromRawLyrics(rawText: string): string {
-  const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+  const withoutTabs = stripTablaturesFromRawLyrics(rawText);
+  const lines = withoutTabs.replace(/\r\n/g, '\n').split('\n');
   const out: string[] = [];
   for (const rawLine of lines) {
-    const trimmed = rawLine.trim();
+    const trimmed = normalizeRawSpaces(rawLine).trim();
     if (!trimmed) {
       if (out.length > 0 && out[out.length - 1] !== '') out.push('');
       continue;
     }
-    if (/^(tom:|key:|tonalidade:|bpm:|tempo:|andamento:|capotraste|cifra club|composição:|composicao:)/i.test(trimmed)) {
+    if (
+      METADATA_NOISE_LINE_REGEX.test(trimmed) ||
+      /^(?:cifra\s*club|composição|composicao|enviada\s+por|exibir|auto\s*rolagem|tom\s+original)\b/i.test(
+        trimmed
+      )
+    ) {
       continue;
     }
+    if (isTablatureLine(rawLine)) continue;
     if (isChordLine(rawLine)) continue;
     const cleaned = trimmed.replace(INLINE_CHORD_TAG_REGEX, '').replace(/\s+/g, ' ').trim();
     if (cleaned) out.push(cleaned);
   }
   return out.join('\n').trim();
+}
+
+/**
+ * Defensive sanitizer for slide lyric text shown in Operator lists or on the Projector canvas.
+ * Ensures stray inline chords, chord-only lines, or tablatures never render outside Musicians Stage Return.
+ */
+export function sanitizeProjectionSlideText(rawSlideText: string): string {
+  if (!rawSlideText) return '';
+  const withoutTabs = stripTablaturesFromRawLyrics(rawSlideText);
+  const lines = withoutTabs.replace(/\r\n/g, '\n').split('\n');
+  const kept: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = normalizeRawSpaces(line).trim();
+    if (!trimmed) continue;
+    if (isTablatureLine(trimmed) || METADATA_NOISE_LINE_REGEX.test(trimmed)) continue;
+
+    // Strip any obvious chord-only lines (never strip a solitary "A" or "E" on an isolated single-line slide)
+    if (isChordLine(trimmed)) {
+      const bareTokens = trimmed.split(/\s+/).filter(Boolean);
+      const isSingleBareWord =
+        bareTokens.length === 1 && (bareTokens[0] === 'A' || bareTokens[0] === 'E');
+      if (!isSingleBareWord) continue;
+    }
+
+    const withoutInline = trimmed.replace(INLINE_CHORD_TAG_REGEX, '').replace(/\s+/g, ' ').trim();
+    if (withoutInline) {
+      kept.push(withoutInline);
+    }
+  }
+
+  return kept.join('\n');
 }
 
 /**
@@ -841,12 +1034,15 @@ export function mergeEditedLyricsWithHiddenChords(
   editedCleanLyrics: string,
   originalCanonicalWithChords?: string
 ): string {
+  const cleanEdited = stripTablaturesFromRawLyrics(editedCleanLyrics);
   if (!originalCanonicalWithChords || !originalCanonicalWithChords.trim()) {
-    return editedCleanLyrics;
+    return cleanEdited;
   }
 
   // Extract ordered (chordLine, lyricLine) pairs from original canonical text
-  const origLines = originalCanonicalWithChords.replace(/\r\n/g, '\n').split('\n');
+  const origLines = stripTablaturesFromRawLyrics(originalCanonicalWithChords)
+    .replace(/\r\n/g, '\n')
+    .split('\n');
   const origPairs: Array<{ norm: string; chords: string }> = [];
   let pendingChord: string | undefined;
 
@@ -860,7 +1056,7 @@ export function mergeEditedLyricsWithHiddenChords(
       .trim();
 
   for (const line of origLines) {
-    const trimmed = line.trim();
+    const trimmed = normalizeRawSpaces(line).trim();
     if (!trimmed) {
       pendingChord = undefined;
       continue;
@@ -870,7 +1066,14 @@ export function mergeEditedLyricsWithHiddenChords(
       continue;
     }
     if (isChordLine(line)) {
-      pendingChord = line.replace(/\t/g, '    ').replace(/\s+$/, '');
+      if (INSTRUMENTAL_SECTION_PREFIX_REGEX.test(trimmed)) {
+        pendingChord = undefined;
+      } else {
+        const cleanedLine = normalizeRawSpaces(line)
+          .replace(VOCAL_SECTION_INLINE_PREFIX_REGEX, (m) => ' '.repeat(m.length))
+          .replace(/\s+$/, '');
+        pendingChord = cleanedLine.trim() ? cleanedLine : undefined;
+      }
       continue;
     }
     if (pendingChord) {
@@ -882,16 +1085,16 @@ export function mergeEditedLyricsWithHiddenChords(
   }
 
   if (!origPairs.some((p) => Boolean(p.chords.trim()))) {
-    return editedCleanLyrics;
+    return cleanEdited;
   }
 
   const used = new Set<number>();
-  const editedLines = editedCleanLyrics.replace(/\r\n/g, '\n').split('\n');
+  const editedLines = cleanEdited.replace(/\r\n/g, '\n').split('\n');
   const merged: string[] = [];
   let lyricCursor = 0;
 
   for (const rawLine of editedLines) {
-    const trimmed = rawLine.trim();
+    const trimmed = normalizeRawSpaces(rawLine).trim();
     if (!trimmed || SECTION_HEADER_REGEX.test(trimmed) || isChordLine(rawLine)) {
       merged.push(rawLine);
       continue;
@@ -900,7 +1103,7 @@ export function mergeEditedLyricsWithHiddenChords(
     const targetNorm = normKey(trimmed);
     let matchedIdx = -1;
 
-    // 1. Exact or high-overlap match near current cursor first
+    // 1. Exact match among remaining pairs
     for (let i = 0; i < origPairs.length; i++) {
       if (used.has(i) || !origPairs[i].chords.trim()) continue;
       if (origPairs[i].norm === targetNorm) {
@@ -909,8 +1112,13 @@ export function mergeEditedLyricsWithHiddenChords(
       }
     }
 
-    // 2. Fallback: same positional lyric line if minor typo fix (>= 50% word overlap)
-    if (matchedIdx < 0 && lyricCursor < origPairs.length && !used.has(lyricCursor) && origPairs[lyricCursor].chords.trim()) {
+    // 2. Fallback: positional lyric line if minor typo fix (>= 45% word overlap)
+    if (
+      matchedIdx < 0 &&
+      lyricCursor < origPairs.length &&
+      !used.has(lyricCursor) &&
+      origPairs[lyricCursor].chords.trim()
+    ) {
       const targetWords = targetNorm.split(' ').filter((w) => w.length > 2);
       const origWords = new Set(origPairs[lyricCursor].norm.split(' '));
       const overlap = targetWords.filter((w) => origWords.has(w)).length;
@@ -1070,7 +1278,7 @@ export function parseRawLyricsToSlides(
       ? options.splitLongLines && effectiveDensity === 'short'
       : effectiveDensity === 'short';
 
-  const lines = rawText
+  const lines = stripTablaturesFromRawLyrics(rawText)
     .replace(/\r\n/g, '\n')
     .replace(/^\[\d{2}:\d{2}(?:\.\d{1,3})?\]\s*/gm, '')
     .split('\n');
@@ -1081,7 +1289,8 @@ export function parseRawLyricsToSlides(
   let pendingStanzaBreak = false;
 
   for (const rawLine of lines) {
-    const trimmed = rawLine.trim();
+    const normalizedLine = normalizeRawSpaces(rawLine);
+    const trimmed = normalizedLine.trim();
     if (!trimmed) {
       if (atomicLines.length > 0) {
         pendingStanzaBreak = true;
@@ -1090,13 +1299,19 @@ export function parseRawLyricsToSlides(
       continue;
     }
 
-    // Skip Cifra Club / web metadata noise
-    if (/^(tom:|key:|tonalidade:|bpm:|tempo:|andamento:|capotraste|cifra club|composição:|composicao:|afinação:|afinacao:)/i.test(trimmed)) {
+    // Skip Cifra Club / web metadata noise & tablature lines
+    if (
+      METADATA_NOISE_LINE_REGEX.test(trimmed) ||
+      /^(?:cifra\s*club|composição|composicao|enviada\s+por|exibir|auto\s*rolagem|tom\s+original)\b/i.test(
+        trimmed
+      ) ||
+      isTablatureLine(trimmed)
+    ) {
       continue;
     }
 
     if (SECTION_HEADER_REGEX.test(trimmed)) {
-      currentSection = trimmed.replace(/^\[|\]$|:$/g, '').trim();
+      currentSection = trimmed.replace(/^[[(]|[\])]$|:$/g, '').trim();
       pendingAlignedChord = undefined;
       if (atomicLines.length > 0) {
         pendingStanzaBreak = true;
@@ -1104,19 +1319,26 @@ export function parseRawLyricsToSlides(
       continue;
     }
 
-    if (stripChords && isChordLine(rawLine)) {
-      // Preserve exact column indentation! If two chord lines stack consecutively (e.g. instrumental intro),
-      // keep the last one right above the upcoming lyric line.
-      pendingAlignedChord = rawLine.replace(/\t/g, '    ').replace(/\s+$/, '');
+    if (stripChords && isChordLine(normalizedLine)) {
+      // Instrumental intro/solo chord-only lines must NOT leak onto the next verse's lyric line
+      if (INSTRUMENTAL_SECTION_PREFIX_REGEX.test(trimmed)) {
+        pendingAlignedChord = undefined;
+      } else {
+        // Strip inline vocal section label (preserving column indentation)
+        const alignedCandidate = normalizedLine
+          .replace(VOCAL_SECTION_INLINE_PREFIX_REGEX, (m) => ' '.repeat(m.length))
+          .replace(/\s+$/, '');
+        pendingAlignedChord = alignedCandidate.trim() ? alignedCandidate : undefined;
+      }
       continue;
     }
 
     let alignedChords = '';
-    let alignedLyric = rawLine.replace(/\t/g, '    ').replace(/\s+$/, '');
+    let alignedLyric = normalizedLine.replace(/\s+$/, '');
     let cleanLine = trimmed;
 
     if (stripChords) {
-      const inline = extractInlineChordProToAligned(rawLine);
+      const inline = extractInlineChordProToAligned(normalizedLine);
       if (inline.found) {
         if (!inline.lyric.trim()) {
           pendingAlignedChord = inline.chords;
@@ -1128,7 +1350,7 @@ export function parseRawLyricsToSlides(
         cleanLine = pair.cleanText;
         pendingAlignedChord = undefined;
       } else {
-        const pair = normalizeAlignedPair(pendingAlignedChord, rawLine);
+        const pair = normalizeAlignedPair(pendingAlignedChord, normalizedLine);
         alignedChords = pair.chords;
         alignedLyric = pair.lyric;
         cleanLine = pair.cleanText;
@@ -1212,7 +1434,8 @@ const NOTE_TO_INDEX: Record<string, number> = {
 };
 
 function transposeNoteRoot(noteRaw: string, semitones: number, preferFlats: boolean): string {
-  const normalized = noteRaw.charAt(0).toUpperCase() + noteRaw.slice(1);
+  const normalizedSymbol = noteRaw.replace(/♯/g, '#').replace(/♭/g, 'b');
+  const normalized = normalizedSymbol.charAt(0).toUpperCase() + normalizedSymbol.slice(1);
   const idx = NOTE_TO_INDEX[normalized];
   if (idx === undefined) return noteRaw;
   const targetIdx = (((idx + semitones) % 12) + 12) % 12;
@@ -1226,25 +1449,33 @@ export function transposeSingleChord(
 ): string {
   if (!chord || (semitones === 0 && preferFlats === undefined)) return chord;
   const slashParts = chord.split('/');
-  const mainMatch = slashParts[0].match(/^([A-Ga-g](?:#|b)?)(.*)$/);
+  const mainMatch = slashParts[0].match(/^([A-Ga-g](?:#|b|♯|♭)?)(.*)$/);
   if (!mainMatch) return chord;
 
-  const useFlats = preferFlats !== undefined ? preferFlats : mainMatch[1].includes('b');
+  const hasFlat = mainMatch[1].includes('b') || mainMatch[1].includes('♭');
+  const useFlats = preferFlats !== undefined ? preferFlats : hasFlat;
   const nextRoot = transposeNoteRoot(mainMatch[1], semitones, useFlats);
   const mainTransposed = `${nextRoot}${mainMatch[2]}`;
 
-  if (slashParts.length > 1) {
-    const bassMatch = slashParts[1].match(/^([A-Ga-g](?:#|b)?)(.*)$/);
+  if (slashParts.length === 1) {
+    return mainTransposed;
+  }
+
+  // Preserve numeric tension slashes like A7/9, C7+/9, Bm7/5- while transposing bass notes like D/F# or A7/9/C#
+  const restTransposed = slashParts.slice(1).map((segment) => {
+    const bassMatch = segment.match(/^([A-Ga-g](?:#|b|♯|♭)?)$/);
     if (bassMatch) {
-      const nextBass = transposeNoteRoot(
+      const bassHasFlat = bassMatch[1].includes('b') || bassMatch[1].includes('♭');
+      return transposeNoteRoot(
         bassMatch[1],
         semitones,
-        preferFlats !== undefined ? preferFlats : useFlats || bassMatch[1].includes('b')
+        preferFlats !== undefined ? preferFlats : useFlats || bassHasFlat
       );
-      return `${mainTransposed}/${nextBass}${bassMatch[2]}`;
     }
-  }
-  return mainTransposed;
+    return segment;
+  });
+
+  return [mainTransposed, ...restTransposed].join('/');
 }
 
 export function transposeMusicalKey(
@@ -1257,7 +1488,7 @@ export function transposeMusicalKey(
   return transposeSingleChord(
     trimmed,
     semitones,
-    preferFlats !== undefined ? preferFlats : trimmed.includes('b')
+    preferFlats !== undefined ? preferFlats : trimmed.includes('b') || trimmed.includes('♭')
   );
 }
 
@@ -1270,34 +1501,53 @@ export function transposeChordLine(
   semitones: number,
   preferFlats?: boolean
 ): string {
-  if (!chordLine || (semitones === 0 && preferFlats === undefined)) return chordLine;
+  const normalized = normalizeRawSpaces(chordLine);
+  if (!normalized || (semitones === 0 && preferFlats === undefined)) return normalized;
 
   let result = '';
   let lastEnd = 0;
   let pendingDrift = 0; // positive = line grew too wide, need to trim spaces; negative = line shrank, add spaces
 
-  const tokenRegex = /([A-G](?:#|b)?[^\s|,–-]*)([ ]*)/g;
+  const tokenRegex = /([A-G](?:#|b|♯|♭)?[^\s|,–]*)([ ]*)/g;
   let match: RegExpExecArray | null;
 
-  while ((match = tokenRegex.exec(chordLine)) !== null) {
+  while ((match = tokenRegex.exec(normalized)) !== null) {
     const rawToken = match[1];
     const trailingSpaces = match[2];
     const matchStart = match.index;
 
     // Append any untouched prefix between previous match and this one (e.g. leading indent or barlines)
     if (matchStart > lastEnd) {
-      result += chordLine.slice(lastEnd, matchStart);
+      result += normalized.slice(lastEnd, matchStart);
     }
 
-    const cleaned = rawToken.replace(/[()[\]]/g, '');
-    const transposedToken = CHORD_TOKEN_REGEX.test(cleaned)
-      ? rawToken.replace(cleaned, transposeSingleChord(cleaned, semitones, preferFlats))
+    // Preserve outer wrappers like "(G)" or "[D/F#]" while keeping inner tension parens like "Bm7(5-)" intact
+    const outerMatch = rawToken.match(/^([([{"']*)(.+?)([)\]}"',.;:*↓↑]*)$/);
+    let coreToken = rawToken;
+    let leadingWrap = '';
+    let trailingWrap = '';
+    if (outerMatch) {
+      leadingWrap = outerMatch[1];
+      coreToken = outerMatch[2];
+      trailingWrap = outerMatch[3];
+      // If coreToken has an unmatched "(" (from a trailing paren that got stripped as outer), restore ")"
+      const openParens = (coreToken.match(/\(/g) || []).length;
+      const closeParens = (coreToken.match(/\)/g) || []).length;
+      if (openParens > closeParens && trailingWrap.startsWith(')')) {
+        const diff = Math.min(openParens - closeParens, trailingWrap.match(/^\)+/)?.[0].length ?? 0);
+        coreToken += ')'.repeat(diff);
+        trailingWrap = trailingWrap.slice(diff);
+      }
+    }
+
+    const transposedToken = CHORD_TOKEN_REGEX.test(coreToken)
+      ? `${leadingWrap}${transposeSingleChord(coreToken, semitones, preferFlats)}${trailingWrap}`
       : rawToken;
 
     pendingDrift += transposedToken.length - rawToken.length;
     result += transposedToken;
 
-    const isAtEnd = matchStart + match[0].length >= chordLine.length;
+    const isAtEnd = matchStart + match[0].length >= normalized.length;
     if (!isAtEnd && trailingSpaces.length > 0) {
       let nextSpaces = trailingSpaces.length;
       if (pendingDrift > 0) {
@@ -1318,8 +1568,8 @@ export function transposeChordLine(
     lastEnd = matchStart + match[0].length;
   }
 
-  if (lastEnd < chordLine.length) {
-    result += chordLine.slice(lastEnd);
+  if (lastEnd < normalized.length) {
+    result += normalized.slice(lastEnd);
   }
 
   return result;

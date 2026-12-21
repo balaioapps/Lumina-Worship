@@ -82,6 +82,7 @@ export interface LuminaDesktopAPI {
       bitrateKbps: number;
       fps: number;
       reconnectAttempt: number;
+      spawnSeq?: number;
     }>;
     start: (payload: { rtmpUrl: string; streamKey: string; mimeType: string }) => Promise<{
       ok: boolean;
@@ -97,9 +98,10 @@ export interface LuminaDesktopAPI {
         bitrateKbps: number;
         fps: number;
         reconnectAttempt: number;
+        spawnSeq?: number;
       };
     }>;
-    writeChunk: (chunk: ArrayBuffer | Uint8Array) => void;
+    writeChunk: (chunk: ArrayBuffer | Uint8Array, spawnSeq?: number) => void;
     stop: () => Promise<{
       state: 'idle' | 'starting' | 'live' | 'reconnecting' | 'error';
       startedAt: number | null;
@@ -111,6 +113,7 @@ export interface LuminaDesktopAPI {
       bitrateKbps: number;
       fps: number;
       reconnectAttempt: number;
+      spawnSeq?: number;
     }>;
     onStatusChanged: (
       cb: (status: {
@@ -124,6 +127,7 @@ export interface LuminaDesktopAPI {
         bitrateKbps: number;
         fps: number;
         reconnectAttempt: number;
+        spawnSeq?: number;
       }) => void
     ) => () => void;
   };

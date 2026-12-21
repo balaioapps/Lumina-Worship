@@ -38,14 +38,18 @@ function pickRecorderMimeType(): string {
   if (typeof MediaRecorder === 'undefined') return 'video/webm';
   const candidates = [
     'video/webm;codecs=h264,opus',
-    'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9,opus',
     'video/webm',
   ];
   for (const mime of candidates) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
   }
   return 'video/webm';
+}
+
+function getOpaque2dContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+  return canvas.getContext('2d', { alpha: false }) ?? canvas.getContext('2d');
 }
 
 export function useInstagramLiveEngine({
@@ -106,6 +110,11 @@ export function useInstagramLiveEngine({
   const broadcastCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewStreamCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const combinedStreamRef = useRef<MediaStream | null>(null);
+  const captureVideoTrackRef = useRef<MediaStreamTrack | null>(null);
+  const activeMimeTypeRef = useRef<string>('video/webm');
+  const activeRecorderSpawnSeqRef = useRef<number>(0);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   const drawTimerRef = useRef<number | null>(null);
   const previewOnlyTimerRef = useRef<number | null>(null);
 
@@ -145,12 +154,23 @@ export function useInstagramLiveEngine({
       }
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         try {
+          recorderRef.current.ondataavailable = null;
           recorderRef.current.stop();
         } catch {
           // ignore
         }
       }
       recorderRef.current = null;
+      activeRecorderSpawnSeqRef.current = 0;
+      if (captureVideoTrackRef.current) {
+        try {
+          captureVideoTrackRef.current.stop();
+        } catch {
+          // ignore
+        }
+        captureVideoTrackRef.current = null;
+      }
+      combinedStreamRef.current = null;
       if (localMicStreamRef.current) {
         localMicStreamRef.current.getTracks().forEach((t) => t.stop());
         localMicStreamRef.current = null;
@@ -215,12 +235,23 @@ export function useInstagramLiveEngine({
       }
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         try {
+          recorderRef.current.ondataavailable = null;
           recorderRef.current.stop();
         } catch {
           // ignore
         }
       }
       recorderRef.current = null;
+      activeRecorderSpawnSeqRef.current = 0;
+      if (captureVideoTrackRef.current) {
+        try {
+          captureVideoTrackRef.current.stop();
+        } catch {
+          // ignore
+        }
+        captureVideoTrackRef.current = null;
+      }
+      combinedStreamRef.current = null;
       lv.srcObject = null;
       pv.srcObject = null;
       localVideoElRef.current = null;
@@ -385,7 +416,7 @@ export function useInstagramLiveEngine({
 
     const blitToPreview = () => {
       if (!isLiveStateRef.current) {
-        const bCtx = bCanvas.getContext('2d');
+        const bCtx = getOpaque2dContext(bCanvas);
         if (bCtx) {
           const curCfg = configRef.current;
           const activeVideo =
@@ -409,7 +440,7 @@ export function useInstagramLiveEngine({
           });
         }
       }
-      const pCtx = pCanvas.getContext('2d');
+      const pCtx = getOpaque2dContext(pCanvas);
       if (pCtx) {
         pCtx.drawImage(bCanvas, 0, 0, pCanvas.width, pCanvas.height);
       }
@@ -455,7 +486,7 @@ export function useInstagramLiveEngine({
     };
   }, [enabled, igPreviewViewers]);
 
-  // Subscribe to Electron FFmpeg status updates
+  // Subscribe to Electron FFmpeg status updates (and restart MediaRecorder with fresh WebM header on FFmpeg reconnect)
   useEffect(() => {
     if (!enabled) return;
     const api = window.luminaDesktop?.igLive;
@@ -464,7 +495,89 @@ export function useInstagramLiveEngine({
       .getStatus()
       .then((initial) => setStatus(initial))
       .catch(() => {});
-    const off = api.onStatusChanged((next) => setStatus(next));
+    const off = api.onStatusChanged((next) => {
+      setStatus(next);
+      const nextSeq = typeof next.spawnSeq === 'number' ? next.spawnSeq : 0;
+      if (
+        next.state === 'reconnecting' &&
+        nextSeq > 0 &&
+        nextSeq !== activeRecorderSpawnSeqRef.current &&
+        combinedStreamRef.current
+      ) {
+        const prevRec = recorderRef.current;
+        recorderRef.current = null;
+        if (prevRec && prevRec.state !== 'inactive') {
+          try {
+            prevRec.ondataavailable = null;
+            prevRec.stop();
+          } catch {
+            // ignore
+          }
+        }
+        try {
+          const freshRecorder = new MediaRecorder(combinedStreamRef.current, {
+            mimeType: activeMimeTypeRef.current,
+            videoBitsPerSecond: 3_600_000,
+            audioBitsPerSecond: 128_000,
+          });
+          activeRecorderSpawnSeqRef.current = nextSeq;
+          freshRecorder.ondataavailable = (event) => {
+            if (!event.data || event.data.size === 0) return;
+            const blob = event.data;
+            writeQueueRef.current = writeQueueRef.current
+              .then(async () => {
+                if (
+                  recorderRef.current !== freshRecorder ||
+                  activeRecorderSpawnSeqRef.current !== nextSeq
+                ) {
+                  return;
+                }
+                const buf = await blob.arrayBuffer();
+                if (
+                  recorderRef.current !== freshRecorder ||
+                  activeRecorderSpawnSeqRef.current !== nextSeq
+                ) {
+                  return;
+                }
+                window.luminaDesktop?.igLive?.writeChunk(new Uint8Array(buf), nextSeq);
+              })
+              .catch(() => {});
+          };
+          freshRecorder.onerror = () => {
+            void stopLiveRef.current();
+          };
+          freshRecorder.start(250);
+          recorderRef.current = freshRecorder;
+        } catch {
+          // ignore if stream closed
+        }
+      } else if (next.state === 'idle' || next.state === 'error') {
+        if (drawTimerRef.current !== null) {
+          window.clearInterval(drawTimerRef.current);
+          drawTimerRef.current = null;
+        }
+        const prevRec = recorderRef.current;
+        recorderRef.current = null;
+        activeRecorderSpawnSeqRef.current = 0;
+        if (prevRec && prevRec.state !== 'inactive') {
+          try {
+            prevRec.ondataavailable = null;
+            prevRec.stop();
+          } catch {
+            // ignore
+          }
+        }
+        if (captureVideoTrackRef.current) {
+          try {
+            captureVideoTrackRef.current.stop();
+          } catch {
+            // ignore
+          }
+          captureVideoTrackRef.current = null;
+        }
+        combinedStreamRef.current = null;
+      }
+    });
     return off;
   }, [enabled]);
 
@@ -700,13 +813,24 @@ export function useInstagramLiveEngine({
     }
     const rec = recorderRef.current;
     recorderRef.current = null;
+    activeRecorderSpawnSeqRef.current = 0;
     if (rec && rec.state !== 'inactive') {
       try {
+        rec.ondataavailable = null;
         rec.stop();
       } catch {
         // ignore
       }
     }
+    if (captureVideoTrackRef.current) {
+      try {
+        captureVideoTrackRef.current.stop();
+      } catch {
+        // ignore
+      }
+      captureVideoTrackRef.current = null;
+    }
+    combinedStreamRef.current = null;
     if (window.luminaDesktop?.igLive) {
       const next = await window.luminaDesktop.igLive.stop();
       setStatus(next);
@@ -721,6 +845,9 @@ export function useInstagramLiveEngine({
       }));
     }
   }, []);
+
+  const stopLiveRef = useRef(stopLive);
+  stopLiveRef.current = stopLive;
 
   const startLive = useCallback(async () => {
     const cfg = configRef.current;
@@ -786,6 +913,7 @@ export function useInstagramLiveEngine({
     }
 
     const mimeType = pickRecorderMimeType();
+    activeMimeTypeRef.current = mimeType;
     const res = await api.start({
       rtmpUrl: cfg.rtmpUrl,
       streamKey: cfg.streamKey,
@@ -796,13 +924,14 @@ export function useInstagramLiveEngine({
       return;
     }
     setStatus(res.status);
+    const spawnSeq = typeof res.status.spawnSeq === 'number' ? res.status.spawnSeq : 0;
 
     // Paint loop driven by setInterval (never throttled when Windows .exe is minimized!)
     if (drawTimerRef.current !== null) {
       window.clearInterval(drawTimerRef.current);
     }
     const drawTick = () => {
-      const ctx = canvas.getContext('2d');
+      const ctx = getOpaque2dContext(canvas);
       if (!ctx) return;
       const curCfg = configRef.current;
       const activeVideo =
@@ -829,27 +958,37 @@ export function useInstagramLiveEngine({
     drawTimerRef.current = window.setInterval(drawTick, 33);
 
     const videoStream = canvas.captureStream(30);
+    const videoTracks = videoStream.getVideoTracks();
+    captureVideoTrackRef.current = videoTracks[0] ?? null;
     const combinedTracks: MediaStreamTrack[] = [
-      ...videoStream.getVideoTracks(),
+      ...videoTracks,
       ...graph.dest.stream.getAudioTracks(),
     ];
     const combinedStream = new MediaStream(combinedTracks);
+    combinedStreamRef.current = combinedStream;
 
     try {
       const recorder = new MediaRecorder(combinedStream, {
         mimeType,
-        videoBitsPerSecond: 6_000_000,
-        audioBitsPerSecond: 192_000,
+        videoBitsPerSecond: 3_600_000,
+        audioBitsPerSecond: 128_000,
       });
+      activeRecorderSpawnSeqRef.current = spawnSeq;
       recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0 && window.luminaDesktop?.igLive) {
-          void event.data
-            .arrayBuffer()
-            .then((buf) => {
-              window.luminaDesktop?.igLive?.writeChunk(new Uint8Array(buf));
-            })
-            .catch(() => {});
-        }
+        if (!event.data || event.data.size === 0 || !window.luminaDesktop?.igLive) return;
+        const blob = event.data;
+        writeQueueRef.current = writeQueueRef.current
+          .then(async () => {
+            if (recorderRef.current !== recorder || activeRecorderSpawnSeqRef.current !== spawnSeq) {
+              return;
+            }
+            const buf = await blob.arrayBuffer();
+            if (recorderRef.current !== recorder || activeRecorderSpawnSeqRef.current !== spawnSeq) {
+              return;
+            }
+            window.luminaDesktop?.igLive?.writeChunk(new Uint8Array(buf), spawnSeq);
+          })
+          .catch(() => {});
       };
       recorder.onerror = () => {
         void stopLive();
@@ -892,6 +1031,7 @@ export function useInstagramLiveEngine({
     igPreviewRtcConnected,
     previewTestActive,
     activeVideoEl,
+    broadcastCanvasEl: broadcastCanvasRef.current,
     fallbackImgEl: config.videoSource === 'remote' ? phoneMjpegImgRef.current : null,
     logoImgEl: logoImgElRef.current,
     updateConfig,
