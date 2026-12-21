@@ -126,6 +126,8 @@ interface SettingsWorkspaceProps {
   canOpenModuleTab?: Partial<Record<OptionalModuleId, boolean>>;
   studioCounts?: { arts: number; playlists: number };
   initialSection?: SettingsSection;
+  onOpenOnboarding?: () => void;
+  onOpenWhatsNew?: () => void;
 }
 
 export type SettingsSection =
@@ -221,8 +223,14 @@ export function SettingsWorkspace({
   canOpenModuleTab,
   studioCounts = { arts: 0, playlists: 0 },
   initialSection = 'backup',
+  onOpenOnboarding,
+  onOpenWhatsNew,
 }: SettingsWorkspaceProps) {
   const [section, setSection] = useState<SettingsSection>(initialSection);
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
   const [selection, setSelection] = useState<BackupCategorySelection>(DEFAULT_BACKUP_SELECTION);
   const [summary, setSummary] = useState<BackupInventorySummary | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(true);
@@ -1689,6 +1697,28 @@ export function SettingsWorkspace({
                   </button>
                 </div>
               </form>
+
+              {onOpenOnboarding && (
+                <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-studio-border bg-studio-surface p-5">
+                  <div className="min-w-0 max-w-lg">
+                    <h2 className="text-sm font-semibold text-studio-text">
+                      Assistente de configuração inicial
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-studio-muted">
+                      Revise nome, logo, modo de operação (Básico ou Completo) e teste de monitores
+                      em um passo a passo guiado.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenOnboarding}
+                    className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-studio-border bg-studio-bg px-3.5 text-xs font-medium text-studio-text transition-colors hover:bg-studio-elevated"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Abrir assistente
+                  </button>
+                </section>
+              )}
             </>
           )}
 
@@ -1723,6 +1753,7 @@ export function SettingsWorkspace({
               onRefreshSummary={refreshSummary}
               desktopUpdateState={desktopUpdateState}
               onDesktopUpdateState={onDesktopUpdateState}
+              onOpenWhatsNew={onOpenWhatsNew}
             />
           )}
         </div>

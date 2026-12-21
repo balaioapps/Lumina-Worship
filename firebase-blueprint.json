@@ -1,0 +1,117 @@
+{
+  "entities": {
+    "CloudNotification": {
+      "title": "CloudNotification",
+      "description": "Broadcast notification published by the Lumina Worship administrator and synced in real time to churches.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["verse", "pix", "notice", "update"],
+          "description": "Category of the notification."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 110,
+          "description": "Short headline shown in the rotating top header ticker."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1500,
+          "description": "Full notification text shown inside the details modal."
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional Bible verse reference or short subtitle."
+        },
+        "pixKey": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Optional PIX key used to render copy button and local QR code."
+        },
+        "pixRecipient": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional PIX recipient display name."
+        },
+        "actionLabel": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional external HTTPS link button label."
+        },
+        "actionUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^$|^https://.+",
+          "description": "Optional external HTTPS URL opened safely in default browser."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this notification is currently visible to churches."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether this notification appears first in rotation."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Opaque Firebase Auth UID of the administrator who created the notification."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every modification."
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "body",
+        "reference",
+        "pixKey",
+        "pixRecipient",
+        "actionLabel",
+        "actionUrl",
+        "active",
+        "pinned",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Optional server-managed admin allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Administrator role marker."
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/CloudNotification" },
+      "description": "Publicly readable active announcements/verses/PIX campaigns; strictly admin-only write."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-own admin directory (client writes strictly denied)."
+    }
+  }
+}

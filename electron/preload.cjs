@@ -18,6 +18,15 @@ contextBridge.exposeInMainWorld('luminaDesktop', {
     ipcRenderer.on('lumina:outputs-changed', handler);
     return () => ipcRenderer.removeListener('lumina:outputs-changed', handler);
   },
+  getOpenModules: () => ipcRenderer.invoke('lumina:get-open-modules'),
+  openModule: (moduleId, options) => ipcRenderer.invoke('lumina:open-module', moduleId, options),
+  closeModule: (moduleId) => ipcRenderer.invoke('lumina:close-module', moduleId),
+  focusMainWindow: () => ipcRenderer.invoke('lumina:focus-main-window'),
+  onModulesChanged: (callback) => {
+    const handler = (_event, status) => callback(status);
+    ipcRenderer.on('lumina:modules-changed', handler);
+    return () => ipcRenderer.removeListener('lumina:modules-changed', handler);
+  },
   getUpdateState: () => ipcRenderer.invoke('lumina:updater-get-state'),
   saveUpdaterConfig: (payload) => ipcRenderer.invoke('lumina:updater-save-config', payload),
   checkForUpdates: () => ipcRenderer.invoke('lumina:updater-check'),
@@ -28,6 +37,7 @@ contextBridge.exposeInMainWorld('luminaDesktop', {
     ipcRenderer.on('lumina:updater-state-changed', handler);
     return () => ipcRenderer.removeListener('lumina:updater-state-changed', handler);
   },
+  openExternalUrl: (url) => ipcRenderer.invoke('lumina:open-external-url', url),
   igLive: {
     getStatus: () => ipcRenderer.invoke('lumina:ig-live-get-status'),
     start: (payload) => ipcRenderer.invoke('lumina:ig-live-start', payload),

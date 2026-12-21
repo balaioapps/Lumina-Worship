@@ -1,0 +1,141 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'ojoaobalaio@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'kind',
+          'title',
+          'body',
+          'reference',
+          'pixKey',
+          'pixRecipient',
+          'actionLabel',
+          'actionUrl',
+          'active',
+          'pinned',
+          'authorId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'kind',
+          'title',
+          'body',
+          'reference',
+          'pixKey',
+          'pixRecipient',
+          'actionLabel',
+          'actionUrl',
+          'active',
+          'pinned',
+          'authorId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.kind is string
+        && data.kind in ['verse', 'pix', 'notice', 'update']
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 110
+        && data.body is string
+        && data.body.size() >= 2
+        && data.body.size() <= 1500
+        && data.reference is string
+        && data.reference.size() <= 80
+        && data.pixKey is string
+        && data.pixKey.size() <= 140
+        && data.pixRecipient is string
+        && data.pixRecipient.size() <= 80
+        && data.actionLabel is string
+        && data.actionLabel.size() <= 40
+        && data.actionUrl is string
+        && data.actionUrl.size() <= 300
+        && (data.actionUrl == '' || data.actionUrl.matches('^https://.+'))
+        && data.active is bool
+        && data.pinned is bool
+        && data.authorId is string
+        && isValidId(data.authorId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Read-own admin lookup directory (client writes always denied)
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    // Public active notifications for churches; full CRUD restricted to verified admin
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isValidNotification(incoming())
+        && isVerifiedUser()
+        && isValidId(notificationId)
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'kind',
+            'title',
+            'body',
+            'reference',
+            'pixKey',
+            'pixRecipient',
+            'actionLabel',
+            'actionUrl',
+            'active',
+            'pinned',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(notificationId) && isAdmin();
+    }
+  }
+}

@@ -51,11 +51,18 @@ export type StageTheme = 'obsidian' | 'high-contrast' | 'midnight-blue' | 'paper
 export type StageProfile = 'general' | 'musicians' | 'pulpit';
 export type StageAlertTarget = 'all' | 'musicians' | 'pulpit';
 
+export interface AlignedChordLine {
+  chords: string;
+  lyric: string;
+}
+
 export interface SongSlide {
   id: string;
   text: string;
   section?: string;
   chords?: string;
+  /** Column-aligned chord + lyric line pairs (Cifra Club format) rendered exclusively on Musicians Stage Return */
+  chordLines?: AlignedChordLine[];
   /** Manual word index override (0-based). Undefined = automatic smart emphasis. -1 = no italic emphasis */
   emphasisIndex?: number;
   alignment?: SlideAlignment;
@@ -66,6 +73,12 @@ export interface Song {
   title: string;
   artist: string;
   musicalKey?: string;
+  /** Original imported key preserved as immutable base for lossless musician transposition */
+  originalKey?: string;
+  /** Global band transposition offset in semitones (-11..11), controlled exclusively by Musicians Stage Return */
+  transposeSemitones?: number;
+  /** Global enharmonic preference (# vs b), controlled by Musicians Stage Return */
+  preferFlats?: boolean;
   bpm?: number;
   /** Optional linked visual theme or custom media applied automatically when projecting */
   themeId?: string;
@@ -73,6 +86,10 @@ export interface Song {
   typographyStyle?: TypographyStyle;
   /** Optional linked DMX lighting scene applied automatically when projecting (Advanced Mode) */
   dmxSceneId?: string;
+  /** Explicit slide line-density mode chosen by operator */
+  slideDensity?: 'short' | 'grouped' | 'full';
+  /** Canonical source lyrics preserved for lossless switching between 1 linha, 2-3 linhas and Bloco (4) */
+  sourceLyrics?: string;
   slides: SongSlide[];
   updatedAt: number;
 }
@@ -320,6 +337,9 @@ export type LiveContent =
       songTitle: string;
       artist: string;
       musicalKey?: string;
+      originalKey?: string;
+      transposeSemitones?: number;
+      preferFlats?: boolean;
       bpm?: number;
       slideIndex: number;
       totalSlides: number;

@@ -39,6 +39,10 @@ export interface DesktopUpdateState {
   lastCheckedAt?: number;
 }
 
+export type DesktopModuleId = 'studio' | 'emet-pc' | 'dmx' | 'instagram-live';
+
+export type DesktopOpenModulesStatus = Record<DesktopModuleId, boolean>;
+
 export interface LuminaDesktopAPI {
   isDesktop: true;
   getDisplays: () => Promise<DesktopDisplay[]>;
@@ -47,6 +51,14 @@ export interface LuminaDesktopAPI {
   closeOutput: (kind: 'projector' | 'stage') => Promise<DesktopOutputStatus>;
   onDisplaysChanged: (cb: (displays: DesktopDisplay[]) => void) => () => void;
   onOutputsChanged: (cb: (status: DesktopOutputStatus) => void) => () => void;
+  getOpenModules?: () => Promise<DesktopOpenModulesStatus>;
+  openModule?: (
+    moduleId: DesktopModuleId,
+    options?: { artId?: string }
+  ) => Promise<DesktopOpenModulesStatus>;
+  closeModule?: (moduleId: DesktopModuleId) => Promise<DesktopOpenModulesStatus>;
+  focusMainWindow?: () => Promise<void>;
+  onModulesChanged?: (cb: (status: DesktopOpenModulesStatus) => void) => () => void;
   getUpdateState: () => Promise<DesktopUpdateState>;
   saveUpdaterConfig: (payload: {
     repo: string;
@@ -57,6 +69,7 @@ export interface LuminaDesktopAPI {
   downloadUpdate: () => Promise<DesktopUpdateState>;
   installUpdate: () => Promise<void>;
   onUpdateStateChanged: (cb: (state: DesktopUpdateState) => void) => () => void;
+  openExternalUrl?: (url: string) => Promise<boolean>;
   igLive?: {
     getStatus: () => Promise<{
       state: 'idle' | 'starting' | 'live' | 'reconnecting' | 'error';

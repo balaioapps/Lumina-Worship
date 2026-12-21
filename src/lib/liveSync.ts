@@ -75,6 +75,9 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
             songTitle: firstSong.title,
             artist: firstSong.artist,
             musicalKey: firstSong.musicalKey,
+            originalKey: firstSong.originalKey ?? firstSong.musicalKey,
+            transposeSemitones: firstSong.transposeSemitones ?? 0,
+            preferFlats: firstSong.preferFlats ?? false,
             bpm: firstSong.bpm,
             slideIndex: 0,
             totalSlides: firstSong.slides.length,
@@ -511,6 +514,10 @@ export function loadLiveState(fallbackSongs: Song[] = DEFAULT_SONGS): LiveOutput
 export type SyncMessage =
   | { type: 'STATE_UPDATE'; payload: LiveOutputState }
   | { type: 'STAGE_PAYLOAD'; payload: StageBroadcastPayload }
+  | {
+      type: 'STAGE_TRANSPOSE';
+      payload: { songId: string; semitones: number; preferFlats?: boolean };
+    }
   | { type: 'REQUEST_STATE' }
   | { type: 'PING_SCREEN'; screen: 'projector' | 'stage' };
 

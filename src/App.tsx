@@ -2,12 +2,14 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   BookMarked,
   BookOpen,
+  ExternalLink,
   FileText,
   Globe,
   Image as ImageIcon,
   Instagram,
   Lightbulb,
   Megaphone,
+  Minus,
   Music,
   Palette,
   Settings,
@@ -23,10 +25,13 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightOpen,
-  Search,
   Sun,
 } from 'lucide-react';
-import type { DesktopUpdateState } from './types/desktop';
+import type {
+  DesktopModuleId,
+  DesktopOpenModulesStatus,
+  DesktopUpdateState,
+} from './types/desktop';
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
 const DmxWorkspace = lazy(() =>
@@ -52,14 +57,35 @@ import { QuickCommandModal, type QuickCommandAction } from './components/operato
 import { QuickLowerThirdModal } from './components/operator/QuickLowerThirdModal';
 import { RemoteControlModal } from './components/operator/RemoteControlModal';
 import { ServiceShareModal } from './components/operator/ServiceShareModal';
+import { ChurchOnboardingModal } from './components/operator/ChurchOnboardingModal';
 import {
   SettingsWorkspace,
   type IncomingBackupSseEvent,
+  type SettingsSection,
 } from './components/operator/SettingsWorkspace';
 import { ShortcutsHelpModal } from './components/operator/ShortcutsHelpModal';
 import { SongEditorModal } from './components/operator/SongEditorModal';
 import { SongsWorkspace } from './components/operator/SongsWorkspace';
+import { NotificationDetailModal } from './components/operator/NotificationDetailModal';
+import { NotificationsAdminModal } from './components/operator/NotificationsAdminModal';
+import { StableUpdateBanner } from './components/operator/StableUpdateBanner';
 import { StageQrModal } from './components/operator/StageQrModal';
+import { TopNotificationTicker } from './components/operator/TopNotificationTicker';
+import { WhatsNewModal } from './components/operator/WhatsNewModal';
+import {
+  loadCachedNotifications,
+  loadReadNotificationIds,
+  saveReadNotificationIds,
+  subscribeActiveNotifications,
+  type CloudNotification,
+} from './lib/cloudNotifications';
+import {
+  APP_VERSION,
+  markOnboardingCompleted,
+  markVersionSeen,
+  shouldShowOnboardingOnLaunch,
+  shouldShowWhatsNewOnLaunch,
+} from './lib/releaseInfo';
 const StudioWorkspace = lazy(() =>
   import('./components/studio/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }))
 );
@@ -75,6 +101,13 @@ import { ProjectionCanvas } from './components/projector/ProjectionCanvas';
 import { ProjectorScreen } from './components/projector/ProjectorScreen';
 import { MobileRemoteScreen } from './components/remote/MobileRemoteScreen';
 import { StageReturnScreen } from './components/stage/StageReturnScreen';
+import {
+  DmxModuleWindow,
+  EmetPcModuleWindow,
+  InstagramLiveModuleWindow,
+  StudioModuleWindow,
+} from './components/windows/StandaloneModuleWindows';
+import { postModuleSync, subscribeModuleSync } from './lib/moduleWindowSync';
 import { getBibleBookById, parseBibleReference } from './data/bibleBooks';
 import { normalizeBibleTranslation } from './data/bibleTranslations';
 import { fetchBibleChapter } from './data/offlineBible';
@@ -163,6 +196,8 @@ import { generateMediaThumbnailDataUrl } from './lib/mediaThumbnails';
 import {
   parseRawLyricsToSlides,
   regroupSongSlides,
+  serializeSlidesToCanonicalLyrics,
+  transposeMusicalKey,
   transposeSongChords,
   type SongSlideDensity,
 } from './lib/typographyEngine';
@@ -1142,6 +1177,36 @@ function OperatorStudio() {
     [publishedStudioArts916, activeStudioArt916Id]
   );
 
+  const [openDesktopModules, setOpenDesktopModules] = useState<DesktopOpenModulesStatus>({
+    studio: false,
+    'emet-pc': false,
+    dmx: false,
+    'instagram-live': false,
+  });
+  const [fallbackModuleWindows, setFallbackModuleWindows] = useState<
+    Record<DesktopModuleId, 'closed' | 'open' | 'minimized'>
+  >({
+    studio: 'closed',
+    'emet-pc': 'closed',
+    dmx: 'closed',
+    'instagram-live': 'closed',
+  });
+  const [focusedFallbackModule, setFocusedFallbackModule] = useState<DesktopModuleId | null>(null);
+
+  useEffect(() => {
+    const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
+    if (!desktop?.isDesktop) return;
+    void desktop.getOpenModules?.().then((status) => {
+      if (status) setOpenDesktopModules(status);
+    });
+    const unsub = desktop.onModulesChanged?.((status) => {
+      if (status) setOpenDesktopModules(status);
+    });
+    return () => {
+      unsub?.();
+    };
+  }, []);
+
   useEffect(() => {
     if (!studioEnabled) {
       setStudioLoopState((prev) =>
@@ -1149,11 +1214,33 @@ function OperatorStudio() {
       );
       setActiveStudioArt916Id(null);
       setActiveApp((curr) => (curr === 'studio' ? 'lumina' : curr));
+      void window.luminaDesktop?.closeModule?.('studio');
+      setFallbackModuleWindows((prev) =>
+        prev.studio === 'closed' ? prev : { ...prev, studio: 'closed' }
+      );
     }
   }, [studioEnabled]);
 
+  useEffect(() => {
+    if (!dmxEnabled) {
+      void window.luminaDesktop?.closeModule?.('dmx');
+      setFallbackModuleWindows((prev) =>
+        prev.dmx === 'closed' ? prev : { ...prev, dmx: 'closed' }
+      );
+    }
+  }, [dmxEnabled]);
+
+  useEffect(() => {
+    if (!igLiveEnabled) {
+      void window.luminaDesktop?.closeModule?.('instagram-live');
+      setFallbackModuleWindows((prev) =>
+        prev['instagram-live'] === 'closed' ? prev : { ...prev, 'instagram-live': 'closed' }
+      );
+    }
+  }, [igLiveEnabled]);
+
   const igLive = useInstagramLiveEngine({
-    enabled: igLiveEnabled,
+    enabled: igLiveEnabled && !openDesktopModules['instagram-live'],
     liveState,
     feedStatus: cameraFeedStatus,
     localCameraStream,
@@ -1177,8 +1264,50 @@ function OperatorStudio() {
   const [emetAuthorizedClients, setEmetAuthorizedClients] = useState<EmetAuthorizedDevice[]>([]);
   const [emetAuthBusyId, setEmetAuthBusyId] = useState<string | null>(null);
   const [desktopUpdateState, setDesktopUpdateState] = useState<DesktopUpdateState | null>(null);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection>('backup');
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() =>
+    shouldShowOnboardingOnLaunch(liveState.settings.churchName, liveState.settings.churchLogoId)
+  );
+  const [whatsNewState, setWhatsNewState] = useState<{
+    open: boolean;
+    version: string;
+    customNotes?: string;
+  }>(() => ({
+    open: !showOnboarding && shouldShowWhatsNewOnLaunch(APP_VERSION),
+    version: APP_VERSION,
+  }));
+  const [cloudNotifications, setCloudNotifications] = useState<CloudNotification[]>(() =>
+    loadCachedNotifications()
+  );
+  const [readNotificationIds, setReadNotificationIds] = useState<Set<string>>(() =>
+    loadReadNotificationIds()
+  );
+  const [notificationModalState, setNotificationModalState] = useState<{
+    open: boolean;
+    selectedId: string | null;
+  }>({ open: false, selectedId: null });
+  const [showNotificationsAdmin, setShowNotificationsAdmin] = useState(false);
   const [editingSong, setEditingSong] = useState<Song | null | undefined>(undefined);
   const [inlineFullscreen, setInlineFullscreen] = useState(false);
+
+  const markNotificationRead = useCallback((id: string) => {
+    if (!id || id === 'fallback-verse-daily') return;
+    setReadNotificationIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      saveReadNotificationIds(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeActiveNotifications((items) => {
+      setCloudNotifications(items);
+    });
+    return () => unsubscribe();
+  }, []);
 
   useEffect(() => {
     const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
@@ -1213,6 +1342,10 @@ function OperatorStudio() {
 
   const customMediaResolved = useCustomMediaUrl(liveState.settings.customMediaId);
 
+  const stageTransposeHandlerRef = useRef<
+    (songId: string, semitones: number, preferFlats?: boolean) => void
+  >(() => {});
+
   // Initialize BroadcastChannel for instant multi-window sync
   useEffect(() => {
     const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
@@ -1230,6 +1363,11 @@ function OperatorStudio() {
         broadcastLiveState(outgoing, channel);
         if (stagePayloadRef.current) {
           broadcastStagePayload(stagePayloadRef.current, channel);
+        }
+      } else if (event.data?.type === 'STAGE_TRANSPOSE') {
+        const { songId, semitones, preferFlats } = event.data.payload ?? {};
+        if (typeof songId === 'string' && Number.isInteger(semitones)) {
+          stageTransposeHandlerRef.current(songId, semitones, preferFlats);
         }
       }
     };
@@ -1741,6 +1879,9 @@ function OperatorStudio() {
             songTitle: song.title,
             artist: song.artist,
             musicalKey: song.musicalKey,
+            originalKey: song.originalKey ?? song.musicalKey,
+            transposeSemitones: song.transposeSemitones ?? 0,
+            preferFlats: song.preferFlats ?? Boolean((song.originalKey ?? song.musicalKey)?.includes('b')),
             bpm: song.bpm,
             slideIndex: clamped,
             totalSlides: song.slides.length,
@@ -3214,6 +3355,21 @@ function OperatorStudio() {
       }
     });
 
+    es.addEventListener('stage_transpose', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as {
+          songId?: string;
+          semitones?: number;
+          preferFlats?: boolean;
+        };
+        if (typeof payload.songId === 'string' && Number.isInteger(payload.semitones)) {
+          stageTransposeHandlerRef.current(payload.songId, payload.semitones, payload.preferFlats);
+        }
+      } catch {
+        // ignore
+      }
+    });
+
     es.addEventListener('emet_outline', (event) => {
       try {
         const payload = JSON.parse((event as MessageEvent).data) as Record<string, unknown>;
@@ -3366,11 +3522,27 @@ function OperatorStudio() {
           setEditingSong(undefined);
           return;
         }
+        if (showNotificationsAdmin) {
+          e.preventDefault();
+          setShowNotificationsAdmin(false);
+          return;
+        }
+        if (notificationModalState.open) {
+          e.preventDefault();
+          setNotificationModalState((prev) => ({ ...prev, open: false }));
+          return;
+        }
         if (document.fullscreenElement) {
           e.preventDefault();
           void document.exitFullscreen().catch(() => {});
           return;
         }
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setShowNotificationsAdmin((v) => !v);
+        return;
       }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -3401,6 +3573,10 @@ function OperatorStudio() {
         showQuickCommand ||
         showQuickLowerThird ||
         showShortcutsHelp ||
+        showOnboarding ||
+        whatsNewState.open ||
+        notificationModalState.open ||
+        showNotificationsAdmin ||
         shareServiceId !== null ||
         pendingEmetDraft !== null ||
         editingSong !== undefined
@@ -3511,6 +3687,10 @@ function OperatorStudio() {
     showQuickCommand,
     showQuickLowerThird,
     showShortcutsHelp,
+    showOnboarding,
+    whatsNewState.open,
+    notificationModalState.open,
+    showNotificationsAdmin,
     shareServiceId,
     pendingEmetDraft,
     editingSong,
@@ -3638,10 +3818,20 @@ function OperatorStudio() {
     setSongs((prev) =>
       prev.map((song) => {
         if (song.id !== songId) return song;
+        const nextSlides = song.slides.map((sl) => {
+          if (sl.id !== slideId) return sl;
+          const nextLines = newText.replace(/\r\n/g, '\n').split('\n');
+          const nextChordLines =
+            sl.chordLines && sl.chordLines.length === nextLines.length
+              ? sl.chordLines.map((pair, idx) => ({ ...pair, lyric: nextLines[idx] ?? pair.lyric }))
+              : sl.chordLines;
+          return { ...sl, text: newText, chordLines: nextChordLines };
+        });
         const nextSong: Song = {
           ...song,
           updatedAt: Date.now(),
-          slides: song.slides.map((sl) => (sl.id === slideId ? { ...sl, text: newText } : sl)),
+          sourceLyrics: serializeSlidesToCanonicalLyrics(nextSlides),
+          slides: nextSlides,
         };
         updatedSong = nextSong;
         return nextSong;
@@ -3665,6 +3855,7 @@ function OperatorStudio() {
                   ...prev.content,
                   slide: updatedSlide,
                   nextSlide: targetSong.slides[currentIdx + 1] ?? null,
+                  allSlides: targetSong.slides,
                 }
               : prev.content,
         }));
@@ -3672,32 +3863,44 @@ function OperatorStudio() {
     }
   };
 
-  const handleTransposeSong = (songId: string, semitones: number) => {
-    const existing = songs.find((s) => s.id === songId);
-    if (!existing) return;
-    const transposed = transposeSongChords(existing, semitones);
-    setSongs((prev) => prev.map((song) => (song.id === songId ? transposed : song)));
+  // Global musician-driven transposition (invoked exclusively by Musicians Stage Return via SSE / BroadcastChannel)
+  const handleGlobalStageTranspose = useCallback(
+    (songId: string, semitones: number, preferFlats?: boolean) => {
+      const clamped = Math.max(-11, Math.min(11, Math.round(semitones)));
 
-    if (liveState.content.kind === 'song' && liveState.content.songId === songId) {
-      const currentIdx = liveState.content.slideIndex;
-      const updatedSlide = transposed.slides[currentIdx];
-      if (updatedSlide) {
-        commitLiveState((prev) => ({
+      setSongs((prev) =>
+        prev.map((song) =>
+          song.id === songId ? transposeSongChords(song, clamped, preferFlats) : song
+        )
+      );
+
+      commitLiveState((prev) => {
+        if (prev.content.kind !== 'song' || prev.content.songId !== songId) return prev;
+        const baseKey = prev.content.originalKey ?? prev.content.musicalKey;
+        const nextFlats =
+          preferFlats !== undefined
+            ? preferFlats
+            : prev.content.preferFlats ?? Boolean(baseKey?.includes('b'));
+        const nextKey = baseKey
+          ? transposeMusicalKey(baseKey, clamped, nextFlats)
+          : prev.content.musicalKey;
+
+        return {
           ...prev,
-          content:
-            prev.content.kind === 'song'
-              ? {
-                  ...prev.content,
-                  musicalKey: transposed.musicalKey,
-                  bpm: transposed.bpm,
-                  slide: updatedSlide,
-                  nextSlide: transposed.slides[currentIdx + 1] ?? null,
-                }
-              : prev.content,
-        }));
-      }
-    }
-  };
+          content: {
+            ...prev.content,
+            musicalKey: nextKey,
+            originalKey: baseKey,
+            transposeSemitones: clamped,
+            preferFlats: nextFlats,
+          },
+        };
+      });
+    },
+    [commitLiveState]
+  );
+
+  stageTransposeHandlerRef.current = handleGlobalStageTranspose;
 
   const handleUpdateSongVisuals = (
     songId: string,
@@ -3755,7 +3958,12 @@ function OperatorStudio() {
         }
         const [moved] = copy.splice(fromIndex, 1);
         copy.splice(toIndex, 0, moved);
-        updatedSong = { ...song, slides: copy, updatedAt: Date.now() };
+        updatedSong = {
+          ...song,
+          slides: copy,
+          sourceLyrics: serializeSlidesToCanonicalLyrics(copy),
+          updatedAt: Date.now(),
+        };
         return updatedSong;
       })
     );
@@ -3779,7 +3987,12 @@ function OperatorStudio() {
           ...src,
           id: `${src.id}-dup-${Date.now().toString(36)}`,
         });
-        return { ...song, slides: copy, updatedAt: Date.now() };
+        return {
+          ...song,
+          slides: copy,
+          sourceLyrics: serializeSlidesToCanonicalLyrics(copy),
+          updatedAt: Date.now(),
+        };
       })
     );
   };
@@ -3788,9 +4001,11 @@ function OperatorStudio() {
     setSongs((prev) =>
       prev.map((song) => {
         if (song.id !== songId || song.slides.length <= 1) return song;
+        const nextSlides = song.slides.filter((s) => s.id !== slideId);
         return {
           ...song,
-          slides: song.slides.filter((s) => s.id !== slideId),
+          slides: nextSlides,
+          sourceLyrics: serializeSlidesToCanonicalLyrics(nextSlides),
           updatedAt: Date.now(),
         };
       })
@@ -3802,17 +4017,19 @@ function OperatorStudio() {
     setSongs((prev) =>
       prev.map((song) => {
         if (song.id !== songId) return song;
+        const nextSlides = [
+          ...song.slides,
+          {
+            id: newId,
+            section: section.trim() || `Slide ${song.slides.length + 1}`,
+            text: 'Digite a letra deste slide...',
+          },
+        ];
         return {
           ...song,
           updatedAt: Date.now(),
-          slides: [
-            ...song.slides,
-            {
-              id: newId,
-              section: section.trim() || `Slide ${song.slides.length + 1}`,
-              text: 'Digite a letra deste slide...',
-            },
-          ],
+          sourceLyrics: serializeSlidesToCanonicalLyrics(nextSlides),
+          slides: nextSlides,
         };
       })
     );
@@ -3823,19 +4040,24 @@ function OperatorStudio() {
     const target = songs.find((s) => s.id === songId);
     if (!target) return;
     const prevCount = target.slides.length;
-    const nextSlides = regroupSongSlides(target.slides, density);
+    const canonicalSource = target.sourceLyrics?.trim()
+      ? target.sourceLyrics
+      : serializeSlidesToCanonicalLyrics(target.slides);
+    const nextSlides = regroupSongSlides(target.slides, density, canonicalSource);
     if (nextSlides.length === 0) return;
 
     const updatedSong: Song = {
       ...target,
+      slideDensity: density,
+      sourceLyrics: canonicalSource,
       slides: nextSlides,
       updatedAt: Date.now(),
     };
     setSongs((prev) => prev.map((song) => (song.id === songId ? updatedSong : song)));
 
     const modeLabel =
-      density === 'short' ? 'Curto' : density === 'full' ? 'Bloco (4)' : '2–3 linhas';
-    if (nextSlides.length !== prevCount) {
+      density === 'short' ? '1 linha' : density === 'full' ? 'Bloco (4)' : '2–3 linhas';
+    if (nextSlides.length !== prevCount || target.slideDensity !== density) {
       showOperatorToast(
         'success',
         `Slides reorganizados (${modeLabel}): ${prevCount} → ${nextSlides.length} slides.`
@@ -4977,14 +5199,182 @@ function OperatorStudio() {
     [mutateActiveServiceItems]
   );
 
+  const openIndependentModule = useCallback(
+    (moduleId: DesktopModuleId, options?: { artId?: string }) => {
+      if (moduleId === 'studio' && !studioEnabled) return;
+      if (moduleId === 'dmx' && !dmxEnabled) return;
+      if (moduleId === 'instagram-live' && !igLiveEnabled) return;
+
+      const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
+      if (desktop?.isDesktop && typeof desktop.openModule === 'function') {
+        void desktop.openModule(moduleId, options).then((status) => {
+          if (status) setOpenDesktopModules(status);
+        });
+        if (moduleId === 'studio' && options?.artId) {
+          postModuleSync({ type: 'studio:open-art', artId: options.artId });
+        }
+        return;
+      }
+
+      // Non-desktop preview fallback: floating minimizable window that never alters Lumina
+      if (moduleId === 'studio' && options?.artId) {
+        setStudioInitialArtId(options.artId);
+      }
+      setFallbackModuleWindows((prev) => ({ ...prev, [moduleId]: 'open' }));
+      setFocusedFallbackModule(moduleId);
+    },
+    [studioEnabled, dmxEnabled, igLiveEnabled]
+  );
+
+  const minimizeFallbackModule = useCallback((moduleId: DesktopModuleId) => {
+    setFallbackModuleWindows((prev) => ({ ...prev, [moduleId]: 'minimized' }));
+    setFocusedFallbackModule((curr) => (curr === moduleId ? null : curr));
+  }, []);
+
+  const closeFallbackModule = useCallback((moduleId: DesktopModuleId) => {
+    setFallbackModuleWindows((prev) => ({ ...prev, [moduleId]: 'closed' }));
+    setFocusedFallbackModule((curr) => (curr === moduleId ? null : curr));
+  }, []);
+
   const handleEditInStudio = useCallback(
     (artId?: string) => {
       if (!studioEnabled) return;
-      setStudioInitialArtId(artId ?? null);
-      setActiveApp('studio');
+      openIndependentModule('studio', artId ? { artId } : undefined);
     },
-    [studioEnabled]
+    [studioEnabled, openIndependentModule]
   );
+
+  // Sync live DMX state, Emet outlines, Studio catalog & commands with independent native module windows
+  const moduleSyncRefs = useRef({
+    dmxConfig,
+    dmxRuntime,
+    midiRuntime,
+    handleProjectFromEmetPc,
+    handleSendOutlineFromEmetPc,
+    handleProjectOutlineBlock,
+    handleTriggerDmxScene,
+    handleToggleDmxBlackout,
+    openIndependentModule,
+  });
+  moduleSyncRefs.current = {
+    dmxConfig,
+    dmxRuntime,
+    midiRuntime,
+    handleProjectFromEmetPc,
+    handleSendOutlineFromEmetPc,
+    handleProjectOutlineBlock,
+    handleTriggerDmxScene,
+    handleToggleDmxBlackout,
+    openIndependentModule,
+  };
+
+  useEffect(() => {
+    if (!openDesktopModules.dmx) return;
+    postModuleSync({
+      type: 'dmx:state-sync',
+      config: dmxConfig,
+      runtime: dmxRuntime,
+      midiRuntime,
+    });
+  }, [openDesktopModules.dmx, dmxConfig, dmxRuntime, midiRuntime]);
+
+  useEffect(() => {
+    if (!openDesktopModules['emet-pc']) return;
+    postModuleSync({ type: 'emet:outlines-updated', outlines: emetOutlines });
+  }, [openDesktopModules['emet-pc'], emetOutlines]);
+
+  useEffect(() => {
+    const unsub = subscribeModuleSync((msg) => {
+      const refs = moduleSyncRefs.current;
+      switch (msg.type) {
+        case 'studio:catalog-updated':
+          setStudioCatalog(msg.catalog);
+          break;
+        case 'studio:media-updated':
+          setCustomMedia(loadCustomMediaMeta());
+          setPresentationMedia(loadPresentationMediaMeta());
+          break;
+        case 'emet:project-verse':
+          refs.handleProjectFromEmetPc(
+            msg.bookId,
+            msg.chapter,
+            msg.verse,
+            msg.text,
+            msg.translation
+          );
+          break;
+        case 'emet:send-outline':
+          refs.handleSendOutlineFromEmetPc(msg.outline, msg.options);
+          break;
+        case 'emet:project-outline-block':
+          refs.handleProjectOutlineBlock(msg.outline, msg.blockIndex);
+          break;
+        case 'dmx:request-state':
+          postModuleSync({
+            type: 'dmx:state-sync',
+            config: refs.dmxConfig,
+            runtime: refs.dmxRuntime,
+            midiRuntime: refs.midiRuntime,
+          });
+          break;
+        case 'dmx:update-config':
+          setDmxConfig(msg.config);
+          break;
+        case 'dmx:trigger-scene':
+          refs.handleTriggerDmxScene(msg.sceneId);
+          break;
+        case 'dmx:toggle-blackout':
+          refs.handleToggleDmxBlackout();
+          break;
+        case 'dmx:connect-usb':
+          void (async () => {
+            if (msg.portGranted) {
+              const ok = await dmxUsbEngine.reconnectKnownPort(msg.mode);
+              if (!ok) {
+                await dmxUsbEngine.connect(msg.mode);
+              }
+            } else {
+              await dmxUsbEngine.connect(msg.mode);
+            }
+          })();
+          break;
+        case 'dmx:disconnect-usb':
+          void dmxUsbEngine.disconnect(false);
+          break;
+        case 'dmx:init-midi':
+          void midiEngine.initMidi();
+          break;
+        case 'dmx:toggle-midi':
+          setDmxConfig((prev) => ({ ...prev, midiEnabled: msg.enabled }));
+          if (msg.enabled) void midiEngine.initMidi();
+          break;
+        case 'dmx:start-learn':
+          midiEngine.startLearn(msg.actionKey, (mapping) => {
+            setDmxConfig((prev) => ({
+              ...prev,
+              midiMappings: {
+                ...(prev.midiMappings ?? {}),
+                [msg.actionKey]: mapping,
+              },
+            }));
+          });
+          break;
+        case 'dmx:cancel-learn':
+          midiEngine.cancelLearn();
+          break;
+        case 'ig:open-phone-qr-https':
+          setRemoteModalDefaultHttps(true);
+          setShowRemoteModal(true);
+          break;
+        case 'ig:open-studio':
+          refs.openIndependentModule('studio');
+          break;
+        default:
+          break;
+      }
+    });
+    return unsub;
+  }, []);
 
   const handleUpdateServiceItemScene = useCallback(
     (serviceItemId: string, dmxSceneId: string | undefined) => {
@@ -5615,7 +6005,19 @@ function OperatorStudio() {
           <div className={`space-y-1 ${sidebarCollapsed ? 'p-2' : 'p-2.5'}`}>
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
-              const active = activeTab === item.id;
+              const isWindowedModule = item.id === 'dmx' || item.id === 'instagram-live';
+              const windowModuleKey: DesktopModuleId | null =
+                item.id === 'dmx'
+                  ? 'dmx'
+                  : item.id === 'instagram-live'
+                    ? 'instagram-live'
+                    : null;
+              const isModuleWindowOpen = Boolean(
+                windowModuleKey &&
+                  (openDesktopModules[windowModuleKey] ||
+                    fallbackModuleWindows[windowModuleKey] !== 'closed')
+              );
+              const active = !isWindowedModule && activeTab === item.id;
               const showSettingsUpdateDot =
                 item.id === 'settings' &&
                 (desktopUpdateState?.status === 'available' ||
@@ -5626,10 +6028,18 @@ function OperatorStudio() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {
+                    if (windowModuleKey) {
+                      openIndependentModule(windowModuleKey);
+                    } else {
+                      setActiveTab(item.id);
+                    }
+                  }}
                   title={
-                    showIgLiveDot
-                      ? `${item.label} · NO AR`
+                    isWindowedModule
+                      ? isModuleWindowOpen
+                        ? `${item.label} · Janela aberta (clique para focar)`
+                        : `Abrir ${item.label} em janela separada`
                       : showSettingsUpdateDot
                         ? `${item.label} · Atualização disponível`
                         : item.label
@@ -5639,12 +6049,14 @@ function OperatorStudio() {
                   } ${
                     active
                       ? 'bg-studio-elevated text-studio-text font-semibold'
-                      : 'text-studio-muted hover:bg-studio-elevated/70 hover:text-studio-text'
+                      : isModuleWindowOpen
+                        ? 'bg-blue-500/[0.08] text-blue-700 dark:text-blue-300'
+                        : 'text-studio-muted hover:bg-studio-elevated/70 hover:text-studio-text'
                   }`}
                 >
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      active
+                      active || isModuleWindowOpen
                         ? 'text-blue-600 dark:text-blue-400'
                         : showIgLiveDot
                           ? 'text-rose-500'
@@ -5652,12 +6064,17 @@ function OperatorStudio() {
                     }`}
                   />
                   {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                  {showIgLiveDot && (
-                    <span
-                      className={`h-2 w-2 shrink-0 animate-pulse rounded-full bg-rose-500 ${
-                        sidebarCollapsed ? 'absolute right-2 top-2' : 'ml-auto'
-                      }`}
-                    />
+                  {!sidebarCollapsed && isWindowedModule && (
+                    <span className="ml-auto flex shrink-0 items-center gap-1 text-[10px] font-medium text-studio-subtle">
+                      {isModuleWindowOpen ? (
+                        <span className="text-blue-600 dark:text-blue-400">Aberta</span>
+                      ) : (
+                        <ExternalLink className="h-3 w-3 opacity-60" />
+                      )}
+                    </span>
+                  )}
+                  {showIgLiveDot && sidebarCollapsed && (
+                    <span className="absolute right-2 top-2 h-2 w-2 shrink-0 animate-pulse rounded-full bg-rose-500" />
                   )}
                   {showSettingsUpdateDot && (
                     <span
@@ -5735,27 +6152,58 @@ function OperatorStudio() {
                 {studioEnabled && (!isBasicMode || features.tabs.studio) && (
                   <button
                     type="button"
-                    onClick={() => setActiveApp('studio')}
-                    title="Abrir Estúdio de Artes em tela cheia (módulo separado)"
-                    className={`flex h-8 w-full items-center rounded-lg border border-transparent text-xs font-medium text-studio-muted transition-colors hover:border-blue-600/25 hover:bg-blue-500/[0.08] hover:text-blue-700 dark:hover:border-blue-400/25 dark:hover:text-blue-300 whitespace-nowrap ${
-                      sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-2.5'
-                    }`}
+                    onClick={() => openIndependentModule('studio')}
+                    title={
+                      openDesktopModules.studio || fallbackModuleWindows.studio !== 'closed'
+                        ? 'Estúdio de Artes · Janela aberta (clique para focar)'
+                        : 'Abrir Estúdio de Artes em janela independente'
+                    }
+                    className={`flex h-8 w-full items-center rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                      openDesktopModules.studio || fallbackModuleWindows.studio !== 'closed'
+                        ? 'border-blue-600/30 bg-blue-500/[0.10] text-blue-700 dark:border-blue-400/30 dark:text-blue-300'
+                        : 'border-transparent text-studio-muted hover:border-blue-600/25 hover:bg-blue-500/[0.08] hover:text-blue-700 dark:hover:border-blue-400/25 dark:hover:text-blue-300'
+                    } ${sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-2.5'}`}
                   >
                     <Sparkles className="h-3.5 w-3.5 shrink-0 opacity-80" />
                     {!sidebarCollapsed && <span className="truncate">Estúdio · Artes</span>}
+                    {!sidebarCollapsed && (
+                      <span className="ml-auto shrink-0 text-[10px]">
+                        {openDesktopModules.studio || fallbackModuleWindows.studio !== 'closed' ? (
+                          'Aberta'
+                        ) : (
+                          <ExternalLink className="h-3 w-3 opacity-60" />
+                        )}
+                      </span>
+                    )}
                   </button>
                 )}
                 {features.chrome.emetPcButton && (
                   <button
                     type="button"
-                    onClick={() => setActiveApp('emet-pc')}
-                    title="Abrir Emet PC — Bíblia de Estudos"
-                    className={`flex h-8 w-full items-center rounded-lg border border-transparent text-xs font-medium text-studio-muted transition-colors hover:border-amber-600/25 hover:bg-amber-500/[0.08] hover:text-amber-800 dark:hover:border-amber-400/25 dark:hover:text-amber-300 whitespace-nowrap ${
-                      sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-2.5'
-                    }`}
+                    onClick={() => openIndependentModule('emet-pc')}
+                    title={
+                      openDesktopModules['emet-pc'] || fallbackModuleWindows['emet-pc'] !== 'closed'
+                        ? 'Emet PC · Janela aberta (clique para focar)'
+                        : 'Abrir Emet PC — Bíblia e Sermões em janela independente'
+                    }
+                    className={`flex h-8 w-full items-center rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                      openDesktopModules['emet-pc'] || fallbackModuleWindows['emet-pc'] !== 'closed'
+                        ? 'border-amber-600/30 bg-amber-500/[0.10] text-amber-800 dark:border-amber-400/30 dark:text-amber-300'
+                        : 'border-transparent text-studio-muted hover:border-amber-600/25 hover:bg-amber-500/[0.08] hover:text-amber-800 dark:hover:border-amber-400/25 dark:hover:text-amber-300'
+                    } ${sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-2.5'}`}
                   >
                     <BookMarked className="h-3.5 w-3.5 shrink-0 opacity-80" />
                     {!sidebarCollapsed && <span className="truncate">Emet PC · Estudos</span>}
+                    {!sidebarCollapsed && (
+                      <span className="ml-auto shrink-0 text-[10px]">
+                        {openDesktopModules['emet-pc'] ||
+                        fallbackModuleWindows['emet-pc'] !== 'closed' ? (
+                          'Aberta'
+                        ) : (
+                          <ExternalLink className="h-3 w-3 opacity-60" />
+                        )}
+                      </span>
+                    )}
                   </button>
                 )}
               </div>
@@ -5794,69 +6242,17 @@ function OperatorStudio() {
       {/* Top Operator Header + Main Content & Live Director */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-studio-border bg-studio-rail px-4">
-          {/* Zone 1: Instant Músicas <-> Bíblia Switcher + Universal Quick Search */}
-          <div className="flex min-w-0 items-center gap-2">
-            {(features.tabs.songs || features.tabs.bible) && (
-              <div
-                role="tablist"
-                aria-label="Troca rápida entre Músicas e Bíblia"
-                className="flex shrink-0 items-center gap-1 rounded-lg bg-studio-elevated p-1"
-              >
-                {features.tabs.songs && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'songs'}
-                    onClick={() => setActiveTab('songs')}
-                    title="Músicas & Ordem do Culto (Alt+1)"
-                    className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      activeTab === 'songs'
-                        ? 'bg-studio-surface text-studio-text shadow-sm'
-                        : 'text-studio-muted hover:text-studio-text'
-                    }`}
-                  >
-                    <Music className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                    Músicas
-                  </button>
-                )}
-                {features.tabs.bible && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'bible'}
-                    onClick={() => setActiveTab('bible')}
-                    title="Bíblia Sagrada (Alt+2)"
-                    className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      activeTab === 'bible'
-                        ? 'bg-studio-surface text-studio-text shadow-sm'
-                        : 'text-studio-muted hover:text-studio-text'
-                    }`}
-                  >
-                    <BookOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                    Bíblia
-                  </button>
-                )}
-              </div>
-            )}
-
-            {activeTab !== 'songs' && activeTab !== 'bible' && (
-              <span className="hidden truncate text-xs font-semibold text-studio-text md:inline">
-                {(features.tabs.songs || features.tabs.bible) ? `/ ${activeTabMeta.label}` : activeTabMeta.label}
-              </span>
-            )}
-
-            {features.chrome.quickSearch && (
-              <button
-                type="button"
-                onClick={() => setShowQuickCommand(true)}
-                title="Busca rápida de músicas, versículos e ações (Ctrl+K)"
-                className="flex h-8 items-center gap-2 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-muted transition-colors hover:border-blue-500/45 hover:text-studio-text whitespace-nowrap"
-              >
-                <Search className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden lg:inline">Buscar música ou versículo...</span>
-                <kbd className="hidden font-mono text-[10px] text-studio-subtle sm:inline">Ctrl+K</kbd>
-              </button>
-            )}
+          {/* Zone 1: Live Cloud Notifications Rotating Ticker */}
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <TopNotificationTicker
+              notifications={cloudNotifications}
+              readIds={readNotificationIds}
+              isLiveProjecting={Boolean(isDesktopApp && desktopOutputs.projectorOpen)}
+              onOpenNotification={(ntf) => {
+                markNotificationRead(ntf.id);
+                setNotificationModalState({ open: true, selectedId: ntf.id });
+              }}
+            />
           </div>
 
           {/* Zone 2 & 3: Clear Camera + Projector Actions + Mode & Appearance */}
@@ -5865,7 +6261,7 @@ function OperatorStudio() {
             {igLiveEnabled && features.chrome.camera && (
               <button
                 type="button"
-                onClick={() => setActiveTab('instagram-live')}
+                onClick={() => openIndependentModule('instagram-live')}
                 title={
                   igLive.status.state === 'live'
                     ? 'Live Instagram está NO AR — clique para gerenciar'
@@ -6013,6 +6409,30 @@ function OperatorStudio() {
           </div>
         </header>
 
+        <StableUpdateBanner
+          updateState={desktopUpdateState}
+          isLiveProjecting={Boolean(isDesktopApp && desktopOutputs.projectorOpen)}
+          dismissedVersion={dismissedUpdateVersion}
+          onDismiss={(ver) => setDismissedUpdateVersion(ver)}
+          onDownload={async () => {
+            const next = await window.luminaDesktop?.downloadUpdate?.();
+            if (next) setDesktopUpdateState(next);
+          }}
+          onInstall={async () => {
+            await window.luminaDesktop?.installUpdate?.();
+          }}
+          onViewReleaseNotes={() => {
+            setWhatsNewState({
+              open: true,
+              version:
+                desktopUpdateState?.availableVersion ||
+                desktopUpdateState?.currentVersion ||
+                APP_VERSION,
+              customNotes: desktopUpdateState?.releaseNotes,
+            });
+          }}
+        />
+
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Center Active Workspace */}
           <main className="flex min-w-0 flex-1 overflow-hidden">
@@ -6061,7 +6481,6 @@ function OperatorStudio() {
                     ? handleUpdateServiceItemScene
                     : undefined
                 }
-                onTransposeSong={handleTransposeSong}
                 onReorderSlides={handleReorderSlides}
                 onDuplicateSlide={handleDuplicateSlide}
                 onDeleteSlide={handleDeleteSlide}
@@ -6072,7 +6491,7 @@ function OperatorStudio() {
                 showServiceDuplicateShare={features.editing.serviceDuplicateShare}
                 showSongVisualBar={features.editing.songVisualBar}
                 showSlideEditing={features.editing.slideEditing}
-                showChords={features.editing.showChords}
+                showChords={false}
                 showSlideInspector={features.editing.slideInspector}
               />
             )}
@@ -6398,9 +6817,9 @@ function OperatorStudio() {
             onToggleModuleEnabled={handleToggleModuleEnabled}
             onChangeModuleStartupMode={handleChangeModuleStartupMode}
             onOpenModuleTab={(modId) => {
-              if (modId === 'dmx') setActiveTab('dmx');
-              else if (modId === 'instagramLive') setActiveTab('instagram-live');
-              else if (modId === 'studio') setActiveApp('studio');
+              if (modId === 'dmx') openIndependentModule('dmx');
+              else if (modId === 'instagramLive') openIndependentModule('instagram-live');
+              else if (modId === 'studio') openIndependentModule('studio');
             }}
             canOpenModuleTab={{
               dmx: features.tabs.dmx,
@@ -6411,6 +6830,14 @@ function OperatorStudio() {
               arts: studioCatalog.arts.length,
               playlists: studioCatalog.playlists.length,
             }}
+            initialSection={settingsInitialSection}
+            onOpenOnboarding={() => setShowOnboarding(true)}
+            onOpenWhatsNew={() =>
+              setWhatsNewState({
+                open: true,
+                version: desktopUpdateState?.currentVersion || APP_VERSION,
+              })
+            }
           />
         )}
       </main>
@@ -6520,7 +6947,9 @@ function OperatorStudio() {
                   onSelectScope: setSelectedDmxScope,
                   onTriggerScene: handleTriggerDmxScene,
                   onToggleBlackout: handleToggleDmxBlackout,
-                  onOpenConsole: features.tabs.dmx ? () => setActiveTab('dmx') : undefined,
+                  onOpenConsole: features.tabs.dmx
+                    ? () => openIndependentModule('dmx')
+                    : undefined,
                 }
               : undefined
           }
@@ -6682,6 +7111,63 @@ function OperatorStudio() {
         />
       )}
 
+      {/* First-Run Church Onboarding Wizard (3 steps) */}
+      <ChurchOnboardingModal
+        open={showOnboarding}
+        churchName={liveState.settings.churchName}
+        churchSubtitle={liveState.settings.churchSubtitle}
+        churchLogoId={liveState.settings.churchLogoId}
+        showChurchNameWithLogo={liveState.settings.showChurchNameWithLogo}
+        isBasicMode={isBasicMode}
+        onUpdateChurchInfo={(patch) => handleUpdateSettings(patch)}
+        onSelectMode={(mode) => handleSetOperatorMode(mode)}
+        onComplete={() => {
+          markOnboardingCompleted(desktopUpdateState?.currentVersion || APP_VERSION);
+          setShowOnboarding(false);
+        }}
+        onSkip={() => {
+          markOnboardingCompleted(desktopUpdateState?.currentVersion || APP_VERSION);
+          setShowOnboarding(false);
+        }}
+      />
+
+      {/* What's New Release Notes Modal */}
+      <WhatsNewModal
+        open={whatsNewState.open}
+        version={whatsNewState.version}
+        customReleaseNotes={whatsNewState.customNotes}
+        onClose={() => {
+          markVersionSeen(desktopUpdateState?.currentVersion || APP_VERSION);
+          setWhatsNewState((prev) => ({ ...prev, open: false }));
+        }}
+        onOpenSupportSection={() => {
+          markVersionSeen(desktopUpdateState?.currentVersion || APP_VERSION);
+          setWhatsNewState((prev) => ({ ...prev, open: false }));
+          setSettingsInitialSection('system');
+          setActiveTab('settings');
+        }}
+      />
+
+      {/* Cloud Notification Full Details + PIX QR Code Modal */}
+      <NotificationDetailModal
+        open={notificationModalState.open}
+        notifications={cloudNotifications}
+        selectedId={notificationModalState.selectedId}
+        readIds={readNotificationIds}
+        onSelectId={(id) => {
+          markNotificationRead(id);
+          setNotificationModalState({ open: true, selectedId: id });
+        }}
+        onClose={() => setNotificationModalState((prev) => ({ ...prev, open: false }))}
+        onOpenAdmin={() => setShowNotificationsAdmin(true)}
+      />
+
+      {/* Live Cloud Notifications Admin Panel (Google Sign-In Restricted) */}
+      <NotificationsAdminModal
+        open={showNotificationsAdmin}
+        onClose={() => setShowNotificationsAdmin(false)}
+      />
+
       {/* Mandatory Emet Remote Connection Authorization Modal (shown in Basic & Advanced modes) */}
       {emetPendingRequests.length > 0 &&
         (() => {
@@ -6815,43 +7301,240 @@ function OperatorStudio() {
       {/* Discreet Offline Indicator (only appears when internet drops) */}
       <OfflineIndicator />
     </div>
-    {activeApp === 'emet-pc' && (
-      <EmetPcApp
-        luminaOutlines={emetOutlines}
-        onBackToLumina={() => setActiveApp('lumina')}
-        onProjectVerse={handleProjectFromEmetPc}
-        onSendOutlineToLumina={handleSendOutlineFromEmetPc}
-        onProjectOutlineBlock={handleProjectOutlineBlock}
-      />
-    )}
-    {studioEnabled && activeApp === 'studio' && (
-      <div className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-studio-bg">
-        <Suspense
-          fallback={
-            <div className="flex flex-1 items-center justify-center bg-studio-bg text-xs text-studio-muted">
-              Carregando Estúdio de Artes...
+      {/* Non-Desktop Preview Fallback: Floating Minimizable Module Windows (Desktop uses real OS BrowserWindows) */}
+      {(['studio', 'emet-pc', 'dmx', 'instagram-live'] as DesktopModuleId[]).map((modId) => {
+        const winState = fallbackModuleWindows[modId];
+        if (winState === 'closed') return null;
+        const isMinimized = winState === 'minimized';
+        const zClass = focusedFallbackModule === modId ? 'z-50' : 'z-40';
+        const titleMap: Record<DesktopModuleId, string> = {
+          studio: 'Estúdio de Artes — Janela Independente',
+          'emet-pc': 'Emet PC · Bíblia e Sermões — Janela Independente',
+          dmx: 'Mesa DMX · Iluminação — Janela Independente',
+          'instagram-live': 'Live Instagram (9:16) — Janela Independente',
+        };
+        return (
+          <div
+            key={modId}
+            onMouseDown={() => setFocusedFallbackModule(modId)}
+            className={`fixed inset-4 ${zClass} flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg shadow-2xl ${
+              isMinimized ? 'hidden' : ''
+            }`}
+          >
+            <div className="flex h-10 shrink-0 items-center justify-between gap-4 border-b border-studio-border bg-studio-panel px-4">
+              <span className="truncate text-xs font-semibold text-studio-text">
+                {titleMap[modId]}
+              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => minimizeFallbackModule(modId)}
+                  title="Minimizar para continuar usando o Lumina"
+                  className="flex h-7 items-center gap-1 rounded-md px-2 text-xs text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text whitespace-nowrap"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                  <span>Minimizar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => closeFallbackModule(modId)}
+                  title="Fechar esta janela sem alterar o Lumina"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-studio-muted transition-colors hover:bg-rose-500/20 hover:text-rose-400"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
-          }
-        >
-          <StudioWorkspace
-            catalog={studioCatalog}
-            initialArtId={studioInitialArtId}
-            pixConfig={pixConfig}
-            instagramConfig={instagramConfig}
-            churchLogoId={liveState.settings.churchLogoId}
-            churchName={liveState.settings.churchName}
-            customMedia={customMedia}
-            presentationMedia={presentationMedia}
-            onChangeCatalog={setStudioCatalog}
-            onUploadMedia={async (files) => {
-              await handleUploadPresentationMedia(files);
-            }}
-            onClearInitialArt={() => setStudioInitialArtId(null)}
-            onBackToLumina={() => setActiveApp('lumina')}
-          />
-        </Suspense>
-      </div>
-    )}
+            <div className="flex min-h-0 flex-1 overflow-hidden">
+              {modId === 'emet-pc' && (
+                <EmetPcApp
+                  luminaOutlines={emetOutlines}
+                  onBackToLumina={() => minimizeFallbackModule('emet-pc')}
+                  onProjectVerse={handleProjectFromEmetPc}
+                  onSendOutlineToLumina={handleSendOutlineFromEmetPc}
+                  onProjectOutlineBlock={handleProjectOutlineBlock}
+                />
+              )}
+              {modId === 'studio' && studioEnabled && (
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center bg-studio-bg text-xs text-studio-muted">
+                      Carregando Estúdio de Artes...
+                    </div>
+                  }
+                >
+                  <StudioWorkspace
+                    catalog={studioCatalog}
+                    initialArtId={studioInitialArtId}
+                    pixConfig={pixConfig}
+                    instagramConfig={instagramConfig}
+                    churchLogoId={liveState.settings.churchLogoId}
+                    churchName={liveState.settings.churchName}
+                    customMedia={customMedia}
+                    presentationMedia={presentationMedia}
+                    onChangeCatalog={setStudioCatalog}
+                    onUploadMedia={async (files) => {
+                      await handleUploadPresentationMedia(files);
+                    }}
+                    onClearInitialArt={() => setStudioInitialArtId(null)}
+                    onBackToLumina={() => minimizeFallbackModule('studio')}
+                  />
+                </Suspense>
+              )}
+              {modId === 'dmx' && dmxEnabled && (
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center bg-studio-bg text-xs text-studio-muted">
+                      Carregando Mesa DMX...
+                    </div>
+                  }
+                >
+                  <DmxWorkspace
+                    config={dmxConfig}
+                    runtime={dmxRuntime}
+                    midiRuntime={midiRuntime}
+                    selectedScope={selectedDmxScope}
+                    onSelectScope={setSelectedDmxScope}
+                    onUpdateConfig={setDmxConfig}
+                    onTriggerScene={handleTriggerDmxScene}
+                    onToggleBlackout={handleToggleDmxBlackout}
+                    onConnectUsb={async (mode: Exclude<DmxDriverMode, 'simulation'>) => {
+                      await dmxUsbEngine.connect(mode);
+                    }}
+                    onDisconnectUsb={async () => {
+                      await dmxUsbEngine.disconnect(false);
+                    }}
+                    onInitMidi={async () => {
+                      await midiEngine.initMidi();
+                    }}
+                    onToggleMidiEnabled={(enabled) => {
+                      setDmxConfig((prev) => ({ ...prev, midiEnabled: enabled }));
+                      if (enabled) void midiEngine.initMidi();
+                    }}
+                    onStartLearn={(actionKey) => {
+                      midiEngine.startLearn(actionKey, (mapping) => {
+                        setDmxConfig((prev) => ({
+                          ...prev,
+                          midiMappings: {
+                            ...(prev.midiMappings ?? {}),
+                            [actionKey]: mapping,
+                          },
+                        }));
+                      });
+                    }}
+                    onCancelLearn={() => {
+                      midiEngine.cancelLearn();
+                    }}
+                  />
+                </Suspense>
+              )}
+              {modId === 'instagram-live' && igLiveEnabled && (
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center bg-studio-bg text-xs text-studio-muted">
+                      Carregando Live Instagram (9:16)...
+                    </div>
+                  }
+                >
+                  <InstagramLiveWorkspace
+                    config={igLive.config}
+                    status={igLive.status}
+                    liveState={liveState}
+                    feedStatus={cameraFeedStatus}
+                    phoneHasAudio={igLive.phoneHasAudio}
+                    localCameraActive={localCameraActive}
+                    localCameraStarting={localCameraStarting}
+                    localCameraError={localCameraError}
+                    localVideoDevices={igLive.localVideoDevices}
+                    localAudioDevices={igLive.localAudioDevices}
+                    audioLevel={igLive.audioLevel}
+                    hasAudioSignal={igLive.hasAudioSignal}
+                    audioSilenceWarning={igLive.audioSilenceWarning}
+                    phoneTransport={igLive.phoneTransport}
+                    igPreviewViewers={igLive.igPreviewViewers}
+                    activeVideoEl={igLive.activeVideoEl}
+                    fallbackImgEl={igLive.fallbackImgEl}
+                    logoImgEl={igLive.logoImgEl}
+                    isDesktopApp={isDesktopApp}
+                    onUpdateConfig={igLive.updateConfig}
+                    onStartLocalCamera={startLocalCamera}
+                    onStopLocalCamera={stopLocalCamera}
+                    onStartLive={igLive.startLive}
+                    onStopLive={igLive.stopLive}
+                    onTestSignal={igLive.testSignal}
+                    onOpenPhoneQrHttps={() => {
+                      setRemoteModalDefaultHttps(true);
+                      setShowRemoteModal(true);
+                    }}
+                    onRefreshDevices={() => void igLive.refreshDevices()}
+                    publishedStudioArts916={studioEnabled ? publishedStudioArts916 : []}
+                    activeStudioArtId={studioEnabled ? activeStudioArt916Id : null}
+                    activeStudioArtAsOverlay={studioEnabled ? activeStudioArt916AsOverlay : false}
+                    onSelectStudioArt916={
+                      studioEnabled
+                        ? (id) => {
+                            setActiveStudioArt916Id(id);
+                            setActiveStudioArt916StartedAt(Date.now());
+                          }
+                        : undefined
+                    }
+                    onToggleStudioArtOverlay={
+                      studioEnabled ? setActiveStudioArt916AsOverlay : undefined
+                    }
+                    canOpenStudio={studioEnabled && (!isBasicMode || features.tabs.studio)}
+                    onOpenStudio={studioEnabled ? () => handleEditInStudio() : undefined}
+                    pixConfig={pixConfig}
+                    instagramConfig={instagramConfig}
+                  />
+                </Suspense>
+              )}
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Minimized Fallback Dock (Web Preview only) */}
+      {(['studio', 'emet-pc', 'dmx', 'instagram-live'] as DesktopModuleId[]).some(
+        (id) => fallbackModuleWindows[id] === 'minimized'
+      ) && (
+        <div className="fixed bottom-3 right-3 z-50 flex items-center gap-2 rounded-lg border border-studio-border bg-studio-panel/95 p-1.5 shadow-xl backdrop-blur">
+          {(['studio', 'emet-pc', 'dmx', 'instagram-live'] as DesktopModuleId[])
+            .filter((id) => fallbackModuleWindows[id] === 'minimized')
+            .map((id) => {
+              const label =
+                id === 'studio'
+                  ? 'Estúdio'
+                  : id === 'emet-pc'
+                    ? 'Emet PC'
+                    : id === 'dmx'
+                      ? 'Mesa DMX'
+                      : 'Live Instagram';
+              return (
+                <div
+                  key={id}
+                  className="flex items-center gap-1 rounded-md border border-studio-border bg-studio-surface pl-2.5 pr-1 py-1 text-xs font-medium text-studio-text"
+                >
+                  <button
+                    type="button"
+                    onClick={() => openIndependentModule(id)}
+                    className="hover:text-blue-400 whitespace-nowrap"
+                    title={`Restaurar janela ${label}`}
+                  >
+                    {label}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => closeFallbackModule(id)}
+                    title={`Fechar ${label}`}
+                    className="flex h-5 w-5 items-center justify-center rounded text-studio-muted hover:bg-rose-500/20 hover:text-rose-400"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })}
+        </div>
+      )}
     </>
   );
 }
@@ -6879,6 +7562,22 @@ export default function App() {
 
   if (mode === 'pulpit') {
     return <EmetPulpitReturnScreen />;
+  }
+
+  if (mode === 'studio') {
+    return <StudioModuleWindow />;
+  }
+
+  if (mode === 'emet-pc') {
+    return <EmetPcModuleWindow />;
+  }
+
+  if (mode === 'dmx') {
+    return <DmxModuleWindow />;
+  }
+
+  if (mode === 'instagram-live') {
+    return <InstagramLiveModuleWindow />;
   }
 
   return <OperatorStudio />;

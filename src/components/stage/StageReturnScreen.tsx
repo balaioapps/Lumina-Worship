@@ -55,6 +55,35 @@ export function StageReturnScreen() {
     }
   });
   const hideTimerRef = useRef<number | null>(null);
+  const channelRef = useRef<BroadcastChannel | null>(null);
+
+  const handleGlobalTranspose = useCallback(
+    (songId: string, semitones: number, preferFlats?: boolean) => {
+      const clamped = Math.max(-11, Math.min(11, Math.round(semitones)));
+      // 1. Instant local same-PC delivery via BroadcastChannel
+      try {
+        channelRef.current?.postMessage({
+          type: 'STAGE_TRANSPOSE',
+          payload: { songId, semitones: clamped, preferFlats },
+        } satisfies SyncMessage);
+      } catch {
+        // ignore closed channel
+      }
+      // 2. LAN & global persistence via server -> operator SSE -> broadcast to all musicians
+      void fetch('/api/stage/transpose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          songId,
+          semitones: clamped,
+          ...(typeof preferFlats === 'boolean' ? { preferFlats } : {}),
+        }),
+      }).catch(() => {
+        // ignore transient network errors
+      });
+    },
+    []
+  );
 
   const selectProfile = (next: StageProfile | null) => {
     setProfile(next);
@@ -95,6 +124,7 @@ export function StageReturnScreen() {
     let channel: BroadcastChannel | null = null;
     try {
       channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      channelRef.current = channel;
       channel.onmessage = (event: MessageEvent<SyncMessage>) => {
         if (event.data?.type === 'STAGE_PAYLOAD') {
           setStagePayload(event.data.payload);
@@ -178,6 +208,7 @@ export function StageReturnScreen() {
     return () => {
       disposed = true;
       channel?.close();
+      channelRef.current = null;
       eventSource?.close();
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       window.clearInterval(clockTimer);
@@ -255,6 +286,7 @@ export function StageReturnScreen() {
         onToggleFullscreen={() => void toggleFullscreen()}
         onSwitchProfile={() => selectProfile(null)}
         onExit={handleExitStage}
+        onGlobalTranspose={handleGlobalTranspose}
       />
     );
   }
@@ -284,7 +316,7 @@ export function StageReturnScreen() {
     showChords: true,
     theme: 'obsidian' as StageTheme,
   };
-  const showChords = stageSettings.showChords !== false;
+  const showChords = false;
   const palette = STAGE_THEME_PALETTES[stageSettings.theme] ?? STAGE_THEME_PALETTES.obsidian;
   const stageScale = Math.max(
     0.65,
@@ -312,12 +344,12 @@ export function StageReturnScreen() {
 
   let currentLabel = 'Aguardando projeção';
   let currentText = '';
-  let currentChords = '';
+  const currentChords = '';
   let currentSubtext = '';
   let stageNotes = '';
   let nextText = '';
-  let nextChords = '';
-  let songMusicalKey = '';
+  const nextChords = '';
+  const songMusicalKey = '';
   let songBpm: number | undefined;
   let currentSection = '';
   let nextSection = '';
@@ -331,20 +363,8 @@ export function StageReturnScreen() {
       liveState.content.totalSlides > 0
         ? Math.min(100, Math.round(((liveState.content.slideIndex + 1) / liveState.content.totalSlides) * 100))
         : null;
-    songMusicalKey = liveState.content.musicalKey ?? '';
     songBpm = liveState.content.bpm;
-    const syncedSlides = stagePayload?.songSlides;
-    const currentSlideChords =
-      liveState.content.slide.chords?.trim() ||
-      syncedSlides?.[liveState.content.slideIndex]?.chords?.trim() ||
-      '';
-    const nextSlideChords =
-      liveState.content.nextSlide?.chords?.trim() ||
-      syncedSlides?.[liveState.content.slideIndex + 1]?.chords?.trim() ||
-      '';
-    currentChords = showChords ? currentSlideChords : '';
     currentText = extractTokensAndMarkup(liveState.content.slide.text).tokens.join(' ');
-    nextChords = showChords ? nextSlideChords : '';
     nextText = liveState.content.nextSlide
       ? extractTokensAndMarkup(liveState.content.nextSlide.text).tokens.join(' ')
       : 'Fim da música';

@@ -179,7 +179,9 @@ export function SongsWorkspace({
   const canDuplicateShare = showServiceDuplicateShare ?? !isBasicMode;
   const canShowVisualBar = showSongVisualBar ?? !isBasicMode;
   const canEditSlides = showSlideEditing ?? !isBasicMode;
-  const canShowChords = showChords ?? !isBasicMode;
+  const canShowChords = false;
+  void showChords;
+  void onTransposeSong;
   const canShowInspector = showSlideInspector ?? !isBasicMode;
   const [listMode, setListMode] = useState<'songs' | 'service'>('songs');
   const [deckView, setDeckView] = useState<'list' | 'grid'>(() => {
@@ -243,7 +245,10 @@ export function SongsWorkspace({
   );
 
   const currentSongDensity: SongSlideDensity = useMemo(
-    () => (selectedSong ? inferSongSlideDensity(selectedSong.slides) : 'short'),
+    () =>
+      selectedSong
+        ? inferSongSlideDensity(selectedSong.slides, selectedSong.slideDensity)
+        : 'short',
     [selectedSong]
   );
 
@@ -603,7 +608,7 @@ export function SongsWorkspace({
                         onOpenOnlineSearch(search.trim());
                       }
                     }}
-                    placeholder="Filtrar ou buscar música online..."
+                    placeholder="Buscar música, cantor ou trecho..."
                     className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg pl-8 pr-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
                   />
                 </div>
@@ -976,7 +981,6 @@ export function SongsWorkspace({
                         </div>
                         <div className="mt-0.5 truncate text-xs text-studio-muted">
                           {song.artist}
-                          {song.musicalKey ? ` · Tom ${song.musicalKey}` : ''}
                           {' · '}
                           <span className="tabular-nums">{song.slides.length} slides</span>
                           {linkedTheme ? ` · ${linkedTheme.name}` : song.customMediaId ? ' · Mídia' : ''}
@@ -1197,12 +1201,6 @@ export function SongsWorkspace({
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-studio-muted">
                   <span>{selectedSong.artist}</span>
-                  {selectedSong.musicalKey && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>Tom {selectedSong.musicalKey}</span>
-                    </>
-                  )}
                   {selectedSong.bpm && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -1482,31 +1480,6 @@ export function SongsWorkspace({
                     </label>
                   )}
 
-                  {onTransposeSong &&
-                    (selectedSong.musicalKey || selectedSong.slides.some((s) => Boolean(s.chords))) && (
-                      <div className="flex items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2 py-0.5 text-xs">
-                        <span className="mr-1 text-studio-muted">Tom palco:</span>
-                        <button
-                          type="button"
-                          onClick={() => onTransposeSong(selectedSong.id, -1)}
-                          title="Descer ½ tom (cifras e tom no palco)"
-                          className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
-                        >
-                          <Minus className="h-3 w-3" />
-                        </button>
-                        <span className="min-w-[2.2rem] text-center font-mono font-semibold text-amber-700 dark:text-amber-300">
-                          {selectedSong.musicalKey || '—'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onTransposeSong(selectedSong.id, 1)}
-                          title="Subir ½ tom (cifras e tom no palco)"
-                          className="flex h-6 w-6 items-center justify-center rounded text-studio-body transition-colors hover:bg-studio-hover hover:text-studio-text"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
                 </div>
 
                 <div className="flex items-center gap-3 text-[11px] text-studio-subtle">
@@ -1729,11 +1702,7 @@ export function SongsWorkspace({
                               </div>
                             ) : (
                               <div className="min-w-0 flex-1">
-                                {canShowChords && slide.chords && (
-                                  <div className="mb-0.5 truncate font-mono text-[11px] font-semibold tracking-wide text-amber-700 dark:text-amber-300/90">
-                                    {slide.chords}
-                                  </div>
-                                )}
+                                {canShowChords && null}
                                 <div
                                   style={{ fontSize: `${blockScaleMeta.listFontPx}px` }}
                                   className={

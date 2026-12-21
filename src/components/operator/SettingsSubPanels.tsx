@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Download,
+  ExternalLink,
   HardDrive,
+  Heart,
   KeyRound,
   Keyboard,
   Maximize2,
@@ -21,12 +25,18 @@ import {
   RotateCw,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Sun,
   Trash2,
   X,
 } from 'lucide-react';
 import type { UiPreferences, UiZoomLevel } from '../../hooks/useUiPreferences';
 import { formatBytes, type BackupInventorySummary } from '../../lib/backupArchive';
+import {
+  APP_VERSION,
+  LUMINA_BRAND_SUPPORT,
+  openSafeExternalUrl,
+} from '../../lib/releaseInfo';
 import {
   clearEmetReadCache,
   EMET_TRANSLATIONS,
@@ -802,6 +812,7 @@ interface SystemStorageSettingsPanelProps {
   onRefreshSummary: () => Promise<void>;
   desktopUpdateState: DesktopUpdateState | null;
   onDesktopUpdateState: (state: DesktopUpdateState) => void;
+  onOpenWhatsNew?: () => void;
 }
 
 export function SystemStorageSettingsPanel({
@@ -810,6 +821,7 @@ export function SystemStorageSettingsPanel({
   onRefreshSummary,
   desktopUpdateState,
   onDesktopUpdateState,
+  onOpenWhatsNew,
 }: SystemStorageSettingsPanelProps) {
   const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
   const isDesktop = Boolean(desktop?.isDesktop);
@@ -820,6 +832,11 @@ export function SystemStorageSettingsPanel({
   const [savingRepo, setSavingRepo] = useState(false);
   const [showAdvancedRepo, setShowAdvancedRepo] = useState(false);
   const [repoFeedback, setRepoFeedback] = useState<string | null>(null);
+
+  // Brand / support section state
+  const [supportStatus, setSupportStatus] = useState<string | null>(null);
+  const [pixCopied, setPixCopied] = useState(false);
+  const [pixQrUrl, setPixQrUrl] = useState<string | null>(null);
 
   // Browser storage estimate + Emet cache cleanup
   const [browserStorage, setBrowserStorage] = useState<{ usage: number; quota: number } | null>(null);
@@ -832,6 +849,25 @@ export function SystemStorageSettingsPanel({
       setRepo((prev) => prev || desktopUpdateState.repo || '');
     }
   }, [desktopUpdateState?.repo]);
+
+  useEffect(() => {
+    const key = LUMINA_BRAND_SUPPORT.pixKey.trim();
+    if (!key) {
+      setPixQrUrl(null);
+      return;
+    }
+    let cancelled = false;
+    void QRCode.toDataURL(key, { width: 160, margin: 1 })
+      .then((url) => {
+        if (!cancelled) setPixQrUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setPixQrUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadStorageEstimate = async () => {
     try {
@@ -970,17 +1006,34 @@ export function SystemStorageSettingsPanel({
                 <span className="font-mono font-semibold text-blue-600 tabular-nums dark:text-blue-400">
                   v{desktopUpdateState.currentVersion}
                 </span>
+                {' · Canal estável'}
                 {desktopUpdateState.isPortable ? ' · Modo Portátil' : ' · Instalador Windows'}
               </p>
             ) : (
               <p className="mt-0.5 text-xs text-studio-muted">
-                Executando no navegador / modo offline PWA. Atualizações são aplicadas automaticamente ao recarregar com internet.
+                Versão:{' '}
+                <span className="font-mono font-semibold text-blue-600 tabular-nums dark:text-blue-400">
+                  v{APP_VERSION}
+                </span>
+                {' · Canal estável'}
               </p>
             )}
           </div>
-          {isDesktop && desktopUpdateState?.status === 'up-to-date' && (
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-blue-500" />
-          )}
+          <div className="flex items-center gap-2">
+            {onOpenWhatsNew && (
+              <button
+                type="button"
+                onClick={onOpenWhatsNew}
+                className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-bg px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Novidades da versão
+              </button>
+            )}
+            {isDesktop && desktopUpdateState?.status === 'up-to-date' && (
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-blue-500" />
+            )}
+          </div>
         </div>
 
         {isDesktop && desktopUpdateState && (
@@ -1213,6 +1266,91 @@ export function SystemStorageSettingsPanel({
             </button>
           )}
         </div>
+      </section>
+
+      {/* Free for Churches · Brand & Support / Donation */}
+      <section className="rounded-xl border border-studio-border bg-studio-surface p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-xl">
+            <div className="flex items-center gap-2 text-xs text-studio-muted">
+              <span>{LUMINA_BRAND_SUPPORT.brandName}</span>
+              <span aria-hidden="true">·</span>
+              <span>{LUMINA_BRAND_SUPPORT.licenseLabel}</span>
+            </div>
+            <h2 className="mt-1 text-sm font-semibold text-studio-text">
+              Apoie a continuidade gratuita do Lumina
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-studio-muted">
+              {LUMINA_BRAND_SUPPORT.missionSummary} Se este software tem abençoado sua igreja,
+              considere apoiar o desenvolvimento de novas atualizações.
+            </p>
+          </div>
+          <Heart className="h-5 w-5 shrink-0 text-studio-subtle" />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              void openSafeExternalUrl(LUMINA_BRAND_SUPPORT.supportUrl).then((res) => {
+                if (res === 'copied') {
+                  setSupportStatus('Link de apoio copiado para a área de transferência.');
+                  setTimeout(() => setSupportStatus(null), 3500);
+                } else if (res === 'opened') {
+                  setSupportStatus('Página de apoio aberta no navegador padrão.');
+                  setTimeout(() => setSupportStatus(null), 3500);
+                }
+              });
+            }}
+            className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+          >
+            <Heart className="h-3.5 w-3.5" />
+            <span>{LUMINA_BRAND_SUPPORT.supportButtonLabel}</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </button>
+
+          {LUMINA_BRAND_SUPPORT.pixKey.trim() && (
+            <button
+              type="button"
+              onClick={() => {
+                if (navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(LUMINA_BRAND_SUPPORT.pixKey.trim()).then(() => {
+                    setPixCopied(true);
+                    setTimeout(() => setPixCopied(false), 2500);
+                  });
+                }
+              }}
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-bg px-3.5 text-xs font-medium text-studio-text transition-colors hover:bg-studio-elevated"
+            >
+              {pixCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+              <span>{pixCopied ? 'Chave PIX copiada' : 'Copiar chave PIX'}</span>
+            </button>
+          )}
+        </div>
+
+        {supportStatus && (
+          <p className="text-xs font-medium text-blue-600 dark:text-blue-400">{supportStatus}</p>
+        )}
+
+        {LUMINA_BRAND_SUPPORT.pixKey.trim() && pixQrUrl && (
+          <div className="flex flex-wrap items-center gap-4 border-t border-studio-border-subtle pt-4">
+            <img
+              src={pixQrUrl}
+              alt="QR Code PIX de apoio ao Lumina Worship"
+              referrerPolicy="no-referrer"
+              className="h-24 w-24 rounded-lg border border-studio-border bg-white p-1.5"
+            />
+            <div className="min-w-0 text-xs">
+              <div className="font-semibold text-studio-text">{LUMINA_BRAND_SUPPORT.pixRecipient}</div>
+              <div className="mt-0.5 font-mono text-[11px] text-studio-body">
+                {LUMINA_BRAND_SUPPORT.pixKey}
+              </div>
+              <p className="mt-1 text-[11px] text-studio-muted">
+                {LUMINA_BRAND_SUPPORT.pixDescription}
+              </p>
+            </div>
+          </div>
+        )}
       </section>
     </>
   );

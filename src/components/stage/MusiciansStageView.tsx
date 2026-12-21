@@ -28,7 +28,12 @@ import {
   saveMusiciansPrefs,
   type MusiciansLocalPrefs,
 } from '../../lib/stagePrefs';
-import type { LiveOutputState, SongSlide, StageBroadcastPayload } from '../../types/worship';
+import type {
+  AlignedChordLine,
+  LiveOutputState,
+  SongSlide,
+  StageBroadcastPayload,
+} from '../../types/worship';
 
 interface MusiciansStageViewProps {
   liveState: LiveOutputState;
@@ -39,10 +44,16 @@ interface MusiciansStageViewProps {
   onToggleFullscreen: () => void;
   onSwitchProfile: () => void;
   onExit: () => void;
+  onGlobalTranspose: (songId: string, semitones: number, preferFlats?: boolean) => void;
 }
 
 function cleanSlideText(raw: string): string {
   return extractTokensAndMarkup(raw).tokens.join(' ');
+}
+
+function cleanAlignedLyric(raw: string): string {
+  // Strip emphasis asterisks without collapsing leading/internal spaces that align chords
+  return raw.replace(/\*/g, '');
 }
 
 function formatClockShort(date: Date): string {
@@ -52,6 +63,106 @@ function formatClockShort(date: Date): string {
   });
 }
 
+function slideHasChords(slide: SongSlide | null | undefined): boolean {
+  if (!slide) return false;
+  if (slide.chordLines && slide.chordLines.some((l) => Boolean(l.chords.trim()))) return true;
+  return Boolean(slide.chords?.trim());
+}
+
+/**
+ * Renders Cifra Club-style column-aligned chord + lyric pairs where BOTH the chord row
+ * and the lyric row share the exact same monospace font, size, and tracking so every chord
+ * sits pixel-for-pixel above its exact target word/syllable.
+ */
+function AlignedChordSlideContent({
+  slide,
+  showChords,
+  chordShift,
+  preferFlats,
+  baseFontRem,
+  chordColorClass,
+  lyricColorClass,
+  compact = false,
+}: {
+  slide: SongSlide;
+  showChords: boolean;
+  chordShift: number;
+  preferFlats: boolean;
+  baseFontRem: number;
+  chordColorClass: string;
+  lyricColorClass: string;
+  compact?: boolean;
+}) {
+  const transposeLine = (raw: string) => {
+    if (!raw.trim()) return '';
+    if (chordShift === 0 && !preferFlats) return raw;
+    return transposeChordLine(raw, chordShift, preferFlats);
+  };
+
+  // Column-aligned Cifra Club pairs (exact monospace grid)
+  const alignedPairs: AlignedChordLine[] | null =
+    showChords && slide.chordLines && slide.chordLines.length > 0 ? slide.chordLines : null;
+
+  if (alignedPairs) {
+    // Auto-scale slightly on long lines (>38 chars) or 3-4 line slides so lines fit cleanly without horizontal clipping
+    const longestLen = alignedPairs.reduce(
+      (max, pair) => Math.max(max, pair.lyric.length, pair.chords.length),
+      0
+    );
+    const lineCountFactor =
+      alignedPairs.length >= 4 ? 0.78 : alignedPairs.length === 3 ? 0.86 : alignedPairs.length === 2 ? 0.94 : 1;
+    const lengthFactor = longestLen > 52 ? 0.76 : longestLen > 42 ? 0.85 : longestLen > 34 ? 0.92 : 1;
+    const effectiveRem = Math.max(0.85, baseFontRem * lineCountFactor * lengthFactor);
+
+    return (
+      <div className={`overflow-x-auto ${compact ? 'space-y-1.5' : 'space-y-3'}`}>
+        {alignedPairs.map((pair, idx) => {
+          const transposed = transposeLine(pair.chords);
+          const lyricLine = cleanAlignedLyric(pair.lyric);
+          return (
+            <div key={idx} className="min-w-max">
+              {transposed.trim() ? (
+                <pre
+                  className={`m-0 whitespace-pre font-mono font-extrabold leading-[1.1] tracking-normal [font-variant-ligatures:none] ${chordColorClass}`}
+                  style={{ fontSize: `${effectiveRem.toFixed(2)}rem` }}
+                >
+                  {transposed}
+                </pre>
+              ) : null}
+              <pre
+                className={`m-0 whitespace-pre font-mono font-bold leading-[1.22] tracking-normal [font-variant-ligatures:none] ${lyricColorClass}`}
+                style={{ fontSize: `${effectiveRem.toFixed(2)}rem` }}
+              >
+                {lyricLine}
+              </pre>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  // Legacy flat chords fallback (for songs created before column-aligned import)
+  const legacyChords = showChords && slide.chords?.trim() ? transposeLine(slide.chords) : '';
+  return (
+    <div>
+      {legacyChords && (
+        <pre
+          className={`mb-1.5 overflow-x-auto whitespace-pre-wrap font-mono font-extrabold leading-tight tracking-wide ${chordColorClass}`}
+          style={{ fontSize: `${(baseFontRem * 0.92).toFixed(2)}rem` }}
+        >
+          {legacyChords}
+        </pre>
+      )}
+      <div
+        className={`whitespace-pre-line font-bold leading-[1.18] tracking-tight ${lyricColorClass}`}
+        style={{ fontSize: `${(baseFontRem * (compact ? 1.05 : 1.25)).toFixed(2)}rem` }}
+      >
+        {slide.text.includes('\n') ? cleanAlignedLyric(slide.text) : cleanSlideText(slide.text)}
+      </div>
+    </div>
+  );
+}
 
 export function MusiciansStageView({
   liveState,
@@ -62,9 +173,16 @@ export function MusiciansStageView({
   onToggleFullscreen,
   onSwitchProfile,
   onExit,
+  onGlobalTranspose,
 }: MusiciansStageViewProps) {
   const [prefs, setPrefs] = useState<MusiciansLocalPrefs>(() => loadMusiciansPrefs());
   const [bpmBeat, setBpmBeat] = useState(false);
+  const [optimisticTranspose, setOptimisticTranspose] = useState<{
+    songId: string;
+    semitones: number;
+    preferFlats: boolean;
+    at: number;
+  } | null>(null);
   const activeSlideRef = useRef<HTMLDivElement | null>(null);
 
   const updatePrefs = (updater: (prev: MusiciansLocalPrefs) => MusiciansLocalPrefs) => {
@@ -82,6 +200,32 @@ export function MusiciansStageView({
   const isSong = songContent !== null;
   const songId = songContent?.songId ?? '';
   const bpm = songContent?.bpm;
+
+  // Clear optimistic override once the synced server state catches up (or on song switch)
+  useEffect(() => {
+    if (!optimisticTranspose) return;
+    if (optimisticTranspose.songId !== songId) {
+      setOptimisticTranspose(null);
+      return;
+    }
+    const syncedSteps = songContent?.transposeSemitones ?? 0;
+    const syncedFlats = Boolean(
+      songContent?.preferFlats ?? (songContent?.originalKey ?? songContent?.musicalKey)?.includes('b')
+    );
+    if (
+      syncedSteps === optimisticTranspose.semitones &&
+      syncedFlats === optimisticTranspose.preferFlats
+    ) {
+      setOptimisticTranspose(null);
+    }
+  }, [
+    optimisticTranspose,
+    songId,
+    songContent?.transposeSemitones,
+    songContent?.preferFlats,
+    songContent?.originalKey,
+    songContent?.musicalKey,
+  ]);
 
   // Lightweight BPM visual beat pulse
   useEffect(() => {
@@ -112,42 +256,37 @@ export function MusiciansStageView({
   }, [payload?.songSlides, songContent]);
 
   const currentIndex = songContent?.slideIndex ?? 0;
+
+  const mergeSyncedSlide = (primary: SongSlide | null | undefined, fallback: SongSlide | null): SongSlide | null => {
+    if (!primary) return fallback;
+    if (primary.chordLines && primary.chordLines.length > 0) return primary;
+    if (fallback?.chordLines && fallback.chordLines.length > 0) {
+      return { ...primary, chordLines: fallback.chordLines, chords: primary.chords ?? fallback.chords };
+    }
+    if (primary.chords?.trim()) return primary;
+    if (fallback?.chords?.trim()) return { ...primary, chords: fallback.chords };
+    return primary;
+  };
+
   const currentSlide: SongSlide | null = useMemo(() => {
     if (!songContent) return null;
-    const synced = allSlides[currentIndex];
-    if (songContent.slide.chords?.trim()) return songContent.slide;
-    if (synced?.chords?.trim()) return { ...songContent.slide, chords: synced.chords };
-    return songContent.slide;
+    return mergeSyncedSlide(songContent.slide, allSlides[currentIndex] ?? null);
   }, [allSlides, currentIndex, songContent]);
 
   const prevSlide: SongSlide | null = useMemo(() => {
     if (!songContent) return null;
     const fromAll = currentIndex > 0 ? allSlides[currentIndex - 1] ?? null : null;
-    if (songContent.prevSlide) {
-      if (songContent.prevSlide.chords?.trim()) return songContent.prevSlide;
-      if (fromAll?.chords?.trim()) return { ...songContent.prevSlide, chords: fromAll.chords };
-      return songContent.prevSlide;
-    }
-    return fromAll;
+    return mergeSyncedSlide(songContent.prevSlide, fromAll);
   }, [allSlides, currentIndex, songContent]);
 
   const nextSlide: SongSlide | null = useMemo(() => {
     if (!songContent) return null;
     const fromAll = allSlides[currentIndex + 1] ?? null;
-    if (songContent.nextSlide) {
-      if (songContent.nextSlide.chords?.trim()) return songContent.nextSlide;
-      if (fromAll?.chords?.trim()) return { ...songContent.nextSlide, chords: fromAll.chords };
-      return songContent.nextSlide;
-    }
-    return fromAll;
+    return mergeSyncedSlide(songContent.nextSlide, fromAll);
   }, [allSlides, currentIndex, songContent]);
 
   const songHasAnyChords = useMemo(
-    () =>
-      Boolean(
-        currentSlide?.chords?.trim() ||
-          allSlides.some((s) => Boolean(s.chords?.trim()))
-      ),
+    () => Boolean(slideHasChords(currentSlide) || allSlides.some((s) => slideHasChords(s))),
     [allSlides, currentSlide]
   );
 
@@ -158,31 +297,52 @@ export function MusiciansStageView({
     }
   }, [prefs.viewMode, currentIndex, songId]);
 
-  const transposeSteps = songId ? (prefs.transposeBySong[songId] ?? 0) : 0;
+  // Global musician-driven transposition (synced across ALL musicians & saved to Lumina song)
+  const useOptimistic =
+    optimisticTranspose &&
+    optimisticTranspose.songId === songId &&
+    Date.now() - optimisticTranspose.at < 4000;
+
+  const syncedTransposeSteps = songContent?.transposeSemitones ?? 0;
+  const syncedPreferFlats = Boolean(
+    songContent?.preferFlats ?? (songContent?.originalKey ?? songContent?.musicalKey)?.includes('b')
+  );
+
+  const transposeSteps = useOptimistic ? optimisticTranspose.semitones : syncedTransposeSteps;
+  const preferFlats = useOptimistic ? optimisticTranspose.preferFlats : syncedPreferFlats;
+
+  // Capo remains a personal guitarist fret preference on this device only
   const capoFret = songId ? (prefs.capoBySong[songId] ?? 0) : 0;
   const effectiveChordShift = transposeSteps - capoFret;
 
-  const originalKey = songContent?.musicalKey?.trim() ?? '';
+  const originalKey = (songContent?.originalKey ?? songContent?.musicalKey ?? '').trim();
   const concertKey = originalKey
-    ? transposeMusicalKey(originalKey, transposeSteps, prefs.preferFlats)
+    ? transposeMusicalKey(originalKey, transposeSteps, preferFlats)
     : '';
   const shapeKey =
     originalKey && capoFret > 0
-      ? transposeMusicalKey(originalKey, effectiveChordShift, prefs.preferFlats)
+      ? transposeMusicalKey(originalKey, effectiveChordShift, preferFlats)
       : '';
 
-  const adjustTranspose = (delta: number) => {
+  const applyGlobalTranspose = (nextSteps: number, nextFlats: boolean) => {
     if (!songId) return;
-    updatePrefs((prev) => {
-      const current = prev.transposeBySong[songId] ?? 0;
-      return {
-        ...prev,
-        transposeBySong: {
-          ...prev.transposeBySong,
-          [songId]: Math.max(-11, Math.min(11, delta === 0 ? 0 : current + delta)),
-        },
-      };
+    const clamped = Math.max(-11, Math.min(11, Math.round(nextSteps)));
+    setOptimisticTranspose({
+      songId,
+      semitones: clamped,
+      preferFlats: nextFlats,
+      at: Date.now(),
     });
+    onGlobalTranspose(songId, clamped, nextFlats);
+  };
+
+  const adjustTranspose = (delta: number) => {
+    const nextSteps = delta === 0 ? 0 : Math.max(-11, Math.min(11, transposeSteps + delta));
+    applyGlobalTranspose(nextSteps, preferFlats);
+  };
+
+  const toggleEnharmonic = () => {
+    applyGlobalTranspose(transposeSteps, !preferFlats);
   };
 
   const cycleCapo = () => {
@@ -198,12 +358,6 @@ export function MusiciansStageView({
         },
       };
     });
-  };
-
-  const formatSlideChords = (rawChords?: string): string => {
-    if (!prefs.showChords || !rawChords?.trim()) return '';
-    if (effectiveChordShift === 0 && !prefs.preferFlats) return rawChords;
-    return transposeChordLine(rawChords, effectiveChordShift, prefs.preferFlats);
   };
 
   const showAlert = isAlertForProfile(liveState.stageAlert, 'musicians');
@@ -258,7 +412,7 @@ export function MusiciansStageView({
             </div>
           </div>
 
-          {/* Center / Right: Independent Local Controls (Cifra, Tom, Capo, View, Font, Theme) */}
+          {/* Center / Right: Band Global Transposition + Personal View Controls */}
           <div className="flex flex-wrap items-center gap-1.5">
             {/* Local Chords ON/OFF */}
             <button
@@ -274,23 +428,24 @@ export function MusiciansStageView({
               <span>{prefs.showChords ? 'Cifra ON' : 'Cifra OFF'}</span>
             </button>
 
-            {/* Local Transposition Controls (only when chords ON and song active) */}
+            {/* GLOBAL Band Transposition Controls (Synced to ALL musicians & Lumina song) */}
             {prefs.showChords && isSong && (
               <div
                 className={`flex h-10 items-center overflow-hidden rounded-lg border ${palette.border} ${palette.surfaceMuted}`}
+                title="Transposição sincronizada para toda a banda"
               >
                 <button
                   type="button"
                   onClick={() => adjustTranspose(-1)}
-                  title="Descer meio tom apenas neste aparelho"
-                  className={`flex h-full items-center justify-center px-2.5 font-mono text-sm font-bold transition-colors hover:bg-blue-500/15 ${palette.primaryText}`}
+                  title="Descer ½ tom para toda a banda"
+                  className={`flex h-full items-center justify-center px-3 font-mono text-sm font-bold transition-colors hover:bg-blue-500/15 ${palette.primaryText}`}
                 >
                   −
                 </button>
                 <button
                   type="button"
                   onClick={() => adjustTranspose(0)}
-                  title="Voltar ao tom original"
+                  title="Clique para voltar ao tom original para toda a banda"
                   className={`flex h-full items-center gap-1 border-x px-2.5 font-mono text-xs font-bold tabular-nums whitespace-nowrap ${palette.border} ${palette.chordText}`}
                 >
                   <span>{concertKey || 'Tom'}</span>
@@ -303,8 +458,8 @@ export function MusiciansStageView({
                 <button
                   type="button"
                   onClick={() => adjustTranspose(1)}
-                  title="Subir meio tom apenas neste aparelho"
-                  className={`flex h-full items-center justify-center px-2.5 font-mono text-sm font-bold transition-colors hover:bg-blue-500/15 ${palette.primaryText}`}
+                  title="Subir ½ tom para toda a banda"
+                  className={`flex h-full items-center justify-center px-3 font-mono text-sm font-bold transition-colors hover:bg-blue-500/15 ${palette.primaryText}`}
                 >
                   +
                 </button>
@@ -312,8 +467,8 @@ export function MusiciansStageView({
                   <button
                     type="button"
                     onClick={() => adjustTranspose(0)}
-                    title="Resetar tom original"
-                    className={`flex h-full items-center justify-center border-l px-2 ${palette.border} ${palette.label} hover:text-blue-400`}
+                    title="Resetar tom original para toda a banda"
+                    className={`flex h-full items-center justify-center border-l px-2.5 ${palette.border} ${palette.label} hover:text-blue-400`}
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                   </button>
@@ -321,21 +476,21 @@ export function MusiciansStageView({
               </div>
             )}
 
-            {/* #/b Enharmonic & Capo */}
+            {/* Global #/b Enharmonic & Local Guitar Capo */}
             {prefs.showChords && isSong && (
               <>
                 <button
                   type="button"
-                  onClick={() => updatePrefs((p) => ({ ...p, preferFlats: !p.preferFlats }))}
-                  title="Alternar sustenidos (#) e bemóis (b)"
+                  onClick={toggleEnharmonic}
+                  title="Alternar sustenidos (#) e bemóis (b) para toda a banda"
                   className={`inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-2.5 font-mono text-xs font-bold transition-colors ${palette.button}`}
                 >
-                  {prefs.preferFlats ? 'b' : '#'}
+                  {preferFlats ? 'b' : '#'}
                 </button>
                 <button
                   type="button"
                   onClick={cycleCapo}
-                  title="Ajustar capotraste local (0 a 7)"
+                  title="Capotraste pessoal (apenas neste aparelho)"
                   className={`inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-lg border px-2.5 font-mono text-xs font-bold tabular-nums transition-colors ${
                     capoFret > 0 ? palette.buttonActive : palette.button
                   }`}
@@ -463,7 +618,7 @@ export function MusiciansStageView({
             <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs font-bold tabular-nums">
               {prefs.showChords && concertKey && (
                 <span className={palette.chordText}>
-                  Tom {concertKey}
+                  Tom da Banda: {concertKey}
                   {transposeSteps !== 0 && originalKey ? ` (Orig ${originalKey})` : ''}
                   {shapeKey ? ` · Capo ${capoFret} → ${shapeKey}` : ''}
                 </span>
@@ -489,7 +644,7 @@ export function MusiciansStageView({
               )}
               {prefs.showChords && !songHasAnyChords && (
                 <span className="text-[11px] font-sans font-medium text-amber-400">
-                  Sem cifra cadastrada nesta música
+                  Cifra indisponível para esta música
                 </span>
               )}
               <span className={palette.label}>
@@ -533,11 +688,11 @@ export function MusiciansStageView({
       <main className="flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-5">
         {songContent ? (
           prefs.viewMode === 'triple' ? (
-            /* 3-SLIDE SIMULTANEOUS VIEW: PREVIOUS + CURRENT + NEXT */
-            <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,0.8fr)_minmax(0,1.65fr)_minmax(0,1.2fr)] gap-3">
+            /* 3-SLIDE SIMULTANEOUS VIEW: PREVIOUS + CURRENT (ALIGNED) + NEXT (ALIGNED) */
+            <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,0.65fr)_minmax(0,1.7fr)_minmax(0,1.35fr)] gap-3">
               {/* PREVIOUS SLIDE */}
               <section
-                className={`flex min-h-0 flex-col justify-center overflow-hidden rounded-xl border px-4 py-3 opacity-70 sm:px-6 ${palette.border} ${palette.surfaceMuted}`}
+                className={`flex min-h-0 flex-col justify-center overflow-hidden rounded-xl border px-4 py-2.5 opacity-65 sm:px-6 ${palette.border} ${palette.surfaceMuted}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className={`text-[11px] font-bold uppercase tracking-[0.18em] ${palette.label}`}>
@@ -551,28 +706,24 @@ export function MusiciansStageView({
                   )}
                 </div>
                 {prevSlide ? (
-                  <div className="mt-1.5 overflow-hidden">
-                    {formatSlideChords(prevSlide.chords) && (
-                      <div
-                        className={`truncate font-mono font-bold tracking-wide ${palette.chordNextText}`}
-                        style={{ fontSize: `${(1.1 * scale).toFixed(2)}rem` }}
-                      >
-                        {formatSlideChords(prevSlide.chords)}
-                      </div>
-                    )}
-                    <div
-                      className={`truncate font-semibold leading-snug ${palette.secondaryText}`}
-                      style={{ fontSize: `${(1.45 * scale).toFixed(2)}rem` }}
-                    >
-                      {cleanSlideText(prevSlide.text)}
-                    </div>
+                  <div className="mt-1 overflow-hidden">
+                    <AlignedChordSlideContent
+                      slide={prevSlide}
+                      showChords={prefs.showChords}
+                      chordShift={effectiveChordShift}
+                      preferFlats={preferFlats}
+                      baseFontRem={1.05 * scale}
+                      chordColorClass={palette.chordNextText}
+                      lyricColorClass={palette.secondaryText}
+                      compact
+                    />
                   </div>
                 ) : (
                   <div className={`mt-1 text-sm ${palette.label}`}>Início da música</div>
                 )}
               </section>
 
-              {/* CURRENT SLIDE (DOMINANT ANCHOR) */}
+              {/* CURRENT SLIDE (DOMINANT ANCHOR — CIFRA CLUB ALIGNED) */}
               <section
                 className={`flex min-h-0 flex-col justify-center overflow-y-auto rounded-xl border-2 px-5 py-4 sm:px-7 ${palette.borderActive} ${palette.surfaceActive}`}
               >
@@ -593,31 +744,21 @@ export function MusiciansStageView({
                 </div>
 
                 <div className="mt-2.5 flex flex-1 flex-col justify-center">
-                  {formatSlideChords(currentSlide?.chords) && (
-                    <pre
-                      className={`mb-2 overflow-x-auto whitespace-pre-wrap font-mono font-extrabold leading-tight tracking-wide ${palette.chordText}`}
-                      style={{ fontSize: `${(1.95 * scale).toFixed(2)}rem` }}
-                    >
-                      {formatSlideChords(currentSlide?.chords)}
-                    </pre>
-                  )}
-                  <div
-                    className={`font-bold leading-[1.15] tracking-tight ${palette.primaryText}`}
-                    style={{ fontSize: `${(2.85 * scale).toFixed(2)}rem` }}
-                  >
-                    {cleanSlideText(songContent.slide.text)}
-                  </div>
-                  {prefs.showChords && !songHasAnyChords && (
-                    <p className={`mt-3 text-xs sm:text-sm ${palette.label}`}>
-                      Para exibir cifras aqui, abra esta música no editor do computador e clique em{' '}
-                      <strong className={palette.chordText}>Buscar Cifra Online</strong> ou cole a
-                      cifra acima da letra.
-                    </p>
+                  {currentSlide && (
+                    <AlignedChordSlideContent
+                      slide={currentSlide}
+                      showChords={prefs.showChords}
+                      chordShift={effectiveChordShift}
+                      preferFlats={preferFlats}
+                      baseFontRem={1.95 * scale}
+                      chordColorClass={palette.chordText}
+                      lyricColorClass={palette.primaryText}
+                    />
                   )}
                 </div>
               </section>
 
-              {/* NEXT SLIDE (ALWAYS READY SO BAND DOES NOT WAIT FOR OPERATOR) */}
+              {/* NEXT SLIDE (ALWAYS READY — CIFRA CLUB ALIGNED OVER UPCOMING LYRICS) */}
               <section
                 className={`flex min-h-0 flex-col justify-center overflow-y-auto rounded-xl border px-5 py-3.5 sm:px-7 ${palette.border} ${palette.surface}`}
               >
@@ -634,21 +775,17 @@ export function MusiciansStageView({
                 </div>
 
                 {nextSlide ? (
-                  <div className="mt-2">
-                    {formatSlideChords(nextSlide.chords) && (
-                      <pre
-                        className={`mb-1 overflow-x-auto whitespace-pre-wrap font-mono font-bold leading-tight tracking-wide ${palette.chordNextText}`}
-                        style={{ fontSize: `${(1.5 * scale).toFixed(2)}rem` }}
-                      >
-                        {formatSlideChords(nextSlide.chords)}
-                      </pre>
-                    )}
-                    <div
-                      className={`font-semibold leading-snug ${palette.nextText}`}
-                      style={{ fontSize: `${(2.05 * scale).toFixed(2)}rem` }}
-                    >
-                      {cleanSlideText(nextSlide.text)}
-                    </div>
+                  <div className="mt-2 flex flex-1 flex-col justify-center">
+                    <AlignedChordSlideContent
+                      slide={nextSlide}
+                      showChords={prefs.showChords}
+                      chordShift={effectiveChordShift}
+                      preferFlats={preferFlats}
+                      baseFontRem={1.5 * scale}
+                      chordColorClass={palette.chordNextText}
+                      lyricColorClass={palette.nextText}
+                      compact
+                    />
                   </div>
                 ) : (
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -665,14 +802,13 @@ export function MusiciansStageView({
               </section>
             </div>
           ) : (
-            /* FULL SONG CONTINUOUS CHORD SHEET VIEW */
+            /* FULL SONG CONTINUOUS ALIGNED CHORD SHEET VIEW */
             <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
               {allSlides.map((slide, idx) => {
                 const isActive = idx === currentIndex;
                 const isPast = idx < currentIndex;
                 const prevSection = idx > 0 ? allSlides[idx - 1]?.section : undefined;
                 const showSectionHeader = Boolean(slide.section && slide.section !== prevSection);
-                const chords = formatSlideChords(slide.chords);
 
                 return (
                   <div key={slide.id || idx} ref={isActive ? activeSlideRef : undefined}>
@@ -690,7 +826,7 @@ export function MusiciansStageView({
                           : `${palette.border} ${palette.surface} ${isPast ? 'opacity-55' : 'opacity-95'}`
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
                         <span
                           className={`font-mono text-[11px] font-bold uppercase tracking-wider ${
                             isActive ? palette.accent : palette.label
@@ -702,24 +838,16 @@ export function MusiciansStageView({
                           {idx + 1}/{allSlides.length}
                         </span>
                       </div>
-                      {chords && (
-                        <pre
-                          className={`mt-1 whitespace-pre-wrap font-mono font-bold leading-snug tracking-wide ${
-                            isActive ? palette.chordText : palette.chordNextText
-                          }`}
-                          style={{ fontSize: `${(1.35 * scale).toFixed(2)}rem` }}
-                        >
-                          {chords}
-                        </pre>
-                      )}
-                      <div
-                        className={`mt-1 font-semibold leading-snug ${
-                          isActive ? palette.primaryText : palette.secondaryText
-                        }`}
-                        style={{ fontSize: `${(1.7 * scale).toFixed(2)}rem` }}
-                      >
-                        {cleanSlideText(slide.text)}
-                      </div>
+                      <AlignedChordSlideContent
+                        slide={slide}
+                        showChords={prefs.showChords}
+                        chordShift={effectiveChordShift}
+                        preferFlats={preferFlats}
+                        baseFontRem={(isActive ? 1.45 : 1.25) * scale}
+                        chordColorClass={isActive ? palette.chordText : palette.chordNextText}
+                        lyricColorClass={isActive ? palette.primaryText : palette.secondaryText}
+                        compact
+                      />
                     </div>
                   </div>
                 );
@@ -765,7 +893,7 @@ export function MusiciansStageView({
                   Nenhuma música projetada no momento
                 </h2>
                 <p className={`mt-1.5 text-sm ${palette.label}`}>
-                  Assim que o operador iniciar um louvor, as cifras e os slides anterior, atual e
+                  Assim que o operador iniciar um louvor, as cifras alinhadas e os slides anterior, atual e
                   próximo aparecerão automaticamente aqui.
                 </p>
               </div>

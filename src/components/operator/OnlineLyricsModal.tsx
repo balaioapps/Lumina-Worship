@@ -1,19 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, Music, Plus, Search, X } from 'lucide-react';
 import {
+  extractMusicMetadataFromRaw,
   parseKineticSlide,
   parseRawLyricsToSlides,
   type SongSlideDensity,
 } from '../../lib/typographyEngine';
 import type { Song } from '../../types/worship';
 
-interface OnlineLyricResult {
+interface UnifiedSongSearchItem {
   id: string;
-  trackName: string;
-  artistName: string;
-  albumName: string;
-  duration: number;
-  plainLyrics: string;
+  title: string;
+  artist: string;
+  albumName?: string;
+  source: 'cifraclub' | 'lrclib';
+  cifraPath?: string;
+  plainLyrics?: string;
+  matchedBySnippet?: boolean;
+}
+
+interface LoadedSongPayload {
+  rawText: string;
+  musicalKey?: string;
+  bpm?: number;
+  source: 'cifraclub' | 'lrclib';
 }
 
 interface OnlineLyricsModalProps {
@@ -23,11 +33,11 @@ interface OnlineLyricsModalProps {
 }
 
 const QUICK_SEARCHES = [
-  'A Casa é Sua Casa Worship',
+  'Fernandinho',
+  'Galileu Fernandinho',
+  'posso crer no amanhã',
   'Bondade de Deus Isaias Saad',
   'Lugar Secreto Gabriela Rocha',
-  'É Tudo Sobre Você Morada',
-  'Todavia Me Alegrarei',
 ];
 
 export function OnlineLyricsModal({
@@ -37,13 +47,20 @@ export function OnlineLyricsModal({
 }: OnlineLyricsModalProps) {
   const [query, setQuery] = useState(initialQuery);
   const [loading, setLoading] = useState(false);
+  const [fetchingId, setFetchingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [results, setResults] = useState<OnlineLyricResult[]>([]);
-  const [selected, setSelected] = useState<OnlineLyricResult | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [results, setResults] = useState<UnifiedSongSearchItem[]>([]);
+  const [selected, setSelected] = useState<UnifiedSongSearchItem | null>(null);
+  const [loadedById, setLoadedById] = useState<Record<string, LoadedSongPayload>>({});
   const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
+  const fetchTokenRef = useRef(0);
+
   const [slideDensity, setSlideDensity] = useState<SongSlideDensity>(() => {
     try {
-      return localStorage.getItem('lumina_song_slide_density') === 'grouped' ? 'grouped' : 'short';
+      const saved = localStorage.getItem('lumina_song_slide_density');
+      if (saved === 'grouped' || saved === 'full' || saved === 'short') return saved;
+      return 'short';
     } catch {
       return 'short';
     }
@@ -58,6 +75,75 @@ export function OnlineLyricsModal({
     }
   };
 
+  const loadSongContent = async (item: UnifiedSongSearchItem) => {
+    setSelected(item);
+    setFetchError(null);
+
+    if (loadedById[item.id]) {
+      setFetchingId(null);
+      return;
+    }
+
+    // LRCLIB results already carry plainLyrics inline
+    if (item.source === 'lrclib' && item.plainLyrics) {
+      const meta = extractMusicMetadataFromRaw(item.plainLyrics);
+      setLoadedById((prev) => ({
+        ...prev,
+        [item.id]: {
+          rawText: item.plainLyrics!,
+          musicalKey: meta.musicalKey,
+          bpm: meta.bpm,
+          source: 'lrclib',
+        },
+      }));
+      setFetchingId(null);
+      return;
+    }
+
+    const token = ++fetchTokenRef.current;
+    setFetchingId(item.id);
+    try {
+      const params = new URLSearchParams();
+      if (item.cifraPath) params.set('path', item.cifraPath);
+      params.set('title', item.title);
+      params.set('artist', item.artist);
+
+      const resp = await fetch(`/api/songs/fetch?${params.toString()}`);
+      const data = (await resp.json()) as {
+        rawText?: string;
+        musicalKey?: string;
+        source?: 'cifraclub' | 'lrclib';
+        error?: string;
+      };
+
+      if (token !== fetchTokenRef.current) return;
+
+      if (!resp.ok || !data.rawText) {
+        setFetchError(data.error || 'Não foi possível carregar esta música agora.');
+        return;
+      }
+
+      const detected = extractMusicMetadataFromRaw(data.rawText);
+      setLoadedById((prev) => ({
+        ...prev,
+        [item.id]: {
+          rawText: data.rawText!,
+          musicalKey: (data.musicalKey || detected.musicalKey || '').trim() || undefined,
+          bpm: detected.bpm,
+          source: data.source === 'cifraclub' ? 'cifraclub' : 'lrclib',
+        },
+      }));
+    } catch {
+      if (token === fetchTokenRef.current) {
+        setFetchError('Erro de conexão ao carregar a música. Tente novamente.');
+      }
+    } finally {
+      if (token === fetchTokenRef.current) {
+        setFetchingId(null);
+      }
+    }
+  };
+
   const runSearch = async (searchQuery: string) => {
     const trimmed = searchQuery.trim();
     if (trimmed.length < 2) {
@@ -67,25 +153,31 @@ export function OnlineLyricsModal({
     setQuery(trimmed);
     setLoading(true);
     setError(null);
+    setFetchError(null);
     setSelected(null);
 
     try {
-      const resp = await fetch(`/api/lyrics/search?q=${encodeURIComponent(trimmed)}`);
-      const data = (await resp.json()) as { results?: OnlineLyricResult[]; error?: string };
+      const resp = await fetch(`/api/songs/search?q=${encodeURIComponent(trimmed)}`);
+      const data = (await resp.json()) as {
+        results?: UnifiedSongSearchItem[];
+        error?: string;
+      };
       if (!resp.ok) {
-        setError(data.error || 'Não foi possível consultar o catálogo de letras.');
+        setError(data.error || 'Não foi possível consultar o catálogo online.');
         setResults([]);
         return;
       }
-      const list = data.results ?? [];
+      const list = Array.isArray(data.results) ? data.results : [];
       setResults(list);
       if (list.length > 0) {
-        setSelected(list[0]);
+        void loadSongContent(list[0]);
       } else {
-        setError('Nenhuma letra encontrada para essa busca. Tente outro título ou nome do artista.');
+        setError(
+          'Nenhuma música encontrada para essa busca. Tente o nome do louvor, só o cantor ou um trecho conhecido.'
+        );
       }
     } catch {
-      setError('Erro de conexão ao buscar letras online.');
+      setError('Erro de conexão ao buscar músicas online.');
       setResults([]);
     } finally {
       setLoading(false);
@@ -110,30 +202,42 @@ export function OnlineLyricsModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const previewSlides = selected
-    ? parseRawLyricsToSlides(selected.plainLyrics, {
-        stripChords: true,
-        density: slideDensity,
-      })
-    : [];
+  const activeLoaded = selected ? loadedById[selected.id] ?? null : null;
 
-  const handleConfirmImport = (addToService: boolean) => {
-    if (!selected) return;
-    const slides = parseRawLyricsToSlides(selected.plainLyrics, {
+  const previewSlides = useMemo(() => {
+    if (!activeLoaded?.rawText) return [];
+    return parseRawLyricsToSlides(activeLoaded.rawText, {
+      stripChords: true,
+      density: slideDensity,
+    });
+  }, [activeLoaded?.rawText, slideDensity]);
+
+  const handleConfirmImport = (projectNow: boolean) => {
+    if (!selected || !activeLoaded?.rawText) return;
+    const slides = parseRawLyricsToSlides(activeLoaded.rawText, {
       stripChords: true,
       density: slideDensity,
     });
     if (slides.length === 0) return;
 
+    const initialKey = activeLoaded.musicalKey || undefined;
+
     const newSong: Song = {
       id: `song-online-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      title: selected.trackName,
-      artist: selected.artistName,
+      title: selected.title,
+      artist: selected.artist,
+      musicalKey: initialKey,
+      originalKey: initialKey,
+      transposeSemitones: 0,
+      preferFlats: Boolean(initialKey?.includes('b')),
+      bpm: activeLoaded.bpm,
+      slideDensity,
+      sourceLyrics: activeLoaded.rawText.trim() || undefined,
       slides,
       updatedAt: Date.now(),
     };
 
-    onImportSong(newSong, addToService);
+    onImportSong(newSong, projectNow);
     setImportedIds((prev) => new Set(prev).add(selected.id));
   };
 
@@ -149,10 +253,10 @@ export function OnlineLyricsModal({
         <div className="flex items-center justify-between border-b border-studio-border px-6 py-4">
           <div>
             <h2 id="online-lyrics-title" className="text-base font-semibold text-studio-text">
-              Buscar Letra Online
+              Buscar Música Online
             </h2>
             <p className="mt-0.5 text-xs text-studio-muted">
-              Pesquise no catálogo público LRCLIB e importe já formatado em slides com destaque editorial.
+              Pesquise por nome da música, só pelo cantor ou por um trecho da letra. A projeção sai limpa e o Retorno de Músicos recebe os acordes alinhados automaticamente.
             </p>
           </div>
           <button
@@ -180,7 +284,7 @@ export function OnlineLyricsModal({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Digite o nome do louvor ou ministério (ex: Bondade de Deus Isaias Saad)..."
+                placeholder="Digite o louvor, só o cantor ou um trecho da letra (ex: posso crer no amanhã)..."
                 autoFocus
                 className="h-10 w-full rounded-lg border border-studio-border bg-studio-bg pl-10 pr-4 text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
               />
@@ -196,7 +300,7 @@ export function OnlineLyricsModal({
           </form>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-studio-muted">
-            <span>Sugestões rápidas:</span>
+            <span>Exemplos:</span>
             {QUICK_SEARCHES.map((item) => (
               <button
                 key={item}
@@ -230,10 +334,10 @@ export function OnlineLyricsModal({
               <div className="flex h-full flex-col items-center justify-center p-8 text-center">
                 <Music className="h-8 w-8 text-studio-subtle" />
                 <p className="mt-3 text-sm font-medium text-studio-body">
-                  Encontre letras em segundos
+                  Encontre louvores em segundos
                 </p>
                 <p className="mt-1 max-w-xs text-xs text-studio-muted">
-                  Busque por título ou artista acima. Depois de importada, a música fica salva localmente no seu computador para uso offline.
+                  Digite o nome da música, apenas o cantor ou qualquer trecho da letra. Depois de importada, a música fica salva no seu computador para uso offline.
                 </p>
               </div>
             )}
@@ -243,30 +347,33 @@ export function OnlineLyricsModal({
                 {results.map((item) => {
                   const isSel = selected?.id === item.id;
                   const isImported = importedIds.has(item.id);
+                  const isItemFetching = fetchingId === item.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setSelected(item)}
+                      onClick={() => void loadSongContent(item)}
                       className={`flex w-full items-start justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
                         isSel
-                          ? 'bg-blue-500/12 text-white'
+                          ? 'bg-blue-500/12 text-studio-text'
                           : 'text-studio-body hover:bg-studio-elevated'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold">{item.trackName}</div>
+                        <div className="truncate text-sm font-semibold">{item.title}</div>
                         <div className="mt-0.5 truncate text-xs text-studio-muted">
-                          {item.artistName}
-                          {item.albumName ? ` · ${item.albumName}` : ''}
+                          {item.artist}
+                          {item.matchedBySnippet ? ' · Encontrado pelo trecho' : ''}
                         </div>
                       </div>
-                      {isImported && (
+                      {isItemFetching ? (
+                        <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-blue-400" />
+                      ) : isImported ? (
                         <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-blue-400">
                           <Check className="h-3.5 w-3.5" />
                           Salva
                         </span>
-                      )}
+                      ) : null}
                     </button>
                   );
                 })}
@@ -274,17 +381,22 @@ export function OnlineLyricsModal({
             )}
           </div>
 
-          {/* Slide Preview */}
+          {/* Slide Preview (Strictly Clean Lyrics — Zero Chords Shown to Operator) */}
           <div className="flex min-h-0 flex-col md:col-span-7">
             {selected ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border bg-studio-panel px-5 py-3.5">
                   <div className="min-w-0">
                     <h3 className="truncate text-sm font-semibold text-studio-text">
-                      {selected.trackName}
+                      {selected.title}
                     </h3>
                     <p className="truncate text-xs text-studio-muted">
-                      {selected.artistName} · {previewSlides.length} slides gerados automaticamente
+                      {selected.artist}
+                      {previewSlides.length > 0
+                        ? ` · ${previewSlides.length} slides prontos`
+                        : fetchingId === selected.id
+                          ? ' · Carregando letra...'
+                          : ''}
                     </p>
                   </div>
                   <div className="flex flex-wrap shrink-0 items-center gap-2">
@@ -302,7 +414,7 @@ export function OnlineLyricsModal({
                             : 'text-studio-muted hover:text-studio-text'
                         }`}
                       >
-                        Menos frases
+                        1 linha
                       </button>
                       <button
                         type="button"
@@ -313,21 +425,34 @@ export function OnlineLyricsModal({
                             : 'text-studio-muted hover:text-studio-text'
                         }`}
                       >
-                        Mais frases
+                        2–3 linhas
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectDensity('full')}
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          slideDensity === 'full'
+                            ? 'bg-studio-elevated text-studio-text'
+                            : 'text-studio-muted hover:text-studio-text'
+                        }`}
+                      >
+                        Bloco (4)
                       </button>
                     </div>
                     <button
                       type="button"
+                      disabled={previewSlides.length === 0 || fetchingId === selected.id}
                       onClick={() => handleConfirmImport(false)}
-                      className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-3.5 text-xs font-medium text-studio-text transition-colors hover:bg-studio-hover"
+                      className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-3.5 text-xs font-medium text-studio-text transition-colors hover:bg-studio-hover disabled:opacity-50"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Salvar no Acervo
                     </button>
                     <button
                       type="button"
+                      disabled={previewSlides.length === 0 || fetchingId === selected.id}
                       onClick={() => handleConfirmImport(true)}
-                      className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-medium text-white transition-colors hover:bg-blue-500"
+                      className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
                     >
                       <Check className="h-3.5 w-3.5" />
                       Importar e Projetar
@@ -336,52 +461,72 @@ export function OnlineLyricsModal({
                 </div>
 
                 <div className="min-h-0 flex-1 overflow-y-auto p-5">
-                  <div className="space-y-2">
-                    {previewSlides.map((slide, idx) => {
-                      const layout = parseKineticSlide(slide, idx);
-                      return (
-                        <div
-                          key={slide.id}
-                          className="flex items-baseline gap-3 rounded-lg border border-studio-border-subtle bg-studio-panel px-4 py-2.5"
-                        >
-                          <span className="w-6 shrink-0 font-mono text-xs text-studio-subtle tabular-nums">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
+                  {fetchingId === selected.id ? (
+                    <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-studio-muted">
+                      <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
+                      <span>Preparando slides da música...</span>
+                    </div>
+                  ) : fetchError ? (
+                    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                      <p className="max-w-sm text-sm text-amber-700 dark:text-amber-300">
+                        {fetchError}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void loadSongContent(selected)}
+                        className="rounded-lg border border-studio-border bg-studio-elevated px-3.5 py-2 text-xs font-medium text-studio-text hover:bg-studio-hover"
+                      >
+                        Tentar novamente
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {previewSlides.map((slide, idx) => {
+                        const layout = parseKineticSlide(slide, idx);
+                        return (
                           <div
-                            className={`min-w-0 flex-1 text-sm text-studio-body ${
-                              slide.text.includes('\n') ? 'whitespace-pre-line font-semibold leading-snug' : ''
-                            }`}
+                            key={slide.id}
+                            className="flex items-baseline gap-3 rounded-lg border border-studio-border-subtle bg-studio-panel px-4 py-2.5"
                           >
-                            {slide.text.includes('\n') ? (
-                              slide.text.replace(/\*/g, '')
-                            ) : (
-                              <>
-                                {layout.prefix && (
-                                  <span className="font-semibold uppercase tracking-wide text-studio-body">
-                                    {layout.prefix}{' '}
-                                  </span>
-                                )}
-                                {layout.emphasisWord && (
-                                  <span className="font-editorial-serif text-base italic font-bold text-blue-700 dark:text-blue-300">
-                                    {layout.emphasisWord}
-                                  </span>
-                                )}
-                                {layout.suffix && (
-                                  <span className="font-semibold uppercase tracking-wide text-studio-body">
-                                    {' '}
-                                    {layout.suffix}
-                                  </span>
-                                )}
-                              </>
-                            )}
+                            <span className="w-6 shrink-0 font-mono text-xs text-studio-subtle tabular-nums">
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <div
+                              className={`min-w-0 flex-1 text-sm text-studio-body ${
+                                slide.text.includes('\n') ? 'whitespace-pre-line font-semibold leading-snug' : ''
+                              }`}
+                            >
+                              {slide.text.includes('\n') ? (
+                                slide.text.replace(/\*/g, '')
+                              ) : (
+                                <>
+                                  {layout.prefix && (
+                                    <span className="font-semibold uppercase tracking-wide text-studio-body">
+                                      {layout.prefix}{' '}
+                                    </span>
+                                  )}
+                                  {layout.emphasisWord && (
+                                    <span className="font-editorial-serif text-base italic font-bold text-blue-700 dark:text-blue-300">
+                                      {layout.emphasisWord}
+                                    </span>
+                                  )}
+                                  {layout.suffix && (
+                                    <span className="font-semibold uppercase tracking-wide text-studio-body">
+                                      {' '}
+                                      {layout.suffix}
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                            <span className="shrink-0 text-[11px] text-studio-subtle">
+                              {layout.resolvedAlignment === 'center' ? 'Centro' : 'Esquerda'}
+                            </span>
                           </div>
-                          <span className="shrink-0 text-[11px] text-studio-subtle">
-                            {layout.resolvedAlignment === 'center' ? 'Centro' : 'Esquerda'}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </>
             ) : (

@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, safeStorage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, screen, shell } = require('electron');
 const express = require('express');
 const crypto = require('node:crypto');
 const dgram = require('node:dgram');
@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { registerBackupTransferRoutes } = require('./backupTransferRoutes.cjs');
 const { registerRemoteMediaRoutes } = require('./remoteMediaRoutes.cjs');
+const { registerSongSearchRoutes } = require('./songSearchRoutes.cjs');
 const { createInstagramLiveController } = require('./instagramLive.cjs');
 
 let autoUpdater = null;
@@ -191,232 +192,111 @@ async function startEmbeddedServer() {
     res.json({ status: 'ok', desktop: true });
   });
 
-  serverApp.get('/api/lyrics/search', async (req, res) => {
-    const query = String(req.query.q || '').trim().slice(0, 120);
-    if (query.length < 2) {
-      res.status(400).json({ error: 'Digite ao menos 2 caracteres para buscar.' });
-      return;
-    }
-
-    const cacheKey = query.toLowerCase();
-    const cached = lyricsSearchCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      res.json({ results: cached.data, cached: true });
-      return;
-    }
-
-    try {
-      const url = `https://lrclib.net/api/search?q=${encodeURIComponent(query)}`;
-      const upstream = await fetchWithTimeout(url, {
-        'User-Agent': 'LuminaWorship/1.0 (https://luminaworship.app)',
-        Accept: 'application/json',
-      });
-
-      if (!upstream.ok) {
-        res.status(502).json({ error: 'Serviço de letras indisponível no momento.' });
-        return;
+  // Hidden sandboxed Chromium fallback for Cifra Club extraction when direct HTTPS fetch hits 403/WAF
+  let cifraExtractQueue = Promise.resolve();
+  const extractCifraViaHiddenWindow = (targetUrl) => {
+    const run = async () => {
+      const parsed = new URL(targetUrl);
+      if (parsed.protocol !== 'https:' || parsed.hostname !== 'www.cifraclub.com.br') {
+        throw new Error('Host inválido para extração de cifra.');
       }
 
-      const rawList = await upstream.json();
-      const seen = new Set();
-      const cleaned = [];
+      const hiddenWin = new BrowserWindow({
+        show: false,
+        width: 1024,
+        height: 768,
+        skipTaskbar: true,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true,
+          sandbox: true,
+          webSecurity: true,
+          backgroundThrottling: false,
+        },
+      });
 
-      for (const item of rawList) {
-        if (item.instrumental) continue;
-        let lyrics = String(item.plainLyrics || '').trim();
-        if (!lyrics && item.syncedLyrics) {
-          lyrics = String(item.syncedLyrics)
-            .replace(/^\[\d{2}:\d{2}(?:\.\d{1,3})?\]\s*/gm, '')
-            .trim();
-        }
-        if (!lyrics || lyrics.length < 25) continue;
+      hiddenWin.webContents.setAudioMuted(true);
+      hiddenWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-        const trackName = String(item.trackName || 'Sem título').trim();
-        const artistName = String(item.artistName || 'Desconhecido').trim();
-        const dedupKey = `${trackName.toLowerCase()}::${artistName.toLowerCase()}`;
-        if (seen.has(dedupKey)) continue;
-        seen.add(dedupKey);
+      try {
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('Timeout ao carregar página da cifra.'));
+            }
+          }, 11000);
 
-        cleaned.push({
-          id: String(item.id || `${dedupKey}-${cleaned.length}`),
-          trackName,
-          artistName,
-          albumName: String(item.albumName || '').trim(),
-          duration: item.duration || 0,
-          plainLyrics: lyrics,
+          hiddenWin.webContents.once('did-finish-load', () => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve();
+            }
+          });
+          hiddenWin.webContents.once('did-fail-load', (_ev, code, desc) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              reject(new Error(`Falha ao carregar cifra (${code}): ${desc}`));
+            }
+          });
+
+          hiddenWin
+            .loadURL(parsed.toString(), {
+              userAgent:
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            })
+            .catch((err) => {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                reject(err);
+              }
+            });
         });
 
-        if (cleaned.length >= 20) break;
+        const extracted = await hiddenWin.webContents.executeJavaScript(
+          `(() => {
+            const tomEl = document.querySelector('#cifra_tom a') || document.querySelector('#cifra_tom');
+            const musicalKey = tomEl ? String(tomEl.textContent || '').replace(/^tom:\\s*/i, '').trim() : '';
+            const pres = Array.from(document.querySelectorAll('pre'));
+            let best = null;
+            let bestLen = 0;
+            for (const p of pres) {
+              const len = (p.textContent || '').length;
+              if (len > bestLen) {
+                bestLen = len;
+                best = p;
+              }
+            }
+            if (!best || bestLen < 25) return null;
+            const clone = best.cloneNode(true);
+            clone.querySelectorAll('.tablatura, [class*="tablatura"]').forEach((el) => el.remove());
+            const raw = String(clone.textContent || '')
+              .replace(/\r\n/g, '\n')
+              .replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, '');
+            return { musicalKey, chordSheet: raw };
+          })()`,
+          true
+        );
+
+        return extracted && typeof extracted === 'object' ? extracted : null;
+      } finally {
+        if (!hiddenWin.isDestroyed()) {
+          hiddenWin.destroy();
+        }
       }
+    };
 
-      setBoundedCache(
-        lyricsSearchCache,
-        cacheKey,
-        { data: cleaned, expiresAt: Date.now() + CACHE_TTL_MS },
-        MAX_SEARCH_CACHE_ENTRIES
-      );
-
-      res.json({ results: cleaned, cached: false });
-    } catch {
-      res.status(504).json({ error: 'Tempo esgotado ao buscar letras online. Verifique sua conexão.' });
-    }
-  });
-
-  // Safe Allowlisted Online Chord Search Proxy (Cifra Club)
-  const chordSearchCache = new Map();
-  const chordFetchCache = new Map();
-  const CHORD_CACHE_TTL_MS = 1000 * 60 * 30;
-  const ALLOWED_CHORD_HOSTS = new Set(['solr.sscdn.co', 'www.cifraclub.com.br']);
-  const SAFE_CHORD_PATH_RE = /^[a-z0-9][a-z0-9-]{0,80}\/[a-z0-9][a-z0-9-]{0,120}\/?$/;
-
-  const decodeHtmlEntitiesLocal = (raw) =>
-    String(raw || '')
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&')
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;|&apos;/gi, "'")
-      .replace(/&#(\d+);/g, (_m, code) => {
-        const n = Number(code);
-        return Number.isFinite(n) && n > 0 && n < 0x10ffff ? String.fromCodePoint(n) : '';
-      })
-      .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
-        const n = parseInt(hex, 16);
-        return Number.isFinite(n) && n > 0 && n < 0x10ffff ? String.fromCodePoint(n) : '';
-      });
-
-  const fetchAllowlistedChordText = async (targetUrl, timeoutMs = 8000) => {
-    const parsed = new URL(targetUrl);
-    if (parsed.protocol !== 'https:' || !ALLOWED_CHORD_HOSTS.has(parsed.hostname)) {
-      throw new Error('Host não permitido.');
-    }
-    const resp = await fetchWithTimeout(
-      parsed.toString(),
-      {
-        'User-Agent': 'Mozilla/5.0 (compatible; LuminaWorship/1.0)',
-        Accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'pt-BR,pt;q=0.9',
-      },
-      timeoutMs
-    );
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    return await resp.text();
+    const next = cifraExtractQueue.then(run, run);
+    cifraExtractQueue = next.catch(() => {});
+    return next;
   };
 
-  serverApp.get('/api/chords/search', async (req, res) => {
-    const query = String(req.query.q || '').trim().slice(0, 120);
-    if (query.length < 2) {
-      res.status(400).json({ error: 'Digite ao menos 2 caracteres para buscar cifras.' });
-      return;
-    }
-    const cacheKey = query.toLowerCase();
-    const cached = chordSearchCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      res.json({ results: cached.data, cached: true });
-      return;
-    }
-    try {
-      const searchUrl = `https://solr.sscdn.co/cc/h2/?q=${encodeURIComponent(query)}`;
-      const rawText = await fetchAllowlistedChordText(searchUrl, 8000);
-      const trimmed = rawText.trim();
-      const jsonStr =
-        trimmed.startsWith('{') || trimmed.startsWith('[')
-          ? trimmed
-          : trimmed.replace(/^[a-zA-Z0-9_$.]+\(/, '').replace(/\);?\s*$/, '');
-      const parsed = JSON.parse(jsonStr);
-      const docs = (parsed && parsed.response && parsed.response.docs) || [];
-      const seen = new Set();
-      const results = [];
-      for (const doc of docs) {
-        const artistSlug = String(doc.dns || '').trim().toLowerCase();
-        const songSlug = String(doc.url || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
-        if (!artistSlug || !songSlug) continue;
-        const relPath = `${artistSlug}/${songSlug}`;
-        if (!SAFE_CHORD_PATH_RE.test(relPath) || seen.has(relPath)) continue;
-        seen.add(relPath);
-        const title = String(doc.txt || doc.m || '').trim();
-        const artist = String(doc.art || '').trim();
-        if (!title || !artist) continue;
-        results.push({ id: relPath, title, artist, path: relPath });
-        if (results.length >= 16) break;
-      }
-      setBoundedCache(
-        chordSearchCache,
-        cacheKey,
-        { data: results, expiresAt: Date.now() + CHORD_CACHE_TTL_MS },
-        MAX_SEARCH_CACHE_ENTRIES
-      );
-      res.json({ results, cached: false });
-    } catch {
-      res.status(502).json({
-        error:
-          'Busca online de cifras indisponível no momento. Você pode colar a cifra diretamente no campo de texto abaixo.',
-      });
-    }
-  });
-
-  serverApp.get('/api/chords/fetch', async (req, res) => {
-    const rawPath = String(req.query.path || '')
-      .trim()
-      .toLowerCase()
-      .replace(/^\/+|\/+$/g, '');
-    if (!SAFE_CHORD_PATH_RE.test(rawPath)) {
-      res.status(400).json({ error: 'Identificador de cifra inválido.' });
-      return;
-    }
-    const cached = chordFetchCache.get(rawPath);
-    if (cached && cached.expiresAt > Date.now()) {
-      res.json({ ...cached.data, cached: true });
-      return;
-    }
-    try {
-      const pageUrl = `https://www.cifraclub.com.br/${rawPath}/`;
-      const html = await fetchAllowlistedChordText(pageUrl, 8500);
-      let musicalKey = '';
-      const tomMatch = html.match(/id=["']cifra_tom["'][^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/i);
-      if (tomMatch && tomMatch[1]) {
-        musicalKey = decodeHtmlEntitiesLocal(tomMatch[1]).trim().slice(0, 12);
-      }
-      const preMatches = Array.from(html.matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/gi));
-      let bestPre = '';
-      for (const match of preMatches) {
-        const candidate = match[1] || '';
-        if (candidate.length > bestPre.length) bestPre = candidate;
-      }
-      if (!bestPre || bestPre.length < 30) {
-        res.status(404).json({
-          error: 'Não foi possível extrair a cifra desta música. Cole a cifra manualmente no editor.',
-        });
-        return;
-      }
-      const withoutTabs = bestPre.replace(/<span[^>]*class=["'][^"']*tablatura[^"']*["'][^>]*>[\s\S]*?<\/span>/gi, '');
-      const plainChordSheet = decodeHtmlEntitiesLocal(
-        withoutTabs.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
-      )
-        .replace(/\r\n/g, '\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-      if (plainChordSheet.length < 20) {
-        res.status(404).json({
-          error: 'A cifra retornada veio vazia. Tente outro resultado ou cole manualmente.',
-        });
-        return;
-      }
-      const payload = { path: rawPath, musicalKey, chordSheet: plainChordSheet };
-      setBoundedCache(
-        chordFetchCache,
-        rawPath,
-        { data: payload, expiresAt: Date.now() + CHORD_CACHE_TTL_MS },
-        MAX_SEARCH_CACHE_ENTRIES
-      );
-      res.json({ ...payload, cached: false });
-    } catch {
-      res.status(502).json({
-        error: 'Não foi possível carregar a cifra online agora. Cole a cifra manualmente no editor.',
-      });
-    }
-  });
+  // Unified Song & Chord Search Proxy (Cifra Club primary + hidden Chromium fallback + LRCLIB secondary)
+  registerSongSearchRoutes(serverApp, { extractCifraViaHiddenWindow });
 
   serverApp.get('/api/bible/chapter/:translation/:bookId/:chapter', async (req, res) => {
     const translation = normalizeTranslationParam(req.params.translation);
@@ -937,6 +817,52 @@ async function startEmbeddedServer() {
       sendSse(client, 'stage_payload', latestStagePayload);
     }
     res.json({ ok: true, connectedStageScreens: stageStreams.size });
+  });
+
+  // Musician-driven global song transposition (strictly validated & rate-limited)
+  const stageTransposeRateMap = new Map();
+  const SAFE_SONG_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
+
+  serverApp.post('/api/stage/transpose', (req, res) => {
+    const ipKey = String(req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : 'unknown')
+      .replace(/^::ffff:/, '')
+      .trim();
+    const now = Date.now();
+    const bucket = stageTransposeRateMap.get(ipKey);
+    if (bucket && bucket.resetAt > now && bucket.count >= 90) {
+      res.status(429).json({ error: 'Muitas alterações de tom em sequência. Aguarde um instante.' });
+      return;
+    }
+    if (!bucket || bucket.resetAt <= now) {
+      if (stageTransposeRateMap.size >= 200) {
+        const oldest = stageTransposeRateMap.keys().next().value;
+        if (oldest !== undefined) stageTransposeRateMap.delete(oldest);
+      }
+      stageTransposeRateMap.set(ipKey, { count: 1, resetAt: now + 60_000 });
+    } else {
+      bucket.count += 1;
+    }
+
+    const body = req.body || {};
+    const songId = typeof body.songId === 'string' ? body.songId.trim() : '';
+    const semitones = Number(body.semitones);
+    const preferFlats = typeof body.preferFlats === 'boolean' ? body.preferFlats : undefined;
+
+    if (
+      !SAFE_SONG_ID_RE.test(songId) ||
+      !Number.isInteger(semitones) ||
+      semitones < -11 ||
+      semitones > 11
+    ) {
+      res.status(400).json({ error: 'Parâmetros de transposição inválidos.' });
+      return;
+    }
+
+    const payload = { songId, semitones, ...(preferFlats !== undefined ? { preferFlats } : {}) };
+    for (const op of operatorStreams) {
+      sendSse(op, 'stage_transpose', payload);
+    }
+    res.json({ ok: true, ...payload });
   });
 
   serverApp.post('/api/remote/command', (req, res) => {
@@ -2342,6 +2268,160 @@ function closeOutputWindow(kind) {
   return getOutputStatus();
 }
 
+// --- Independent Native Desktop Windows for Separate Modules ---
+const MODULE_WINDOW_SPECS = {
+  studio: {
+    title: 'Estúdio de Artes — Lumina Worship',
+    width: 1380,
+    height: 880,
+    minWidth: 1024,
+    minHeight: 660,
+    bg: '#090C10',
+  },
+  'emet-pc': {
+    title: 'Emet PC · Bíblia e Sermões — Lumina Worship',
+    width: 1320,
+    height: 860,
+    minWidth: 980,
+    minHeight: 640,
+    bg: '#090C10',
+  },
+  dmx: {
+    title: 'Mesa DMX · Iluminação — Lumina Worship',
+    width: 1260,
+    height: 820,
+    minWidth: 940,
+    minHeight: 620,
+    bg: '#090C10',
+  },
+  'instagram-live': {
+    title: 'Live Instagram (9:16) — Lumina Worship',
+    width: 1220,
+    height: 840,
+    minWidth: 920,
+    minHeight: 640,
+    bg: '#090C10',
+  },
+};
+
+/** @type {Map<string, import('electron').BrowserWindow>} */
+const moduleWindows = new Map();
+
+function getOpenModulesStatus() {
+  return {
+    studio: Boolean(moduleWindows.get('studio') && !moduleWindows.get('studio').isDestroyed()),
+    'emet-pc': Boolean(moduleWindows.get('emet-pc') && !moduleWindows.get('emet-pc').isDestroyed()),
+    dmx: Boolean(moduleWindows.get('dmx') && !moduleWindows.get('dmx').isDestroyed()),
+    'instagram-live': Boolean(
+      moduleWindows.get('instagram-live') && !moduleWindows.get('instagram-live').isDestroyed()
+    ),
+  };
+}
+
+function notifyModulesChanged() {
+  const status = getOpenModulesStatus();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('lumina:modules-changed', status);
+  }
+  for (const win of moduleWindows.values()) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('lumina:modules-changed', status);
+    }
+  }
+}
+
+function openModuleWindow(moduleId, options = {}) {
+  const key = typeof moduleId === 'string' ? moduleId.trim() : '';
+  const spec = MODULE_WINDOW_SPECS[key];
+  if (!spec) {
+    return getOpenModulesStatus();
+  }
+
+  const existing = moduleWindows.get(key);
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) {
+      existing.restore();
+    }
+    existing.show();
+    existing.focus();
+    notifyModulesChanged();
+    return getOpenModulesStatus();
+  }
+
+  const primary = screen.getPrimaryDisplay();
+  const { width: workW, height: workH } = primary.workAreaSize;
+  const iconPath = fs.existsSync(path.join(__dirname, 'assets', 'icon.png'))
+    ? path.join(__dirname, 'assets', 'icon.png')
+    : path.join(__dirname, '..', 'dist', 'pwa-512x512.png');
+
+  const win = new BrowserWindow({
+    width: Math.min(spec.width, workW - 36),
+    height: Math.min(spec.height, workH - 36),
+    minWidth: Math.min(spec.minWidth, workW - 36),
+    minHeight: Math.min(spec.minHeight, workH - 36),
+    title: spec.title,
+    icon: iconPath,
+    backgroundColor: spec.bg,
+    frame: true,
+    minimizable: true,
+    maximizable: true,
+    resizable: true,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  win.setMenuBarVisibility(false);
+
+  const params = new URLSearchParams({ mode: key });
+  if (key === 'studio' && options && typeof options.artId === 'string' && options.artId.trim()) {
+    params.set('artId', options.artId.trim().slice(0, 120));
+  }
+  win.loadURL(`${appBaseUrl}/?${params.toString()}`);
+
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) {
+      win.show();
+      win.focus();
+    }
+  });
+
+  win.on('closed', () => {
+    if (moduleWindows.get(key) === win) {
+      moduleWindows.delete(key);
+    }
+    notifyModulesChanged();
+  });
+
+  moduleWindows.set(key, win);
+  notifyModulesChanged();
+  return getOpenModulesStatus();
+}
+
+function closeModuleWindow(moduleId) {
+  const key = typeof moduleId === 'string' ? moduleId.trim() : '';
+  const target = moduleWindows.get(key);
+  if (target && !target.isDestroyed()) {
+    target.close();
+  }
+  return getOpenModulesStatus();
+}
+
+function focusMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    mainWindow.show();
+    mainWindow.focus();
+  }
+}
+
 function createMainWindow() {
   const primary = screen.getPrimaryDisplay();
   const { width, height } = primary.workAreaSize;
@@ -2424,6 +2504,12 @@ function createMainWindow() {
       stageWindow.__luminaClosing = true;
       stageWindow.close();
     }
+    for (const modWin of Array.from(moduleWindows.values())) {
+      if (modWin && !modWin.isDestroyed()) {
+        modWin.close();
+      }
+    }
+    moduleWindows.clear();
   });
 }
 
@@ -2612,6 +2698,8 @@ function configureAutoUpdaterFeed() {
   const [owner, repoName] = repo.split('/');
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.allowDowngrade = false;
   autoUpdater.setFeedURL({
     provider: 'github',
     owner,
@@ -2728,6 +2816,14 @@ app.whenReady().then(async () => {
   ipcMain.handle('lumina:close-output', (_event, kind) =>
     closeOutputWindow(kind === 'stage' ? 'stage' : 'projector')
   );
+  ipcMain.handle('lumina:get-open-modules', () => getOpenModulesStatus());
+  ipcMain.handle('lumina:open-module', (_event, moduleId, options) =>
+    openModuleWindow(moduleId, options)
+  );
+  ipcMain.handle('lumina:close-module', (_event, moduleId) => closeModuleWindow(moduleId));
+  ipcMain.handle('lumina:focus-main-window', () => {
+    focusMainWindow();
+  });
 
   // Auto-updater IPC bridge
   ipcMain.handle('lumina:updater-get-state', () => {
@@ -2782,11 +2878,31 @@ app.whenReady().then(async () => {
     }
   });
 
+  ipcMain.handle('lumina:open-external-url', async (_event, rawUrl) => {
+    if (typeof rawUrl !== 'string' || rawUrl.trim().length === 0 || rawUrl.length > 1024) {
+      return false;
+    }
+    try {
+      const parsed = new URL(rawUrl.trim());
+      if (parsed.protocol !== 'https:') {
+        return false;
+      }
+      await shell.openExternal(parsed.toString());
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
   // Instagram Live (9:16 FFmpeg RTMPS) controller
   const igLiveController = createInstagramLiveController({
     onStatusChange: (status) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('lumina:ig-live-status', status);
+      }
+      const igWin = moduleWindows.get('instagram-live');
+      if (igWin && !igWin.isDestroyed()) {
+        igWin.webContents.send('lumina:ig-live-status', status);
       }
     },
   });

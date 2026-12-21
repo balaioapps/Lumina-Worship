@@ -32,6 +32,14 @@ const { registerRemoteMediaRoutes } = require('./electron/remoteMediaRoutes.cjs'
     }
   ) => void;
 };
+const { registerSongSearchRoutes } = require('./electron/songSearchRoutes.cjs') as {
+  registerSongSearchRoutes: (
+    app: express.Express,
+    options?: {
+      extractCifraViaHiddenWindow?: (url: string) => Promise<{ musicalKey: string; chordSheet: string } | null>;
+    }
+  ) => void;
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -109,13 +117,8 @@ interface JsonBibleBook {
 }
 
 const bibleChapterCache = new Map<string, CachedEntry<unknown>>();
-const lyricsSearchCache = new Map<string, CachedEntry<unknown>>();
-const chordSearchCache = new Map<string, CachedEntry<unknown>>();
-const chordFetchCache = new Map<string, CachedEntry<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
-const CHORD_CACHE_TTL_MS = 1000 * 60 * 30; // 30 minutes
 const MAX_BIBLE_CACHE_ENTRIES = 400;
-const MAX_SEARCH_CACHE_ENTRIES = 200;
 
 function setBoundedCache<T>(
   cache: Map<string, CachedEntry<T>>,
@@ -225,276 +228,8 @@ async function startServer() {
     res.json({ status: 'ok' });
   });
 
-  // Online Lyrics Search Proxy (LRCLIB — free, open, keyless, great Brazilian worship coverage)
-  app.get('/api/lyrics/search', async (req: Request, res: Response) => {
-    const query = String(req.query.q ?? '').trim().slice(0, 120);
-    if (query.length < 2) {
-      res.status(400).json({ error: 'Digite ao menos 2 caracteres para buscar.' });
-      return;
-    }
-
-    const cacheKey = query.toLowerCase();
-    const cached = lyricsSearchCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      res.json({ results: cached.data, cached: true });
-      return;
-    }
-
-    try {
-      const url = `https://lrclib.net/api/search?q=${encodeURIComponent(query)}`;
-      const upstream = await fetchWithTimeout(url, {
-        'User-Agent': 'LuminaWorship/1.0 (https://luminaworship.app)',
-        Accept: 'application/json',
-      });
-
-      if (!upstream.ok) {
-        res.status(502).json({ error: 'Serviço de letras indisponível no momento.' });
-        return;
-      }
-
-      const rawList = (await upstream.json()) as Array<{
-        id?: number;
-        trackName?: string;
-        artistName?: string;
-        albumName?: string;
-        duration?: number;
-        instrumental?: boolean;
-        plainLyrics?: string;
-        syncedLyrics?: string;
-      }>;
-
-      const seen = new Set<string>();
-      const cleaned = [];
-
-      for (const item of rawList) {
-        if (item.instrumental) continue;
-        let lyrics = (item.plainLyrics ?? '').trim();
-        if (!lyrics && item.syncedLyrics) {
-          lyrics = item.syncedLyrics
-            .replace(/^\[\d{2}:\d{2}(?:\.\d{1,3})?\]\s*/gm, '')
-            .trim();
-        }
-        if (!lyrics || lyrics.length < 25) continue;
-
-        const trackName = (item.trackName ?? 'Sem título').trim();
-        const artistName = (item.artistName ?? 'Desconhecido').trim();
-        const dedupKey = `${trackName.toLowerCase()}::${artistName.toLowerCase()}`;
-        if (seen.has(dedupKey)) continue;
-        seen.add(dedupKey);
-
-        cleaned.push({
-          id: String(item.id ?? `${dedupKey}-${cleaned.length}`),
-          trackName,
-          artistName,
-          albumName: (item.albumName ?? '').trim(),
-          duration: item.duration ?? 0,
-          plainLyrics: lyrics,
-        });
-
-        if (cleaned.length >= 20) break;
-      }
-
-      setBoundedCache(
-        lyricsSearchCache,
-        cacheKey,
-        { data: cleaned, expiresAt: Date.now() + CACHE_TTL_MS },
-        MAX_SEARCH_CACHE_ENTRIES
-      );
-
-      res.json({ results: cleaned, cached: false });
-    } catch {
-      res.status(504).json({ error: 'Tempo esgotado ao buscar letras online. Verifique sua conexão.' });
-    }
-  });
-
-  // Safe Allowlisted Online Chord Search Proxy (Cifra Club public search + chord sheet extractor)
-  const ALLOWED_CHORD_HOSTS = new Set(['solr.sscdn.co', 'www.cifraclub.com.br']);
-  const SAFE_CHORD_PATH_RE = /^[a-z0-9][a-z0-9-]{0,80}\/[a-z0-9][a-z0-9-]{0,120}\/?$/;
-
-  const fetchAllowlistedChordText = async (targetUrl: string, timeoutMs = 8000): Promise<string> => {
-    const parsed = new URL(targetUrl);
-    if (parsed.protocol !== 'https:' || !ALLOWED_CHORD_HOSTS.has(parsed.hostname)) {
-      throw new Error('Host não permitido.');
-    }
-    const resp = await fetchWithTimeout(
-      parsed.toString(),
-      {
-        'User-Agent': 'Mozilla/5.0 (compatible; LuminaWorship/1.0)',
-        Accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'pt-BR,pt;q=0.9',
-      },
-      timeoutMs
-    );
-    if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status}`);
-    }
-    return await resp.text();
-  };
-
-  app.get('/api/chords/search', async (req: Request, res: Response) => {
-    const query = String(req.query.q ?? '').trim().slice(0, 120);
-    if (query.length < 2) {
-      res.status(400).json({ error: 'Digite ao menos 2 caracteres para buscar cifras.' });
-      return;
-    }
-
-    const cacheKey = query.toLowerCase();
-    const cached = chordSearchCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      res.json({ results: cached.data, cached: true });
-      return;
-    }
-
-    try {
-      const searchUrl = `https://solr.sscdn.co/cc/h2/?q=${encodeURIComponent(query)}`;
-      const rawText = await fetchAllowlistedChordText(searchUrl, 8000);
-
-      // Response may be JSON or JSONP callback(...)
-      const trimmed = rawText.trim();
-      const jsonStr =
-        trimmed.startsWith('{') || trimmed.startsWith('[')
-          ? trimmed
-          : trimmed.replace(/^[a-zA-Z0-9_$.]+\(/, '').replace(/\);?\s*$/, '');
-
-      const parsed = JSON.parse(jsonStr) as {
-        response?: {
-          docs?: Array<{
-            t?: string;
-            txt?: string;
-            art?: string;
-            dns?: string;
-            url?: string;
-            m?: string;
-          }>;
-        };
-      };
-
-      const docs = parsed?.response?.docs ?? [];
-      const seen = new Set<string>();
-      const results: Array<{ id: string; title: string; artist: string; path: string }> = [];
-
-      for (const doc of docs) {
-        // t === '2' is song in Cifra Club solr index; also accept entries with both dns (artist slug) and url (song slug)
-        const artistSlug = String(doc.dns ?? '').trim().toLowerCase();
-        const songSlug = String(doc.url ?? '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
-        if (!artistSlug || !songSlug) continue;
-        const relPath = `${artistSlug}/${songSlug}`;
-        if (!SAFE_CHORD_PATH_RE.test(relPath)) continue;
-        if (seen.has(relPath)) continue;
-        seen.add(relPath);
-
-        const title = String(doc.txt ?? doc.m ?? '').trim();
-        const artist = String(doc.art ?? '').trim();
-        if (!title || !artist) continue;
-
-        results.push({
-          id: relPath,
-          title,
-          artist,
-          path: relPath,
-        });
-        if (results.length >= 16) break;
-      }
-
-      setBoundedCache(
-        chordSearchCache,
-        cacheKey,
-        { data: results, expiresAt: Date.now() + CHORD_CACHE_TTL_MS },
-        MAX_SEARCH_CACHE_ENTRIES
-      );
-
-      res.json({ results, cached: false });
-    } catch {
-      res.status(502).json({
-        error:
-          'Busca online de cifras indisponível no momento. Você pode colar a cifra diretamente no campo de texto abaixo.',
-      });
-    }
-  });
-
-  app.get('/api/chords/fetch', async (req: Request, res: Response) => {
-    const rawPath = String(req.query.path ?? '')
-      .trim()
-      .toLowerCase()
-      .replace(/^\/+|\/+$/g, '');
-
-    if (!SAFE_CHORD_PATH_RE.test(rawPath)) {
-      res.status(400).json({ error: 'Identificador de cifra inválido.' });
-      return;
-    }
-
-    const cached = chordFetchCache.get(rawPath);
-    if (cached && cached.expiresAt > Date.now()) {
-      res.json({ ...(cached.data as Record<string, unknown>), cached: true });
-      return;
-    }
-
-    try {
-      const pageUrl = `https://www.cifraclub.com.br/${rawPath}/`;
-      const html = await fetchAllowlistedChordText(pageUrl, 8500);
-
-      // Extract musical key if available (e.g. id="cifra_tom">...<a>E</a>)
-      let musicalKey = '';
-      const tomMatch = html.match(/id=["']cifra_tom["'][^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/i);
-      if (tomMatch?.[1]) {
-        musicalKey = decodeHtmlEntities(tomMatch[1]).trim().slice(0, 12);
-      }
-
-      // Extract main <pre> chord block
-      const preMatches = Array.from(html.matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/gi));
-      let bestPre = '';
-      for (const match of preMatches) {
-        const candidate = match[1] ?? '';
-        if (candidate.length > bestPre.length) {
-          bestPre = candidate;
-        }
-      }
-
-      if (!bestPre || bestPre.length < 30) {
-        res.status(404).json({
-          error: 'Não foi possível extrair a cifra desta música. Cole a cifra manualmente no editor.',
-        });
-        return;
-      }
-
-      // Remove tablature blocks inside <span class="tablatura"> before stripping tags
-      const withoutTabs = bestPre.replace(/<span[^>]*class=["'][^"']*tablatura[^"']*["'][^>]*>[\s\S]*?<\/span>/gi, '');
-      const plainChordSheet = decodeHtmlEntities(
-        withoutTabs
-          .replace(/<br\s*\/?>/gi, '\n')
-          .replace(/<[^>]+>/g, '')
-      )
-        .replace(/\r\n/g, '\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-
-      if (plainChordSheet.length < 20) {
-        res.status(404).json({
-          error: 'A cifra retornada veio vazia. Tente outro resultado ou cole manualmente.',
-        });
-        return;
-      }
-
-      const payload = {
-        path: rawPath,
-        musicalKey,
-        chordSheet: plainChordSheet,
-      };
-
-      setBoundedCache(
-        chordFetchCache,
-        rawPath,
-        { data: payload, expiresAt: Date.now() + CHORD_CACHE_TTL_MS },
-        MAX_SEARCH_CACHE_ENTRIES
-      );
-
-      res.json({ ...payload, cached: false });
-    } catch {
-      res.status(502).json({
-        error: 'Não foi possível carregar a cifra online agora. Cole a cifra manualmente no editor.',
-      });
-    }
-  });
+  // Unified Song & Chord Search Proxy (Cifra Club primary + snippet resolver + LRCLIB secondary)
+  registerSongSearchRoutes(app);
 
   // Bible Chapter Proxy across 15 Portuguese translations
   app.get('/api/bible/chapter/:translation/:bookId/:chapter', async (req: Request, res: Response) => {
@@ -1084,6 +819,54 @@ async function startServer() {
       sendSse(client, 'stage_payload', latestStagePayload);
     }
     res.json({ ok: true, connectedStageScreens: stageStreams.size });
+  });
+
+  // Musician-driven global song transposition (strictly validated & rate-limited)
+  const stageTransposeRateMap = new Map<string, { count: number; resetAt: number }>();
+  const SAFE_SONG_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
+
+  app.post('/api/stage/transpose', (req: Request, res: Response) => {
+    const ipKey = getRateLimitKey(req);
+    const now = Date.now();
+    const bucket = stageTransposeRateMap.get(ipKey);
+    if (bucket && bucket.resetAt > now && bucket.count >= 90) {
+      res.status(429).json({ error: 'Muitas alterações de tom em sequência. Aguarde um instante.' });
+      return;
+    }
+    if (!bucket || bucket.resetAt <= now) {
+      if (stageTransposeRateMap.size >= 200) {
+        const oldest = stageTransposeRateMap.keys().next().value;
+        if (oldest !== undefined) stageTransposeRateMap.delete(oldest);
+      }
+      stageTransposeRateMap.set(ipKey, { count: 1, resetAt: now + 60_000 });
+    } else {
+      bucket.count += 1;
+    }
+
+    const body = (req.body ?? {}) as {
+      songId?: unknown;
+      semitones?: unknown;
+      preferFlats?: unknown;
+    };
+    const songId = typeof body.songId === 'string' ? body.songId.trim() : '';
+    const semitones = Number(body.semitones);
+    const preferFlats = typeof body.preferFlats === 'boolean' ? body.preferFlats : undefined;
+
+    if (
+      !SAFE_SONG_ID_RE.test(songId) ||
+      !Number.isInteger(semitones) ||
+      semitones < -11 ||
+      semitones > 11
+    ) {
+      res.status(400).json({ error: 'Parâmetros de transposição inválidos.' });
+      return;
+    }
+
+    const payload = { songId, semitones, ...(preferFlats !== undefined ? { preferFlats } : {}) };
+    for (const op of operatorStreams) {
+      sendSse(op, 'stage_transpose', payload);
+    }
+    res.json({ ok: true, ...payload });
   });
 
   app.post('/api/remote/command', (req: Request, res: Response) => {

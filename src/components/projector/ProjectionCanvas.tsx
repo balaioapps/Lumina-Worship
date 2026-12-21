@@ -216,7 +216,7 @@ export function ProjectionCanvas({
   // Unique content key so animations trigger cleanly on every slide/verse change
   const contentKey =
     state.content.kind === 'song'
-      ? `song-${state.content.songId}-${state.content.slide.id}-${state.content.slide.text}-${state.content.slide.emphasisIndex ?? 'auto'}-${state.content.slide.alignment ?? 'auto'}`
+      ? `song-${state.content.songId}-${state.content.slide.id}-${state.content.slide.text}-${state.content.slide.emphasisIndex ?? 'auto'}-${state.content.slide.alignment ?? 'auto'}-${state.settings.typographyStyle || 'editorial'}`
       : state.content.kind === 'bible'
         ? `bible-${state.content.translation}-${state.content.secondaryTranslation ?? 'single'}-${state.content.bookId}-${state.content.chapter}-${state.content.startVerse}-${state.content.endVerse}-${state.content.partIndex ?? 0}`
         : state.content.kind === 'outline'
@@ -952,13 +952,25 @@ export function ProjectionCanvas({
           );
 
           if (isFree && slot) {
+            // Keep tall 3–5 line blocks strictly inside the 16:9 safe broadcast frame
+            const safePositionStyle =
+              lineCount >= 3
+                ? {
+                    top: '50%',
+                    ...(slot.align === 'left'
+                      ? { left: '7.5%', transform: 'translateY(-50%)' }
+                      : slot.align === 'right'
+                        ? { right: '7.5%', transform: 'translateY(-50%)' }
+                        : { left: '50%', transform: 'translate(-50%, -50%)' }),
+                  }
+                : slot.positionStyle;
             return (
               <div key={`${contentKey}-grouped-${typoStyle}`} className="relative h-full w-full">
                 <div
                   className={`absolute flex flex-col ${alignItemsClass}`}
                   style={{
-                    ...slot.positionStyle,
-                    maxWidth: `${Math.min(86, slot.maxWidthCqw + 12)}cqw`,
+                    ...safePositionStyle,
+                    maxWidth: `${Math.min(86, slot.maxWidthCqw + (lineCount >= 3 ? 18 : 12))}cqw`,
                   }}
                 >
                   {linesBlock}
@@ -1107,6 +1119,14 @@ export function ProjectionCanvas({
               isLeft ? 'items-start px-[9cqw] text-left' : 'items-center px-[7.5cqw] text-center'
             }`}
           >
+            {typoStyle === 'cinema' && state.content.slide.section && (
+              <span
+                className={`mb-[1.4cqw] font-display-sans font-semibold uppercase tracking-[0.28em] text-white/55 ${lineAnimClass}`}
+                style={{ fontSize: `${(1.3 * fontScale).toFixed(2)}cqw` }}
+              >
+                {state.content.slide.section}
+              </span>
+            )}
             {typoStyle === 'classic' && (
               <div
                 className={`mb-[1.8cqw] h-[0.14cqw] w-[11cqw] bg-white/45 ${lineAnimClass}`}

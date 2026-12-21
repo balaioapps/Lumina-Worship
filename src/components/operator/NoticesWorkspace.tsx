@@ -1041,15 +1041,6 @@ export function NoticesWorkspace({
                   />
                   Cronômetro
                 </label>
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={liveState.stageSettings?.showChords ?? true}
-                    onChange={(e) => onUpdateStageSettings({ showChords: e.target.checked })}
-                    className="h-3.5 w-3.5 rounded accent-blue-500"
-                  />
-                  Tom, BPM e Cifras
-                </label>
               </div>
             </div>
           </div>

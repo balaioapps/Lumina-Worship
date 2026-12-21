@@ -1,14 +1,31 @@
 appId: com.luminaworship.app
 productName: Lumina Worship
 copyright: Copyright © 2026 Lumina Worship
+compression: maximum
+electronLanguages:
+  - pt-BR
+  - en-US
 directories:
   output: release
   buildResources: electron/assets
 files:
   - dist/**/*
+  - '!dist/**/*.map'
+  - '!dist/sw.js'
+  - '!dist/workbox-*.js'
+  - '!dist/registerSW.js'
   - electron/**/*
+  - '!electron/assets/icon.png'
   - package.json
   - node_modules/**/*
+  - '!node_modules/**/*.map'
+  - '!node_modules/**/*.d.ts'
+  - '!node_modules/**/*.ts'
+  - '!node_modules/**/README*'
+  - '!node_modules/**/CHANGELOG*'
+  - '!node_modules/**/HISTORY*'
+  - '!node_modules/**/{test,__tests__,tests,powered-test,example,examples,docs,doc}/**'
+  - '!node_modules/**/.bin/**'
 includeSubNodeModules: true
 asar: true
 asarUnpack:
