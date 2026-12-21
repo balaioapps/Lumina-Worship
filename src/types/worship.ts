@@ -47,7 +47,9 @@ export type BibleTranslation =
 export type NoticeCategory = 'geral' | 'estacionamento' | 'oferta' | 'agenda';
 export type MediaFitMode = 'contain' | 'cover';
 export type LyricVerticalPosition = 'top' | 'center' | 'bottom';
-export type StageTheme = 'obsidian' | 'high-contrast' | 'midnight-blue';
+export type StageTheme = 'obsidian' | 'high-contrast' | 'midnight-blue' | 'paper-light';
+export type StageProfile = 'general' | 'musicians' | 'pulpit';
+export type StageAlertTarget = 'all' | 'musicians' | 'pulpit';
 
 export interface SongSlide {
   id: string;
@@ -239,6 +241,7 @@ export interface StageAlert {
   message: string;
   active: boolean;
   sentAt: number;
+  target?: StageAlertTarget;
 }
 
 export interface StageDisplaySettings {
@@ -321,7 +324,9 @@ export type LiveContent =
       slideIndex: number;
       totalSlides: number;
       slide: SongSlide;
+      prevSlide?: SongSlide | null;
       nextSlide?: SongSlide | null;
+      allSlides?: SongSlide[];
     }
   | {
       kind: 'bible';
@@ -522,6 +527,41 @@ export interface LiveOutputState {
   stageAlert: StageAlert | null;
   stageSettings: StageDisplaySettings;
   settings: ProjectionSettings;
+}
+
+export interface StageServiceOrderItem {
+  id: string;
+  type: ServiceItem['type'];
+  label: string;
+  subtitle?: string;
+}
+
+export interface StageOutlineBlockSummary {
+  id: string;
+  kind: EmetOutlineBlockKind;
+  label: string;
+  headline: string;
+  body?: string;
+  stageNotes?: string;
+}
+
+export interface StageBroadcastPayload {
+  updatedAt: number;
+  liveState: LiveOutputState;
+  songSlides?: SongSlide[];
+  serviceOrder?: {
+    serviceName: string;
+    activeItemId: string | null;
+    items: StageServiceOrderItem[];
+  };
+  activeOutline?: {
+    id: string;
+    title: string;
+    preacher?: string;
+    baseScripture?: string;
+    activeBlockIndex: number;
+    blocks: StageOutlineBlockSummary[];
+  } | null;
 }
 
 export interface RemoteSlideCue {
@@ -751,7 +791,7 @@ export type RemoteCommand =
       op: 'start' | 'pause' | 'reset' | 'set_minutes' | 'toggle_visible';
       minutes?: number;
     }
-  | { action: 'SEND_STAGE_ALERT'; message: string | null }
+  | { action: 'SEND_STAGE_ALERT'; message: string | null; target?: StageAlertTarget }
   | {
       action: 'SET_LIVE_CAMERA';
       active: boolean;

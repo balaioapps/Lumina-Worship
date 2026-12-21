@@ -1,0 +1,1309 @@
+import { useMemo, useState } from 'react';
+import {
+  Clock,
+  Film,
+  Image as ImageIcon,
+  Instagram,
+  LayoutTemplate,
+  ListMusic,
+  Plus,
+  QrCode,
+  Repeat,
+  Search,
+  Shapes,
+  Sparkles,
+  Star,
+  Type,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  STUDIO_BG_CATEGORY_LABELS,
+  STUDIO_COLOR_PALETTES_PRO,
+  STUDIO_GRADIENT_PRESETS,
+  STUDIO_OVERLAY_EFFECTS,
+  STUDIO_PATTERNS,
+  STUDIO_TEXTURES,
+  buildPatternDataUri,
+  type StudioBgCategory,
+  type StudioGradientPreset,
+} from '../../data/studioBackgrounds';
+import {
+  STUDIO_FONTS,
+  STUDIO_FONT_CATEGORY_LABELS,
+  STUDIO_FONT_PAIRINGS,
+  STUDIO_TEXT_STYLE_CATEGORY_LABELS,
+  STUDIO_TEXT_STYLE_PRESETS,
+  resolveStudioFontCss,
+  type StudioFontCategory,
+  type StudioFontPairing,
+  type StudioTextStyleCategory,
+  type StudioTextStylePreset,
+} from '../../data/studioFonts';
+import {
+  STUDIO_GRAPHICS,
+  type StudioGraphicCategory,
+} from '../../data/studioGraphics';
+import { STUDIO_TEMPLATES } from '../../data/studioTemplates';
+import { THEME_PRESETS } from '../../data/themes';
+import { useStudioFavorites } from '../../lib/studioFavorites';
+import {
+  STUDIO_CATEGORY_LABELS,
+  type StudioArt,
+  type StudioArtCategory,
+  type StudioBackground,
+  type StudioColorPalette,
+  type StudioFontFamily,
+  type StudioFormat,
+  type StudioLayer,
+  type StudioLayerKind,
+} from '../../types/studio';
+
+export type StudioGalleryTab = 'templates' | 'backgrounds' | 'text' | 'elements';
+
+interface StudioGalleryPanelProps {
+  tab: StudioGalleryTab;
+  format: StudioFormat;
+  activeArt: StudioArt | null;
+  selectedLayer: StudioLayer | null;
+  availableImages: Array<{ id: string; name: string; kind: 'image' | 'video' }>;
+  onCreateFromTemplate: (templateId: string) => void;
+  onUpdateBackground: (patch: Partial<StudioBackground>) => void;
+  onApplyPalette: (palette: StudioColorPalette) => void;
+  onApplyTextStyle: (preset: StudioTextStylePreset) => void;
+  onApplyFont: (fontId: StudioFontFamily) => void;
+  onApplyFontPairing: (pairing: StudioFontPairing) => void;
+  onAddBlock: (kind: StudioLayerKind) => void;
+  onAddGraphic: (graphicId: string) => void;
+  onUploadMedia?: (files: FileList) => Promise<void>;
+}
+
+const LIVE_BLOCKS: Array<{ kind: StudioLayerKind; label: string; icon: typeof Type }> = [
+  { kind: 'text', label: 'Texto', icon: Type },
+  { kind: 'badge', label: 'Selo', icon: Sparkles },
+  { kind: 'shape', label: 'Forma / Card', icon: Shapes },
+  { kind: 'image', label: 'Imagem', icon: ImageIcon },
+  { kind: 'video', label: 'Vídeo', icon: Film },
+  { kind: 'pix-qr', label: 'PIX QR', icon: QrCode },
+  { kind: 'instagram-qr', label: 'Instagram QR', icon: Instagram },
+  { kind: 'countdown', label: 'Contagem', icon: Clock },
+  { kind: 'agenda', label: 'Agenda', icon: ListMusic },
+  { kind: 'logo', label: 'Logo Igreja', icon: LayoutTemplate },
+  { kind: 'ticker', label: 'Letreiro', icon: Repeat },
+];
+
+type BgSubTab = 'gradients' | 'themes' | 'patterns' | 'atmosphere' | 'palettes' | 'media';
+type TextSubTab = 'styles' | 'fonts' | 'pairings';
+type ElemSubTab = 'live' | StudioGraphicCategory;
+
+function buildGradientPreviewCss(preset: StudioGradientPreset): string {
+  if (preset.kind === 'mesh' && preset.meshColors) {
+    const [m1, m2, m3, m4] = preset.meshColors;
+    return [
+      `radial-gradient(at 15% 20%, ${m2} 0%, transparent 58%)`,
+      `radial-gradient(at 85% 18%, ${m3} 0%, transparent 56%)`,
+      `radial-gradient(at 82% 85%, ${m4} 0%, transparent 58%)`,
+      `radial-gradient(at 18% 82%, ${m1} 0%, transparent 60%)`,
+      `linear-gradient(135deg, ${m1}, ${m4})`,
+    ].join(', ');
+  }
+  const stops = preset.colors.filter(Boolean).join(', ');
+  if (preset.style === 'radial') {
+    return `radial-gradient(circle at 50% 42%, ${stops})`;
+  }
+  if (preset.style === 'conic') {
+    return `conic-gradient(from ${preset.angle}deg at 50% 50%, ${stops}, ${preset.colors[0]})`;
+  }
+  return `linear-gradient(${preset.angle}deg, ${stops})`;
+}
+
+function norm(v: string): string {
+  return v
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function SearchAndFavBar({
+  query,
+  onQueryChange,
+  onlyFavs,
+  onToggleFavs,
+  favCount,
+  placeholder,
+  showFavToggle = true,
+}: {
+  query: string;
+  onQueryChange: (v: string) => void;
+  onlyFavs: boolean;
+  onToggleFavs: () => void;
+  favCount: number;
+  placeholder: string;
+  showFavToggle?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <div className="relative flex-1">
+        <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-studio-muted" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          placeholder={placeholder}
+          className="w-full rounded-md border border-studio-border bg-studio-surface py-1.5 pl-7 pr-6 text-xs text-studio-text placeholder:text-studio-muted outline-none focus:border-blue-500"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => onQueryChange('')}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-studio-muted hover:text-studio-text"
+            title="Limpar busca"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+      {showFavToggle && (
+        <button
+          type="button"
+          onClick={onToggleFavs}
+          title={onlyFavs ? 'Mostrar todos' : 'Mostrar somente favoritos'}
+          className={`flex shrink-0 items-center gap-1 rounded-md border px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+            onlyFavs
+              ? 'border-amber-500/70 bg-amber-500/15 text-amber-500'
+              : 'border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+          }`}
+        >
+          <Star className={`h-3 w-3 ${onlyFavs ? 'fill-current' : ''}`} />
+          <span className="tabular-nums">{favCount}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function StudioGalleryPanel({
+  tab,
+  format,
+  activeArt,
+  selectedLayer,
+  availableImages,
+  onCreateFromTemplate,
+  onUpdateBackground,
+  onApplyPalette,
+  onApplyTextStyle,
+  onApplyFont,
+  onApplyFontPairing,
+  onAddBlock,
+  onAddGraphic,
+  onUploadMedia,
+}: StudioGalleryPanelProps) {
+  const { favorites, toggle: toggleFav, isFavorite } = useStudioFavorites();
+
+  // Shared search & favorites filter state per tab
+  const [query, setQuery] = useState('');
+  const [onlyFavs, setOnlyFavs] = useState(false);
+
+  // Category filters
+  const [tplCat, setTplCat] = useState<'all' | StudioArtCategory>('all');
+  const [bgSub, setBgSub] = useState<BgSubTab>('gradients');
+  const [bgCat, setBgCat] = useState<'all' | StudioBgCategory>('all');
+  const [patCat, setPatCat] = useState<'all' | 'geometrico' | 'sacro' | 'editorial' | 'palco'>('all');
+  const [palCat, setPalCat] = useState<'all' | StudioBgCategory>('all');
+  const [textSub, setTextSub] = useState<TextSubTab>('styles');
+  const [textStyleCat, setTextStyleCat] = useState<'all' | StudioTextStyleCategory>('all');
+  const [fontCat, setFontCat] = useState<'all' | StudioFontCategory>('all');
+  const [elemSub, setElemSub] = useState<ElemSubTab>('live');
+
+  const q = norm(query.trim());
+
+  // ── 1. MODELOS (42 templates) ─────────────────────────────────────────────
+  const filteredTemplates = useMemo(() => {
+    return STUDIO_TEMPLATES.filter((tpl) => {
+      if (tplCat !== 'all' && tpl.category !== tplCat) return false;
+      if (onlyFavs && !favorites.templates.includes(tpl.id)) return false;
+      if (q) {
+        const hay = norm(`${tpl.name} ${tpl.description} ${STUDIO_CATEGORY_LABELS[tpl.category]}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [favorites.templates, onlyFavs, q, tplCat]);
+
+  // ── 2. FUNDOS ─────────────────────────────────────────────────────────────
+  const filteredGradients = useMemo(() => {
+    return STUDIO_GRADIENT_PRESETS.filter((g) => {
+      if (bgCat !== 'all' && g.category !== bgCat) return false;
+      if (onlyFavs && !favorites.backgrounds.includes(g.id)) return false;
+      if (q) {
+        const hay = norm(`${g.name} ${g.tags.join(' ')} ${STUDIO_BG_CATEGORY_LABELS[g.category]}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [bgCat, favorites.backgrounds, onlyFavs, q]);
+
+  const filteredThemes = useMemo(() => {
+    return THEME_PRESETS.filter((t) => {
+      if (onlyFavs && !favorites.backgrounds.includes(t.id)) return false;
+      if (q) {
+        const hay = norm(`${t.name} ${t.description ?? ''} ${t.effect}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [favorites.backgrounds, onlyFavs, q]);
+
+  const filteredPatterns = useMemo(() => {
+    return STUDIO_PATTERNS.filter((p) => {
+      if (patCat !== 'all' && p.id !== 'none' && p.category !== patCat) return false;
+      if (onlyFavs && !favorites.patterns.includes(p.id)) return false;
+      if (q) {
+        const hay = norm(`${p.name} ${p.category}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [favorites.patterns, onlyFavs, patCat, q]);
+
+  const filteredPalettes = useMemo(() => {
+    return STUDIO_COLOR_PALETTES_PRO.filter((p) => {
+      if (palCat !== 'all' && p.category !== palCat) return false;
+      if (onlyFavs && !favorites.palettes.includes(p.id)) return false;
+      if (q) {
+        const hay = norm(`${p.name} ${p.category ?? ''}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [favorites.palettes, onlyFavs, palCat, q]);
+
+  // ── 3. TEXTO ──────────────────────────────────────────────────────────────
+  const filteredTextStyles = useMemo(() => {
+    return STUDIO_TEXT_STYLE_PRESETS.filter((ts) => {
+      if (textStyleCat !== 'all' && ts.category !== textStyleCat) return false;
+      if (onlyFavs && !favorites.textStyles.includes(ts.id)) return false;
+      if (q) {
+        const hay = norm(
+          `${ts.name} ${ts.sample} ${ts.tags.join(' ')} ${STUDIO_TEXT_STYLE_CATEGORY_LABELS[ts.category]}`
+        );
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [favorites.textStyles, onlyFavs, q, textStyleCat]);
+
+  const filteredFonts = useMemo(() => {
+    return STUDIO_FONTS.filter((f) => {
+      if (fontCat !== 'all' && f.category !== fontCat) return false;
+      if (onlyFavs && !favorites.fonts.includes(f.id)) return false;
+      if (q) {
+        const hay = norm(`${f.label} ${f.tags.join(' ')} ${STUDIO_FONT_CATEGORY_LABELS[f.category]}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [favorites.fonts, fontCat, onlyFavs, q]);
+
+  const filteredPairings = useMemo(() => {
+    return STUDIO_FONT_PAIRINGS.filter((fp) => {
+      if (q) {
+        const hay = norm(`${fp.name} ${fp.mood}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [q]);
+
+  // ── 4. ELEMENTOS (128+ SVGs) ──────────────────────────────────────────────
+  const filteredGraphics = useMemo(() => {
+    if (elemSub === 'live') return [];
+    return STUDIO_GRAPHICS.filter((g) => {
+      if (g.category !== elemSub) return false;
+      if (onlyFavs && !favorites.graphics.includes(g.id)) return false;
+      if (q) {
+        const hay = norm(`${g.name} ${g.tags.join(' ')}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [elemSub, favorites.graphics, onlyFavs, q]);
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // TAB: MODELOS
+  // ═══════════════════════════════════════════════════════════════════════════
+  if (tab === 'templates') {
+    const categories: Array<{ id: 'all' | StudioArtCategory; label: string }> = [
+      { id: 'all', label: `Todos (${STUDIO_TEMPLATES.length})` },
+      { id: 'culto', label: 'Culto' },
+      { id: 'evento', label: 'Evento' },
+      { id: 'ministerio', label: 'Ministério' },
+      { id: 'aviso', label: 'Aviso' },
+      { id: 'pix', label: 'PIX' },
+      { id: 'instagram', label: 'Instagram' },
+      { id: 'contagem', label: 'Contagem' },
+      { id: 'agenda', label: 'Agenda' },
+      { id: 'versiculo', label: 'Versículo' },
+      { id: 'boas-vindas', label: 'Boas-Vindas' },
+    ];
+
+    return (
+      <div className="space-y-2.5">
+        <SearchAndFavBar
+          query={query}
+          onQueryChange={setQuery}
+          onlyFavs={onlyFavs}
+          onToggleFavs={() => setOnlyFavs((v) => !v)}
+          favCount={favorites.templates.length}
+          placeholder={`Buscar ${STUDIO_TEMPLATES.length} modelos (${format})...`}
+        />
+
+        <div className="flex flex-wrap gap-1">
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setTplCat(cat.id)}
+              className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                tplCat === cat.id
+                  ? 'bg-blue-600 text-white'
+                  : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        {filteredTemplates.length === 0 ? (
+          <p className="py-6 text-center text-xs text-studio-muted">
+            Nenhum modelo encontrado para esse filtro.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {filteredTemplates.map((tpl) => {
+              const fav = isFavorite('templates', tpl.id);
+              return (
+                <div
+                  key={tpl.id}
+                  className="group relative overflow-hidden rounded-lg border border-studio-border bg-studio-surface transition-colors hover:border-blue-500"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onCreateFromTemplate(tpl.id)}
+                    className="w-full text-left"
+                  >
+                    <div
+                      className="h-12 w-full"
+                      style={{ background: tpl.previewBgCss }}
+                    />
+                    <div className="p-2.5 pr-8">
+                      <div className="truncate text-xs font-semibold text-studio-text group-hover:text-blue-500">
+                        {tpl.name}
+                      </div>
+                      <div className="mt-0.5 line-clamp-1 text-[11px] text-studio-muted">
+                        {STUDIO_CATEGORY_LABELS[tpl.category]} · {tpl.description}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleFav('templates', tpl.id)}
+                    title={fav ? 'Remover dos favoritos' : 'Favoritar modelo'}
+                    className={`absolute right-2 top-2 rounded bg-black/45 p-1 transition-colors ${
+                      fav ? 'text-amber-400' : 'text-white/70 hover:text-white'
+                    }`}
+                  >
+                    <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // TAB: FUNDOS & PALETAS
+  // ═══════════════════════════════════════════════════════════════════════════
+  if (tab === 'backgrounds') {
+    const subTabs: Array<{ id: BgSubTab; label: string }> = [
+      { id: 'gradients', label: 'Degradês' },
+      { id: 'themes', label: 'Temas' },
+      { id: 'patterns', label: 'Padrões' },
+      { id: 'atmosphere', label: 'Atmosfera' },
+      { id: 'palettes', label: 'Paletas' },
+      { id: 'media', label: 'Mídia' },
+    ];
+
+    const bgCats: Array<{ id: 'all' | StudioBgCategory; label: string }> = [
+      { id: 'all', label: 'Todos' },
+      { id: 'adoracao', label: 'Adoração' },
+      { id: 'conferencia', label: 'Conferência' },
+      { id: 'ouro', label: 'Ouro' },
+      { id: 'solene', label: 'Solene' },
+      { id: 'minimal', label: 'LED' },
+      { id: 'claro', label: 'Claro' },
+      { id: 'natureza', label: 'Natureza' },
+      { id: 'festas', label: 'Festas' },
+    ];
+
+    const activeBg = activeArt?.background;
+    const favBucket =
+      bgSub === 'patterns' ? 'patterns' : bgSub === 'palettes' ? 'palettes' : 'backgrounds';
+
+    return (
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
+          {subTabs.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => {
+                setBgSub(s.id);
+                setOnlyFavs(false);
+              }}
+              className={`rounded px-1.5 py-1 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                bgSub === s.id
+                  ? 'bg-blue-600 text-white'
+                  : 'text-studio-muted hover:text-studio-text'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
+        {!activeArt ? (
+          <p className="py-6 text-center text-xs text-studio-muted">
+            Crie ou selecione uma arte para personalizar o fundo.
+          </p>
+        ) : (
+          <>
+            {bgSub !== 'atmosphere' && bgSub !== 'media' && (
+              <SearchAndFavBar
+                query={query}
+                onQueryChange={setQuery}
+                onlyFavs={onlyFavs}
+                onToggleFavs={() => setOnlyFavs((v) => !v)}
+                favCount={favorites[favBucket].length}
+                placeholder={
+                  bgSub === 'gradients'
+                    ? `Buscar ${STUDIO_GRADIENT_PRESETS.length} degradês e meshes...`
+                    : bgSub === 'themes'
+                      ? `Buscar ${THEME_PRESETS.length} temas 60fps...`
+                      : bgSub === 'patterns'
+                        ? `Buscar ${STUDIO_PATTERNS.length - 1} padrões vetoriais...`
+                        : `Buscar ${STUDIO_COLOR_PALETTES_PRO.length} paletas...`
+                }
+              />
+            )}
+
+            {/* Degradês & Mesh (84 presets) */}
+            {bgSub === 'gradients' && (
+              <>
+                <div className="flex flex-wrap gap-1">
+                  {bgCats.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setBgCat(c.id)}
+                      className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                        bgCat === c.id
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {filteredGradients.map((g) => {
+                    const fav = isFavorite('backgrounds', g.id);
+                    return (
+                      <div
+                        key={g.id}
+                        className="group relative overflow-hidden rounded-md border border-studio-border bg-studio-surface hover:border-blue-500"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateBackground({
+                              kind: g.kind,
+                              gradientColors: g.colors,
+                              meshColors: g.meshColors,
+                              gradientAngle: g.angle,
+                              gradientStyle: g.style,
+                              gradientAnimated: Boolean(g.animated),
+                            })
+                          }
+                          className="w-full text-left"
+                        >
+                          <div
+                            className="h-12 w-full"
+                            style={{ background: buildGradientPreviewCss(g) }}
+                          />
+                          <div className="px-2 py-1.5">
+                            <div className="truncate text-[11px] font-medium text-studio-text">
+                              {g.name}
+                            </div>
+                            <div className="text-[10px] text-studio-muted">
+                              {g.kind === 'mesh' ? 'Mesh 4 cores' : g.style === 'radial' ? 'Radial' : g.style === 'conic' ? 'Cônico' : 'Linear'}
+                              {g.animated ? ' · Animado' : ''}
+                            </div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleFav('backgrounds', g.id)}
+                          className={`absolute right-1 top-1 rounded bg-black/45 p-0.5 ${
+                            fav ? 'text-amber-400' : 'text-white/70 opacity-0 group-hover:opacity-100'
+                          }`}
+                        >
+                          <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {/* Temas 60fps */}
+            {bgSub === 'themes' && (
+              <div className="grid grid-cols-2 gap-1.5">
+                {filteredThemes.map((t) => {
+                  const active = activeBg?.kind === 'theme' && activeBg.themeId === t.id;
+                  const fav = isFavorite('backgrounds', t.id);
+                  return (
+                    <div
+                      key={t.id}
+                      className={`group relative overflow-hidden rounded-md border transition-colors ${
+                        active
+                          ? 'border-blue-500 bg-blue-600/10'
+                          : 'border-studio-border bg-studio-surface hover:border-blue-500/60'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onUpdateBackground({ kind: 'theme', themeId: t.id })}
+                        className="w-full text-left"
+                      >
+                        <div
+                          className="h-11 w-full"
+                          style={{
+                            background: `radial-gradient(circle at 50% 45%, ${t.glowColor}, ${t.midColor} 58%, ${t.baseColor})`,
+                          }}
+                        />
+                        <div className="px-2 py-1.5">
+                          <div className="truncate text-[11px] font-medium text-studio-text">
+                            {t.name}
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleFav('backgrounds', t.id)}
+                        className={`absolute right-1 top-1 rounded bg-black/45 p-0.5 ${
+                          fav ? 'text-amber-400' : 'text-white/70 opacity-0 group-hover:opacity-100'
+                        }`}
+                      >
+                        <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Padrões SVG (36) */}
+            {bgSub === 'patterns' && (
+              <>
+                <div className="flex flex-wrap gap-1">
+                  {(
+                    [
+                      { id: 'all', label: 'Todos' },
+                      { id: 'sacro', label: 'Sacros' },
+                      { id: 'geometrico', label: 'Geométricos' },
+                      { id: 'editorial', label: 'Editorial' },
+                      { id: 'palco', label: 'Palco LED' },
+                    ] as const
+                  ).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setPatCat(c.id)}
+                      className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                        patCat === c.id
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {filteredPatterns.map((p) => {
+                    const active = (activeBg?.patternId ?? 'none') === p.id;
+                    const fav = isFavorite('patterns', p.id);
+                    const preview = buildPatternDataUri(p.id, '#93c5fd');
+                    return (
+                      <div
+                        key={p.id}
+                        className={`group relative overflow-hidden rounded-md border transition-colors ${
+                          active
+                            ? 'border-blue-500 bg-blue-600/10'
+                            : 'border-studio-border bg-studio-surface hover:border-blue-500/60'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateBackground({
+                              patternId: p.id,
+                              patternOpacity:
+                                p.id === 'none'
+                                  ? 0
+                                  : Math.max(0.18, activeBg?.patternOpacity ?? 0.2),
+                              patternColor: activeBg?.patternColor ?? '#ffffff',
+                            })
+                          }
+                          className="w-full text-left"
+                        >
+                          <div
+                            className="h-12 w-full bg-slate-950"
+                            style={
+                              preview
+                                ? {
+                                    backgroundImage: preview.uri,
+                                    backgroundSize: `${Math.round(preview.tileSize * 0.7)}px ${Math.round(preview.tileSize * 0.7)}px`,
+                                  }
+                                : undefined
+                            }
+                          />
+                          <div className="truncate px-2 py-1 text-[11px] font-medium text-studio-text">
+                            {p.name}
+                          </div>
+                        </button>
+                        {p.id !== 'none' && (
+                          <button
+                            type="button"
+                            onClick={() => toggleFav('patterns', p.id)}
+                            className={`absolute right-1 top-1 rounded bg-black/50 p-0.5 ${
+                              fav ? 'text-amber-400' : 'text-white/70 opacity-0 group-hover:opacity-100'
+                            }`}
+                          >
+                            <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {/* Atmosfera (16 partículas/feixes + 10 texturas) */}
+            {bgSub === 'atmosphere' && (
+              <div className="space-y-3">
+                <div>
+                  <div className="mb-1.5 text-[11px] font-semibold text-studio-text">
+                    Luzes & Partículas Animadas (16)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {STUDIO_OVERLAY_EFFECTS.map((ef) => {
+                      const active = (activeBg?.overlayEffect ?? 'none') === ef.id;
+                      return (
+                        <button
+                          key={ef.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateBackground({
+                              overlayEffect: ef.id,
+                              overlayColor: ef.defaultColor,
+                              overlayIntensity:
+                                ef.id === 'none'
+                                  ? 0
+                                  : Math.max(0.55, activeBg?.overlayIntensity ?? 0.65),
+                            })
+                          }
+                          className={`rounded-md border px-2 py-1.5 text-left transition-colors ${
+                            active
+                              ? 'border-blue-500 bg-blue-600/12 text-studio-text'
+                              : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500/60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
+                              style={{ backgroundColor: ef.defaultColor }}
+                            />
+                            <span className="truncate text-[11px] font-medium">{ef.name}</span>
+                          </div>
+                          <div className="mt-0.5 truncate text-[10px] text-studio-muted">
+                            {ef.description}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="border-t border-studio-border pt-3">
+                  <div className="mb-1.5 text-[11px] font-semibold text-studio-text">
+                    Texturas de Superfície (10)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {STUDIO_TEXTURES.map((tx) => {
+                      const active = (activeBg?.textureId ?? 'none') === tx.id;
+                      return (
+                        <button
+                          key={tx.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateBackground({
+                              textureId: tx.id,
+                              textureOpacity:
+                                tx.id === 'none'
+                                  ? 0
+                                  : Math.max(0.28, activeBg?.textureOpacity ?? 0.35),
+                            })
+                          }
+                          className={`rounded-md border px-2 py-1.5 text-left text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'border-blue-500 bg-blue-600/12 text-studio-text'
+                              : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500/60'
+                          }`}
+                        >
+                          {tx.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Paletas (64) */}
+            {bgSub === 'palettes' && (
+              <>
+                <div className="flex flex-wrap gap-1">
+                  {bgCats.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setPalCat(c.id)}
+                      className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                        palCat === c.id
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {filteredPalettes.map((pal) => {
+                    const fav = isFavorite('palettes', pal.id);
+                    return (
+                      <div
+                        key={pal.id}
+                        className="group relative overflow-hidden rounded-md border border-studio-border bg-studio-surface hover:border-blue-500"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onApplyPalette(pal)}
+                          className="w-full text-left"
+                        >
+                          <div className="flex h-7 w-full">
+                            <span className="flex-1" style={{ backgroundColor: pal.gradient[0] }} />
+                            <span className="flex-1" style={{ backgroundColor: pal.gradient[1] }} />
+                            <span className="flex-1" style={{ backgroundColor: pal.gradient[2] }} />
+                            <span className="w-5 shrink-0" style={{ backgroundColor: pal.accent }} />
+                          </div>
+                          <div className="truncate px-2 py-1.5 text-[11px] font-medium text-studio-text">
+                            {pal.name}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleFav('palettes', pal.id)}
+                          className={`absolute right-1 top-1 rounded bg-black/50 p-0.5 ${
+                            fav ? 'text-amber-400' : 'text-white/70 opacity-0 group-hover:opacity-100'
+                          }`}
+                        >
+                          <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {/* Mídia Local */}
+            {bgSub === 'media' && (
+              <div className="space-y-2.5">
+                {onUploadMedia && (
+                  <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-studio-border bg-studio-surface px-3 py-2.5 text-xs font-medium text-studio-body hover:border-blue-500 hover:text-studio-text">
+                    <Upload className="h-3.5 w-3.5" />
+                    Enviar foto ou vídeo do PC
+                    <input
+                      type="file"
+                      accept="image/*,video/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files?.length) void onUploadMedia(e.target.files);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                )}
+                {availableImages.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-studio-muted">
+                    Nenhuma foto ou vídeo enviado ainda. Envie acima para usar como fundo.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {availableImages.map((m) => {
+                      const active = activeBg?.kind === 'media' && activeBg.mediaId === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateBackground({
+                              kind: 'media',
+                              mediaId: m.id,
+                              mediaKind: m.kind,
+                            })
+                          }
+                          className={`flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs ${
+                            active
+                              ? 'border-blue-500 bg-blue-600/12 text-studio-text'
+                              : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500/60'
+                          }`}
+                        >
+                          {m.kind === 'video' ? (
+                            <Film className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+                          ) : (
+                            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+                          )}
+                          <span className="truncate">{m.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // TAB: TEXTO, FONTES & EFEITOS
+  // ═══════════════════════════════════════════════════════════════════════════
+  if (tab === 'text') {
+    const subTabs: Array<{ id: TextSubTab; label: string }> = [
+      { id: 'styles', label: `Efeitos (${STUDIO_TEXT_STYLE_PRESETS.length})` },
+      { id: 'fonts', label: `Fontes (${STUDIO_FONTS.length})` },
+      { id: 'pairings', label: `Combos (${STUDIO_FONT_PAIRINGS.length})` },
+    ];
+
+    const styleCats: Array<{ id: 'all' | StudioTextStyleCategory; label: string }> = [
+      { id: 'all', label: 'Todos' },
+      { id: 'metalicos', label: 'Metálicos' },
+      { id: 'neon', label: 'Neon' },
+      { id: 'degrade', label: 'Degradê' },
+      { id: 'contorno', label: 'Contorno' },
+      { id: '3d-impacto', label: '3D' },
+      { id: 'editorial', label: 'Editorial' },
+    ];
+
+    const fontCats: Array<{ id: 'all' | StudioFontCategory; label: string }> = [
+      { id: 'all', label: 'Todas' },
+      { id: 'display', label: 'Display' },
+      { id: 'sans', label: 'Sans' },
+      { id: 'serif', label: 'Serif' },
+      { id: 'classic', label: 'Sacra' },
+      { id: 'script', label: 'Cursiva' },
+      { id: 'mono', label: 'Mono' },
+    ];
+
+    const selectedTextLike =
+      selectedLayer &&
+      (selectedLayer.kind === 'text' ||
+        selectedLayer.kind === 'badge' ||
+        selectedLayer.kind === 'ticker' ||
+        selectedLayer.kind === 'countdown');
+
+    return (
+      <div className="space-y-2.5">
+        {/* Quick add text actions */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => onAddBlock('text')}
+            className="flex items-center justify-center gap-1 rounded-md border border-studio-border bg-studio-surface py-1.5 text-[11px] font-medium text-studio-text hover:border-blue-500"
+          >
+            <Plus className="h-3 w-3 text-blue-500" />
+            Adicionar Texto
+          </button>
+          <button
+            type="button"
+            onClick={() => onAddBlock('badge')}
+            className="flex items-center justify-center gap-1 rounded-md border border-studio-border bg-studio-surface py-1.5 text-[11px] font-medium text-studio-text hover:border-blue-500"
+          >
+            <Sparkles className="h-3 w-3 text-blue-500" />
+            Adicionar Selo
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
+          {subTabs.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => {
+                setTextSub(s.id);
+                setOnlyFavs(false);
+              }}
+              className={`rounded px-1 py-1 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                textSub === s.id
+                  ? 'bg-blue-600 text-white'
+                  : 'text-studio-muted hover:text-studio-text'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
+        <SearchAndFavBar
+          query={query}
+          onQueryChange={setQuery}
+          onlyFavs={onlyFavs}
+          onToggleFavs={() => setOnlyFavs((v) => !v)}
+          favCount={textSub === 'fonts' ? favorites.fonts.length : favorites.textStyles.length}
+          showFavToggle={textSub !== 'pairings'}
+          placeholder={
+            textSub === 'styles'
+              ? 'Buscar ouro, neon, contorno, 3D...'
+              : textSub === 'fonts'
+                ? 'Buscar fonte (Bebas, Cinzel, Playfair...)'
+                : 'Buscar combinação de fontes...'
+          }
+        />
+
+        {textSub === 'styles' && (
+          <>
+            <p className="text-[10px] text-studio-muted">
+              {selectedTextLike
+                ? `Clique para aplicar em "${selectedLayer.name}".`
+                : 'Clique para criar um novo texto já estilizado no palco.'}
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {styleCats.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setTextStyleCat(c.id)}
+                  className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                    textStyleCat === c.id
+                      ? 'bg-blue-600 text-white'
+                      : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {filteredTextStyles.map((ts) => {
+                const fav = isFavorite('textStyles', ts.id);
+                const st = ts.style;
+                const hasGrad = Boolean(st.textGradient && st.textGradient.length >= 2);
+                const gradCss = hasGrad
+                  ? `linear-gradient(${st.textGradientAngle ?? 180}deg, ${st.textGradient!.filter(Boolean).join(', ')})`
+                  : undefined;
+                const strokePx = st.textStrokeWidth ? Math.min(2, st.textStrokeWidth * 0.55) : 0;
+                const glowShadow =
+                  st.textGlowSize && st.textGlowSize > 0
+                    ? `0 0 ${Math.min(14, st.textGlowSize * 0.6)}px ${st.textGlowColor ?? st.color ?? '#60a5fa'}`
+                    : st.textShadowStyle === '3d'
+                      ? '1px 1px 0 rgba(0,0,0,0.8), 2px 2px 0 rgba(0,0,0,0.65), 3px 3px 0 rgba(0,0,0,0.5)'
+                      : st.textShadowStyle === 'hard'
+                        ? '2px 2px 0 rgba(0,0,0,0.9)'
+                        : undefined;
+                const hasHighlight = Boolean(st.textHighlightOpacity && st.textHighlightOpacity > 0);
+                return (
+                  <div
+                    key={ts.id}
+                    className="group relative overflow-hidden rounded-md border border-studio-border bg-studio-surface hover:border-blue-500"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onApplyTextStyle(ts)}
+                      className="w-full text-left"
+                    >
+                      <div className="flex h-12 items-center justify-center bg-slate-950 px-2">
+                        <span
+                          className="max-w-full truncate text-sm leading-none"
+                          style={{
+                            fontFamily: resolveStudioFontCss(st.fontFamily),
+                            fontWeight: st.fontWeight ?? 700,
+                            fontStyle: st.italic ? 'italic' : 'normal',
+                            textTransform: st.uppercase ? 'uppercase' : 'none',
+                            letterSpacing: st.letterSpacingEm ? `${Math.min(0.14, st.letterSpacingEm)}em` : undefined,
+                            color: hasGrad ? 'transparent' : (st.color ?? '#ffffff'),
+                            backgroundImage: gradCss,
+                            WebkitBackgroundClip: hasGrad ? 'text' : undefined,
+                            backgroundClip: hasGrad ? 'text' : undefined,
+                            WebkitTextStroke:
+                              strokePx > 0
+                                ? `${strokePx}px ${st.textStrokeColor ?? '#ffffff'}`
+                                : undefined,
+                            textShadow: glowShadow,
+                            backgroundColor: hasHighlight
+                              ? st.textHighlightColor ?? '#f59e0b'
+                              : undefined,
+                            padding: hasHighlight ? '2px 6px' : undefined,
+                            borderRadius: hasHighlight ? '3px' : undefined,
+                          }}
+                        >
+                          {ts.sample}
+                        </span>
+                      </div>
+                      <div className="truncate px-2 py-1 text-[10px] font-medium text-studio-text">
+                        {ts.name}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleFav('textStyles', ts.id)}
+                      className={`absolute right-1 top-1 rounded bg-black/55 p-0.5 ${
+                        fav ? 'text-amber-400' : 'text-white/70 opacity-0 group-hover:opacity-100'
+                      }`}
+                    >
+                      <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {textSub === 'fonts' && (
+          <>
+            <div className="flex flex-wrap gap-1">
+              {fontCats.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setFontCat(c.id)}
+                  className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                    fontCat === c.id
+                      ? 'bg-blue-600 text-white'
+                      : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1">
+              {filteredFonts.map((f) => {
+                const active = selectedLayer?.style.fontFamily === f.id;
+                const fav = isFavorite('fonts', f.id);
+                return (
+                  <div
+                    key={f.id}
+                    className={`flex items-center justify-between rounded-md border px-2.5 py-1.5 transition-colors ${
+                      active
+                        ? 'border-blue-500 bg-blue-600/12'
+                        : 'border-studio-border bg-studio-surface hover:border-blue-500/60'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onApplyFont(f.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div
+                        className="truncate text-sm text-studio-text"
+                        style={{ fontFamily: f.cssFamily }}
+                      >
+                        {f.label}
+                      </div>
+                      <div className="text-[10px] text-studio-muted">
+                        {STUDIO_FONT_CATEGORY_LABELS[f.category]}
+                        {f.bundled ? ' · Embutida' : ' · Sistema'}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleFav('fonts', f.id)}
+                      className={`ml-1 shrink-0 p-1 ${
+                        fav ? 'text-amber-400' : 'text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {textSub === 'pairings' && (
+          <div className="space-y-1.5">
+            <p className="text-[10px] text-studio-muted">
+              Aplica título, subtítulo e selo em harmonia com 1 clique.
+            </p>
+            {filteredPairings.map((fp) => (
+              <button
+                key={fp.id}
+                type="button"
+                onClick={() => onApplyFontPairing(fp)}
+                className="w-full rounded-md border border-studio-border bg-studio-surface px-2.5 py-2 text-left transition-colors hover:border-blue-500"
+              >
+                <div
+                  className="truncate text-sm font-bold text-studio-text"
+                  style={{ fontFamily: resolveStudioFontCss(fp.headline) }}
+                >
+                  {fp.name}
+                </div>
+                <div
+                  className="mt-0.5 truncate text-[11px] text-studio-muted"
+                  style={{ fontFamily: resolveStudioFontCss(fp.subtitle) }}
+                >
+                  {fp.mood}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // TAB: ELEMENTOS (11 Blocos Ao Vivo + 128 Vetores SVG 4K Offline)
+  // ═══════════════════════════════════════════════════════════════════════════
+  const elemSubTabs: Array<{ id: ElemSubTab; label: string }> = [
+    { id: 'live', label: 'Ao Vivo' },
+    { id: 'cristaos', label: 'Cristãos' },
+    { id: 'molduras', label: 'Molduras' },
+    { id: 'divisores', label: 'Divisores' },
+    { id: 'formas', label: 'Formas' },
+  ];
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap gap-1">
+        {elemSubTabs.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => {
+              setElemSub(s.id);
+              setOnlyFavs(false);
+            }}
+            className={`rounded px-2 py-1 text-[10px] font-medium whitespace-nowrap transition-colors ${
+              elemSub === s.id
+                ? 'bg-blue-600 text-white'
+                : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+            }`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {elemSub === 'live' ? (
+        <div className="grid grid-cols-2 gap-1.5">
+          {LIVE_BLOCKS.map(({ kind, label, icon: Icon }) => (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => onAddBlock(kind)}
+              className="flex flex-col items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-2 py-3 text-xs font-medium text-studio-body transition-colors hover:border-blue-500 hover:text-studio-text"
+            >
+              <Icon className="h-4 w-4 text-blue-500" />
+              <span className="truncate">{label}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <>
+          <SearchAndFavBar
+            query={query}
+            onQueryChange={setQuery}
+            onlyFavs={onlyFavs}
+            onToggleFavs={() => setOnlyFavs((v) => !v)}
+            favCount={favorites.graphics.length}
+            placeholder="Buscar cruz, moldura, divisor, selo..."
+          />
+
+          {filteredGraphics.length === 0 ? (
+            <p className="py-6 text-center text-xs text-studio-muted">
+              Nenhum vetor encontrado para esse filtro.
+            </p>
+          ) : (
+            <div className="grid grid-cols-3 gap-1.5">
+              {filteredGraphics.map((item) => {
+                const fav = isFavorite('graphics', item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className="group relative flex flex-col overflow-hidden rounded-md border border-studio-border bg-studio-surface hover:border-blue-500"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onAddGraphic(item.id)}
+                      title={item.name}
+                      className="flex flex-col items-center p-2 text-center"
+                    >
+                      <div className="flex h-11 w-full items-center justify-center text-studio-text group-hover:text-blue-500">
+                        <svg
+                          viewBox={item.viewBox}
+                          className="max-h-10 max-w-full"
+                          preserveAspectRatio="xMidYMid meet"
+                          dangerouslySetInnerHTML={{ __html: item.svg }}
+                        />
+                      </div>
+                      <span className="mt-1 w-full truncate text-[9px] text-studio-muted">
+                        {item.name}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleFav('graphics', item.id)}
+                      className={`absolute right-0.5 top-0.5 rounded p-0.5 ${
+                        fav
+                          ? 'text-amber-400'
+                          : 'text-studio-muted opacity-0 group-hover:opacity-100'
+                      }`}
+                    >
+                      <Star className={`h-2.5 w-2.5 ${fav ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

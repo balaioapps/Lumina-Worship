@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import type { DmxCustomColorPad, DmxRgbwValues } from '../../types/worship';
+import type { DmxCustomColorPad } from '../../types/worship';
 
 export interface DmxPaletteItem {
   label: string;

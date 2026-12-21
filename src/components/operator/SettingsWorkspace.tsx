@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Blocks,
   BookOpen,
   Check,
   Church,
@@ -13,13 +14,16 @@ import {
   FolderArchive,
   HardDrive,
   Image as ImageIcon,
+  Instagram,
   Keyboard,
   Lightbulb,
   Music,
   Palette,
+  Power,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Star,
   Upload,
   Users,
@@ -28,6 +32,12 @@ import {
 } from 'lucide-react';
 import type { UiPreferences } from '../../hooks/useUiPreferences';
 import type { BasicModeConfig } from '../../lib/basicModeConfig';
+import type {
+  ModuleStartupMode,
+  OptionalModuleId,
+  OptionalModulesEnabled,
+  OptionalModulesPrefs,
+} from '../../lib/modulePrefs';
 import type { DesktopUpdateState } from '../../types/desktop';
 import type { EmetAuthorizedDevice, EmetPairRequest } from '../../types/worship';
 import { BasicModeSettingsPanel } from './BasicModeSettingsPanel';
@@ -108,6 +118,13 @@ interface SettingsWorkspaceProps {
   onOpenRemoteModal: () => void;
   desktopUpdateState: DesktopUpdateState | null;
   onDesktopUpdateState: (state: DesktopUpdateState) => void;
+  modulesEnabled: OptionalModulesEnabled;
+  modulesPrefs: OptionalModulesPrefs;
+  onToggleModuleEnabled: (id: OptionalModuleId, enabled: boolean) => void;
+  onChangeModuleStartupMode: (id: OptionalModuleId, mode: ModuleStartupMode) => void;
+  onOpenModuleTab?: (id: OptionalModuleId) => void;
+  canOpenModuleTab?: Partial<Record<OptionalModuleId, boolean>>;
+  studioCounts?: { arts: number; playlists: number };
   initialSection?: SettingsSection;
 }
 
@@ -115,6 +132,7 @@ export type SettingsSection =
   | 'church'
   | 'appearance'
   | 'basic-mode'
+  | 'modules'
   | 'emet'
   | 'shortcuts'
   | 'remote'
@@ -195,6 +213,13 @@ export function SettingsWorkspace({
   onOpenRemoteModal,
   desktopUpdateState,
   onDesktopUpdateState,
+  modulesEnabled,
+  modulesPrefs,
+  onToggleModuleEnabled,
+  onChangeModuleStartupMode,
+  onOpenModuleTab,
+  canOpenModuleTab,
+  studioCounts = { arts: 0, playlists: 0 },
   initialSection = 'backup',
 }: SettingsWorkspaceProps) {
   const [section, setSection] = useState<SettingsSection>(initialSection);
@@ -702,6 +727,7 @@ export function SettingsWorkspace({
         { id: 'church', label: 'Geral e igreja', icon: Church },
         { id: 'appearance', label: 'Aparência', icon: Palette },
         { id: 'basic-mode', label: 'Modo Básico', icon: SlidersHorizontal },
+        { id: 'modules', label: 'Módulos', icon: Blocks },
       ],
     },
     {
@@ -1395,7 +1421,207 @@ export function SettingsWorkspace({
               onChange={onUpdateBasicModeConfig}
               onSwitchToBasicMode={onSwitchToBasicMode}
               onSwitchToAdvancedMode={onSwitchToAdvancedMode}
+              modulesEnabled={modulesEnabled}
             />
+          )}
+
+          {section === 'modules' && (
+            <>
+              <div className="border-b border-studio-border pb-4">
+                <h1 className="text-lg font-semibold text-studio-text">Módulos opcionais</h1>
+                <p className="mt-1 text-xs text-studio-muted">
+                  Ligue ou desligue recursos independentes para deixar o Lumina mais leve e manter a interface focada no que sua igreja utiliza.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                {(
+                  [
+                    {
+                      id: 'dmx' as OptionalModuleId,
+                      title: 'Iluminação DMX',
+                      openLabel: 'Abrir DMX',
+                      icon: Lightbulb,
+                      accentClass:
+                        'border-blue-500/40 bg-blue-600/12 text-blue-600 dark:text-blue-400',
+                      activeDescription:
+                        'Console DMX, cenas rápidas no monitor, vínculos nas músicas e controle pelo celular estão ativos.',
+                      inactiveDescription:
+                        'Módulo totalmente parado em segundo plano. A aba DMX, os botões no monitor, os vínculos nas músicas e a aba no celular ficam ocultos até você ativar novamente.',
+                      footerNote: `Seus ${snapshot.dmxConfig.zones.length} refletores, ${snapshot.dmxConfig.scenes.length} cenas e ${snapshot.dmxConfig.chases.length} efeitos salvos ficam sempre preservados — nada é apagado ao desligar.`,
+                    },
+                    {
+                      id: 'instagramLive' as OptionalModuleId,
+                      title: 'Live Instagram (9:16)',
+                      openLabel: 'Abrir Live IG',
+                      icon: Instagram,
+                      accentClass:
+                        'border-pink-500/40 bg-pink-600/12 text-pink-600 dark:text-pink-400',
+                      activeDescription:
+                        'Estúdio vertical 9:16, captura de câmera/áudio, transmissão RTMPS e retorno no celular estão ativos.',
+                      inactiveDescription:
+                        'Módulo totalmente parado em segundo plano (sem prévia de câmera, áudio ou WebRTC). A aba Live Instagram, o atalho no topo e a aba no celular ficam ocultos até você ativar.',
+                      footerNote:
+                        'Sua chave de transmissão, preferências de áudio, atraso (lip-sync) e sobreposições continuam salvos — nada é perdido ao desligar.',
+                    },
+                    {
+                      id: 'studio' as OptionalModuleId,
+                      title: 'Estúdio de Artes',
+                      openLabel: 'Abrir Estúdio',
+                      icon: Sparkles,
+                      accentClass:
+                        'border-violet-500/40 bg-violet-600/12 text-violet-600 dark:text-violet-400',
+                      activeDescription:
+                        'Editor de avisos e cartazes animados, loops em sequência e telas disponibilizadas em Mídia & PIX estão ativos.',
+                      inactiveDescription:
+                        'Módulo parado em segundo plano. A aba Estúdio, os loops automáticos e os painéis de artes do Estúdio em Mídia & PIX e Live IG ficam ocultos até você ativar.',
+                      footerNote: `Suas ${studioCounts.arts} artes e ${studioCounts.playlists} sequências em loop salvas continuam preservadas — tudo volta intacto ao ativar novamente.`,
+                    },
+                  ] as const
+                ).map((mod) => {
+                  const enabled = modulesEnabled[mod.id];
+                  const pref = modulesPrefs[mod.id];
+                  const Icon = mod.icon;
+                  const canOpen = Boolean(enabled && onOpenModuleTab && canOpenModuleTab?.[mod.id] !== false);
+                  return (
+                    <section
+                      key={mod.id}
+                      className="rounded-xl border border-studio-border bg-studio-surface p-5 space-y-5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          <div
+                            className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                              enabled
+                                ? mod.accentClass
+                                : 'border-studio-border bg-studio-bg text-studio-muted'
+                            }`}
+                          >
+                            <Icon className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h2 className="text-sm font-semibold text-studio-text">
+                                {mod.title}
+                              </h2>
+                              <span
+                                className={`text-[11px] font-semibold ${
+                                  enabled
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-studio-muted'
+                                }`}
+                              >
+                                {enabled ? '· Ativado' : '· Desligado'}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs leading-relaxed text-studio-muted">
+                              {enabled ? mod.activeDescription : mod.inactiveDescription}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {canOpen && onOpenModuleTab && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenModuleTab(mod.id)}
+                              className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-bg px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated hover:text-studio-text"
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                              {mod.openLabel}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onToggleModuleEnabled(mod.id, !enabled)}
+                            className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-xs font-semibold transition-colors ${
+                              enabled
+                                ? 'border border-studio-border bg-studio-bg text-studio-text hover:border-rose-500/50 hover:bg-rose-600/10 hover:text-rose-600 dark:hover:text-rose-300'
+                                : 'bg-blue-600 text-white hover:bg-blue-500'
+                            }`}
+                          >
+                            <Power className="h-3.5 w-3.5" />
+                            {enabled ? 'Desligar módulo' : 'Ativar módulo'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-studio-border-subtle pt-4 space-y-3">
+                        <div>
+                          <h3 className="text-xs font-semibold text-studio-text">
+                            Comportamento ao abrir o Lumina
+                          </h3>
+                          <p className="mt-0.5 text-[11px] text-studio-muted">
+                            Escolha se este módulo deve iniciar automaticamente ou apenas quando você ativar manualmente.
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          {(
+                            [
+                              {
+                                id: 'remember' as ModuleStartupMode,
+                                title: 'Lembrar última escolha',
+                                description:
+                                  'Mantém ligado ou desligado conforme ficou na última vez em que o programa foi fechado.',
+                              },
+                              {
+                                id: 'always-on' as ModuleStartupMode,
+                                title: 'Sempre iniciar ativado',
+                                description:
+                                  'Carrega este módulo automaticamente toda vez que o Lumina for aberto.',
+                              },
+                              {
+                                id: 'manual' as ModuleStartupMode,
+                                title: 'Sempre iniciar desligado',
+                                description:
+                                  'Abre sempre desligado para máxima leveza e só entra em operação quando você ativar aqui.',
+                              },
+                            ] as const
+                          ).map((option) => {
+                            const selected = pref.startupMode === option.id;
+                            return (
+                              <button
+                                key={option.id}
+                                type="button"
+                                onClick={() => onChangeModuleStartupMode(mod.id, option.id)}
+                                className={`flex flex-col items-start rounded-xl border p-3 text-left transition-colors ${
+                                  selected
+                                    ? 'border-blue-500/70 bg-blue-600/10'
+                                    : 'border-studio-border bg-studio-bg hover:bg-studio-elevated'
+                                }`}
+                              >
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <span
+                                    className={`text-xs font-semibold ${
+                                      selected
+                                        ? 'text-blue-700 dark:text-blue-300'
+                                        : 'text-studio-text'
+                                    }`}
+                                  >
+                                    {option.title}
+                                  </span>
+                                  {selected && (
+                                    <Check className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                                  )}
+                                </div>
+                                <p className="mt-1 text-[11px] leading-relaxed text-studio-muted">
+                                  {option.description}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="border-t border-studio-border-subtle pt-3 text-[11px] text-studio-muted">
+                        {mod.footerNote}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            </>
           )}
 
           {section === 'church' && (

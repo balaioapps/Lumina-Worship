@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Monitor,
   MonitorOff,
+  QrCode,
   Radio,
 } from 'lucide-react';
 import type { DesktopDisplay, DesktopOutputStatus } from '../../types/desktop';
@@ -16,6 +17,8 @@ interface DesktopOutputsControlProps {
   showStageOutput?: boolean;
   showUpdates?: boolean;
   collapsed?: boolean;
+  onOpenStageQr?: () => void;
+  connectedStageScreens?: number;
 }
 
 export function DesktopOutputsControl({
@@ -24,6 +27,8 @@ export function DesktopOutputsControl({
   isBasicMode = false,
   showStageOutput,
   collapsed = false,
+  onOpenStageQr,
+  connectedStageScreens = 0,
 }: DesktopOutputsControlProps) {
   const canShowStage = showStageOutput ?? !isBasicMode;
   const desktop = typeof window !== 'undefined' ? window.luminaDesktop : undefined;
@@ -110,23 +115,40 @@ export function DesktopOutputsControl({
           </button>
 
           {canShowStage && (
-            <button
-              type="button"
-              onClick={() =>
-                void (status.stageOpen
-                  ? desktop.closeOutput('stage')
-                  : desktop.openOutput('stage', selectedStageId)
-                ).then(setStatus)
-              }
-              title={status.stageOpen ? 'Fechar Retorno Palco' : 'Abrir Retorno de Palco'}
-              className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
-                status.stageOpen
-                  ? 'border-amber-500/60 bg-amber-600/20 text-amber-900 dark:text-amber-200 hover:bg-amber-600/30'
-                  : 'border-studio-border bg-studio-surface text-amber-400 hover:bg-studio-elevated'
-              }`}
-            >
-              <Radio className="h-4 w-4" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  void (status.stageOpen
+                    ? desktop.closeOutput('stage')
+                    : desktop.openOutput('stage', selectedStageId)
+                  ).then(setStatus)
+                }
+                title={status.stageOpen ? 'Fechar Retorno Palco' : 'Abrir Retorno de Palco'}
+                className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
+                  status.stageOpen
+                    ? 'border-amber-500/60 bg-amber-600/20 text-amber-900 dark:text-amber-200 hover:bg-amber-600/30'
+                    : 'border-studio-border bg-studio-surface text-amber-400 hover:bg-studio-elevated'
+                }`}
+              >
+                <Radio className="h-4 w-4" />
+              </button>
+              {onOpenStageQr && (
+                <button
+                  type="button"
+                  onClick={onOpenStageQr}
+                  title="QR Code Único — Telas de Palco (Músicos / Púlpito)"
+                  className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-blue-400 transition-colors hover:bg-studio-elevated"
+                >
+                  <QrCode className="h-4 w-4" />
+                  {connectedStageScreens > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[10px] font-bold text-slate-950 tabular-nums">
+                      {connectedStageScreens}
+                    </span>
+                  )}
+                </button>
+              )}
+            </>
           )}
         </div>
       );
@@ -215,6 +237,24 @@ export function DesktopOutputsControl({
                 <Radio className="h-3.5 w-3.5 text-amber-400" />
                 {status.stageOpen ? 'Fechar Palco' : 'Abrir Retorno Palco'}
               </button>
+
+              {onOpenStageQr && (
+                <button
+                  type="button"
+                  onClick={onOpenStageQr}
+                  className="flex h-9 w-full items-center justify-between rounded-lg border border-blue-500/35 bg-blue-500/10 px-3 text-xs font-medium text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-500/18 whitespace-nowrap"
+                >
+                  <span className="flex items-center gap-2">
+                    <QrCode className="h-3.5 w-3.5" />
+                    QR Telas de Palco
+                  </span>
+                  {connectedStageScreens > 0 && (
+                    <span className="font-mono text-[11px] font-bold text-emerald-500 tabular-nums">
+                      {connectedStageScreens} on
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
           )}
 
@@ -236,15 +276,32 @@ export function DesktopOutputsControl({
           <Monitor className="h-4 w-4" />
         </a>
         {canShowStage && (
-          <a
-            href={stageUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Abrir Retorno de Palco em nova aba"
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-amber-400 transition-colors hover:bg-studio-elevated"
-          >
-            <Radio className="h-4 w-4" />
-          </a>
+          <>
+            <a
+              href={stageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Abrir Retorno de Palco em nova aba"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-amber-400 transition-colors hover:bg-studio-elevated"
+            >
+              <Radio className="h-4 w-4" />
+            </a>
+            {onOpenStageQr && (
+              <button
+                type="button"
+                onClick={onOpenStageQr}
+                title="QR Code Único — Telas de Palco (Músicos / Púlpito)"
+                className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-blue-400 transition-colors hover:bg-studio-elevated"
+              >
+                <QrCode className="h-4 w-4" />
+                {connectedStageScreens > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[10px] font-bold text-slate-950 tabular-nums">
+                    {connectedStageScreens}
+                  </span>
+                )}
+              </button>
+            )}
+          </>
         )}
       </div>
     );
@@ -282,31 +339,51 @@ export function DesktopOutputsControl({
       </div>
 
       {canShowStage && (
-        <div className="flex items-center gap-1.5">
-          <a
-            href={stageUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex h-9 flex-1 items-center justify-between rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated whitespace-nowrap"
-          >
-            <span className="flex items-center gap-2">
-              <Radio className="h-3.5 w-3.5 text-amber-400" />
-              Retorno Palco
-            </span>
-            <ExternalLink className="h-3 w-3 opacity-70" />
-          </a>
-          <button
-            type="button"
-            onClick={() => void copyScreenUrl('stage')}
-            title="Copiar link do retorno de palco"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text"
-          >
-            {copiedLink === 'stage' ? (
-              <Check className="h-3.5 w-3.5 text-blue-400" />
-            ) : (
-              <Copy className="h-3.5 w-3.5" />
-            )}
-          </button>
+        <div className="space-y-2">
+          <div className="flex items-center gap-1.5">
+            <a
+              href={stageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-9 flex-1 items-center justify-between rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated whitespace-nowrap"
+            >
+              <span className="flex items-center gap-2">
+                <Radio className="h-3.5 w-3.5 text-amber-400" />
+                Retorno Palco
+              </span>
+              <ExternalLink className="h-3 w-3 opacity-70" />
+            </a>
+            <button
+              type="button"
+              onClick={() => void copyScreenUrl('stage')}
+              title="Copiar link do retorno de palco"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text"
+            >
+              {copiedLink === 'stage' ? (
+                <Check className="h-3.5 w-3.5 text-blue-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+
+          {onOpenStageQr && (
+            <button
+              type="button"
+              onClick={onOpenStageQr}
+              className="flex h-9 w-full items-center justify-between rounded-lg border border-blue-500/35 bg-blue-500/10 px-3 text-xs font-medium text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-500/18 whitespace-nowrap"
+            >
+              <span className="flex items-center gap-2">
+                <QrCode className="h-3.5 w-3.5" />
+                QR Telas de Palco
+              </span>
+              {connectedStageScreens > 0 && (
+                <span className="font-mono text-[11px] font-bold text-emerald-500 tabular-nums">
+                  {connectedStageScreens} on
+                </span>
+              )}
+            </button>
+          )}
         </div>
       )}
 

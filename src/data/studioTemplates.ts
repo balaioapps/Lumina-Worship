@@ -6,6 +6,8 @@ import type {
   StudioLayer,
   StudioLayerAnim,
 } from '../types/studio';
+import { getStudioGraphicById } from './studioGraphics';
+import { STUDIO_TEMPLATES_EXTRA } from './studioTemplatesExtra';
 
 export interface StudioTemplateDef {
   id: string;
@@ -1462,6 +1464,7 @@ export const STUDIO_TEMPLATES: StudioTemplateDef[] = [
       );
     },
   },
+  ...STUDIO_TEMPLATES_EXTRA,
 ];
 
 export function createArtFromTemplate(
@@ -1648,6 +1651,8 @@ export function createDefaultLayer(
         },
         anim: makeAnim('fade', 0, 'none'),
       };
+    case 'graphic':
+      return createGraphicLayer('chr-cruz-gloria', format, zIndex);
     case 'image':
       return {
         id: makeId('ly'),
@@ -1868,3 +1873,39 @@ export function createDefaultLayer(
       };
   }
 }
+
+export function createGraphicLayer(
+  graphicId: string,
+  format: StudioFormat,
+  zIndex: number,
+  accentColor = '#fbbf24'
+): StudioLayer {
+  const v = format === '9:16';
+  const item = getStudioGraphicById(graphicId);
+  const baseW = item ? item.defaultW : 18;
+  const baseH = item ? item.defaultH : 22;
+  const width = v ? Math.min(92, Math.round(baseW * 1.35)) : baseW;
+  const height = v ? Math.min(82, Math.round(baseH * 0.78)) : baseH;
+  return {
+    id: makeId('ly'),
+    name: item?.name ?? 'Elemento vetorial',
+    kind: 'graphic',
+    graphicId,
+    x: Math.max(4, Math.round((100 - width) / 2)),
+    y: Math.max(6, Math.round((100 - height) / 2)),
+    width,
+    height,
+    rotation: 0,
+    opacity: item?.category === 'molduras' ? 0.55 : 0.95,
+    zIndex,
+    visible: true,
+    locked: false,
+    style: {
+      color: accentColor,
+      graphicFillMode: 'solid',
+      graphicGradient: [accentColor, '#ffffff'],
+    },
+    anim: makeAnim('zoom', 60, 'none'),
+  };
+}
+

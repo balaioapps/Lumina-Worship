@@ -100,6 +100,29 @@ class MidiEngine {
     this.notifyState();
   }
 
+  public suspend() {
+    this.currentConfig = null;
+    this.state.learningKey = null;
+    this.learningCallback = null;
+    if (this.midiAccess) {
+      try {
+        this.midiAccess.onstatechange = null;
+        if (this.midiAccess.inputs && typeof this.midiAccess.inputs.values === 'function') {
+          for (const input of this.midiAccess.inputs.values()) {
+            input.onmidimessage = null;
+          }
+        }
+      } catch {
+        // ignore cleanup errors
+      }
+      this.midiAccess = null;
+    }
+    this.state.permissionGranted = false;
+    this.state.devices = [];
+    this.state.lastMessage = null;
+    this.notifyState();
+  }
+
   private updateDevicesList() {
     if (!this.midiAccess || !this.midiAccess.inputs) return;
     const devices: MidiDeviceItem[] = [];

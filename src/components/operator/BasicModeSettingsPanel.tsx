@@ -12,6 +12,7 @@ import {
   type BasicModeShortcutsConfig,
   type BasicModeTabsConfig,
 } from '../../lib/basicModeConfig';
+import type { OptionalModulesEnabled } from '../../lib/modulePrefs';
 
 interface BasicModeSettingsPanelProps {
   config: BasicModeConfig;
@@ -19,6 +20,7 @@ interface BasicModeSettingsPanelProps {
   onChange: (next: BasicModeConfig) => void;
   onSwitchToBasicMode: () => void;
   onSwitchToAdvancedMode?: () => void;
+  modulesEnabled?: OptionalModulesEnabled;
 }
 
 interface ToggleOption<K extends string> {
@@ -298,9 +300,30 @@ export function BasicModeSettingsPanel({
   onChange,
   onSwitchToBasicMode,
   onSwitchToAdvancedMode,
+  modulesEnabled = { dmx: true, instagramLive: true, studio: true },
 }: BasicModeSettingsPanelProps) {
   const activePresetId = detectBasicModePresetId(config);
   const counts = countBasicModeEnabled(config);
+  const visibleTabOptions = TAB_OPTIONS.filter((opt) => {
+    if (opt.key === 'dmx' && !modulesEnabled.dmx) return false;
+    if (opt.key === 'instagramLive' && !modulesEnabled.instagramLive) return false;
+    if (opt.key === 'studio' && !modulesEnabled.studio) return false;
+    return true;
+  });
+  const visibleChromeOptions = CHROME_OPTIONS.filter((opt) => {
+    if (opt.key === 'camera' && !modulesEnabled.instagramLive) return false;
+    return true;
+  });
+  const visibleDirectorOptions = modulesEnabled.dmx
+    ? DIRECTOR_OPTIONS
+    : DIRECTOR_OPTIONS.filter((opt) => opt.key !== 'dmxControls' && opt.key !== 'dmxAutomation');
+  const visibleTabEnabledCount = visibleTabOptions.filter((opt) => config.tabs[opt.key]).length;
+  const visibleChromeEnabledCount = visibleChromeOptions.filter(
+    (opt) => config.chrome[opt.key]
+  ).length;
+  const visibleDirectorEnabledCount = visibleDirectorOptions.filter(
+    (opt) => config.director[opt.key]
+  ).length;
   const isDefault = activePresetId === 'essential';
   const noCoreTabsEnabled = !config.tabs.songs && !config.tabs.bible;
 
@@ -461,8 +484,8 @@ export function BasicModeSettingsPanel({
             </p>
           </div>
           <GroupQuickActions
-            enabled={counts.tabs.enabled}
-            total={counts.tabs.total}
+            enabled={visibleTabEnabledCount}
+            total={visibleTabOptions.length}
             onEnableAll={() => setGroupAll('tabs', true)}
             onDisableAll={() => setGroupAll('tabs', false)}
           />
@@ -475,7 +498,7 @@ export function BasicModeSettingsPanel({
         )}
 
         <div className="divide-y divide-studio-border-subtle rounded-xl border border-studio-border bg-studio-surface">
-          {TAB_OPTIONS.map((opt) => (
+          {visibleTabOptions.map((opt) => (
             <label
               key={opt.key}
               className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-studio-hover"
@@ -519,15 +542,15 @@ export function BasicModeSettingsPanel({
             </p>
           </div>
           <GroupQuickActions
-            enabled={counts.chrome.enabled}
-            total={counts.chrome.total}
+            enabled={visibleChromeEnabledCount}
+            total={visibleChromeOptions.length}
             onEnableAll={() => setGroupAll('chrome', true)}
             onDisableAll={() => setGroupAll('chrome', false)}
           />
         </div>
 
         <div className="divide-y divide-studio-border-subtle rounded-xl border border-studio-border bg-studio-surface">
-          {CHROME_OPTIONS.map((opt) => (
+          {visibleChromeOptions.map((opt) => (
             <label
               key={opt.key}
               className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-studio-hover"
@@ -649,15 +672,15 @@ export function BasicModeSettingsPanel({
             </p>
           </div>
           <GroupQuickActions
-            enabled={counts.director.enabled}
-            total={counts.director.total}
+            enabled={visibleDirectorEnabledCount}
+            total={visibleDirectorOptions.length}
             onEnableAll={() => setGroupAll('director', true)}
             onDisableAll={() => setGroupAll('director', false)}
           />
         </div>
 
         <div className="divide-y divide-studio-border-subtle rounded-xl border border-studio-border bg-studio-surface">
-          {DIRECTOR_OPTIONS.map((opt) => (
+          {visibleDirectorOptions.map((opt) => (
             <label
               key={opt.key}
               className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-studio-hover"

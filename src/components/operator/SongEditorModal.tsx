@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Minus, Plus, Save, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Loader2, Minus, Music2, Plus, Save, Search, X } from 'lucide-react';
 import {
   extractMusicMetadataFromRaw,
   inferSongSlideDensity,
@@ -55,6 +55,36 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
   const [splitLongLines, setSplitLongLines] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Online Chord Search state (strictly proxied via /api/chords/*)
+  const [chordPanelOpen, setChordPanelOpen] = useState(false);
+  const [chordQuery, setChordQuery] = useState(() =>
+    [initialSong?.title, initialSong?.artist].filter(Boolean).join(' ').trim()
+  );
+  const [chordSearching, setChordSearching] = useState(false);
+  const [chordFetchingPath, setChordFetchingPath] = useState<string | null>(null);
+  const [chordError, setChordError] = useState<string | null>(null);
+  const [chordSuccessMsg, setChordSuccessMsg] = useState<string | null>(null);
+  const [chordResults, setChordResults] = useState<
+    Array<{ id: string; title: string; artist: string; path: string }>
+  >([]);
+  const [fetchedChord, setFetchedChord] = useState<{
+    title: string;
+    artist: string;
+    musicalKey: string;
+    chordSheet: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const parsedSlides = useMemo(
     () =>
       parseRawLyricsToSlides(rawLyrics, {
@@ -92,6 +122,166 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
       setMusicalKey((prev) => transposeMusicalKey(prev, semitones));
     }
     setRawLyrics((prev) => transposeRawLyricsChords(prev, semitones));
+  };
+
+  const handleSearchChordsOnline = async () => {
+    const q = (chordQuery || `${title} ${artist}`).trim();
+    if (q.length < 2) {
+      setChordError('Digite o nome da música ou artista para buscar a cifra.');
+      return;
+    }
+    setChordQuery(q);
+    setChordSearching(true);
+    setChordError(null);
+    setChordSuccessMsg(null);
+    setFetchedChord(null);
+    try {
+      const resp = await fetch(`/api/chords/search?q=${encodeURIComponent(q)}`);
+      const data = (await resp.json()) as {
+        results?: Array<{ id: string; title: string; artist: string; path: string }>;
+        error?: string;
+      };
+      if (!resp.ok) {
+        setChordError(data.error || 'Busca online de cifras indisponível no momento.');
+        setChordResults([]);
+        return;
+      }
+      const list = Array.isArray(data.results) ? data.results : [];
+      setChordResults(list);
+      if (list.length === 0) {
+        setChordError('Nenhuma cifra encontrada para esta busca. Você também pode colar a cifra diretamente no campo abaixo.');
+      }
+    } catch {
+      setChordError('Sem conexão com o buscador de cifras. Você pode colar a cifra manualmente abaixo.');
+      setChordResults([]);
+    } finally {
+      setChordSearching(false);
+    }
+  };
+
+  const handleFetchOnlineChord = async (item: { title: string; artist: string; path: string }) => {
+    setChordFetchingPath(item.path);
+    setChordError(null);
+    setChordSuccessMsg(null);
+    try {
+      const resp = await fetch(`/api/chords/fetch?path=${encodeURIComponent(item.path)}`);
+      const data = (await resp.json()) as {
+        musicalKey?: string;
+        chordSheet?: string;
+        error?: string;
+      };
+      if (!resp.ok || !data.chordSheet) {
+        setChordError(data.error || 'Não foi possível carregar esta cifra.');
+        return;
+      }
+      setFetchedChord({
+        title: item.title,
+        artist: item.artist,
+        musicalKey: data.musicalKey || '',
+        chordSheet: data.chordSheet,
+      });
+    } catch {
+      setChordError('Falha ao baixar cifra online. Cole a cifra manualmente abaixo.');
+    } finally {
+      setChordFetchingPath(null);
+    }
+  };
+
+  const applyFetchedChordSheet = (mode: 'replace' | 'merge-chords-only') => {
+    if (!fetchedChord) return;
+    setStripChords(true);
+    if (fetchedChord.musicalKey && !musicalKey.trim()) {
+      setMusicalKey(fetchedChord.musicalKey);
+    }
+    if (!title.trim() && fetchedChord.title) setTitle(fetchedChord.title);
+    if (!artist.trim() && fetchedChord.artist) setArtist(fetchedChord.artist);
+
+    if (mode === 'replace' || !rawLyrics.trim()) {
+      handleRawLyricsChange(fetchedChord.chordSheet);
+      setChordSuccessMsg('Cifra completa importada. As cifras vão apenas para a Tela dos Músicos.');
+      setFetchedChord(null);
+      return;
+    }
+
+    // Merge chords onto existing slides without altering existing congregation lyric text
+    const normalizeLine = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const importedSlides = parseRawLyricsToSlides(fetchedChord.chordSheet, {
+      stripChords: true,
+      splitLongLines: false,
+      density: 'short',
+    }).filter((s) => Boolean(s.chords));
+
+    const existingSlides = parseRawLyricsToSlides(rawLyrics, {
+      stripChords: true,
+      splitLongLines: slideDensity === 'short' ? splitLongLines : false,
+      density: slideDensity,
+    });
+
+    const usedImported = new Set<number>();
+    let matchedCount = 0;
+
+    const mergedLines: string[] = [];
+    let lastSection: string | undefined;
+
+    for (const slide of existingSlides) {
+      if (slide.section && slide.section !== lastSection) {
+        if (mergedLines.length > 0) mergedLines.push('');
+        mergedLines.push(`[${slide.section}]`);
+        lastSection = slide.section;
+      }
+
+      const normTarget = normalizeLine(slide.text);
+      let matchedChords = slide.chords || '';
+
+      if (normTarget.length >= 4) {
+        let bestIdx = -1;
+        let bestScore = 0;
+        const targetWords = normTarget.split(' ');
+        for (let i = 0; i < importedSlides.length; i++) {
+          if (usedImported.has(i)) continue;
+          const impNorm = normalizeLine(importedSlides[i].text);
+          if (!impNorm) continue;
+          if (impNorm === normTarget || impNorm.includes(normTarget) || normTarget.includes(impNorm)) {
+            bestIdx = i;
+            bestScore = 1;
+            break;
+          }
+          const impWords = new Set(impNorm.split(' '));
+          const overlap = targetWords.filter((w) => w.length > 2 && impWords.has(w)).length;
+          const score = overlap / Math.max(1, targetWords.length);
+          if (score > bestScore && score >= 0.5) {
+            bestScore = score;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx >= 0 && importedSlides[bestIdx].chords) {
+          matchedChords = importedSlides[bestIdx].chords || '';
+          usedImported.add(bestIdx);
+          matchedCount += 1;
+        }
+      }
+
+      if (matchedChords) {
+        mergedLines.push(matchedChords);
+      }
+      mergedLines.push(slide.text);
+    }
+
+    setRawLyrics(mergedLines.join('\n'));
+    setChordSuccessMsg(
+      matchedCount > 0
+        ? `Cifras aplicadas em ${matchedCount} slide(s) mantendo sua letra original intacta.`
+        : 'Não foi possível alinhar automaticamente com a letra atual. Use "Importar cifra completa" se preferir.'
+    );
+    setFetchedChord(null);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -225,7 +415,27 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-12">
           <div className="flex min-h-0 flex-col border-b border-studio-border p-5 md:col-span-6 md:border-b-0 md:border-r">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-studio-body">Letra Bruta / Cifra</span>
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-studio-body">Letra Bruta / Cifra</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextOpen = !chordPanelOpen;
+                    setChordPanelOpen(nextOpen);
+                    if (nextOpen && !chordQuery.trim()) {
+                      setChordQuery([title, artist].filter(Boolean).join(' ').trim());
+                    }
+                  }}
+                  className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold transition-colors ${
+                    chordPanelOpen
+                      ? 'border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'border-studio-border bg-studio-bg text-studio-body hover:border-amber-500/40 hover:text-amber-600 dark:hover:text-amber-300'
+                  }`}
+                >
+                  <Music2 className="h-3 w-3" />
+                  Buscar Cifra Online
+                </button>
+              </div>
               <div className="flex flex-wrap items-center gap-3 text-studio-muted">
                 <div
                   className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5"
@@ -277,6 +487,117 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
                 )}
               </div>
             </div>
+
+            {/* Expandable Online Chord Search Panel */}
+            {chordPanelOpen && (
+              <div className="mb-3 space-y-2.5 rounded-lg border border-amber-500/35 bg-studio-panel p-3">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={chordQuery}
+                    onChange={(e) => setChordQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleSearchChordsOnline();
+                      }
+                    }}
+                    placeholder="Buscar música ou ministério (ex: Bondade de Deus)..."
+                    className="h-8 min-w-0 flex-1 rounded-md border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text placeholder-studio-subtle focus:border-amber-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleSearchChordsOnline()}
+                    disabled={chordSearching}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-60"
+                  >
+                    {chordSearching ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Search className="h-3.5 w-3.5" />
+                    )}
+                    Buscar
+                  </button>
+                </div>
+
+                {chordError && (
+                  <p className="text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+                    {chordError}
+                  </p>
+                )}
+
+                {chordSuccessMsg && (
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <Check className="h-3.5 w-3.5 shrink-0" />
+                    <span>{chordSuccessMsg}</span>
+                  </div>
+                )}
+
+                {fetchedChord && (
+                  <div className="space-y-2 rounded-md border border-studio-border bg-studio-bg p-2.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-semibold text-studio-text">
+                        {fetchedChord.title} · {fetchedChord.artist}
+                      </span>
+                      {fetchedChord.musicalKey && (
+                        <span className="shrink-0 font-mono text-[11px] font-bold text-amber-600 dark:text-amber-300">
+                          Tom {fetchedChord.musicalKey}
+                        </span>
+                      )}
+                    </div>
+                    <pre className="max-h-24 overflow-y-auto whitespace-pre-wrap rounded border border-studio-border-subtle bg-studio-surface p-2 font-mono text-[11px] leading-snug text-studio-muted">
+                      {fetchedChord.chordSheet.slice(0, 420)}
+                      {fetchedChord.chordSheet.length > 420 ? '\n...' : ''}
+                    </pre>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {rawLyrics.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => applyFetchedChordSheet('merge-chords-only')}
+                          className="h-7 rounded-md bg-blue-600 px-2.5 text-[11px] font-semibold text-white hover:bg-blue-500 whitespace-nowrap"
+                        >
+                          Aplicar só nas cifras atuais
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => applyFetchedChordSheet('replace')}
+                        className="h-7 rounded-md border border-studio-border bg-studio-surface px-2.5 text-[11px] font-semibold text-studio-text hover:bg-studio-elevated whitespace-nowrap"
+                      >
+                        Importar cifra completa
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!fetchedChord && chordResults.length > 0 && (
+                  <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                    {chordResults.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={Boolean(chordFetchingPath)}
+                        onClick={() => void handleFetchOnlineChord(item)}
+                        className="flex w-full items-center justify-between gap-2 rounded-md border border-studio-border bg-studio-bg px-2.5 py-1.5 text-left text-xs transition-colors hover:border-amber-500/50 hover:bg-studio-elevated"
+                      >
+                        <span className="min-w-0 truncate">
+                          <span className="font-semibold text-studio-text">{item.title}</span>
+                          <span className="text-studio-muted"> · {item.artist}</span>
+                        </span>
+                        {chordFetchingPath === item.path ? (
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-400" />
+                        ) : (
+                          <span className="shrink-0 text-[11px] font-semibold text-amber-600 dark:text-amber-300">
+                            Carregar
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <textarea
               value={rawLyrics}
               onChange={(e) => handleRawLyricsChange(e.target.value)}

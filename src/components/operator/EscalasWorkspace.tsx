@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Calendar, Check, Copy, Download, FileText, Plus, Trash2, Users, Wand2 } from 'lucide-react';
+import { Calendar, Check, Copy, Download, FileText, Plus, Trash2, Users } from 'lucide-react';
 import { formatRosterWhatsApp, printRosterPdf } from '../../lib/rosterExporter';
 import type { ScheduleDay, ScheduleRoster, TeamMember, TeamRole } from '../../types/worship';
 
@@ -46,6 +46,7 @@ export function EscalasWorkspace({
 
   // Roster form state
   const [activeRosterId, setActiveRosterId] = useState<string>(rosters[0]?.id || '');
+  const [confirmDeleteRosterId, setConfirmDeleteRosterId] = useState<string | null>(null);
   const activeRoster = rosters.find((r) => r.id === activeRosterId) || rosters[0];
 
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
@@ -157,8 +158,8 @@ export function EscalasWorkspace({
             <button
               type="button"
               onClick={() => setSubTab('montar')}
-              className={`flex h-8 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors ${
-                subTab === 'montar' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
+              className={`flex h-8 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                subTab === 'montar' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               <Calendar className="h-3.5 w-3.5" />
@@ -167,8 +168,8 @@ export function EscalasWorkspace({
             <button
               type="button"
               onClick={() => setSubTab('integrantes')}
-              className={`flex h-8 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors ${
-                subTab === 'integrantes' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
+              className={`flex h-8 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                subTab === 'integrantes' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               <Users className="h-3.5 w-3.5" />
@@ -177,8 +178,8 @@ export function EscalasWorkspace({
             <button
               type="button"
               onClick={() => setSubTab('exportar')}
-              className={`flex h-8 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors ${
-                subTab === 'exportar' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-white'
+              className={`flex h-8 items-center gap-2 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                subTab === 'exportar' ? 'bg-blue-600 text-white' : 'text-studio-muted hover:text-studio-text'
               }`}
             >
               <Download className="h-3.5 w-3.5" />
@@ -195,9 +196,12 @@ export function EscalasWorkspace({
               <div className="flex flex-wrap items-center gap-3">
                 <select
                   value={activeRoster?.id || ''}
-                  onChange={(e) => setActiveRosterId(e.target.value)}
+                  onChange={(e) => {
+                    setActiveRosterId(e.target.value);
+                    setConfirmDeleteRosterId(null);
+                  }}
                   aria-label="Selecionar escala"
-                  className="h-9 rounded-lg border border-studio-border bg-studio-bg px-3 font-semibold text-xs text-studio-text focus:border-blue-500 focus:outline-none"
+                  className="h-9 max-w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-semibold text-xs text-studio-text focus:border-blue-500 focus:outline-none"
                 >
                   {rosters.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -208,11 +212,45 @@ export function EscalasWorkspace({
                 <button
                   type="button"
                   onClick={handleCreateRoster}
-                  className="flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs font-semibold text-studio-text hover:bg-studio-hover"
+                  className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs font-semibold text-studio-text hover:bg-studio-hover"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Nova Escala
                 </button>
+                {activeRoster &&
+                  (confirmDeleteRosterId === activeRoster.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const remaining = rosters.filter((r) => r.id !== activeRoster.id);
+                          onDeleteRoster(activeRoster.id);
+                          setActiveRosterId(remaining[0]?.id || '');
+                          setConfirmDeleteRosterId(null);
+                        }}
+                        className="flex h-9 items-center gap-1 whitespace-nowrap rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-500"
+                      >
+                        Confirmar Exclusão
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteRosterId(null)}
+                        className="flex h-9 items-center whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-2.5 text-xs font-medium text-studio-muted hover:text-studio-text"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteRosterId(activeRoster.id)}
+                      title="Excluir escala selecionada"
+                      className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-bg px-3 text-xs font-medium text-studio-muted hover:border-rose-500/40 hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Excluir
+                    </button>
+                  ))}
               </div>
 
               <div className="flex items-center gap-2">
@@ -220,7 +258,7 @@ export function EscalasWorkspace({
                   type="button"
                   onClick={handleAddDayToActiveRoster}
                   disabled={!activeRoster}
-                  className="flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45"
+                  className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45"
                 >
                   <Calendar className="h-3.5 w-3.5" />
                   + Adicionar Dia na Escala
@@ -254,7 +292,7 @@ export function EscalasWorkspace({
                           onChange={(e) => handleUpdateDay(day.id, { serviceName: e.target.value })}
                           placeholder="Nome do Culto (ex: Culto de Domingo)"
                           aria-label="Nome do culto"
-                          className="h-8 w-56 rounded-md border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
+                          className="h-8 w-full rounded-md border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none sm:w-56"
                         />
                         <input
                           type="text"
@@ -262,7 +300,7 @@ export function EscalasWorkspace({
                           onChange={(e) => handleUpdateDay(day.id, { notes: e.target.value })}
                           placeholder="Obs. técnica (ex: chegar 40min antes)"
                           aria-label="Observação técnica do dia"
-                          className="h-8 w-56 rounded-md border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
+                          className="h-8 w-full rounded-md border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none sm:w-56"
                         />
                       </div>
 

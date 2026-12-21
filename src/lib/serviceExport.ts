@@ -1,4 +1,5 @@
 import type { ServiceItem, Song, WorshipService } from '../types/worship';
+import { escapeHtml } from './htmlUtils';
 
 export interface ServiceExportOptions {
   includeMusicDetails: boolean;
@@ -162,14 +163,6 @@ export function buildWhatsAppServiceText({
   return lines.join('\n');
 }
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 export function buildPrintableServiceHtml({
   service,

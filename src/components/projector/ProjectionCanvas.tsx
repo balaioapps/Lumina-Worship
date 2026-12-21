@@ -601,14 +601,23 @@ export function ProjectionCanvas({
     // Native real-time Studio Art (16:9 published snapshot, same model as PIX & Instagram)
     if (state.content.kind === 'studio-art') {
       const { art, pixConfig, instagramConfig, transition, startedAt } = state.content;
-      const trClass =
-        transition === 'none'
-          ? ''
-          : transition === 'slide'
-            ? 'anim-slide'
-            : transition === 'zoom'
-              ? 'anim-zoom'
-              : 'anim-dissolve';
+      const trMap: Record<string, string> = {
+        none: '',
+        fade: 'anim-dissolve',
+        slide: 'anim-slide',
+        'slide-right': 'studio-tr-slide-right',
+        'slide-up': 'studio-tr-slide-up',
+        'slide-down': 'studio-tr-slide-down',
+        zoom: 'anim-zoom',
+        'zoom-out': 'studio-tr-zoom-out',
+        blur: 'anim-blur',
+        flip: 'studio-tr-flip',
+        'wipe-right': 'studio-tr-wipe-right',
+        'wipe-up': 'studio-tr-wipe-up',
+        iris: 'studio-tr-iris',
+        'flash-white': 'studio-tr-flash-white',
+      };
+      const trClass = trMap[transition] ?? 'anim-dissolve';
       return (
         <div key={contentKey} className={`h-full w-full ${trClass}`}>
           <StudioArtCanvas

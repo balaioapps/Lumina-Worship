@@ -30,7 +30,12 @@ import {
 } from 'lucide-react';
 import type { DmxDriverRuntimeState } from '../../lib/dmxUsbDriver';
 import { extractTokensAndMarkup } from '../../lib/typographyEngine';
-import type { DmxLightingConfig, LiveOutputState, RecentHistoryItem } from '../../types/worship';
+import type {
+  DmxLightingConfig,
+  LiveOutputState,
+  RecentHistoryItem,
+  StageAlertTarget,
+} from '../../types/worship';
 import { ProjectionCanvas } from '../projector/ProjectionCanvas';
 import { DmxMiniStageMonitor } from './DmxMiniStageMonitor';
 
@@ -64,7 +69,7 @@ interface LiveDirectorPanelProps {
   onNextServiceItem?: () => void;
   onProjectPix?: () => void;
   pixConfigured?: boolean;
-  onSendStageAlert?: (message: string | null) => void;
+  onSendStageAlert?: (message: string | null, target?: StageAlertTarget) => void;
   dmxControl?: {
     config: DmxLightingConfig;
     runtime: DmxDriverRuntimeState;
@@ -93,7 +98,11 @@ interface LiveDirectorPanelProps {
   showCarouselControls?: boolean;
 }
 
-const QUICK_STAGE_PRESETS = ['Repetir refrão', 'Baixar dinâmica', 'Pastor subindo'];
+const QUICK_STAGE_PRESETS_BY_TARGET: Record<StageAlertTarget, string[]> = {
+  all: ['Repetir refrão', 'Baixar dinâmica', 'Pastor subindo'],
+  musicians: ['Repetir refrão', 'Baixar dinâmica', 'Última música'],
+  pulpit: ['Faltam 5 min', 'Tempo encerrado', 'Bateria microfone'],
+};
 
 export function LiveDirectorPanel({
   liveState,
@@ -154,6 +163,7 @@ export function LiveDirectorPanel({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [stageAlertOpen, setStageAlertOpen] = useState(false);
   const [quickStageDraft, setQuickStageDraft] = useState('');
+  const [stageAlertTarget, setStageAlertTarget] = useState<StageAlertTarget>('all');
   const clock = new Date(nowMs).toLocaleTimeString('pt-BR', {
     hour: '2-digit',
     minute: '2-digit',
@@ -674,13 +684,35 @@ export function LiveDirectorPanel({
 
             {canShowLowerThirdAndAlerts && stageAlertOpen && onSendStageAlert && (
               <div className="space-y-2 rounded-lg border border-amber-500/35 bg-studio-surface p-2.5">
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
+                  {(
+                    [
+                      { id: 'all', label: 'Todas' },
+                      { id: 'musicians', label: 'Músicos' },
+                      { id: 'pulpit', label: 'Púlpito' },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setStageAlertTarget(t.id)}
+                      className={`h-6 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        stageAlertTarget === t.id
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {QUICK_STAGE_PRESETS.map((preset) => (
+                  {QUICK_STAGE_PRESETS_BY_TARGET[stageAlertTarget].map((preset) => (
                     <button
                       key={preset}
                       type="button"
                       onClick={() => {
-                        onSendStageAlert(preset);
+                        onSendStageAlert(preset, stageAlertTarget);
                         setStageAlertOpen(false);
                       }}
                       className="rounded-md border border-studio-border bg-studio-elevated px-2 py-1 text-[11px] font-medium text-studio-body transition-colors hover:border-amber-500/50 hover:text-studio-text"
@@ -694,7 +726,7 @@ export function LiveDirectorPanel({
                     e.preventDefault();
                     const trimmed = quickStageDraft.trim();
                     if (!trimmed) return;
-                    onSendStageAlert(trimmed);
+                    onSendStageAlert(trimmed, stageAlertTarget);
                     setQuickStageDraft('');
                     setStageAlertOpen(false);
                   }}
@@ -704,7 +736,13 @@ export function LiveDirectorPanel({
                     type="text"
                     value={quickStageDraft}
                     onChange={(e) => setQuickStageDraft(e.target.value)}
-                    placeholder="Mensagem rápida ao palco..."
+                    placeholder={
+                      stageAlertTarget === 'pulpit'
+                        ? 'Recado rápido ao púlpito...'
+                        : stageAlertTarget === 'musicians'
+                          ? 'Recado rápido aos músicos...'
+                          : 'Mensagem rápida ao palco...'
+                    }
                     className="h-8 min-w-0 flex-1 rounded-md border border-studio-border bg-studio-bg px-2.5 text-xs text-studio-text placeholder-studio-muted focus:border-amber-500 focus:outline-none"
                   />
                   <button
@@ -754,7 +792,12 @@ export function LiveDirectorPanel({
             <div className="flex items-center justify-between text-[11px] font-semibold text-amber-800 dark:text-amber-300">
               <span className="flex items-center gap-1.5">
                 <Bell className="h-3.5 w-3.5" />
-                Alerta no Palco
+                Alerta{' '}
+                {liveState.stageAlert.target === 'pulpit'
+                  ? '· Púlpito'
+                  : liveState.stageAlert.target === 'musicians'
+                    ? '· Músicos'
+                    : '· Palco'}
               </span>
               <button
                 type="button"

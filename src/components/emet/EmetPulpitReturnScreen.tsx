@@ -118,7 +118,7 @@ export function EmetPulpitReturnScreen() {
 
   if (!snap) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center bg-[#0D0E10] px-6 text-center text-stone-200">
+      <div className="flex h-[100dvh] w-full flex-col items-center justify-center bg-[#0D0E10] px-6 text-center text-stone-200">
         <h1 className="font-serif text-2xl font-semibold">Segunda Tela de Púlpito · Emet PC</h1>
         <p className="mt-2 max-w-md text-sm text-stone-400">
           Abra um esboço no <strong>Modo Púlpito</strong> do Emet PC para sincronizar os blocos e o cronômetro nesta tela em tempo real.
@@ -137,7 +137,7 @@ export function EmetPulpitReturnScreen() {
 
   return (
     <div
-      className={`flex h-screen w-screen flex-col ${
+      className={`flex h-[100dvh] w-full flex-col ${
         dark ? 'dark bg-[#0D0E10] text-stone-100' : 'bg-[#FBF8F1] text-stone-900'
       }`}
     >

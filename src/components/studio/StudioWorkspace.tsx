@@ -5,22 +5,18 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Copy,
   Eye,
   EyeOff,
-  Film,
   Grid3x3,
-  Image as ImageIcon,
-  Instagram,
   Layers,
   LayoutTemplate,
-  ListMusic,
   Lock,
+  Maximize2,
+  Palette,
   Pause,
   Play,
   Plus,
-  QrCode,
   Redo2,
   Repeat,
   RotateCcw,
@@ -33,11 +29,13 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
+import type { StudioFontPairing, StudioTextStylePreset } from '../../data/studioFonts';
 import {
   STUDIO_TEMPLATES,
   convertArtFormat,
   createArtFromTemplate,
   createDefaultLayer,
+  createGraphicLayer,
 } from '../../data/studioTemplates';
 import {
   discardArtDraft,
@@ -54,7 +52,10 @@ import {
   STUDIO_TRANSITION_LABELS,
   type StudioArt,
   type StudioArtRecord,
+  type StudioBackground,
   type StudioCatalogState,
+  type StudioColorPalette,
+  type StudioFontFamily,
   type StudioFormat,
   type StudioLayer,
   type StudioLayerKind,
@@ -69,6 +70,7 @@ import type {
   PresentationMediaItem,
 } from '../../types/worship';
 import { StudioArtCanvas } from './StudioArtCanvas';
+import { StudioGalleryPanel } from './StudioGalleryPanel';
 import { StudioInspector } from './StudioInspector';
 
 interface StudioWorkspaceProps {
@@ -85,21 +87,7 @@ interface StudioWorkspaceProps {
   onClearInitialArt?: () => void;
 }
 
-type LeftTab = 'templates' | 'arts' | 'blocks' | 'layers';
-
-const BLOCK_DEFS: Array<{ kind: StudioLayerKind; label: string; icon: typeof Type }> = [
-  { kind: 'text', label: 'Texto', icon: Type },
-  { kind: 'badge', label: 'Selo', icon: Sparkles },
-  { kind: 'shape', label: 'Forma / Card', icon: Shapes },
-  { kind: 'image', label: 'Imagem', icon: ImageIcon },
-  { kind: 'video', label: 'Vídeo', icon: Film },
-  { kind: 'pix-qr', label: 'PIX QR', icon: QrCode },
-  { kind: 'instagram-qr', label: 'Instagram QR', icon: Instagram },
-  { kind: 'countdown', label: 'Contagem', icon: Clock },
-  { kind: 'agenda', label: 'Agenda', icon: ListMusic },
-  { kind: 'logo', label: 'Logo Igreja', icon: LayoutTemplate },
-  { kind: 'ticker', label: 'Letreiro', icon: Repeat },
-];
+type LeftTab = 'templates' | 'arts' | 'backgrounds' | 'text' | 'elements' | 'layers';
 
 export function StudioWorkspace({
   catalog,
@@ -127,6 +115,7 @@ export function StudioWorkspace({
   );
   const [showSafeZone, setShowSafeZone] = useState(true);
   const [replayKey, setReplayKey] = useState(0);
+  const [fullscreenPreview, setFullscreenPreview] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmUnpublishId, setConfirmUnpublishId] = useState<string | null>(null);
@@ -265,9 +254,14 @@ export function StudioWorkspace({
     });
   }, [activeArtRecord, catalog, historyFuture, onChangeCatalog]);
 
-  // Keyboard shortcuts inside Estúdio (undo/redo, arrow nudge, delete layer)
+  // Keyboard shortcuts inside Estúdio (Esc fullscreen, undo/redo, arrow nudge, delete layer)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && fullscreenPreview) {
+        e.preventDefault();
+        setFullscreenPreview(false);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const inInput =
         target &&
@@ -317,7 +311,7 @@ export function StudioWorkspace({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editMode, handleRedo, handleUndo, section, selectedLayer, updateActiveArt, updateLayer]);
+  }, [editMode, fullscreenPreview, handleRedo, handleUndo, section, selectedLayer, updateActiveArt, updateLayer]);
 
   // Pointer drag / resize listeners
   useEffect(() => {
@@ -564,7 +558,187 @@ export function StudioWorkspace({
     updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, layer] }));
     setSelectedLayerId(layer.id);
     setEditMode('free');
-    setLeftTab('layers');
+  };
+
+  const handleAddGraphic = (graphicId: string) => {
+    if (!activeArt) {
+      flash('Crie ou escolha uma arte primeiro.');
+      return;
+    }
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const layer = createGraphicLayer(graphicId, activeArt.format, maxZ + 1, activeArt.accentColor);
+    updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, layer] }));
+    setSelectedLayerId(layer.id);
+    setEditMode('free');
+    flash(`Vetor "${layer.name}" adicionado.`);
+  };
+
+  const handleUpdateBackground = (patch: Partial<StudioBackground>) => {
+    if (!activeArt) return;
+    updateActiveArt((prev) => ({
+      ...prev,
+      background: { ...prev.background, ...patch },
+    }));
+  };
+
+  const handleApplyPalette = (pal: StudioColorPalette) => {
+    if (!activeArt) return;
+    const isLight = pal.category === 'claro';
+    updateActiveArt((prev) => ({
+      ...prev,
+      accentColor: pal.accent,
+      background: {
+        ...prev.background,
+        kind: isLight ? 'gradient' : prev.background.kind,
+        themeId: pal.themeId,
+        gradientColors: pal.gradient,
+        solidColor: pal.gradient[0],
+        scrimOpacity: isLight ? 0 : prev.background.scrimOpacity,
+      },
+      layers: prev.layers.map((ly) => {
+        if (ly.kind === 'badge') {
+          return {
+            ...ly,
+            style: {
+              ...ly.style,
+              color: isLight ? pal.text : pal.muted,
+              borderColor: pal.accent,
+              bgColor: pal.accent,
+            },
+          };
+        }
+        if (ly.kind === 'text') {
+          const isMutedRole =
+            ly.guidedRole === 'subtitle' ||
+            ly.guidedRole === 'body' ||
+            ly.guidedRole === 'location';
+          return {
+            ...ly,
+            style: {
+              ...ly.style,
+              color: isMutedRole ? pal.muted : pal.text,
+            },
+          };
+        }
+        if (ly.kind === 'graphic') {
+          return {
+            ...ly,
+            style: {
+              ...ly.style,
+              color: pal.accent,
+              graphicGradient: ly.style.graphicGradient
+                ? [pal.accent, pal.muted]
+                : ly.style.graphicGradient,
+            },
+          };
+        }
+        if (ly.kind === 'shape' && ly.style.shapeVariant === 'line') {
+          return { ...ly, style: { ...ly.style, bgColor: pal.accent } };
+        }
+        if (ly.kind === 'shape' && ly.style.shapeVariant === 'ring') {
+          return { ...ly, style: { ...ly.style, borderColor: pal.accent } };
+        }
+        if (ly.kind === 'ticker') {
+          return { ...ly, style: { ...ly.style, bgColor: pal.accent } };
+        }
+        if (ly.kind === 'agenda') {
+          return { ...ly, style: { ...ly.style, accentColor: pal.accent } };
+        }
+        return ly;
+      }),
+    }));
+    flash(`Paleta "${pal.name}" aplicada.`);
+  };
+
+  const handleApplyTextStyle = (preset: StudioTextStylePreset) => {
+    if (!activeArt) {
+      flash('Crie ou escolha uma arte primeiro.');
+      return;
+    }
+    const isSelText =
+      selectedLayer &&
+      (selectedLayer.kind === 'text' ||
+        selectedLayer.kind === 'badge' ||
+        selectedLayer.kind === 'ticker' ||
+        selectedLayer.kind === 'countdown');
+
+    if (isSelText) {
+      updateLayer(selectedLayer.id, (prev) => ({
+        ...prev,
+        style: { ...prev.style, ...preset.style },
+      }));
+      flash(`Efeito "${preset.name}" aplicado em "${selectedLayer.name}".`);
+      return;
+    }
+
+    if (editMode === 'guided') {
+      const headline =
+        activeArt.layers.find((l) => l.guidedRole === 'headline') ??
+        activeArt.layers.find((l) => l.kind === 'text');
+      if (headline) {
+        updateLayer(headline.id, (prev) => ({
+          ...prev,
+          style: { ...prev.style, ...preset.style },
+        }));
+        flash(`Efeito "${preset.name}" aplicado ao título.`);
+        return;
+      }
+    }
+
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const base = createDefaultLayer('text', activeArt.format, maxZ + 1);
+    const created: StudioLayer = {
+      ...base,
+      name: preset.name,
+      text: preset.sample,
+      style: { ...base.style, ...preset.style },
+    };
+    updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, created] }));
+    setSelectedLayerId(created.id);
+    setEditMode('free');
+    flash(`Texto "${preset.name}" adicionado ao palco.`);
+  };
+
+  const handleApplyFont = (fontId: StudioFontFamily) => {
+    if (!activeArt) return;
+    const isSelText =
+      selectedLayer &&
+      (selectedLayer.kind === 'text' ||
+        selectedLayer.kind === 'badge' ||
+        selectedLayer.kind === 'ticker' ||
+        selectedLayer.kind === 'countdown');
+    const target =
+      (isSelText ? selectedLayer : null) ??
+      activeArt.layers.find((l) => l.guidedRole === 'headline') ??
+      activeArt.layers.find((l) => l.kind === 'text');
+    if (!target) {
+      flash('Adicione uma camada de texto primeiro.');
+      return;
+    }
+    updateLayer(target.id, (prev) => ({
+      ...prev,
+      style: { ...prev.style, fontFamily: fontId },
+    }));
+  };
+
+  const handleApplyFontPairing = (pairing: StudioFontPairing) => {
+    if (!activeArt) return;
+    updateActiveArt((prev) => ({
+      ...prev,
+      layers: prev.layers.map((ly) => {
+        if (ly.kind === 'badge' || ly.guidedRole === 'badge') {
+          return { ...ly, style: { ...ly.style, fontFamily: pairing.badge } };
+        }
+        if (ly.guidedRole === 'headline' || ly.guidedRole === 'verse') {
+          return { ...ly, style: { ...ly.style, fontFamily: pairing.headline } };
+        }
+        if (ly.kind === 'text' || ly.kind === 'ticker') {
+          return { ...ly, style: { ...ly.style, fontFamily: pairing.subtitle } };
+        }
+        return ly;
+      }),
+    }));
+    flash(`Combinação "${pairing.name}" aplicada.`);
   };
 
   const handleDuplicateLayer = (layerId: string) => {
@@ -811,6 +985,17 @@ export function StudioWorkspace({
                 <RotateCcw className="h-3.5 w-3.5" />
                 Testar animação
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setReplayKey((k) => k + 1);
+                  setFullscreenPreview(true);
+                }}
+                title="Visualizar em tela cheia"
+                className="rounded-md border border-studio-border p-1.5 text-studio-muted hover:border-blue-500 hover:text-studio-text"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
 
               <span className="text-xs text-studio-muted whitespace-nowrap">
                 {artIsPublished
@@ -945,13 +1130,15 @@ export function StudioWorkspace({
       {section === 'arts' ? (
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Left Rail */}
-          <aside className="flex w-72 shrink-0 flex-col border-r border-studio-border bg-studio-panel">
-            <div className="grid grid-cols-4 border-b border-studio-border p-1 gap-0.5">
+          <aside className="flex w-80 shrink-0 flex-col border-r border-studio-border bg-studio-panel">
+            <div className="grid grid-cols-6 gap-0.5 border-b border-studio-border p-1">
               {(
                 [
                   { id: 'templates', label: 'Modelos', icon: LayoutTemplate },
                   { id: 'arts', label: 'Artes', icon: Sparkles },
-                  { id: 'blocks', label: 'Blocos', icon: Plus },
+                  { id: 'backgrounds', label: 'Fundos', icon: Palette },
+                  { id: 'text', label: 'Texto', icon: Type },
+                  { id: 'elements', label: 'Vetores', icon: Shapes },
                   { id: 'layers', label: 'Camadas', icon: Layers },
                 ] as const
               ).map(({ id, label, icon: Icon }) => (
@@ -959,48 +1146,39 @@ export function StudioWorkspace({
                   key={id}
                   type="button"
                   onClick={() => setLeftTab(id)}
-                  className={`flex flex-col items-center gap-0.5 rounded px-1 py-1.5 text-[10px] font-medium transition-colors ${
+                  className={`flex flex-col items-center gap-0.5 rounded px-0.5 py-1.5 text-[9.5px] font-medium transition-colors ${
                     leftTab === id
                       ? 'bg-studio-surface text-blue-500'
                       : 'text-studio-muted hover:text-studio-text'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
-                  <span>{label}</span>
+                  <span className="truncate">{label}</span>
                 </button>
               ))}
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2.5">
-              {leftTab === 'templates' && (
-                <>
-                  <p className="text-[11px] text-studio-muted">
-                    Escolha um modelo pronto no formato <strong className="font-mono text-studio-text">{format}</strong> para criar um novo rascunho.
-                  </p>
-                  <div className="space-y-2">
-                    {STUDIO_TEMPLATES.map((tpl) => (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        onClick={() => handleCreateFromTemplate(tpl.id)}
-                        className="group w-full overflow-hidden rounded-lg border border-studio-border bg-studio-surface text-left transition-colors hover:border-blue-500"
-                      >
-                        <div
-                          className="h-14 w-full"
-                          style={{ background: tpl.previewBgCss }}
-                        />
-                        <div className="p-2.5">
-                          <div className="text-xs font-semibold text-studio-text group-hover:text-blue-500">
-                            {tpl.name}
-                          </div>
-                          <div className="mt-0.5 text-[11px] text-studio-muted">
-                            {STUDIO_CATEGORY_LABELS[tpl.category]} · {tpl.description}
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </>
+              {(leftTab === 'templates' ||
+                leftTab === 'backgrounds' ||
+                leftTab === 'text' ||
+                leftTab === 'elements') && (
+                <StudioGalleryPanel
+                  tab={leftTab}
+                  format={format}
+                  activeArt={activeArt}
+                  selectedLayer={selectedLayer}
+                  availableImages={availableImages}
+                  onCreateFromTemplate={handleCreateFromTemplate}
+                  onUpdateBackground={handleUpdateBackground}
+                  onApplyPalette={handleApplyPalette}
+                  onApplyTextStyle={handleApplyTextStyle}
+                  onApplyFont={handleApplyFont}
+                  onApplyFontPairing={handleApplyFontPairing}
+                  onAddBlock={handleAddBlock}
+                  onAddGraphic={handleAddGraphic}
+                  onUploadMedia={onUploadMedia}
+                />
               )}
 
               {leftTab === 'arts' && (
@@ -1124,21 +1302,7 @@ export function StudioWorkspace({
                 </>
               )}
 
-              {leftTab === 'blocks' && (
-                <div className="grid grid-cols-2 gap-2">
-                  {BLOCK_DEFS.map(({ kind, label, icon: Icon }) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      onClick={() => handleAddBlock(kind)}
-                      className="flex flex-col items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-2 py-3 text-xs font-medium text-studio-body transition-colors hover:border-blue-500 hover:text-studio-text"
-                    >
-                      <Icon className="h-4 w-4 text-blue-500" />
-                      <span className="truncate">{label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+
 
               {leftTab === 'layers' && activeArt && (
                 <div className="space-y-1.5">
@@ -1340,10 +1504,12 @@ export function StudioWorkspace({
                 presentationMedia={presentationMedia}
                 onUpdateArt={updateActiveArt}
                 onUpdateLayer={updateLayer}
+                onApplyPalette={handleApplyPalette}
                 onDuplicateLayer={handleDuplicateLayer}
                 onDeleteLayer={handleDeleteLayer}
                 onMoveLayerZ={handleMoveLayerZ}
                 onUploadMedia={onUploadMedia}
+                onOpenGallery={(galleryTab) => setLeftTab(galleryTab)}
               />
             ) : (
               <div className="p-4 text-xs text-studio-muted">
@@ -1683,6 +1849,59 @@ export function StudioWorkspace({
               </p>
             )}
           </aside>
+        </div>
+      )}
+
+      {/* Fullscreen Preview Modal */}
+      {fullscreenPreview && activeArt && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/95 p-6"
+          onClick={() => setFullscreenPreview(false)}
+        >
+          <div
+            className="mb-3 flex w-full max-w-[1200px] items-center justify-between text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-xs font-medium text-white/80">
+              {activeArt.name} · {activeArt.format}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setReplayKey((k) => k + 1)}
+                className="flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Repetir animações
+              </button>
+              <button
+                type="button"
+                onClick={() => setFullscreenPreview(false)}
+                className="flex items-center gap-1 rounded-md border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+              >
+                <X className="h-3.5 w-3.5" />
+                Fechar (Esc)
+              </button>
+            </div>
+          </div>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`relative overflow-hidden rounded-lg border border-white/15 bg-black shadow-2xl ${
+              activeArt.format === '9:16'
+                ? 'h-[min(86vh,900px)] aspect-[9/16]'
+                : 'w-full max-w-[1280px] aspect-[16/9]'
+            }`}
+          >
+            <StudioArtCanvas
+              art={activeArt}
+              pixConfig={pixConfig}
+              instagramConfig={instagramConfig}
+              churchLogoId={churchLogoId}
+              churchName={churchName}
+              replayKey={replayKey}
+              isPreview
+            />
+          </div>
         </div>
       )}
     </div>

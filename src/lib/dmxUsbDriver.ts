@@ -696,6 +696,20 @@ class DmxUsbEngine {
     }
     this.emit();
   }
+
+  stopEngine() {
+    if (this.tickIntervalId !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.tickIntervalId);
+      this.tickIntervalId = null;
+    }
+    this.frameTimestamps = [];
+    if (this.port || this.writer || this.connectionStatus === 'connected' || this.connectionStatus === 'connecting') {
+      void this.disconnect(false);
+    } else {
+      this.txRunning = false;
+      this.emit();
+    }
+  }
 }
 
 export const dmxUsbEngine = new DmxUsbEngine();

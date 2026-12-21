@@ -21,6 +21,7 @@ import type { StudioArt } from '../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../types/worship';
 
 interface UseInstagramLiveEngineOptions {
+  enabled?: boolean;
   liveState: LiveOutputState;
   feedStatus: CameraFeedStatus;
   localCameraStream: MediaStream | null;
@@ -48,6 +49,7 @@ function pickRecorderMimeType(): string {
 }
 
 export function useInstagramLiveEngine({
+  enabled = true,
   liveState,
   feedStatus,
   localCameraStream,
@@ -120,7 +122,7 @@ export function useInstagramLiveEngine({
   const churchLogo = useCustomMediaUrl(liveState.settings.churchLogoId ?? null);
 
   useEffect(() => {
-    if (!churchLogo.url) {
+    if (!enabled || !churchLogo.url) {
       logoImgElRef.current = null;
       return;
     }
@@ -128,10 +130,57 @@ export function useInstagramLiveEngine({
     img.crossOrigin = 'anonymous';
     img.src = churchLogo.url;
     logoImgElRef.current = img;
-  }, [churchLogo.url]);
+  }, [enabled, churchLogo.url]);
 
-  // Create offscreen video & canvas elements once
+  // Create offscreen video & canvas elements only while the module is enabled
   useEffect(() => {
+    if (!enabled) {
+      if (drawTimerRef.current !== null) {
+        window.clearInterval(drawTimerRef.current);
+        drawTimerRef.current = null;
+      }
+      if (previewOnlyTimerRef.current !== null) {
+        window.clearInterval(previewOnlyTimerRef.current);
+        previewOnlyTimerRef.current = null;
+      }
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      recorderRef.current = null;
+      if (localMicStreamRef.current) {
+        localMicStreamRef.current.getTracks().forEach((t) => t.stop());
+        localMicStreamRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        void audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+        gainNodeRef.current = null;
+        delayNodeRef.current = null;
+        analyserRef.current = null;
+        audioDestRef.current = null;
+        activeAudioNodeRef.current = null;
+      }
+      localVideoElRef.current = null;
+      phoneVideoElRef.current = null;
+      phoneMjpegImgRef.current = null;
+      broadcastCanvasRef.current = null;
+      previewStreamCanvasRef.current = null;
+      setPreviewTestActive(false);
+      setAudioLevel(0);
+      setHasAudioSignal(false);
+      setAudioSilenceWarning(false);
+      setIgPreviewViewers(0);
+      setIgPreviewRtcConnected(0);
+      if (isLiveStateRef.current && window.luminaDesktop?.igLive) {
+        void window.luminaDesktop.igLive.stop().catch(() => {});
+      }
+      return;
+    }
+
     const lv = document.createElement('video');
     lv.autoplay = true;
     lv.playsInline = true;
@@ -171,8 +220,13 @@ export function useInstagramLiveEngine({
           // ignore
         }
       }
+      recorderRef.current = null;
       lv.srcObject = null;
       pv.srcObject = null;
+      localVideoElRef.current = null;
+      phoneVideoElRef.current = null;
+      broadcastCanvasRef.current = null;
+      previewStreamCanvasRef.current = null;
       if (localMicStreamRef.current) {
         localMicStreamRef.current.getTracks().forEach((t) => t.stop());
         localMicStreamRef.current = null;
@@ -180,28 +234,34 @@ export function useInstagramLiveEngine({
       if (audioCtxRef.current) {
         void audioCtxRef.current.close().catch(() => {});
         audioCtxRef.current = null;
+        gainNodeRef.current = null;
+        delayNodeRef.current = null;
+        analyserRef.current = null;
+        audioDestRef.current = null;
+        activeAudioNodeRef.current = null;
       }
     };
-  }, []);
+  }, [enabled]);
 
   // Bind local PC camera stream to offscreen video element
   useEffect(() => {
     const el = localVideoElRef.current;
     if (!el) return;
-    if (localCameraStream && localCameraActive) {
+    if (enabled && localCameraStream && localCameraActive) {
       el.srcObject = localCameraStream;
       void el.play().catch(() => {});
     } else {
       el.srcObject = null;
     }
-  }, [localCameraStream, localCameraActive]);
+  }, [enabled, localCameraStream, localCameraActive]);
 
   // Subscribe to phone WebRTC stream (video + audio) whenever remote camera is active or selected
   useEffect(() => {
     const shouldListenPhone =
-      (feedStatus.active && feedStatus.source === 'remote') ||
-      config.videoSource === 'remote' ||
-      config.audioSource === 'remote';
+      enabled &&
+      ((feedStatus.active && feedStatus.source === 'remote') ||
+        config.videoSource === 'remote' ||
+        config.audioSource === 'remote');
     if (!shouldListenPhone) {
       setPhoneStream(null);
       setPhoneHasAudio(false);
@@ -241,23 +301,23 @@ export function useInstagramLiveEngine({
       window.clearTimeout(fallbackTimer);
       viewer.stop();
     };
-  }, [feedStatus.active, feedStatus.source, config.videoSource, config.audioSource]);
+  }, [enabled, feedStatus.active, feedStatus.source, config.videoSource, config.audioSource]);
 
   // Bind phone WebRTC video stream to offscreen <video>
   useEffect(() => {
     const el = phoneVideoElRef.current;
     if (!el) return;
-    if (phoneStream && phoneStream.getVideoTracks().length > 0) {
+    if (enabled && phoneStream && phoneStream.getVideoTracks().length > 0) {
       el.srcObject = phoneStream;
       void el.play().catch(() => {});
     } else {
       el.srcObject = null;
     }
-  }, [phoneStream]);
+  }, [enabled, phoneStream]);
 
   // Maintain lightweight MJPEG fallback image ONLY when WebRTC did not connect after the 2.2s head-start
   useEffect(() => {
-    const phoneReady = feedStatus.active && feedStatus.source === 'remote';
+    const phoneReady = enabled && feedStatus.active && feedStatus.source === 'remote';
     if (phoneReady && phoneTransport === 'mjpeg' && config.videoSource === 'remote') {
       const img = new Image();
       img.crossOrigin = 'anonymous';
@@ -269,10 +329,11 @@ export function useInstagramLiveEngine({
       };
     }
     phoneMjpegImgRef.current = null;
-  }, [feedStatus.active, feedStatus.source, phoneTransport, config.videoSource]);
+  }, [enabled, feedStatus.active, feedStatus.source, phoneTransport, config.videoSource]);
 
   // Broadcast 360x640 video-only 9:16 Live Return Preview to connected phone remotes over /api/ig-preview/rtc
   useEffect(() => {
+    if (!enabled) return;
     const prevCanvas = previewStreamCanvasRef.current;
     if (!prevCanvas || typeof prevCanvas.captureStream !== 'function') return;
     const stream = prevCanvas.captureStream(30);
@@ -296,7 +357,7 @@ export function useInstagramLiveEngine({
       handle.stop();
       stream.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     isLiveStateRef.current = status.state === 'live' || status.state === 'starting' || status.state === 'reconnecting';
@@ -310,7 +371,7 @@ export function useInstagramLiveEngine({
 
   // Paint broadcast -> 360x640 return preview canvas ONLY when a phone viewer is actively watching (0% CPU when idle)
   useEffect(() => {
-    if (igPreviewViewers <= 0) {
+    if (!enabled || igPreviewViewers <= 0) {
       if (previewOnlyTimerRef.current !== null) {
         window.clearInterval(previewOnlyTimerRef.current);
         previewOnlyTimerRef.current = null;
@@ -392,10 +453,11 @@ export function useInstagramLiveEngine({
       }
       window.clearInterval(fallbackTick);
     };
-  }, [igPreviewViewers]);
+  }, [enabled, igPreviewViewers]);
 
   // Subscribe to Electron FFmpeg status updates
   useEffect(() => {
+    if (!enabled) return;
     const api = window.luminaDesktop?.igLive;
     if (!api) return;
     void api
@@ -404,7 +466,7 @@ export function useInstagramLiveEngine({
       .catch(() => {});
     const off = api.onStatusChanged((next) => setStatus(next));
     return off;
-  }, []);
+  }, [enabled]);
 
   // Refresh available PC video & audio input devices
   const refreshDevices = useCallback(async () => {
@@ -419,8 +481,9 @@ export function useInstagramLiveEngine({
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     void refreshDevices();
-  }, [refreshDevices, localCameraActive]);
+  }, [enabled, refreshDevices, localCameraActive]);
 
   // Update & persist config
   const updateConfig = useCallback(
@@ -507,6 +570,7 @@ export function useInstagramLiveEngine({
 
   // Connect selected audio source (PC soundboard/mic OR Wi-Fi phone WebRTC mic) into mixer
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     const disconnectPrev = () => {
       if (activeAudioNodeRef.current) {
@@ -580,6 +644,7 @@ export function useInstagramLiveEngine({
       disconnectPrev();
     };
   }, [
+    enabled,
     config.audioSource,
     config.localAudioDeviceId,
     phoneStream,
@@ -592,6 +657,7 @@ export function useInstagramLiveEngine({
 
   // Smooth VU meter reader + audio health / silence warning detector
   useEffect(() => {
+    if (!enabled) return;
     const timer = window.setInterval(() => {
       const analyser = analyserRef.current;
       const now = Date.now();
@@ -625,7 +691,7 @@ export function useInstagramLiveEngine({
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [enabled]);
 
   const stopLive = useCallback(async () => {
     if (drawTimerRef.current !== null) {

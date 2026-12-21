@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import QRCode from 'qrcode';
+import { buildPatternDataUri } from '../../data/studioBackgrounds';
+import { resolveStudioFontCss } from '../../data/studioFonts';
+import { getStudioGraphicById } from '../../data/studioGraphics';
 import { getThemeById } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { buildInstagramUrl, formatInstagramDisplay } from '../../lib/instagramLink';
 import { buildPixBrCode } from '../../lib/pixBrCode';
 import type {
+  StudioAnimEasing,
   StudioArt,
-  StudioFontFamily,
   StudioLayer,
+  StudioLayerStyle,
+  StudioOverlayEffectId,
+  StudioTextureId,
 } from '../../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../../types/worship';
 import { AtmosphericCanvas } from '../projector/AtmosphericCanvas';
@@ -32,25 +38,10 @@ export interface StudioArtCanvasProps {
   disableAnimations?: boolean;
 }
 
-function fontFamilyCss(family: StudioFontFamily | undefined): string {
-  switch (family) {
-    case 'serif':
-      return 'var(--font-serif)';
-    case 'classic':
-      return 'var(--font-classic)';
-    case 'script':
-      return 'var(--font-script)';
-    case 'mono':
-      return 'var(--font-mono)';
-    default:
-      return 'var(--font-sans)';
-  }
-}
-
 function hexToRgba(hex: string | undefined, alpha: number): string {
   if (!hex) return `rgba(15, 23, 42, ${alpha})`;
   const trimmed = hex.trim();
-  if (trimmed.startsWith('rgba(') || trimmed.startsWith('rgb(')) {
+  if (trimmed.startsWith('rgba(') || trimmed.startsWith('rgb(') || trimmed === 'transparent') {
     return trimmed;
   }
   const clean = trimmed.replace('#', '');
@@ -80,51 +71,632 @@ function formatClock(totalSeconds: number): string {
   return `${p(mins)}:${p(secs)}`;
 }
 
-function entranceKeyframeName(entrance: StudioLayer['anim']['entrance']): string | null {
-  switch (entrance) {
-    case 'fade':
-      return 'studio-enter-fade';
-    case 'rise':
-      return 'studio-enter-rise';
-    case 'slide-left':
-      return 'studio-enter-slide-left';
-    case 'slide-right':
-      return 'studio-enter-slide-right';
-    case 'zoom':
-      return 'studio-enter-zoom';
-    case 'blur-in':
-      return 'studio-enter-blur';
-    case 'pop':
-      return 'studio-enter-pop';
+const ENTRANCE_KEYFRAMES: Record<StudioLayer['anim']['entrance'], string | null> = {
+  none: null,
+  fade: 'studio-enter-fade',
+  rise: 'studio-enter-rise',
+  drop: 'studio-enter-drop',
+  'slide-left': 'studio-enter-slide-left',
+  'slide-right': 'studio-enter-slide-right',
+  'slide-up-big': 'studio-enter-slide-up-big',
+  'slide-down-big': 'studio-enter-slide-down-big',
+  zoom: 'studio-enter-zoom',
+  'zoom-out': 'studio-enter-zoom-out',
+  'blur-in': 'studio-enter-blur',
+  'blur-rise': 'studio-enter-blur-rise',
+  pop: 'studio-enter-pop',
+  'bounce-in': 'studio-enter-bounce-in',
+  'elastic-up': 'studio-enter-elastic-up',
+  'flip-x': 'studio-enter-flip-x',
+  'flip-y': 'studio-enter-flip-y',
+  'rotate-in': 'studio-enter-rotate-in',
+  'tilt-in': 'studio-enter-tilt-in',
+  'swing-in': 'studio-enter-swing-in',
+  'wipe-right': 'studio-enter-wipe-right',
+  'wipe-left': 'studio-enter-wipe-left',
+  'wipe-up': 'studio-enter-wipe-up',
+  'wipe-down': 'studio-enter-wipe-down',
+  'iris-in': 'studio-enter-iris-in',
+  'tracking-in': 'studio-enter-tracking-in',
+  'glitch-in': 'studio-enter-glitch-in',
+  'glow-reveal': 'studio-enter-glow-reveal',
+};
+
+const LOOP_KEYFRAMES: Record<StudioLayer['anim']['loop'], string | null> = {
+  none: null,
+  float: 'studio-loop-float',
+  'float-wide': 'studio-loop-float-wide',
+  pulse: 'studio-loop-pulse',
+  heartbeat: 'studio-loop-heartbeat',
+  breathe: 'studio-loop-breathe',
+  sway: 'studio-loop-sway',
+  pendulum: 'studio-loop-pendulum',
+  shimmer: 'studio-loop-shimmer',
+  'glow-pulse': 'studio-loop-glow-pulse',
+  'neon-flicker': 'studio-loop-neon-flicker',
+  drift: 'studio-loop-drift',
+  orbit: 'studio-loop-orbit',
+  'spin-slow': 'studio-loop-spin-slow',
+  'spin-reverse': 'studio-loop-spin-reverse',
+  'bounce-soft': 'studio-loop-bounce-soft',
+  wobble: 'studio-loop-wobble',
+  'tilt-3d': 'studio-loop-tilt-3d',
+  'wave-y': 'studio-loop-wave-y',
+  'zoom-kenburns': 'studio-loop-kenburns',
+  'pan-x': 'studio-loop-pan-x',
+  'flash-soft': 'studio-loop-flash-soft',
+  'rubber-soft': 'studio-loop-rubber-soft',
+  sparkle: 'studio-loop-sparkle',
+};
+
+function easingCss(easing?: StudioAnimEasing): string {
+  switch (easing) {
+    case 'elastic':
+      return 'cubic-bezier(0.34, 1.56, 0.64, 1)';
+    case 'snappy':
+      return 'cubic-bezier(0.22, 1, 0.36, 1)';
+    case 'linear':
+      return 'linear';
     default:
-      return null;
+      return 'cubic-bezier(0.16, 1, 0.3, 1)';
   }
 }
 
-function loopKeyframeName(loop: StudioLayer['anim']['loop']): string | null {
-  switch (loop) {
-    case 'float':
-      return 'studio-loop-float';
-    case 'pulse':
-      return 'studio-loop-pulse';
-    case 'breathe':
-      return 'studio-loop-breathe';
-    case 'sway':
-      return 'studio-loop-sway';
-    case 'shimmer':
-      return 'studio-loop-shimmer';
-    case 'drift':
-      return 'studio-loop-drift';
+function buildTextShadowCss(style: StudioLayerStyle): string | undefined {
+  const parts: string[] = [];
+  const shadowMode = style.textShadowStyle ?? (style.textShadow ? 'soft' : 'none');
+
+  switch (shadowMode) {
+    case 'soft':
+      parts.push('0 4px 22px rgba(0,0,0,0.58)');
+      break;
+    case 'deep':
+      parts.push('0 6px 28px rgba(0,0,0,0.82), 0 2px 8px rgba(0,0,0,0.65)');
+      break;
+    case 'hard':
+      parts.push('0.06em 0.06em 0 rgba(0,0,0,0.85)');
+      break;
+    case '3d':
+      parts.push(
+        '0.02em 0.02em 0 rgba(0,0,0,0.55), 0.04em 0.04em 0 rgba(0,0,0,0.48), 0.06em 0.06em 0 rgba(0,0,0,0.42), 0.08em 0.08em 10px rgba(0,0,0,0.55)'
+      );
+      break;
+    case 'long':
+      parts.push(
+        '0.03em 0.03em 0 rgba(0,0,0,0.42), 0.06em 0.06em 0 rgba(0,0,0,0.34), 0.09em 0.09em 0 rgba(0,0,0,0.26), 0.12em 0.12em 0 rgba(0,0,0,0.18), 0.15em 0.15em 14px rgba(0,0,0,0.32)'
+      );
+      break;
+    case 'neon': {
+      const gc = style.textGlowColor ?? '#22d3ee';
+      const gs = Math.max(8, style.textGlowSize ?? 20);
+      parts.push(`0 0 ${Math.round(gs * 0.35)}px ${gc}, 0 0 ${gs}px ${gc}, 0 0 ${Math.round(gs * 1.9)}px ${gc}`);
+      break;
+    }
+    case 'double':
+      parts.push('0.05em 0.05em 0 rgba(0,0,0,0.75), -0.03em -0.03em 0 rgba(255,255,255,0.22)');
+      break;
+    case 'retro':
+      parts.push('0.06em 0.06em 0 #ec4899, 0.11em 0.11em 0 #06b6d4');
+      break;
+    case 'none':
     default:
-      return null;
+      break;
   }
+
+  if (shadowMode !== 'neon' && style.textGlowSize && style.textGlowSize > 0) {
+    const gc = style.textGlowColor ?? style.color ?? '#ffffff';
+    parts.push(`0 0 ${style.textGlowSize}px ${gc}`);
+  }
+
+  return parts.length ? parts.join(', ') : undefined;
 }
 
-function StudioMediaLayer({
-  layer,
+function buildLayerFilterCss(style: StudioLayerStyle): string | undefined {
+  const parts: string[] = [];
+  if (typeof style.filterBrightness === 'number' && style.filterBrightness !== 1) {
+    parts.push(`brightness(${style.filterBrightness})`);
+  }
+  if (typeof style.filterContrast === 'number' && style.filterContrast !== 1) {
+    parts.push(`contrast(${style.filterContrast})`);
+  }
+  if (typeof style.filterSaturate === 'number' && style.filterSaturate !== 1) {
+    parts.push(`saturate(${style.filterSaturate})`);
+  }
+  if (typeof style.filterHue === 'number' && style.filterHue !== 0) {
+    parts.push(`hue-rotate(${style.filterHue}deg)`);
+  }
+  if (typeof style.filterBlur === 'number' && style.filterBlur > 0) {
+    parts.push(`blur(${style.filterBlur}px)`);
+  }
+  return parts.length ? parts.join(' ') : undefined;
+}
+
+function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
+  const hasGrad = Boolean(style.textGradient && style.textGradient.length >= 2);
+  const strokeW = style.textStrokeWidth ?? 0;
+  const shadow = buildTextShadowCss(style);
+  const hasHighlight = Boolean(style.textHighlightOpacity && style.textHighlightOpacity > 0 && style.textHighlightColor);
+
+  const out: CSSProperties = {
+    display: hasHighlight ? 'inline' : 'inline-block',
+    width: hasHighlight ? undefined : '100%',
+  };
+
+  if (hasGrad && style.textGradient) {
+    const [g1, g2, g3] = style.textGradient;
+    const stops = g3 ? `${g1} 0%, ${g2} 50%, ${g3} 100%` : `${g1} 0%, ${g2} 100%`;
+    out.backgroundImage = `linear-gradient(${style.textGradientAngle ?? 180}deg, ${stops})`;
+    out.WebkitBackgroundClip = 'text';
+    out.backgroundClip = 'text';
+    out.WebkitTextFillColor = 'transparent';
+    out.color = 'transparent';
+    // With gradient text, drop-shadow filter preserves glow/shadow cleanly
+    if (shadow) {
+      out.filter = style.textGlowSize && style.textGlowSize > 0
+        ? `drop-shadow(0 0 ${Math.round(style.textGlowSize * 0.6)}px ${style.textGlowColor ?? g2}) drop-shadow(0 4px 12px rgba(0,0,0,0.5))`
+        : 'drop-shadow(0 4px 14px rgba(0,0,0,0.5))';
+    }
+  } else {
+    out.color = style.color ?? '#ffffff';
+    if (shadow) out.textShadow = shadow;
+  }
+
+  if (strokeW > 0) {
+    out.WebkitTextStroke = `${(strokeW * 0.032).toFixed(3)}em ${style.textStrokeColor ?? '#09090b'}`;
+    out.paintOrder = 'stroke fill';
+  }
+
+  if (hasHighlight && style.textHighlightColor) {
+    out.backgroundColor = hexToRgba(style.textHighlightColor, style.textHighlightOpacity ?? 0.9);
+    out.padding = '0.08em 0.34em';
+    out.borderRadius = '0.16em';
+    out.boxDecorationBreak = 'clone';
+    (out as Record<string, unknown>).WebkitBoxDecorationBreak = 'clone';
+  }
+
+  return out;
+}
+
+// ─── Procedural Offline Texture Overlay ──────────────────────────────────────
+
+function StudioTextureLayer({
+  textureId,
+  opacity,
 }: {
-  layer: StudioLayer;
+  textureId?: StudioTextureId;
+  opacity?: number;
 }) {
+  if (!textureId || textureId === 'none') return null;
+  const alpha = Math.max(0, Math.min(1, opacity ?? 0.22));
+  if (alpha <= 0) return null;
+
+  let style: CSSProperties = { opacity: alpha };
+  switch (textureId) {
+    case 'film-grain':
+    case 'analog-noise': {
+      const freq = textureId === 'film-grain' ? '0.85' : '1.4';
+      const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.75'/></svg>`;
+      style = {
+        ...style,
+        backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+        mixBlendMode: 'overlay',
+      };
+      break;
+    }
+    case 'editorial-paper': {
+      const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23p)' opacity='0.45'/></svg>`;
+      style = {
+        ...style,
+        backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+        mixBlendMode: 'multiply',
+      };
+      break;
+    }
+    case 'linen':
+      style = {
+        ...style,
+        backgroundImage:
+          'repeating-linear-gradient(0deg, rgba(255,255,255,0.16) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(0,0,0,0.14) 0 1px, transparent 1px 4px)',
+        mixBlendMode: 'soft-light',
+      };
+      break;
+    case 'concrete': {
+      const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='c'><feTurbulence type='turbulence' baseFrequency='0.14' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23c)' opacity='0.55'/></svg>`;
+      style = {
+        ...style,
+        backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+        mixBlendMode: 'overlay',
+      };
+      break;
+    }
+    case 'led-scanline':
+      style = {
+        ...style,
+        backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.5) 0 1px, transparent 1px 3px)',
+      };
+      break;
+    case 'dot-mesh':
+      style = {
+        ...style,
+        backgroundImage: 'radial-gradient(rgba(255,255,255,0.35) 1px, transparent 1px)',
+        backgroundSize: '6px 6px',
+        mixBlendMode: 'overlay',
+      };
+      break;
+    case 'brushed-metal':
+      style = {
+        ...style,
+        backgroundImage:
+          'repeating-linear-gradient(90deg, rgba(255,255,255,0.12) 0 1px, transparent 1px 3px, rgba(0,0,0,0.1) 3px 5px)',
+        mixBlendMode: 'overlay',
+      };
+      break;
+    case 'canvas-weave':
+      style = {
+        ...style,
+        backgroundImage:
+          'repeating-linear-gradient(45deg, rgba(255,255,255,0.12) 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, rgba(0,0,0,0.12) 0 1px, transparent 1px 5px)',
+        mixBlendMode: 'soft-light',
+      };
+      break;
+  }
+
+  return <div className="pointer-events-none absolute inset-0" style={style} />;
+}
+
+// ─── Procedural Offline Animated Atmosphere Overlays ─────────────────────────
+
+const PARTICLE_SEEDS = [
+  { x: 6, y: 18, s: 4, d: 0, dur: 9 },
+  { x: 14, y: 74, s: 6, d: 1.4, dur: 12 },
+  { x: 22, y: 42, s: 3, d: 2.2, dur: 8.5 },
+  { x: 31, y: 86, s: 5, d: 0.7, dur: 11 },
+  { x: 38, y: 26, s: 7, d: 3.1, dur: 13 },
+  { x: 46, y: 62, s: 4, d: 1.8, dur: 10 },
+  { x: 54, y: 14, s: 5, d: 2.6, dur: 9.5 },
+  { x: 63, y: 78, s: 6, d: 0.4, dur: 11.5 },
+  { x: 71, y: 38, s: 3, d: 3.6, dur: 8.8 },
+  { x: 79, y: 88, s: 5, d: 1.2, dur: 12.5 },
+  { x: 86, y: 24, s: 4, d: 2.8, dur: 10.2 },
+  { x: 93, y: 58, s: 6, d: 0.9, dur: 11.2 },
+  { x: 19, y: 52, s: 5, d: 4.1, dur: 10.6 },
+  { x: 67, y: 48, s: 4, d: 2.1, dur: 9.8 },
+  { x: 49, y: 82, s: 6, d: 3.3, dur: 12.2 },
+  { x: 82, y: 70, s: 3, d: 1.5, dur: 9.2 },
+];
+
+function StudioAtmosphereOverlay({
+  effect,
+  color,
+  intensity,
+  motionSpeed,
+  disableAnimations,
+}: {
+  effect?: StudioOverlayEffectId;
+  color?: string;
+  intensity?: number;
+  motionSpeed: number;
+  disableAnimations: boolean;
+}) {
+  if (!effect || effect === 'none') return null;
+  const opacity = Math.max(0, Math.min(1, intensity ?? 0.65));
+  if (opacity <= 0) return null;
+  const col = color || '#ffffff';
+  const speedFactor = 1 / Math.max(0.25, motionSpeed || 1);
+
+  if (effect === 'gold-dust' || effect === 'embers') {
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity }}>
+        {PARTICLE_SEEDS.map((p, idx) => (
+          <span
+            key={idx}
+            className="studio-respect-reduced absolute rounded-full"
+            style={{
+              left: `${p.x}%`,
+              top: `${p.y}%`,
+              width: `${p.s * (effect === 'embers' ? 1.1 : 1)}px`,
+              height: `${p.s * (effect === 'embers' ? 1.1 : 1)}px`,
+              backgroundColor: col,
+              boxShadow: `0 0 ${p.s * 3}px ${col}`,
+              animation: !disableAnimations
+                ? `studio-particle-rise ${(p.dur * speedFactor).toFixed(1)}s linear ${p.d}s infinite`
+                : undefined,
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (effect === 'snow-petals') {
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity }}>
+        {PARTICLE_SEEDS.map((p, idx) => (
+          <span
+            key={idx}
+            className="studio-respect-reduced absolute rounded-full"
+            style={{
+              left: `${p.x}%`,
+              top: `${(p.y * 0.6) % 80}%`,
+              width: `${p.s + 2}px`,
+              height: `${p.s + 2}px`,
+              backgroundColor: col,
+              filter: 'blur(0.6px)',
+              animation: !disableAnimations
+                ? `studio-particle-fall ${(p.dur * 1.1 * speedFactor).toFixed(1)}s linear ${p.d}s infinite`
+                : undefined,
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (effect === 'twinkling-stars') {
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity }}>
+        {PARTICLE_SEEDS.map((p, idx) => (
+          <span
+            key={idx}
+            className="studio-respect-reduced absolute rounded-full"
+            style={{
+              left: `${p.x}%`,
+              top: `${p.y}%`,
+              width: `${Math.max(2, p.s * 0.7)}px`,
+              height: `${Math.max(2, p.s * 0.7)}px`,
+              backgroundColor: col,
+              boxShadow: `0 0 ${p.s * 2.5}px ${col}`,
+              animation: !disableAnimations
+                ? `studio-twinkle ${((2.4 + (idx % 4) * 0.9) * speedFactor).toFixed(1)}s ease-in-out ${p.d * 0.5}s infinite`
+                : undefined,
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (effect === 'bokeh-soft' || effect === 'floating-orbs') {
+    const orbs = PARTICLE_SEEDS.slice(0, 9);
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity }}>
+        {orbs.map((p, idx) => {
+          const size = effect === 'bokeh-soft' ? 40 + (idx % 4) * 28 : 54 + (idx % 3) * 34;
+          return (
+            <span
+              key={idx}
+              className="studio-respect-reduced absolute rounded-full"
+              style={{
+                left: `${p.x}%`,
+                top: `${p.y}%`,
+                width: `${size}px`,
+                height: `${size}px`,
+                background: `radial-gradient(circle, ${hexToRgba(col, 0.55)} 0%, ${hexToRgba(col, 0)} 72%)`,
+                filter: effect === 'bokeh-soft' ? 'blur(4px)' : 'blur(12px)',
+                animation: !disableAnimations
+                  ? `studio-loop-float-wide ${((8 + idx * 1.1) * speedFactor).toFixed(1)}s ease-in-out ${p.d}s infinite`
+                  : undefined,
+              }}
+            />
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (effect === 'top-rays') {
+    return (
+      <div
+        className="studio-respect-reduced pointer-events-none absolute -top-[15%] left-[-10%] h-[115%] w-[120%]"
+        style={{
+          opacity: opacity * 0.75,
+          background: `conic-gradient(from 160deg at 50% 0%, transparent 0deg, ${hexToRgba(col, 0.35)} 14deg, transparent 28deg, ${hexToRgba(col, 0.28)} 40deg, transparent 56deg, ${hexToRgba(col, 0.32)} 68deg, transparent 90deg)`,
+          filter: 'blur(14px)',
+          mixBlendMode: 'screen',
+          animation: !disableAnimations ? `studio-ray-sway ${(14 * speedFactor).toFixed(1)}s ease-in-out infinite` : undefined,
+        }}
+      />
+    );
+  }
+
+  if (effect === 'side-beam') {
+    return (
+      <div
+        className="studio-respect-reduced pointer-events-none absolute inset-0"
+        style={{
+          opacity: opacity * 0.8,
+          background: `linear-gradient(125deg, ${hexToRgba(col, 0.42)} 0%, ${hexToRgba(col, 0.14)} 28%, transparent 58%)`,
+          mixBlendMode: 'screen',
+        }}
+      />
+    );
+  }
+
+  if (effect === 'center-halo') {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          opacity,
+          background: `radial-gradient(circle at 50% 50%, ${hexToRgba(col, 0.44)} 0%, ${hexToRgba(col, 0.12)} 38%, transparent 72%)`,
+          mixBlendMode: 'screen',
+        }}
+      />
+    );
+  }
+
+  if (effect === 'bottom-stage-glow') {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          opacity,
+          background: `radial-gradient(ellipse 85% 45% at 50% 105%, ${hexToRgba(col, 0.6)} 0%, transparent 75%)`,
+          mixBlendMode: 'screen',
+        }}
+      />
+    );
+  }
+
+  if (effect === 'aurora-veil') {
+    return (
+      <div
+        className="studio-respect-reduced pointer-events-none absolute -inset-x-[15%] top-[8%] h-[58%]"
+        style={{
+          opacity: opacity * 0.78,
+          background: `linear-gradient(90deg, transparent 0%, ${hexToRgba(col, 0.42)} 32%, ${hexToRgba('#38bdf8', 0.32)} 62%, transparent 100%)`,
+          filter: 'blur(36px)',
+          mixBlendMode: 'screen',
+          animation: !disableAnimations ? `studio-aurora-drift ${(16 * speedFactor).toFixed(1)}s ease-in-out infinite` : undefined,
+        }}
+      />
+    );
+  }
+
+  if (effect === 'lens-flares') {
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity, mixBlendMode: 'screen' }}>
+        <div
+          className="absolute -left-[8%] top-[18%] h-[2px] w-[116%]"
+          style={{
+            background: `linear-gradient(90deg, transparent 0%, ${hexToRgba(col, 0.8)} 50%, transparent 100%)`,
+            boxShadow: `0 0 26px 8px ${hexToRgba(col, 0.45)}`,
+          }}
+        />
+        <div
+          className="absolute right-[8%] top-[10%] h-[32%] w-[32%] rounded-full"
+          style={{
+            background: `radial-gradient(circle, ${hexToRgba(col, 0.52)} 0%, transparent 70%)`,
+            filter: 'blur(18px)',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (effect === 'prism-leak') {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          opacity: opacity * 0.82,
+          background: `radial-gradient(circle at 8% 12%, ${hexToRgba(col, 0.5)} 0%, transparent 45%), radial-gradient(circle at 92% 88%, rgba(251,191,36,0.42) 0%, transparent 48%)`,
+          mixBlendMode: 'screen',
+        }}
+      />
+    );
+  }
+
+  if (effect === 'sacred-glory') {
+    return (
+      <div
+        className="studio-respect-reduced pointer-events-none absolute inset-[-20%]"
+        style={{
+          opacity: opacity * 0.65,
+          background: `repeating-conic-gradient(from 0deg at 50% 50%, ${hexToRgba(col, 0.24)} 0deg 8deg, transparent 8deg 22deg)`,
+          maskImage: 'radial-gradient(circle at 50% 50%, black 0%, transparent 64%)',
+          WebkitMaskImage: 'radial-gradient(circle at 50% 50%, black 0%, transparent 64%)',
+          mixBlendMode: 'screen',
+          animation: !disableAnimations ? `studio-loop-spin-slow ${(54 * speedFactor).toFixed(1)}s linear infinite` : undefined,
+        }}
+      />
+    );
+  }
+
+  if (effect === 'spotlight-duo') {
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: opacity * 0.78, mixBlendMode: 'screen' }}>
+        <div
+          className="studio-respect-reduced absolute -top-[10%] left-[8%] h-[110%] w-[45%] origin-top"
+          style={{
+            background: `linear-gradient(180deg, ${hexToRgba(col, 0.45)} 0%, transparent 80%)`,
+            clipPath: 'polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%)',
+            filter: 'blur(16px)',
+            animation: !disableAnimations ? `studio-ray-sway ${(11 * speedFactor).toFixed(1)}s ease-in-out infinite` : undefined,
+          }}
+        />
+        <div
+          className="studio-respect-reduced absolute -top-[10%] right-[8%] h-[110%] w-[45%] origin-top"
+          style={{
+            background: `linear-gradient(180deg, ${hexToRgba('#ec4899', 0.36)} 0%, transparent 80%)`,
+            clipPath: 'polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%)',
+            filter: 'blur(16px)',
+            animation: !disableAnimations ? `studio-ray-sway ${(13 * speedFactor).toFixed(1)}s ease-in-out reverse infinite` : undefined,
+          }}
+        />
+      </div>
+    );
+  }
+
+  return null;
+}
+
+// ─── Vector Graphic Layer (128+ Crisp 4K SVGs) ───────────────────────────────
+
+function sanitizeSvgColor(value: string | undefined, fallback: string): string {
+  const clean = String(value ?? '').trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(clean)) return clean;
+  if (/^(?:rgb|rgba|hsl|hsla)\([0-9.,%\s/+-]+\)$/i.test(clean)) return clean;
+  if (/^[a-zA-Z]{3,24}$/.test(clean)) return clean;
+  return fallback;
+}
+
+function StudioGraphicLayer({ layer }: { layer: StudioLayer }) {
+  const item = getStudioGraphicById(layer.graphicId);
+  const gradId = useMemo(() => `sg-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
+  if (!item) return null;
+
+  const fillMode = layer.style.graphicFillMode ?? 'solid';
+  const primaryColor = sanitizeSvgColor(layer.style.color, '#fbbf24');
+  const rawGrad = layer.style.graphicGradient;
+  const g1 = sanitizeSvgColor(rawGrad?.[0], primaryColor);
+  const g2 = sanitizeSvgColor(rawGrad?.[1], '#ffffff');
+  const safeStrokeWidth = Math.max(
+    0.5,
+    Math.min(24, Number.isFinite(layer.style.graphicStrokeWidth) ? Number(layer.style.graphicStrokeWidth) : 3)
+  );
+
+  const svgMarkup = useMemo(() => {
+    if (fillMode === 'gradient') {
+      return item.svg.replace(/currentColor/g, `url(#${gradId})`);
+    }
+    if (fillMode === 'outline') {
+      return item.svg
+        .replace(/fill="currentColor"/g, `fill="none" stroke="${primaryColor}" stroke-width="${safeStrokeWidth}"`)
+        .replace(/stroke="currentColor"/g, `stroke="${primaryColor}"`);
+    }
+    return item.svg.replace(/currentColor/g, primaryColor);
+  }, [item.svg, fillMode, gradId, primaryColor, safeStrokeWidth]);
+
+  const glow = layer.style.textGlowSize && layer.style.textGlowSize > 0
+    ? `drop-shadow(0 0 ${layer.style.textGlowSize}px ${layer.style.textGlowColor ?? primaryColor})`
+    : layer.style.boxShadow
+      ? 'drop-shadow(0 10px 24px rgba(0,0,0,0.45))'
+      : undefined;
+
+  return (
+    <svg
+      viewBox={item.viewBox}
+      preserveAspectRatio={item.category === 'molduras' || item.category === 'divisores' ? 'none' : 'xMidYMid meet'}
+      className="h-full w-full overflow-visible"
+      style={{ filter: glow }}
+    >
+      {fillMode === 'gradient' && (
+        <defs>
+          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={g1} />
+            <stop offset="100%" stopColor={g2} />
+          </linearGradient>
+        </defs>
+      )}
+      <g dangerouslySetInnerHTML={{ __html: svgMarkup }} />
+    </svg>
+  );
+}
+
+// ─── Media, Logo, PIX, Instagram, Countdown Layers ───────────────────────────
+
+function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
   const media = useCustomMediaUrl(layer.mediaId ?? null);
   const fit = layer.style.mediaFit ?? 'cover';
   const radius = layer.style.borderRadius
@@ -211,9 +783,7 @@ function StudioPixQrLayer({
   isVertical: boolean;
 }) {
   const useGlobal = layer.pixUseGlobal !== false;
-  const effectiveKey = useGlobal
-    ? pixConfig?.pixKey ?? ''
-    : layer.pixKeyOverride ?? '';
+  const effectiveKey = useGlobal ? pixConfig?.pixKey ?? '' : layer.pixKeyOverride ?? '';
   const effectiveMerchant = useGlobal
     ? pixConfig?.merchantName ?? 'IGREJA'
     : layer.pixMerchantOverride || pixConfig?.merchantName || 'IGREJA';
@@ -283,7 +853,7 @@ function StudioPixQrLayer({
           <img
             src={qrUrl}
             alt="QR Code PIX"
-            className="max-h-full max-w-full aspect-square object-contain"
+            className="aspect-square max-h-full max-w-full object-contain"
           />
         ) : (
           <div
@@ -329,9 +899,7 @@ function StudioInstagramQrLayer({
   isVertical: boolean;
 }) {
   const useGlobal = layer.igUseGlobal !== false;
-  const rawHandle = useGlobal
-    ? instagramConfig?.handle ?? ''
-    : layer.igHandleOverride ?? '';
+  const rawHandle = useGlobal ? instagramConfig?.handle ?? '' : layer.igHandleOverride ?? '';
   const url = useMemo(() => buildInstagramUrl(rawHandle), [rawHandle]);
   const display = useMemo(() => formatInstagramDisplay(rawHandle), [rawHandle]);
 
@@ -384,7 +952,7 @@ function StudioInstagramQrLayer({
           <img
             src={qrUrl}
             alt={`QR Code Instagram ${display}`}
-            className="max-h-full max-w-full aspect-square object-contain"
+            className="aspect-square max-h-full max-w-full object-contain"
           />
         ) : (
           <div
@@ -459,30 +1027,29 @@ function StudioCountdownLayer({
   }, [layer.countdownMode, layer.countdownDurationSec, layer.countdownTargetTime, startedAt]);
 
   const finished = remaining === 0;
-  const label = finished && layer.countdownFinishText
-    ? layer.countdownFinishText
-    : formatClock(remaining);
+  const label =
+    finished && layer.countdownFinishText ? layer.countdownFinishText : formatClock(remaining);
 
   return (
     <div
       className="flex h-full w-full items-center justify-center tabular-nums"
       style={{
-        fontFamily: fontFamilyCss(layer.style.fontFamily ?? 'mono'),
+        fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'mono'),
         fontSize: finished
           ? `${((layer.style.fontSizeCqw ?? 10) * 0.42).toFixed(2)}cqw`
           : `${(layer.style.fontSizeCqw ?? 10).toFixed(2)}cqw`,
         fontWeight: layer.style.fontWeight ?? 700,
         textAlign: layer.style.textAlign ?? 'center',
-        color: layer.style.color ?? '#ffffff',
-        letterSpacing: finished ? '0.12em' : '0.02em',
+        letterSpacing: finished ? '0.12em' : `${layer.style.letterSpacingEm ?? 0.02}em`,
         lineHeight: 1.02,
-        textShadow: layer.style.textShadow ? '0 8px 34px rgba(0,0,0,0.55)' : 'none',
       }}
     >
-      {label}
+      <span style={buildTextInnerStyle(layer.style)}>{label}</span>
     </div>
   );
 }
+
+// ─── Main StudioArtCanvas Component ──────────────────────────────────────────
 
 export function StudioArtCanvas({
   art,
@@ -516,8 +1083,29 @@ export function StudioArtCanvas({
     if (bg.gradientStyle === 'radial') {
       return `radial-gradient(circle at 35% 30%, ${stops})`;
     }
+    if (bg.gradientStyle === 'conic') {
+      return `conic-gradient(from ${bg.gradientAngle}deg at 50% 50%, ${c1}, ${c2}, ${c3 ?? c1}, ${c1})`;
+    }
     return `linear-gradient(${bg.gradientAngle}deg, ${stops})`;
   }, [bg.gradientAngle, bg.gradientColors, bg.gradientStyle]);
+
+  const meshCss = useMemo(() => {
+    const [m1, m2, m3, m4] = bg.meshColors ?? [
+      bg.gradientColors[0] || '#050b18',
+      bg.gradientColors[1] || '#1d4ed8',
+      bg.gradientColors[2] || '#7c3aed',
+      '#090d16',
+    ];
+    return {
+      base: m1,
+      layers: `radial-gradient(at 14% 18%, ${m2} 0px, transparent 58%), radial-gradient(at 86% 20%, ${m3} 0px, transparent 56%), radial-gradient(at 78% 86%, ${m2} 0px, transparent 55%), radial-gradient(at 18% 84%, ${m4} 0px, transparent 58%)`,
+    };
+  }, [bg.meshColors, bg.gradientColors]);
+
+  const patternData = useMemo(
+    () => buildPatternDataUri(bg.patternId, bg.patternColor ?? '#ffffff'),
+    [bg.patternId, bg.patternColor]
+  );
 
   return (
     <div
@@ -538,17 +1126,36 @@ export function StudioArtCanvas({
           />
         )}
 
-        {bg.kind === 'solid' && (
+        {(bg.kind === 'solid' || bg.kind === 'pattern') && (
           <div className="h-full w-full" style={{ backgroundColor: bg.solidColor }} />
         )}
 
         {bg.kind === 'gradient' && (
           <div
             className={`absolute inset-0 ${
-              bg.gradientAnimated && !disableAnimations ? 'studio-bg-animated studio-respect-reduced' : ''
+              bg.gradientAnimated && !disableAnimations
+                ? 'studio-bg-animated studio-respect-reduced'
+                : ''
             }`}
             style={{ background: gradientCss }}
           />
+        )}
+
+        {bg.kind === 'mesh' && (
+          <div className="absolute inset-0" style={{ backgroundColor: meshCss.base }}>
+            <div
+              className={`absolute -inset-[10%] ${
+                bg.gradientAnimated && !disableAnimations ? 'studio-respect-reduced' : ''
+              }`}
+              style={{
+                backgroundImage: meshCss.layers,
+                animation:
+                  bg.gradientAnimated && !disableAnimations
+                    ? `studio-mesh-blob ${(18 / Math.max(0.25, bg.motionSpeed || 1)).toFixed(1)}s ease-in-out infinite`
+                    : undefined,
+              }}
+            />
+          </div>
         )}
 
         {bg.kind === 'media' && (
@@ -582,10 +1189,47 @@ export function StudioArtCanvas({
           </>
         )}
 
+        {/* Geometric / Sacred SVG Pattern Overlay */}
+        {patternData && (bg.patternOpacity ?? 0.16) > 0 && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage: patternData.uri,
+              backgroundSize: `${Math.round(patternData.tileSize * (bg.patternScale ?? 1))}px ${Math.round(patternData.tileSize * (bg.patternScale ?? 1))}px`,
+              opacity: Math.max(0, Math.min(1, bg.patternOpacity ?? 0.16)),
+            }}
+          />
+        )}
+
+        {/* Animated Atmosphere / Light / Particle Overlay */}
+        <StudioAtmosphereOverlay
+          effect={bg.overlayEffect}
+          color={bg.overlayColor}
+          intensity={bg.overlayIntensity}
+          motionSpeed={bg.motionSpeed}
+          disableAnimations={disableAnimations}
+        />
+
+        {/* Procedural Surface Texture */}
+        <StudioTextureLayer textureId={bg.textureId} opacity={bg.textureOpacity} />
+
+        {/* Vignette */}
+        {(bg.vignetteStrength ?? 0) > 0 && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0,${Math.max(0, Math.min(0.92, (bg.vignetteStrength ?? 0) * 0.85))}) 100%)`,
+            }}
+          />
+        )}
+
+        {/* Scrim */}
         {bg.kind !== 'theme' && bg.scrimOpacity > 0 && (
           <div
             className="absolute inset-0"
-            style={{ backgroundColor: `rgba(0,0,0,${Math.max(0, Math.min(0.9, bg.scrimOpacity))})` }}
+            style={{
+              backgroundColor: `rgba(0,0,0,${Math.max(0, Math.min(0.9, bg.scrimOpacity))})`,
+            }}
           />
         )}
       </div>
@@ -595,20 +1239,24 @@ export function StudioArtCanvas({
         {orderedLayers.map((layer) => {
           if (!layer.visible) return null;
 
-          const entranceName = !disableAnimations ? entranceKeyframeName(layer.anim.entrance) : null;
-          const loopName = !disableAnimations ? loopKeyframeName(layer.anim.loop) : null;
+          const entranceName = !disableAnimations
+            ? ENTRANCE_KEYFRAMES[layer.anim.entrance] ?? null
+            : null;
+          const loopName = !disableAnimations ? LOOP_KEYFRAMES[layer.anim.loop] ?? null : null;
 
           const entranceStyle: CSSProperties = entranceName
             ? {
-                animation: `${entranceName} ${layer.anim.entranceDurationMs}ms cubic-bezier(0.16,1,0.3,1) ${layer.anim.entranceDelayMs}ms both`,
+                animation: `${entranceName} ${layer.anim.entranceDurationMs}ms ${easingCss(layer.anim.entranceEasing)} ${layer.anim.entranceDelayMs}ms both`,
               }
             : {};
 
           const loopStyle: CSSProperties = loopName
             ? {
-                animation: `${loopName} ${Math.max(1.2, layer.anim.loopDurationSec)}s ease-in-out ${
-                  layer.anim.entranceDelayMs + (entranceName ? layer.anim.entranceDurationMs : 0)
-                }ms infinite`,
+                animation: `${loopName} ${Math.max(1.2, layer.anim.loopDurationSec)}s ${
+                  layer.anim.loop === 'spin-slow' || layer.anim.loop === 'spin-reverse'
+                    ? 'linear'
+                    : 'ease-in-out'
+                } ${layer.anim.entranceDelayMs + (entranceName ? layer.anim.entranceDurationMs : 0)}ms infinite`,
                 willChange: 'transform, opacity, filter',
               }
             : {};
@@ -618,9 +1266,25 @@ export function StudioArtCanvas({
             : undefined;
           const hasBg = typeof layer.style.bgOpacity === 'number' && layer.style.bgOpacity > 0;
           const borderW = layer.style.borderWidth ?? 0;
+          const layerFilter = buildLayerFilterCss(layer.style);
+
+          const cardBgStyle: CSSProperties =
+            layer.style.cardGradient && layer.style.cardGradient.length >= 2
+              ? {
+                  backgroundImage: `linear-gradient(${layer.style.cardGradientAngle ?? 135}deg, ${layer.style.cardGradient[0]}, ${layer.style.cardGradient[1]})`,
+                }
+              : {
+                  backgroundColor: hexToRgba(
+                    layer.style.bgColor ?? '#0f172a',
+                    layer.style.bgOpacity ?? 0.45
+                  ),
+                };
 
           const renderContent = () => {
             switch (layer.kind) {
+              case 'graphic':
+                return <StudioGraphicLayer layer={layer} />;
+
               case 'shape': {
                 const variant = layer.style.shapeVariant ?? 'rect';
                 if (variant === 'line') {
@@ -628,7 +1292,7 @@ export function StudioArtCanvas({
                     <div
                       className="h-full w-full"
                       style={{
-                        backgroundColor: hexToRgba(layer.style.bgColor ?? '#60a5fa', layer.style.bgOpacity ?? 1),
+                        ...cardBgStyle,
                         borderRadius: '999px',
                       }}
                     />
@@ -639,10 +1303,7 @@ export function StudioArtCanvas({
                     <div
                       className="h-full w-full rounded-full"
                       style={{
-                        backgroundColor:
-                          variant === 'ring'
-                            ? 'transparent'
-                            : hexToRgba(layer.style.bgColor ?? '#3b82f6', layer.style.bgOpacity ?? 0.35),
+                        ...(variant === 'ring' ? { backgroundColor: 'transparent' } : cardBgStyle),
                         border:
                           borderW > 0 || variant === 'ring'
                             ? `${Math.max(1, borderW)}px solid ${layer.style.borderColor ?? '#ffffff'}`
@@ -654,16 +1315,37 @@ export function StudioArtCanvas({
                     />
                   );
                 }
+                const clipPaths: Partial<Record<string, string>> = {
+                  diamond: 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)',
+                  triangle: 'polygon(50% 0%, 100% 100%, 0% 100%)',
+                  hexagon: 'polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0% 50%)',
+                  star: 'polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)',
+                  ribbon: 'polygon(0% 0%, 100% 0%, 93% 50%, 100% 100%, 0% 100%, 7% 50%)',
+                };
+                const clip = clipPaths[variant];
                 return (
                   <div
                     className="h-full w-full"
                     style={{
-                      backgroundColor: hexToRgba(layer.style.bgColor ?? '#0f172a', layer.style.bgOpacity ?? 0.45),
-                      borderRadius: radius ?? '2.2cqw',
+                      ...cardBgStyle,
+                      borderRadius:
+                        variant === 'arch'
+                          ? '50% 50% 0 0 / 45% 45% 0 0'
+                          : variant === 'pill-frame'
+                            ? '999px'
+                            : clip
+                              ? undefined
+                              : radius ?? '2.2cqw',
+                      clipPath: clip,
                       border:
-                        borderW > 0
+                        !clip && borderW > 0
                           ? `${borderW}px solid ${layer.style.borderColor ?? 'rgba(255,255,255,0.2)'}`
                           : 'none',
+                      outline:
+                        variant === 'double-frame'
+                          ? `1px solid ${layer.style.borderColor ?? 'rgba(255,255,255,0.45)'}`
+                          : undefined,
+                      outlineOffset: variant === 'double-frame' ? '-8px' : undefined,
                       backdropFilter: layer.style.backdropBlurPx
                         ? `blur(${layer.style.backdropBlurPx}px)`
                         : undefined,
@@ -684,12 +1366,11 @@ export function StudioArtCanvas({
                           : layer.style.textAlign === 'right'
                             ? 'flex-end'
                             : 'center',
-                      fontFamily: fontFamilyCss(layer.style.fontFamily ?? 'sans'),
+                      fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
                       fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 3 : 1.4)).toFixed(2)}cqw`,
                       fontWeight: layer.style.fontWeight ?? 700,
                       textTransform: layer.style.uppercase ? 'uppercase' : 'none',
                       letterSpacing: `${layer.style.letterSpacingEm ?? 0.2}em`,
-                      color: layer.style.color ?? '#bfdbfe',
                       backgroundColor: hasBg
                         ? hexToRgba(layer.style.bgColor ?? '#1d4ed8', layer.style.bgOpacity ?? 0.24)
                         : 'transparent',
@@ -701,7 +1382,15 @@ export function StudioArtCanvas({
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    <span className="truncate">{layer.text ?? ''}</span>
+                    <span
+                      className="truncate"
+                      style={{
+                        ...buildTextInnerStyle({ ...layer.style, color: layer.style.color ?? '#bfdbfe' }),
+                        width: 'auto',
+                      }}
+                    >
+                      {layer.text ?? ''}
+                    </span>
                   </div>
                 );
 
@@ -710,7 +1399,7 @@ export function StudioArtCanvas({
                   <div
                     className="flex h-full w-full flex-col justify-center overflow-hidden"
                     style={{
-                      fontFamily: fontFamilyCss(layer.style.fontFamily ?? 'sans'),
+                      fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
                       fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)).toFixed(2)}cqw`,
                       fontWeight: layer.style.fontWeight ?? 700,
                       fontStyle: layer.style.italic ? 'italic' : 'normal',
@@ -720,10 +1409,6 @@ export function StudioArtCanvas({
                         : undefined,
                       lineHeight: layer.style.lineHeight ?? 1.18,
                       textAlign: layer.style.textAlign ?? 'center',
-                      color: layer.style.color ?? '#ffffff',
-                      textShadow: layer.style.textShadow
-                        ? '0 4px 22px rgba(0,0,0,0.58)'
-                        : undefined,
                       backgroundColor: hasBg
                         ? hexToRgba(layer.style.bgColor ?? '#0f172a', layer.style.bgOpacity ?? 0.5)
                         : 'transparent',
@@ -737,7 +1422,9 @@ export function StudioArtCanvas({
                       textWrap: 'balance',
                     }}
                   >
-                    {layer.text ?? ''}
+                    <div>
+                      <span style={buildTextInnerStyle(layer.style)}>{layer.text ?? ''}</span>
+                    </div>
                   </div>
                 );
 
@@ -774,10 +1461,7 @@ export function StudioArtCanvas({
 
               case 'countdown':
                 return (
-                  <StudioCountdownLayer
-                    layer={layer}
-                    startedAt={effectiveCountdownStart}
-                  />
+                  <StudioCountdownLayer layer={layer} startedAt={effectiveCountdownStart} />
                 );
 
               case 'agenda': {
@@ -787,7 +1471,10 @@ export function StudioArtCanvas({
                   <div
                     className="flex h-full w-full flex-col justify-center overflow-hidden p-[2.6cqw]"
                     style={{
-                      backgroundColor: hexToRgba(layer.style.bgColor ?? '#0f172a', layer.style.bgOpacity ?? 0.48),
+                      backgroundColor: hexToRgba(
+                        layer.style.bgColor ?? '#0f172a',
+                        layer.style.bgOpacity ?? 0.48
+                      ),
                       backdropFilter: layer.style.backdropBlurPx
                         ? `blur(${layer.style.backdropBlurPx}px)`
                         : undefined,
@@ -796,7 +1483,8 @@ export function StudioArtCanvas({
                         borderW > 0
                           ? `${borderW}px solid ${layer.style.borderColor ?? 'rgba(255,255,255,0.22)'}`
                           : 'none',
-                      fontFamily: fontFamilyCss(layer.style.fontFamily ?? 'sans'),
+                      boxShadow: layer.style.boxShadow ? '0 16px 46px rgba(0,0,0,0.32)' : undefined,
+                      fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
                       color: layer.style.color ?? '#ffffff',
                     }}
                   >
@@ -815,7 +1503,7 @@ export function StudioArtCanvas({
                       {items.map((row) => (
                         <div
                           key={row.id}
-                          className="flex items-baseline gap-[2cqw] border-b border-white/12 pb-[1.1cqw] last:border-b-0 last:pb-0"
+                          className="flex items-baseline gap-[2cqw] border-b border-current/15 pb-[1.1cqw] last:border-b-0 last:pb-0"
                         >
                           <span
                             className="shrink-0 font-mono font-bold tabular-nums"
@@ -854,14 +1542,18 @@ export function StudioArtCanvas({
                 const rawText = (layer.text ?? '').trim() || 'AVISO  ·  SEJAM BEM-VINDOS';
                 const repeated = `${rawText}    ·    ${rawText}    ·    `;
                 const speed = Math.max(8, layer.tickerSpeedSec ?? 22);
-                const dir = layer.tickerDirection === 'right' ? 'studio-ticker-right' : 'studio-ticker-left';
+                const dir =
+                  layer.tickerDirection === 'right' ? 'studio-ticker-right' : 'studio-ticker-left';
                 return (
                   <div
                     className="flex h-full w-full items-center overflow-hidden"
                     style={{
-                      backgroundColor: hexToRgba(layer.style.bgColor ?? '#1d4ed8', layer.style.bgOpacity ?? 0.94),
+                      backgroundColor: hexToRgba(
+                        layer.style.bgColor ?? '#1d4ed8',
+                        layer.style.bgOpacity ?? 0.94
+                      ),
                       color: layer.style.color ?? '#ffffff',
-                      fontFamily: fontFamilyCss(layer.style.fontFamily ?? 'sans'),
+                      fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
                       fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 3.1 : 1.5)).toFixed(2)}cqw`,
                       fontWeight: layer.style.fontWeight ?? 700,
                       textTransform: layer.style.uppercase ? 'uppercase' : 'none',
@@ -869,7 +1561,7 @@ export function StudioArtCanvas({
                     }}
                   >
                     <div
-                      className="flex shrink-0 whitespace-nowrap studio-respect-reduced"
+                      className="studio-respect-reduced flex shrink-0 whitespace-nowrap"
                       style={
                         !disableAnimations
                           ? { animation: `${dir} ${speed}s linear infinite`, willChange: 'transform' }
@@ -898,11 +1590,13 @@ export function StudioArtCanvas({
                 opacity: layer.opacity,
                 transform: layer.rotation ? `rotate(${layer.rotation}deg)` : undefined,
                 zIndex: layer.zIndex,
+                mixBlendMode: layer.style.blendMode ?? 'normal',
+                filter: layerFilter,
                 pointerEvents: isPreview && !renderLayerOverlay ? 'none' : undefined,
               }}
             >
-              <div className="h-full w-full studio-respect-reduced" style={entranceStyle}>
-                <div className="h-full w-full studio-respect-reduced" style={loopStyle}>
+              <div className="studio-respect-reduced h-full w-full" style={entranceStyle}>
+                <div className="studio-respect-reduced h-full w-full" style={loopStyle}>
                   {renderContent()}
                 </div>
               </div>
@@ -912,7 +1606,9 @@ export function StudioArtCanvas({
         })}
       </div>
 
-      {stageOverlay ? <div className="pointer-events-none absolute inset-0 z-20">{stageOverlay}</div> : null}
+      {stageOverlay ? (
+        <div className="pointer-events-none absolute inset-0 z-20">{stageOverlay}</div>
+      ) : null}
     </div>
   );
 }

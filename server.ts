@@ -110,7 +110,10 @@ interface JsonBibleBook {
 
 const bibleChapterCache = new Map<string, CachedEntry<unknown>>();
 const lyricsSearchCache = new Map<string, CachedEntry<unknown>>();
+const chordSearchCache = new Map<string, CachedEntry<unknown>>();
+const chordFetchCache = new Map<string, CachedEntry<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
+const CHORD_CACHE_TTL_MS = 1000 * 60 * 30; // 30 minutes
 
 const jsonBiblePromises = new Map<string, Promise<JsonBibleBook[]>>();
 
@@ -154,6 +157,24 @@ function stripHtml(raw: string): string {
     .replace(/\s+([.,;:!?])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_m, code) => {
+      const n = Number(code);
+      return Number.isFinite(n) && n > 0 && n < 0x10ffff ? String.fromCodePoint(n) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+      const n = parseInt(hex, 16);
+      return Number.isFinite(n) && n > 0 && n < 0x10ffff ? String.fromCodePoint(n) : '';
+    });
 }
 
 function normalizeSearch(raw: string): string {
@@ -259,6 +280,191 @@ async function startServer() {
       res.json({ results: cleaned, cached: false });
     } catch {
       res.status(504).json({ error: 'Tempo esgotado ao buscar letras online. Verifique sua conexão.' });
+    }
+  });
+
+  // Safe Allowlisted Online Chord Search Proxy (Cifra Club public search + chord sheet extractor)
+  const ALLOWED_CHORD_HOSTS = new Set(['solr.sscdn.co', 'www.cifraclub.com.br']);
+  const SAFE_CHORD_PATH_RE = /^[a-z0-9][a-z0-9-]{0,80}\/[a-z0-9][a-z0-9-]{0,120}\/?$/;
+
+  const fetchAllowlistedChordText = async (targetUrl: string, timeoutMs = 8000): Promise<string> => {
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'https:' || !ALLOWED_CHORD_HOSTS.has(parsed.hostname)) {
+      throw new Error('Host não permitido.');
+    }
+    const resp = await fetchWithTimeout(
+      parsed.toString(),
+      {
+        'User-Agent': 'Mozilla/5.0 (compatible; LuminaWorship/1.0)',
+        Accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'pt-BR,pt;q=0.9',
+      },
+      timeoutMs
+    );
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    return await resp.text();
+  };
+
+  app.get('/api/chords/search', async (req: Request, res: Response) => {
+    const query = String(req.query.q ?? '').trim().slice(0, 120);
+    if (query.length < 2) {
+      res.status(400).json({ error: 'Digite ao menos 2 caracteres para buscar cifras.' });
+      return;
+    }
+
+    const cacheKey = query.toLowerCase();
+    const cached = chordSearchCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json({ results: cached.data, cached: true });
+      return;
+    }
+
+    try {
+      const searchUrl = `https://solr.sscdn.co/cc/h2/?q=${encodeURIComponent(query)}`;
+      const rawText = await fetchAllowlistedChordText(searchUrl, 8000);
+
+      // Response may be JSON or JSONP callback(...)
+      const trimmed = rawText.trim();
+      const jsonStr =
+        trimmed.startsWith('{') || trimmed.startsWith('[')
+          ? trimmed
+          : trimmed.replace(/^[a-zA-Z0-9_$.]+\(/, '').replace(/\);?\s*$/, '');
+
+      const parsed = JSON.parse(jsonStr) as {
+        response?: {
+          docs?: Array<{
+            t?: string;
+            txt?: string;
+            art?: string;
+            dns?: string;
+            url?: string;
+            m?: string;
+          }>;
+        };
+      };
+
+      const docs = parsed?.response?.docs ?? [];
+      const seen = new Set<string>();
+      const results: Array<{ id: string; title: string; artist: string; path: string }> = [];
+
+      for (const doc of docs) {
+        // t === '2' is song in Cifra Club solr index; also accept entries with both dns (artist slug) and url (song slug)
+        const artistSlug = String(doc.dns ?? '').trim().toLowerCase();
+        const songSlug = String(doc.url ?? '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+        if (!artistSlug || !songSlug) continue;
+        const relPath = `${artistSlug}/${songSlug}`;
+        if (!SAFE_CHORD_PATH_RE.test(relPath)) continue;
+        if (seen.has(relPath)) continue;
+        seen.add(relPath);
+
+        const title = String(doc.txt ?? doc.m ?? '').trim();
+        const artist = String(doc.art ?? '').trim();
+        if (!title || !artist) continue;
+
+        results.push({
+          id: relPath,
+          title,
+          artist,
+          path: relPath,
+        });
+        if (results.length >= 16) break;
+      }
+
+      chordSearchCache.set(cacheKey, {
+        data: results,
+        expiresAt: Date.now() + CHORD_CACHE_TTL_MS,
+      });
+
+      res.json({ results, cached: false });
+    } catch {
+      res.status(502).json({
+        error:
+          'Busca online de cifras indisponível no momento. Você pode colar a cifra diretamente no campo de texto abaixo.',
+      });
+    }
+  });
+
+  app.get('/api/chords/fetch', async (req: Request, res: Response) => {
+    const rawPath = String(req.query.path ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/^\/+|\/+$/g, '');
+
+    if (!SAFE_CHORD_PATH_RE.test(rawPath)) {
+      res.status(400).json({ error: 'Identificador de cifra inválido.' });
+      return;
+    }
+
+    const cached = chordFetchCache.get(rawPath);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json({ ...(cached.data as Record<string, unknown>), cached: true });
+      return;
+    }
+
+    try {
+      const pageUrl = `https://www.cifraclub.com.br/${rawPath}/`;
+      const html = await fetchAllowlistedChordText(pageUrl, 8500);
+
+      // Extract musical key if available (e.g. id="cifra_tom">...<a>E</a>)
+      let musicalKey = '';
+      const tomMatch = html.match(/id=["']cifra_tom["'][^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/i);
+      if (tomMatch?.[1]) {
+        musicalKey = decodeHtmlEntities(tomMatch[1]).trim().slice(0, 12);
+      }
+
+      // Extract main <pre> chord block
+      const preMatches = Array.from(html.matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/gi));
+      let bestPre = '';
+      for (const match of preMatches) {
+        const candidate = match[1] ?? '';
+        if (candidate.length > bestPre.length) {
+          bestPre = candidate;
+        }
+      }
+
+      if (!bestPre || bestPre.length < 30) {
+        res.status(404).json({
+          error: 'Não foi possível extrair a cifra desta música. Cole a cifra manualmente no editor.',
+        });
+        return;
+      }
+
+      // Remove tablature blocks inside <span class="tablatura"> before stripping tags
+      const withoutTabs = bestPre.replace(/<span[^>]*class=["'][^"']*tablatura[^"']*["'][^>]*>[\s\S]*?<\/span>/gi, '');
+      const plainChordSheet = decodeHtmlEntities(
+        withoutTabs
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<[^>]+>/g, '')
+      )
+        .replace(/\r\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
+      if (plainChordSheet.length < 20) {
+        res.status(404).json({
+          error: 'A cifra retornada veio vazia. Tente outro resultado ou cole manualmente.',
+        });
+        return;
+      }
+
+      const payload = {
+        path: rawPath,
+        musicalKey,
+        chordSheet: plainChordSheet,
+      };
+
+      chordFetchCache.set(rawPath, {
+        data: payload,
+        expiresAt: Date.now() + CHORD_CACHE_TTL_MS,
+      });
+
+      res.json({ ...payload, cached: false });
+    } catch {
+      res.status(502).json({
+        error: 'Não foi possível carregar a cifra online agora. Cole a cifra manualmente no editor.',
+      });
     }
   });
 
@@ -549,11 +755,19 @@ async function startServer() {
   // ---------------------------------------------------------------------------
   // Wi-Fi Mobile Remote Control (Real-Time SSE + PIN + LAN IP Detection)
   // ---------------------------------------------------------------------------
-  let remotePin = String(Math.floor(1000 + Math.random() * 9000));
+  let remotePin = String(crypto.randomInt(1000, 10000));
+  const safeEqualSecret = (a: string, b: string): boolean => {
+    const bufA = Buffer.from(a, 'utf8');
+    const bufB = Buffer.from(b, 'utf8');
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  };
   let latestRemoteSnapshot: unknown = null;
+  let latestStagePayload: unknown = null;
   let boundHttpsPort: number | null = null;
   const operatorStreams = new Set<Response>();
   const remoteStreams = new Set<Response>();
+  const stageStreams = new Set<Response>();
 
   const sendSse = (res: Response, event: string, data: unknown) => {
     try {
@@ -567,6 +781,13 @@ async function startServer() {
     const payload = { connectedRemotes: remoteStreams.size };
     for (const op of operatorStreams) {
       sendSse(op, 'presence', payload);
+    }
+  };
+
+  const broadcastStagePresence = () => {
+    const payload = { connectedStageScreens: stageStreams.size };
+    for (const op of operatorStreams) {
+      sendSse(op, 'stage_presence', payload);
     }
   };
 
@@ -595,11 +816,12 @@ async function startServer() {
       httpsPort: boundHttpsPort,
       httpsLanUrls: boundHttpsPort ? getLanUrls(boundHttpsPort, 'https') : [],
       connectedRemotes: remoteStreams.size,
+      connectedStageScreens: stageStreams.size,
     });
   });
 
   app.post('/api/remote/pin/rotate', (_req: Request, res: Response) => {
-    remotePin = String(Math.floor(1000 + Math.random() * 9000));
+    remotePin = String(crypto.randomInt(1000, 10000));
     for (const client of remoteStreams) {
       sendSse(client, 'auth_error', { reason: 'pin_rotated' });
       client.end();
@@ -618,7 +840,7 @@ async function startServer() {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
-    if (role === 'remote' && pin !== remotePin) {
+    if (role === 'remote' && !safeEqualSecret(pin, remotePin)) {
       sendSse(res, 'auth_error', { reason: 'invalid_pin' });
       res.end();
       return;
@@ -633,6 +855,7 @@ async function startServer() {
     } else {
       sendSse(res, 'operator_pin', { pin: remotePin });
       sendSse(res, 'presence', { connectedRemotes: remoteStreams.size });
+      sendSse(res, 'stage_presence', { connectedStageScreens: stageStreams.size });
       sendSse(res, 'camera_status', getCameraStatusPayload());
       sendSse(res, 'emet_auth_state', buildEmetAuthSnapshot());
     }
@@ -655,6 +878,10 @@ async function startServer() {
   });
 
   app.post('/api/remote/state', (req: Request, res: Response) => {
+    if (req.body !== null && req.body !== undefined && typeof req.body !== 'object') {
+      res.status(400).json({ error: 'Snapshot inválido.' });
+      return;
+    }
     latestRemoteSnapshot = req.body ?? null;
     for (const client of remoteStreams) {
       sendSse(client, 'snapshot', latestRemoteSnapshot);
@@ -662,9 +889,50 @@ async function startServer() {
     res.json({ ok: true, connectedRemotes: remoteStreams.size });
   });
 
+  // Read-only LAN SSE Hub for External Stage Return Screens (Musicians, Pulpit, General)
+  app.get('/api/stage/events', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    stageStreams.add(res);
+    if (latestStagePayload) {
+      sendSse(res, 'stage_payload', latestStagePayload);
+    }
+    broadcastStagePresence();
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(heartbeat);
+      }
+    }, 20000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      stageStreams.delete(res);
+      broadcastStagePresence();
+    });
+  });
+
+  app.post('/api/stage/state', (req: Request, res: Response) => {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || !('liveState' in body)) {
+      res.status(400).json({ error: 'Payload de retorno de palco inválido.' });
+      return;
+    }
+    latestStagePayload = body;
+    for (const client of stageStreams) {
+      sendSse(client, 'stage_payload', latestStagePayload);
+    }
+    res.json({ ok: true, connectedStageScreens: stageStreams.size });
+  });
+
   app.post('/api/remote/command', (req: Request, res: Response) => {
     const { pin, command } = (req.body ?? {}) as { pin?: string; command?: { action?: string; index?: number } };
-    if (String(pin ?? '') !== remotePin) {
+    if (!safeEqualSecret(String(pin ?? ''), remotePin)) {
       res.status(401).json({ error: 'PIN inválido.' });
       return;
     }
@@ -702,6 +970,17 @@ async function startServer() {
       'UPDATE_SETTINGS',
       'DMX_TRIGGER_SCENE',
       'DMX_TOGGLE_BLACKOUT',
+      'DMX_SET_MASTER',
+      'DMX_SET_FADE',
+      'DMX_SET_SCOPE_COLOR',
+      'DMX_SAVE_SCENE',
+      'DMX_UPDATE_SCENE',
+      'DMX_DELETE_SCENE',
+      'DMX_TOGGLE_CHASE',
+      'DMX_SAVE_CHASE',
+      'DMX_DELETE_CHASE',
+      'DMX_SET_AUTOMATION',
+      'ESCALAS_TOGGLE_ASSIGNMENT',
     ]);
     if (!command || typeof command.action !== 'string' || !allowed.has(command.action)) {
       res.status(400).json({ error: 'Comando inválido.' });
@@ -797,7 +1076,7 @@ async function startServer() {
     }),
     (req: Request, res: Response) => {
       const source = req.query.source === 'local' ? 'local' : 'remote';
-      if (source === 'remote' && String(req.query.pin ?? '') !== remotePin) {
+      if (source === 'remote' && !safeEqualSecret(String(req.query.pin ?? ''), remotePin)) {
         res.status(401).json({ error: 'PIN inválido.' });
         return;
       }
@@ -849,7 +1128,7 @@ async function startServer() {
 
   app.post('/api/camera/stop', (req: Request, res: Response) => {
     const source = req.query.source === 'local' ? 'local' : req.query.source === 'remote' ? 'remote' : null;
-    if (source === 'remote' && String(req.query.pin ?? '') !== remotePin) {
+    if (source === 'remote' && !safeEqualSecret(String(req.query.pin ?? ''), remotePin)) {
       res.status(401).json({ error: 'PIN inválido.' });
       return;
     }
@@ -907,7 +1186,7 @@ async function startServer() {
   app.post('/api/camera/rtc/broadcaster', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const source: 'remote' | 'local' = body.source === 'local' ? 'local' : 'remote';
-    if (source === 'remote' && String(body.pin ?? '') !== remotePin) {
+    if (source === 'remote' && !safeEqualSecret(String(body.pin ?? ''), remotePin)) {
       res.status(401).json({ error: 'PIN inválido.' });
       return;
     }
@@ -1087,7 +1366,7 @@ async function startServer() {
   );
 
   app.get('/api/ig-preview/latest.jpg', (req: Request, res: Response) => {
-    if (String(req.query.pin ?? '') !== remotePin) {
+    if (!safeEqualSecret(String(req.query.pin ?? ''), remotePin)) {
       res.status(401).json({ error: 'PIN inválido.' });
       return;
     }
@@ -1133,7 +1412,7 @@ async function startServer() {
 
   app.post('/api/ig-preview/rtc/viewer-join', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    if (String(body.pin ?? '') !== remotePin) {
+    if (!safeEqualSecret(String(body.pin ?? ''), remotePin)) {
       res.status(401).json({ error: 'PIN inválido.' });
       return;
     }
@@ -1160,7 +1439,7 @@ async function startServer() {
   app.post('/api/ig-preview/rtc/signal', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const role = body.role === 'broadcaster' ? 'broadcaster' : 'viewer';
-    if (role === 'viewer' && String(body.pin ?? '') !== remotePin) {
+    if (role === 'viewer' && !safeEqualSecret(String(body.pin ?? ''), remotePin)) {
       res.status(401).json({ error: 'PIN inválido.' });
       return;
     }
@@ -1207,7 +1486,7 @@ async function startServer() {
       return;
     }
 
-    if (String(req.query.pin ?? '') !== remotePin) {
+    if (!safeEqualSecret(String(req.query.pin ?? ''), remotePin)) {
       res.status(401).json({ error: 'PIN inválido.' });
       return;
     }
@@ -1334,7 +1613,7 @@ async function startServer() {
 
   // Operator-only pairing management routes (no wildcard CORS)
   const isOperatorAuthorized = (req: Request): boolean => {
-    return String(req.headers['x-operator-key'] ?? '') === emetOperatorSecret;
+    return safeEqualSecret(String(req.headers['x-operator-key'] ?? ''), emetOperatorSecret);
   };
 
   app.get('/api/emet/clients', (req: Request, res: Response) => {

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Keyboard, X } from 'lucide-react';
 import type { BasicModeShortcutsConfig } from '../../lib/basicModeConfig';
 
@@ -44,6 +45,18 @@ export function ShortcutsHelpModal({
   onClose,
   enabledShortcuts,
 }: ShortcutsHelpModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const isEnabled = (id: keyof BasicModeShortcutsConfig) =>

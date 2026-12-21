@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
   BookOpen,
@@ -29,13 +29,19 @@ import {
 import type { DesktopUpdateState } from './types/desktop';
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
-import { DmxWorkspace } from './components/operator/DmxWorkspace';
+const DmxWorkspace = lazy(() =>
+  import('./components/operator/DmxWorkspace').then((m) => ({ default: m.DmxWorkspace }))
+);
 import { EmetPcApp } from './components/emet/EmetPcApp';
 import { EmetPulpitReturnScreen } from './components/emet/EmetPulpitReturnScreen';
 import { EmetImportModal } from './components/operator/EmetImportModal';
 import { EmetOutlineWorkspace } from './components/operator/EmetOutlineWorkspace';
 import { EscalasWorkspace, MEDIA_TEAM_ROLES } from './components/operator/EscalasWorkspace';
-import { InstagramLiveWorkspace } from './components/operator/InstagramLiveWorkspace';
+const InstagramLiveWorkspace = lazy(() =>
+  import('./components/operator/InstagramLiveWorkspace').then((m) => ({
+    default: m.InstagramLiveWorkspace,
+  }))
+);
 import type { CameraFeedStatus } from './components/operator/LiveCameraModal';
 import { LiveDirectorPanel } from './components/operator/LiveDirectorPanel';
 import { MediaPixWorkspace } from './components/operator/MediaPixWorkspace';
@@ -53,7 +59,10 @@ import {
 import { ShortcutsHelpModal } from './components/operator/ShortcutsHelpModal';
 import { SongEditorModal } from './components/operator/SongEditorModal';
 import { SongsWorkspace } from './components/operator/SongsWorkspace';
-import { StudioWorkspace } from './components/studio/StudioWorkspace';
+import { StageQrModal } from './components/operator/StageQrModal';
+const StudioWorkspace = lazy(() =>
+  import('./components/studio/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }))
+);
 import { ThemesWorkspace } from './components/operator/ThemesWorkspace';
 import { loadStudioCatalog, saveStudioCatalog } from './lib/studioStore';
 import type {
@@ -96,12 +105,22 @@ import {
   type BasicModeConfig,
 } from './lib/basicModeConfig';
 import { splitBibleTextIntoParts } from './lib/biblePagination';
+import {
+  loadOptionalModulesPrefs,
+  resolveInitialModulesEnabled,
+  saveOptionalModulesPrefs,
+  type ModuleStartupMode,
+  type OptionalModuleId,
+  type OptionalModulesEnabled,
+  type OptionalModulesPrefs,
+} from './lib/modulePrefs';
 import { dmxUsbEngine, type DmxDriverRuntimeState } from './lib/dmxUsbDriver';
 import { midiEngine, type MidiEngineRuntimeState } from './lib/midiEngine';
 import { extractBibleReferencesFromText, formatBibleRefLabel } from './lib/emetPdfParser';
 import {
   SYNC_CHANNEL_NAME,
   broadcastLiveState,
+  broadcastStagePayload,
   loadDmxConfig,
   loadEmetOutlines,
   loadInstagramConfig,
@@ -178,6 +197,8 @@ import type {
   ServiceItem,
   SlideAlignment,
   Song,
+  StageAlertTarget,
+  StageBroadcastPayload,
   StageDisplaySettings,
   TypographyStyle,
   WorshipService,
@@ -628,10 +649,64 @@ function OperatorStudio() {
   const [basicModeConfig, setBasicModeConfig] = useState<BasicModeConfig>(() =>
     loadBasicModeConfig()
   );
-  const features = useMemo(
-    () => resolveOperatorFeatures(isBasicMode, basicModeConfig),
-    [isBasicMode, basicModeConfig]
+  const [modulesPrefs, setModulesPrefs] = useState<OptionalModulesPrefs>(() =>
+    loadOptionalModulesPrefs()
   );
+  const [modulesEnabled, setModulesEnabled] = useState<OptionalModulesEnabled>(() =>
+    resolveInitialModulesEnabled(loadOptionalModulesPrefs())
+  );
+  const dmxEnabled = modulesEnabled.dmx;
+  const igLiveEnabled = modulesEnabled.instagramLive;
+  const studioEnabled = modulesEnabled.studio;
+
+  const handleToggleModuleEnabled = useCallback((id: OptionalModuleId, nextEnabled: boolean) => {
+    setModulesEnabled((prev) => ({ ...prev, [id]: nextEnabled }));
+    setModulesPrefs((prev) => {
+      const updated: OptionalModulesPrefs = {
+        ...prev,
+        [id]: { ...prev[id], lastEnabled: nextEnabled },
+      };
+      saveOptionalModulesPrefs(updated);
+      return updated;
+    });
+  }, []);
+
+  const handleChangeModuleStartupMode = useCallback(
+    (id: OptionalModuleId, startupMode: ModuleStartupMode) => {
+      setModulesPrefs((prev) => {
+        const updated: OptionalModulesPrefs = {
+          ...prev,
+          [id]: { ...prev[id], startupMode },
+        };
+        saveOptionalModulesPrefs(updated);
+        return updated;
+      });
+    },
+    []
+  );
+
+  const features = useMemo(() => {
+    const base = resolveOperatorFeatures(isBasicMode, basicModeConfig);
+    if (dmxEnabled && igLiveEnabled && studioEnabled) return base;
+    return {
+      ...base,
+      tabs: {
+        ...base.tabs,
+        dmx: dmxEnabled ? base.tabs.dmx : false,
+        instagramLive: igLiveEnabled ? base.tabs.instagramLive : false,
+        studio: studioEnabled ? base.tabs.studio : false,
+      },
+      chrome: {
+        ...base.chrome,
+        camera: igLiveEnabled ? base.chrome.camera : false,
+      },
+      director: {
+        ...base.director,
+        dmxControls: dmxEnabled ? base.director.dmxControls : false,
+        dmxAutomation: dmxEnabled ? base.director.dmxAutomation : false,
+      },
+    };
+  }, [isBasicMode, basicModeConfig, dmxEnabled, igLiveEnabled, studioEnabled]);
 
   const handleUpdateBasicModeConfig = useCallback((next: BasicModeConfig) => {
     const clean = sanitizeBasicModeConfig(next);
@@ -790,6 +865,14 @@ function OperatorStudio() {
   };
 
   useEffect(() => {
+    if (
+      (activeTab === 'dmx' && !dmxEnabled) ||
+      (activeTab === 'instagram-live' && !igLiveEnabled) ||
+      (activeTab === 'studio' && !studioEnabled)
+    ) {
+      setActiveTab('songs');
+      return;
+    }
     if (!isBasicMode || activeTab === 'settings') return;
     const key = activeTab === 'instagram-live' ? 'instagramLive' : activeTab;
     if (!features.tabs[key]) {
@@ -811,7 +894,7 @@ function OperatorStudio() {
       }) ?? 'settings';
       setActiveTab(fallback);
     }
-  }, [isBasicMode, activeTab, features.tabs]);
+  }, [isBasicMode, activeTab, features.tabs, dmxEnabled, igLiveEnabled, studioEnabled]);
   const [songs, setSongs] = useState<Song[]>(() => loadSongs());
   const [notices, setNotices] = useState<NoticeItem[]>(() => loadNotices());
   const [services, setServices] = useState<WorshipService[]>(() => loadServices(loadSongs()));
@@ -1044,13 +1127,23 @@ function OperatorStudio() {
     [publishedStudioArts916, activeStudioArt916Id]
   );
 
+  useEffect(() => {
+    if (!studioEnabled) {
+      setStudioLoopState((prev) =>
+        prev.active ? { ...prev, active: false, paused: false, playlistId: null } : prev
+      );
+      setActiveStudioArt916Id(null);
+    }
+  }, [studioEnabled]);
+
   const igLive = useInstagramLiveEngine({
+    enabled: igLiveEnabled,
     liveState,
     feedStatus: cameraFeedStatus,
     localCameraStream,
     localCameraActive,
     onStartLocalCamera: handleStartLocalCameraForLive,
-    studioArt: activeStudioArt916,
+    studioArt: studioEnabled ? activeStudioArt916 : null,
     studioArtStartedAtMs: activeStudioArt916StartedAt,
     studioArtAsOverlay: activeStudioArt916AsOverlay,
     pixConfig,
@@ -1061,6 +1154,8 @@ function OperatorStudio() {
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [shareServiceId, setShareServiceId] = useState<string | null>(null);
   const [connectedRemotes, setConnectedRemotes] = useState(0);
+  const [showStageQrModal, setShowStageQrModal] = useState(false);
+  const [connectedStageScreens, setConnectedStageScreens] = useState(0);
   const [emetOperatorKey, setEmetOperatorKey] = useState<string>('');
   const [emetPendingRequests, setEmetPendingRequests] = useState<EmetPairRequest[]>([]);
   const [emetAuthorizedClients, setEmetAuthorizedClients] = useState<EmetAuthorizedDevice[]>([]);
@@ -1096,6 +1191,7 @@ function OperatorStudio() {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const liveStateRef = useRef<LiveOutputState>(liveState);
   liveStateRef.current = liveState;
+  const stagePayloadRef = useRef<StageBroadcastPayload | null>(null);
   const activeBibleChapterRef = useRef<ActiveBibleChapter | null>(activeBibleChapter);
   activeBibleChapterRef.current = activeBibleChapter;
 
@@ -1109,6 +1205,9 @@ function OperatorStudio() {
     channel.onmessage = (event: MessageEvent<SyncMessage>) => {
       if (event.data?.type === 'REQUEST_STATE') {
         broadcastLiveState(liveStateRef.current, channel);
+        if (stagePayloadRef.current) {
+          broadcastStagePayload(stagePayloadRef.current, channel);
+        }
       }
     };
 
@@ -1148,14 +1247,27 @@ function OperatorStudio() {
   useEffect(() => saveInstagramConfig(instagramConfig), [instagramConfig]);
   useEffect(() => saveRecentHistory(recentHistory), [recentHistory]);
   useEffect(() => saveEmetOutlines(emetOutlines), [emetOutlines]);
+  useEffect(() => saveDmxConfig(dmxConfig), [dmxConfig]);
+
   useEffect(() => {
-    saveDmxConfig(dmxConfig);
+    if (!dmxEnabled) {
+      dmxUsbEngine.stopEngine();
+      midiEngine.suspend();
+      return;
+    }
     dmxUsbEngine.syncConfig(dmxConfig);
     midiEngine.syncConfig(dmxConfig);
-  }, [dmxConfig]);
+  }, [dmxEnabled, dmxConfig]);
 
-  useEffect(() => dmxUsbEngine.subscribe(setDmxRuntime), []);
-  useEffect(() => midiEngine.subscribeState(setMidiRuntime), []);
+  useEffect(() => {
+    if (!dmxEnabled) return;
+    return dmxUsbEngine.subscribe(setDmxRuntime);
+  }, [dmxEnabled]);
+
+  useEffect(() => {
+    if (!dmxEnabled) return;
+    return midiEngine.subscribeState(setMidiRuntime);
+  }, [dmxEnabled]);
 
   const handleTriggerDmxScene = useCallback((sceneId: string) => {
     setDmxConfig((prev) => {
@@ -1183,6 +1295,7 @@ function OperatorStudio() {
   }, []);
 
   useEffect(() => {
+    if (!dmxEnabled) return;
     return midiEngine.subscribeActions((actionId, value) => {
       if (actionId === 'action-blackout') {
         handleToggleDmxBlackout();
@@ -1221,7 +1334,7 @@ function OperatorStudio() {
         }));
       }
     });
-  }, [handleTriggerDmxScene, handleToggleDmxBlackout]);
+  }, [dmxEnabled, handleTriggerDmxScene, handleToggleDmxBlackout]);
 
   // Auto-sync DMX Blackout with Projector Blackout (Advanced Mode only)
   const prevProjBlackoutRef = useRef(liveState.blackout);
@@ -1551,6 +1664,7 @@ function OperatorStudio() {
       const clamped = Math.max(0, Math.min(song.slides.length - 1, slideIndex));
       const slide = song.slides[clamped];
       if (!slide) return;
+      const prevSlide = clamped > 0 ? (song.slides[clamped - 1] ?? null) : null;
       const nextSlide = song.slides[clamped + 1] ?? null;
 
       setCarouselActive(false);
@@ -1586,7 +1700,9 @@ function OperatorStudio() {
             slideIndex: clamped,
             totalSlides: song.slides.length,
             slide,
+            prevSlide,
             nextSlide,
+            allSlides: song.slides,
           },
         };
       });
@@ -2125,7 +2241,7 @@ function OperatorStudio() {
         features.director.dmxControls || features.tabs.dmx ? dmxConfig : null,
         { members: teamMembers, rosters: scheduleRosters },
         thumbReadyIds,
-        igLiveSummary
+        igLiveEnabled ? igLiveSummary : null
       ),
     [
       liveState,
@@ -2148,6 +2264,7 @@ function OperatorStudio() {
       teamMembers,
       scheduleRosters,
       thumbReadyIds,
+      igLiveEnabled,
       igLiveSummary,
     ]
   );
@@ -2167,6 +2284,108 @@ function OperatorStudio() {
   useEffect(() => {
     publishRemoteSnapshot(remoteSnapshot);
   }, [remoteSnapshot, publishRemoteSnapshot]);
+
+  // Rich Stage Return Payload (Musicians: allSlides + prev/next; Pulpit: Emet outline + service order)
+  const stageBroadcastPayload = useMemo<StageBroadcastPayload>(() => {
+    const content = liveState.content;
+    let currentSong: Song | undefined;
+    if (content.kind === 'song') {
+      const targetSongId = content.songId;
+      currentSong = songs.find((s) => s.id === targetSongId);
+    }
+
+    const currentSvc = services.find((s) => s.id === activeServiceId) ?? services[0] ?? null;
+    let matchedServiceItemId: string | null = null;
+    if (currentSvc) {
+      const matched = currentSvc.items.find((item) => {
+        if (content.kind === 'song' && item.type === 'song') return item.refId === content.songId;
+        if (content.kind === 'outline' && item.type === 'outline')
+          return item.refId === content.outlineId;
+        if (content.kind === 'sermon' && item.type === 'sermon') return item.refId === content.deckId;
+        if (content.kind === 'notice' && item.type === 'notice')
+          return item.refId === content.noticeId;
+        if (content.kind === 'media' && item.type === 'media') return item.refId === content.mediaId;
+        if (content.kind === 'pix' && item.type === 'pix') return true;
+        if (content.kind === 'bible' && item.type === 'bible' && item.bibleMeta) {
+          return (
+            item.bibleMeta.bookId === content.bookId &&
+            item.bibleMeta.chapter === content.chapter &&
+            item.bibleMeta.verse === content.startVerse
+          );
+        }
+        return false;
+      });
+      matchedServiceItemId = matched?.id ?? null;
+    }
+
+    let outlineRecord: EmetOutline | undefined;
+    let activeOutlineBlockIdx = -1;
+    if (content.kind === 'outline') {
+      const targetOutlineId = content.outlineId;
+      outlineRecord = emetOutlines.find((o) => o.id === targetOutlineId);
+      activeOutlineBlockIdx = content.blockIndex;
+    } else if (content.kind === 'bible' && content.emetContext) {
+      const targetOutlineId = content.emetContext.outlineId;
+      outlineRecord = emetOutlines.find((o) => o.id === targetOutlineId);
+      activeOutlineBlockIdx = content.emetContext.blockIndex;
+    } else if (selectedOutlineId) {
+      outlineRecord = emetOutlines.find((o) => o.id === selectedOutlineId);
+    }
+
+    return {
+      updatedAt: Date.now(),
+      liveState,
+      songSlides:
+        currentSong?.slides ??
+        (liveState.content.kind === 'song' ? liveState.content.allSlides : undefined),
+      serviceOrder: currentSvc
+        ? {
+            serviceName: currentSvc.name,
+            activeItemId: matchedServiceItemId,
+            items: currentSvc.items.map((item) => ({
+              id: item.id,
+              type: item.type,
+              label: item.label,
+              subtitle: item.subtitle,
+            })),
+          }
+        : undefined,
+      activeOutline: outlineRecord
+        ? {
+            id: outlineRecord.id,
+            title: outlineRecord.title,
+            preacher: outlineRecord.preacher,
+            baseScripture: outlineRecord.baseScripture,
+            activeBlockIndex: activeOutlineBlockIdx,
+            blocks: outlineRecord.blocks.map((b) => ({
+              id: b.id,
+              kind: b.kind,
+              label: b.label,
+              headline: b.headline,
+              body: b.body,
+              stageNotes: b.stageNotes,
+            })),
+          }
+        : null,
+    };
+  }, [liveState, songs, services, activeServiceId, emetOutlines, selectedOutlineId]);
+
+  stagePayloadRef.current = stageBroadcastPayload;
+
+  const publishStagePayload = useCallback((payload: StageBroadcastPayload) => {
+    broadcastStagePayload(payload, channelRef.current);
+    void fetch('/api/stage/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => {
+      // ignore transient network errors
+    });
+  }, []);
+
+  useEffect(() => {
+    publishStagePayload(stageBroadcastPayload);
+  }, [stageBroadcastPayload, publishStagePayload]);
 
   // Keep latest remote command executor in a ref so the SSE connection stays persistent
   const remoteCommandHandlerRef = useRef<(cmd: RemoteCommand) => void>(() => {});
@@ -2457,6 +2676,7 @@ function OperatorStudio() {
                 message: cmd.message.trim(),
                 active: true,
                 sentAt: Date.now(),
+                target: cmd.target ?? 'all',
               }
             : null,
         }));
@@ -2465,13 +2685,13 @@ function OperatorStudio() {
         // Câmera foi removida do telão 16:9 e agora é exclusiva da Live Instagram (9:16).
         break;
       case 'IG_LIVE_UPDATE_CONFIG':
-        igLive.updateConfig(cmd.patch);
+        if (igLiveEnabled) igLive.updateConfig(cmd.patch);
         break;
       case 'IG_LIVE_START':
-        void igLive.startLive();
+        if (igLiveEnabled) void igLive.startLive();
         break;
       case 'IG_LIVE_STOP':
-        void igLive.stopLive();
+        if (igLiveEnabled) void igLive.stopLive();
         break;
       case 'UPDATE_SETTINGS':
         handleUpdateSettings(cmd.patch);
@@ -2869,6 +3089,9 @@ function OperatorStudio() {
 
     es.onopen = () => {
       publishRemoteSnapshot(remoteSnapshotRef.current);
+      if (stagePayloadRef.current) {
+        publishStagePayload(stagePayloadRef.current);
+      }
       void drainPendingRemoteMedia();
     };
 
@@ -2894,6 +3117,22 @@ function OperatorStudio() {
           setConnectedRemotes(data.connectedRemotes);
           if (data.connectedRemotes > 0) {
             publishRemoteSnapshot(remoteSnapshotRef.current);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('stage_presence', (event) => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as {
+          connectedStageScreens?: number;
+        };
+        if (typeof data.connectedStageScreens === 'number') {
+          setConnectedStageScreens(data.connectedStageScreens);
+          if (data.connectedStageScreens > 0 && stagePayloadRef.current) {
+            publishStagePayload(stagePayloadRef.current);
           }
         }
       } catch {
@@ -3007,7 +3246,7 @@ function OperatorStudio() {
     return () => {
       es.close();
     };
-  }, [publishRemoteSnapshot]);
+  }, [publishRemoteSnapshot, publishStagePayload]);
 
   // Global keyboard shortcuts for fast live worship operation
   useEffect(() => {
@@ -3051,6 +3290,11 @@ function OperatorStudio() {
         if (showRemoteModal) {
           e.preventDefault();
           setShowRemoteModal(false);
+          return;
+        }
+        if (showStageQrModal) {
+          e.preventDefault();
+          setShowStageQrModal(false);
           return;
         }
         if (shareServiceId !== null) {
@@ -3099,6 +3343,7 @@ function OperatorStudio() {
         isTyping ||
         showOnlineModal ||
         showRemoteModal ||
+        showStageQrModal ||
         showQuickCommand ||
         showQuickLowerThird ||
         showShortcutsHelp ||
@@ -3204,6 +3449,7 @@ function OperatorStudio() {
     features.shortcuts,
     showOnlineModal,
     showRemoteModal,
+    showStageQrModal,
     showQuickCommand,
     showQuickLowerThird,
     showShortcutsHelp,
@@ -4673,10 +4919,14 @@ function OperatorStudio() {
     [mutateActiveServiceItems]
   );
 
-  const handleEditInStudio = useCallback((artId?: string) => {
-    setStudioInitialArtId(artId ?? null);
-    setActiveTab('studio');
-  }, []);
+  const handleEditInStudio = useCallback(
+    (artId?: string) => {
+      if (!studioEnabled) return;
+      setStudioInitialArtId(artId ?? null);
+      setActiveTab('studio');
+    },
+    [studioEnabled]
+  );
 
   const handleUpdateServiceItemScene = useCallback(
     (serviceItemId: string, dmxSceneId: string | undefined) => {
@@ -5030,6 +5280,12 @@ function OperatorStudio() {
     void fetch('/api/camera/stop?source=local', { method: 'POST', keepalive: true }).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (!igLiveEnabled && localCameraActive) {
+      stopLocalCamera();
+    }
+  }, [igLiveEnabled, localCameraActive, stopLocalCamera]);
+
   const startLocalCamera = useCallback(
     async (deviceId?: string): Promise<boolean> => {
       setLocalCameraError(null);
@@ -5235,13 +5491,15 @@ function OperatorStudio() {
     { id: 'settings', label: 'Configurações', icon: Settings },
   ];
 
-  const visibleNavItems = isBasicMode
-    ? navItems.filter((item) => {
-        if (item.id === 'settings') return true;
-        const key = item.id === 'instagram-live' ? 'instagramLive' : item.id;
-        return features.tabs[key];
-      })
-    : navItems;
+  const visibleNavItems = navItems.filter((item) => {
+    if (item.id === 'settings') return true;
+    if (item.id === 'dmx' && !dmxEnabled) return false;
+    if (item.id === 'instagram-live' && !igLiveEnabled) return false;
+    if (item.id === 'studio' && !studioEnabled) return false;
+    if (!isBasicMode) return true;
+    const key = item.id === 'instagram-live' ? 'instagramLive' : item.id;
+    return features.tabs[key];
+  });
   const activeTabMeta = navItems.find((item) => item.id === activeTab) ?? navItems[0];
 
   const carouselImageCount = presentationMedia.filter(
@@ -5437,6 +5695,8 @@ function OperatorStudio() {
               showStageOutput={features.chrome.stageOutput}
               showUpdates={features.chrome.updates}
               collapsed={sidebarCollapsed}
+              onOpenStageQr={() => setShowStageQrModal(true)}
+              connectedStageScreens={connectedStageScreens}
             />
           </div>
         </div>
@@ -5529,8 +5789,8 @@ function OperatorStudio() {
 
           {/* Zone 2 & 3: Clear Camera + Projector Actions + Mode & Appearance */}
           <div className="flex shrink-0 items-center gap-2">
-            {/* Live Instagram Shortcut (camera is exclusive to Instagram Live) */}
-            {features.chrome.camera && (
+            {/* Live Instagram Shortcut (hidden when Instagram Live module is disabled) */}
+            {igLiveEnabled && features.chrome.camera && (
               <button
                 type="button"
                 onClick={() => setActiveTab('instagram-live')}
@@ -5824,33 +6084,43 @@ function OperatorStudio() {
             }}
             onUpdatePreacherTimer={handleUpdatePreacherTimer}
             onUpdateStageSettings={handleUpdateStageSettings}
-            onSendStageAlert={(message) =>
+            onSendStageAlert={(message, target: StageAlertTarget = 'all') =>
               commitLiveState((prev) => ({
                 ...prev,
                 stageAlert: message
-                  ? { id: `alt-${Date.now()}`, message, active: true, sentAt: Date.now() }
+                  ? { id: `alt-${Date.now()}`, message, active: true, sentAt: Date.now(), target }
                   : null,
               }))
             }
+            onOpenStageQr={() => setShowStageQrModal(true)}
+            connectedStageScreens={connectedStageScreens}
           />
         )}
 
-        {activeTab === 'studio' && (
-          <StudioWorkspace
-            catalog={studioCatalog}
-            initialArtId={studioInitialArtId}
-            pixConfig={pixConfig}
-            instagramConfig={instagramConfig}
-            churchLogoId={liveState.settings.churchLogoId}
-            churchName={liveState.settings.churchName}
-            customMedia={customMedia}
-            presentationMedia={presentationMedia}
-            onChangeCatalog={setStudioCatalog}
-            onUploadMedia={async (files) => {
-              await handleUploadPresentationMedia(files);
-            }}
-            onClearInitialArt={() => setStudioInitialArtId(null)}
-          />
+        {studioEnabled && features.tabs.studio && activeTab === 'studio' && (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center bg-studio-bg text-xs text-studio-muted">
+                Carregando Estúdio de Artes...
+              </div>
+            }
+          >
+            <StudioWorkspace
+              catalog={studioCatalog}
+              initialArtId={studioInitialArtId}
+              pixConfig={pixConfig}
+              instagramConfig={instagramConfig}
+              churchLogoId={liveState.settings.churchLogoId}
+              churchName={liveState.settings.churchName}
+              customMedia={customMedia}
+              presentationMedia={presentationMedia}
+              onChangeCatalog={setStudioCatalog}
+              onUploadMedia={async (files) => {
+                await handleUploadPresentationMedia(files);
+              }}
+              onClearInitialArt={() => setStudioInitialArtId(null)}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'media' && (
@@ -5880,10 +6150,11 @@ function OperatorStudio() {
             onAddPixToService={handleAddPixToService}
             onUpdateInstagramConfig={handleUpdateInstagramConfig}
             onProjectInstagram={() => handleProjectInstagram()}
-            publishedStudioArts169={publishedStudioArts169}
-            publishedStudioLoops169={publishedStudioLoops169}
+            studioModuleEnabled={studioEnabled}
+            publishedStudioArts169={studioEnabled ? publishedStudioArts169 : []}
+            publishedStudioLoops169={studioEnabled ? publishedStudioLoops169 : []}
             studioLoopState={studioLoopState}
-            canOpenStudio={!isBasicMode || features.tabs.studio}
+            canOpenStudio={studioEnabled && (!isBasicMode || features.tabs.studio)}
             onProjectStudioArt={(art) => handleProjectStudioArt(art)}
             onAddStudioArtToService={handleAddStudioArtToService}
             onStartStudioLoop={handleStartStudioLoop}
@@ -5894,51 +6165,63 @@ function OperatorStudio() {
           />
         )}
 
-        {activeTab === 'instagram-live' && (
-          <InstagramLiveWorkspace
-            config={igLive.config}
-            status={igLive.status}
-            liveState={liveState}
-            feedStatus={cameraFeedStatus}
-            phoneHasAudio={igLive.phoneHasAudio}
-            localCameraActive={localCameraActive}
-            localCameraStarting={localCameraStarting}
-            localCameraError={localCameraError}
-            localVideoDevices={igLive.localVideoDevices}
-            localAudioDevices={igLive.localAudioDevices}
-            audioLevel={igLive.audioLevel}
-            hasAudioSignal={igLive.hasAudioSignal}
-            audioSilenceWarning={igLive.audioSilenceWarning}
-            phoneTransport={igLive.phoneTransport}
-            igPreviewViewers={igLive.igPreviewViewers}
-            activeVideoEl={igLive.activeVideoEl}
-            fallbackImgEl={igLive.fallbackImgEl}
-            logoImgEl={igLive.logoImgEl}
-            isDesktopApp={isDesktopApp}
-            onUpdateConfig={igLive.updateConfig}
-            onStartLocalCamera={startLocalCamera}
-            onStopLocalCamera={stopLocalCamera}
-            onStartLive={igLive.startLive}
-            onStopLive={igLive.stopLive}
-            onTestSignal={igLive.testSignal}
-            onOpenPhoneQrHttps={() => {
-              setRemoteModalDefaultHttps(true);
-              setShowRemoteModal(true);
-            }}
-            onRefreshDevices={() => void igLive.refreshDevices()}
-            publishedStudioArts916={publishedStudioArts916}
-            activeStudioArtId={activeStudioArt916Id}
-            activeStudioArtAsOverlay={activeStudioArt916AsOverlay}
-            onSelectStudioArt916={(id) => {
-              setActiveStudioArt916Id(id);
-              setActiveStudioArt916StartedAt(Date.now());
-            }}
-            onToggleStudioArtOverlay={setActiveStudioArt916AsOverlay}
-            canOpenStudio={!isBasicMode || features.tabs.studio}
-            onOpenStudio={() => handleEditInStudio()}
-            pixConfig={pixConfig}
-            instagramConfig={instagramConfig}
-          />
+        {igLiveEnabled && features.tabs.instagramLive && activeTab === 'instagram-live' && (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center bg-studio-bg text-xs text-studio-muted">
+                Carregando Live Instagram (9:16)...
+              </div>
+            }
+          >
+            <InstagramLiveWorkspace
+              config={igLive.config}
+              status={igLive.status}
+              liveState={liveState}
+              feedStatus={cameraFeedStatus}
+              phoneHasAudio={igLive.phoneHasAudio}
+              localCameraActive={localCameraActive}
+              localCameraStarting={localCameraStarting}
+              localCameraError={localCameraError}
+              localVideoDevices={igLive.localVideoDevices}
+              localAudioDevices={igLive.localAudioDevices}
+              audioLevel={igLive.audioLevel}
+              hasAudioSignal={igLive.hasAudioSignal}
+              audioSilenceWarning={igLive.audioSilenceWarning}
+              phoneTransport={igLive.phoneTransport}
+              igPreviewViewers={igLive.igPreviewViewers}
+              activeVideoEl={igLive.activeVideoEl}
+              fallbackImgEl={igLive.fallbackImgEl}
+              logoImgEl={igLive.logoImgEl}
+              isDesktopApp={isDesktopApp}
+              onUpdateConfig={igLive.updateConfig}
+              onStartLocalCamera={startLocalCamera}
+              onStopLocalCamera={stopLocalCamera}
+              onStartLive={igLive.startLive}
+              onStopLive={igLive.stopLive}
+              onTestSignal={igLive.testSignal}
+              onOpenPhoneQrHttps={() => {
+                setRemoteModalDefaultHttps(true);
+                setShowRemoteModal(true);
+              }}
+              onRefreshDevices={() => void igLive.refreshDevices()}
+              publishedStudioArts916={studioEnabled ? publishedStudioArts916 : []}
+              activeStudioArtId={studioEnabled ? activeStudioArt916Id : null}
+              activeStudioArtAsOverlay={studioEnabled ? activeStudioArt916AsOverlay : false}
+              onSelectStudioArt916={
+                studioEnabled
+                  ? (id) => {
+                      setActiveStudioArt916Id(id);
+                      setActiveStudioArt916StartedAt(Date.now());
+                    }
+                  : undefined
+              }
+              onToggleStudioArtOverlay={studioEnabled ? setActiveStudioArt916AsOverlay : undefined}
+              canOpenStudio={studioEnabled && (!isBasicMode || features.tabs.studio)}
+              onOpenStudio={studioEnabled ? () => handleEditInStudio() : undefined}
+              pixConfig={pixConfig}
+              instagramConfig={instagramConfig}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'escalas' && (
@@ -5988,44 +6271,52 @@ function OperatorStudio() {
           />
         )}
 
-        {features.tabs.dmx && activeTab === 'dmx' && (
-          <DmxWorkspace
-            config={dmxConfig}
-            runtime={dmxRuntime}
-            midiRuntime={midiRuntime}
-            selectedScope={selectedDmxScope}
-            onSelectScope={setSelectedDmxScope}
-            onUpdateConfig={setDmxConfig}
-            onTriggerScene={handleTriggerDmxScene}
-            onToggleBlackout={handleToggleDmxBlackout}
-            onConnectUsb={async (mode: Exclude<DmxDriverMode, 'simulation'>) => {
-              await dmxUsbEngine.connect(mode);
-            }}
-            onDisconnectUsb={async () => {
-              await dmxUsbEngine.disconnect(false);
-            }}
-            onInitMidi={async () => {
-              await midiEngine.initMidi();
-            }}
-            onToggleMidiEnabled={(enabled) => {
-              setDmxConfig((prev) => ({ ...prev, midiEnabled: enabled }));
-              if (enabled) void midiEngine.initMidi();
-            }}
-            onStartLearn={(actionKey) => {
-              midiEngine.startLearn(actionKey, (mapping) => {
-                setDmxConfig((prev) => ({
-                  ...prev,
-                  midiMappings: {
-                    ...(prev.midiMappings ?? {}),
-                    [actionKey]: mapping,
-                  },
-                }));
-              });
-            }}
-            onCancelLearn={() => {
-              midiEngine.cancelLearn();
-            }}
-          />
+        {dmxEnabled && features.tabs.dmx && activeTab === 'dmx' && (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center bg-studio-bg text-xs text-studio-muted">
+                Carregando módulo de Iluminação DMX...
+              </div>
+            }
+          >
+            <DmxWorkspace
+              config={dmxConfig}
+              runtime={dmxRuntime}
+              midiRuntime={midiRuntime}
+              selectedScope={selectedDmxScope}
+              onSelectScope={setSelectedDmxScope}
+              onUpdateConfig={setDmxConfig}
+              onTriggerScene={handleTriggerDmxScene}
+              onToggleBlackout={handleToggleDmxBlackout}
+              onConnectUsb={async (mode: Exclude<DmxDriverMode, 'simulation'>) => {
+                await dmxUsbEngine.connect(mode);
+              }}
+              onDisconnectUsb={async () => {
+                await dmxUsbEngine.disconnect(false);
+              }}
+              onInitMidi={async () => {
+                await midiEngine.initMidi();
+              }}
+              onToggleMidiEnabled={(enabled) => {
+                setDmxConfig((prev) => ({ ...prev, midiEnabled: enabled }));
+                if (enabled) void midiEngine.initMidi();
+              }}
+              onStartLearn={(actionKey) => {
+                midiEngine.startLearn(actionKey, (mapping) => {
+                  setDmxConfig((prev) => ({
+                    ...prev,
+                    midiMappings: {
+                      ...(prev.midiMappings ?? {}),
+                      [actionKey]: mapping,
+                    },
+                  }));
+                });
+              }}
+              onCancelLearn={() => {
+                midiEngine.cancelLearn();
+              }}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'settings' && (
@@ -6054,6 +6345,24 @@ function OperatorStudio() {
             }}
             desktopUpdateState={desktopUpdateState}
             onDesktopUpdateState={setDesktopUpdateState}
+            modulesEnabled={modulesEnabled}
+            modulesPrefs={modulesPrefs}
+            onToggleModuleEnabled={handleToggleModuleEnabled}
+            onChangeModuleStartupMode={handleChangeModuleStartupMode}
+            onOpenModuleTab={(modId) => {
+              if (modId === 'dmx') setActiveTab('dmx');
+              else if (modId === 'instagramLive') setActiveTab('instagram-live');
+              else if (modId === 'studio') setActiveTab('studio');
+            }}
+            canOpenModuleTab={{
+              dmx: features.tabs.dmx,
+              instagramLive: features.tabs.instagramLive,
+              studio: features.tabs.studio,
+            }}
+            studioCounts={{
+              arts: studioCatalog.arts.length,
+              playlists: studioCatalog.playlists.length,
+            }}
           />
         )}
       </main>
@@ -6131,11 +6440,11 @@ function OperatorStudio() {
             }));
           }}
           onClearStageAlert={() => commitLiveState((prev) => ({ ...prev, stageAlert: null }))}
-          onSendStageAlert={(message) =>
+          onSendStageAlert={(message, target: StageAlertTarget = 'all') =>
             commitLiveState((prev) => ({
               ...prev,
               stageAlert: message
-                ? { id: `alt-${Date.now()}`, message, active: true, sentAt: Date.now() }
+                ? { id: `alt-${Date.now()}`, message, active: true, sentAt: Date.now(), target }
                 : null,
             }))
           }
@@ -6444,6 +6753,13 @@ function OperatorStudio() {
           </button>
         </div>
       )}
+
+      {/* Unified Stage Return QR Code Modal (Musicians / Pulpit / General) */}
+      <StageQrModal
+        open={showStageQrModal}
+        onClose={() => setShowStageQrModal(false)}
+        connectedStageScreens={connectedStageScreens}
+      />
 
       {/* Discreet Offline Indicator (only appears when internet drops) */}
       <OfflineIndicator />

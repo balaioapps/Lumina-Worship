@@ -11,11 +11,13 @@ import type {
   RecentHistoryItem,
   ServiceItem,
   Song,
+  StageBroadcastPayload,
   WorshipService,
 } from '../types/worship';
 
 export const SYNC_CHANNEL_NAME = 'lumina-live-sync';
 export const LIVE_STATE_STORAGE_KEY = 'lumina_live_state_v1';
+export const STAGE_PAYLOAD_STORAGE_KEY = 'lumina_stage_payload_v1';
 export const SONGS_STORAGE_KEY = 'lumina_songs_v1';
 export const NOTICES_STORAGE_KEY = 'lumina_notices_v1';
 export const SERVICE_STORAGE_KEY = 'lumina_service_order_v1';
@@ -76,7 +78,9 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
             slideIndex: 0,
             totalSlides: firstSong.slides.length,
             slide: firstSlide,
+            prevSlide: null,
             nextSlide: secondSlide,
+            allSlides: firstSong.slides,
           }
         : { kind: 'idle' },
     blackout: false,
@@ -459,6 +463,7 @@ export function loadLiveState(fallbackSongs: Song[] = DEFAULT_SONGS): LiveOutput
 
 export type SyncMessage =
   | { type: 'STATE_UPDATE'; payload: LiveOutputState }
+  | { type: 'STAGE_PAYLOAD'; payload: StageBroadcastPayload }
   | { type: 'REQUEST_STATE' }
   | { type: 'PING_SCREEN'; screen: 'projector' | 'stage' };
 
@@ -477,4 +482,35 @@ export function broadcastLiveState(state: LiveOutputState, channel?: BroadcastCh
       // channel closed
     }
   }
+}
+
+export function broadcastStagePayload(payload: StageBroadcastPayload, channel?: BroadcastChannel | null) {
+  try {
+    localStorage.setItem(STAGE_PAYLOAD_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore quota
+  }
+
+  if (channel) {
+    try {
+      const msg: SyncMessage = { type: 'STAGE_PAYLOAD', payload };
+      channel.postMessage(msg);
+    } catch {
+      // channel closed
+    }
+  }
+}
+
+export function loadStagePayload(): StageBroadcastPayload | null {
+  try {
+    const raw = localStorage.getItem(STAGE_PAYLOAD_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StageBroadcastPayload;
+    if (parsed && parsed.liveState && parsed.liveState.content) {
+      return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
 }

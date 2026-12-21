@@ -695,39 +695,51 @@ function transposeNoteRoot(noteRaw: string, semitones: number, preferFlats: bool
 export function transposeSingleChord(
   chord: string,
   semitones: number,
-  preferFlats = false
+  preferFlats?: boolean
 ): string {
-  if (!chord || semitones === 0) return chord;
+  if (!chord || (semitones === 0 && preferFlats === undefined)) return chord;
   const slashParts = chord.split('/');
   const mainMatch = slashParts[0].match(/^([A-Ga-g](?:#|b)?)(.*)$/);
   if (!mainMatch) return chord;
 
-  const useFlats = preferFlats || mainMatch[1].includes('b');
+  const useFlats = preferFlats !== undefined ? preferFlats : mainMatch[1].includes('b');
   const nextRoot = transposeNoteRoot(mainMatch[1], semitones, useFlats);
   const mainTransposed = `${nextRoot}${mainMatch[2]}`;
 
   if (slashParts.length > 1) {
     const bassMatch = slashParts[1].match(/^([A-Ga-g](?:#|b)?)(.*)$/);
     if (bassMatch) {
-      const nextBass = transposeNoteRoot(bassMatch[1], semitones, useFlats || bassMatch[1].includes('b'));
+      const nextBass = transposeNoteRoot(
+        bassMatch[1],
+        semitones,
+        preferFlats !== undefined ? preferFlats : useFlats || bassMatch[1].includes('b')
+      );
       return `${mainTransposed}/${nextBass}${bassMatch[2]}`;
     }
   }
   return mainTransposed;
 }
 
-export function transposeMusicalKey(key: string, semitones: number): string {
+export function transposeMusicalKey(
+  key: string,
+  semitones: number,
+  preferFlats?: boolean
+): string {
   const trimmed = key.trim();
-  if (!trimmed || semitones === 0) return trimmed;
-  return transposeSingleChord(trimmed, semitones, trimmed.includes('b'));
+  if (!trimmed || (semitones === 0 && preferFlats === undefined)) return trimmed;
+  return transposeSingleChord(
+    trimmed,
+    semitones,
+    preferFlats !== undefined ? preferFlats : trimmed.includes('b')
+  );
 }
 
 export function transposeChordLine(
   chordLine: string,
   semitones: number,
-  preferFlats = false
+  preferFlats?: boolean
 ): string {
-  if (!chordLine || semitones === 0) return chordLine;
+  if (!chordLine || (semitones === 0 && preferFlats === undefined)) return chordLine;
   return chordLine.replace(/[A-Ga-g](?:#|b)?[^\s|,–-]*/g, (token) => {
     const cleaned = token.replace(/[()[\]]/g, '');
     if (!CHORD_TOKEN_REGEX.test(cleaned)) return token;

@@ -27,8 +27,6 @@ import {
   Menu,
   Mic,
   MicOff,
-  Monitor,
-  MonitorOff,
   Moon,
   Music,
   Palette,
@@ -137,6 +135,14 @@ export function MobileRemoteScreen() {
   useEffect(() => {
     document.title = 'Controle Remoto — Lumina Worship';
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'dmx' && !snapshot?.dmx) {
+      setActiveTab('live');
+    } else if (activeTab === 'camera' && !snapshot?.instagramLive) {
+      setActiveTab('live');
+    }
+  }, [activeTab, snapshot?.dmx, snapshot?.instagramLive]);
 
   const connectStream = useCallback((activePin: string) => {
     if (esRef.current) {
@@ -718,7 +724,7 @@ export function MobileRemoteScreen() {
   // PIN entry gate when opened manually without QR Code PIN
   if (!pin || pinError) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-studio-bg px-6 text-studio-text">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-studio-bg px-6 text-studio-text">
         <div className="w-full max-w-sm rounded-2xl border border-studio-border bg-studio-surface p-6 shadow-xl">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
@@ -2217,8 +2223,10 @@ export function MobileRemoteScreen() {
     { id: 'media', label: 'Mídia, PIX & Insta', icon: ImageIcon },
     { id: 'themes', label: 'Temas & Fundos', icon: Palette },
     { id: 'escalas', label: 'Escalas de Mídia', icon: Users },
-    { id: 'camera', label: 'Live Instagram', icon: Instagram },
-    { id: 'dmx', label: 'Iluminação DMX', icon: Lightbulb },
+    ...(snapshot?.instagramLive
+      ? [{ id: 'camera' as RemoteTab, label: 'Live Instagram', icon: Instagram }]
+      : []),
+    ...(snapshot?.dmx ? [{ id: 'dmx' as RemoteTab, label: 'Iluminação DMX', icon: Lightbulb }] : []),
     { id: 'settings', label: 'Configurações', icon: Settings },
   ];
 
@@ -2284,12 +2292,14 @@ export function MobileRemoteScreen() {
             <span>PIN atual</span>
             <span className="font-mono font-semibold text-studio-text tabular-nums">{pin || '—'}</span>
           </div>
-          <div className="flex items-center justify-between">
-            <span>Palco DMX</span>
-            <span className="font-medium text-studio-text">
-              {snapshot?.dmx ? `${snapshot.dmx.zones.length} refletores sincronizados` : 'Indisponível no PC'}
-            </span>
-          </div>
+          {snapshot?.dmx && (
+            <div className="flex items-center justify-between">
+              <span>Palco DMX</span>
+              <span className="font-medium text-studio-text">
+                {snapshot.dmx.zones.length} refletores sincronizados
+              </span>
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button
@@ -2323,7 +2333,15 @@ export function MobileRemoteScreen() {
       <div className="rounded-2xl border border-studio-border bg-studio-surface p-4 space-y-2 text-xs text-studio-muted">
         <h3 className="text-sm font-semibold text-studio-text">Uso em Equipe</h3>
         <p>
-          Vários celulares podem ficar conectados ao mesmo tempo neste PIN — por exemplo, um operador cuidando da projeção/câmera e outro na aba <strong className="text-studio-text">Iluminação DMX</strong>.
+          {snapshot?.dmx ? (
+            <>
+              Vários celulares podem ficar conectados ao mesmo tempo neste PIN — por exemplo, um operador cuidando da projeção e outro na aba <strong className="text-studio-text">Iluminação DMX</strong>.
+            </>
+          ) : snapshot?.instagramLive ? (
+            'Vários celulares podem ficar conectados ao mesmo tempo neste PIN — por exemplo, um operador cuidando da projeção e outro da Live Instagram ou dos avisos.'
+          ) : (
+            'Vários celulares podem ficar conectados ao mesmo tempo neste PIN — por exemplo, um operador cuidando da projeção e outro dos avisos ou da escala.'
+          )}
         </p>
       </div>
     </div>
@@ -2431,7 +2449,7 @@ export function MobileRemoteScreen() {
   );
 
   return (
-    <div className="flex h-dvh w-screen overflow-hidden bg-studio-bg text-studio-text">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-studio-bg text-studio-text">
       {/* Desktop / Wide Tablet Collapsible Left Sidebar (mirrors PC app) */}
       <aside
         className={`hidden min-h-0 shrink-0 flex-col border-r border-studio-border bg-studio-rail transition-[width] duration-150 lg:flex ${

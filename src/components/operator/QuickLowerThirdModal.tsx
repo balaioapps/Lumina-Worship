@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Baby, Car, Megaphone, Send, X } from 'lucide-react';
 import type { LiveOutputState, NoticeCategory, NoticeItem } from '../../types/worship';
 
@@ -42,6 +42,18 @@ export function QuickLowerThirdModal({
   const [customTitle, setCustomTitle] = useState('Aviso Importante');
   const [customBody, setCustomBody] = useState('');
   const [durationSeconds, setDurationSeconds] = useState(40);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -53,6 +53,17 @@ export function EmetImportModal({ draft, onClose, onConfirm }: EmetImportModalPr
     for (const b of draft.blocks) map[b.id] = true;
     return map;
   });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const includedCount = blocks.filter((b) => includedIds[b.id]).length;
   const scriptureCount = draft.references.length;

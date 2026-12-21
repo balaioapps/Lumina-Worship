@@ -7,6 +7,7 @@ import {
   Pause,
   Play,
   Plus,
+  QrCode,
   Repeat,
   RotateCcw,
   Send,
@@ -22,6 +23,7 @@ import type {
   NoticeCategory,
   NoticeItem,
   PreacherTimerState,
+  StageAlertTarget,
   StageDisplaySettings,
   StageTheme,
 } from '../../types/worship';
@@ -60,7 +62,9 @@ interface NoticesWorkspaceProps {
   }) => void;
   onUpdatePreacherTimer: (patch: Partial<PreacherTimerState>) => void;
   onUpdateStageSettings: (patch: Partial<StageDisplaySettings>) => void;
-  onSendStageAlert: (message: string | null) => void;
+  onSendStageAlert: (message: string | null, target?: StageAlertTarget) => void;
+  onOpenStageQr?: () => void;
+  connectedStageScreens?: number;
 }
 
 const CATEGORIES: { id: NoticeCategory; label: string }[] = [
@@ -70,13 +74,35 @@ const CATEGORIES: { id: NoticeCategory; label: string }[] = [
   { id: 'agenda', label: 'Agenda' },
 ];
 
-const QUICK_STAGE_ALERTS = [
-  'Repetir o refrão',
-  'Baixar dinâmica / instrumental suave',
-  'Pastor subindo ao palco',
-  'Última música do louvor',
-  'Atenção ao tempo do culto',
+const STAGE_ALERT_TARGETS: { id: StageAlertTarget; label: string }[] = [
+  { id: 'all', label: 'Todas as telas' },
+  { id: 'musicians', label: 'Músicos' },
+  { id: 'pulpit', label: 'Púlpito' },
 ];
+
+const QUICK_STAGE_ALERTS_BY_TARGET: Record<StageAlertTarget, string[]> = {
+  all: [
+    'Repetir o refrão',
+    'Baixar dinâmica / instrumental suave',
+    'Pastor subindo ao palco',
+    'Última música do louvor',
+    'Atenção ao tempo do culto',
+  ],
+  musicians: [
+    'Repetir o refrão',
+    'Baixar dinâmica / instrumental suave',
+    'Subir dinâmica para o clímax',
+    'Manter fundo musical na oração',
+    'Última música do louvor',
+  ],
+  pulpit: [
+    'Faltam 5 minutos para encerrar',
+    'Tempo encerrado — concluir quando possível',
+    'Microfone com bateria fraca',
+    'Lembrar dos avisos finais / oferta',
+    'Equipe de louvor pronta para o apelo',
+  ],
+};
 
 const COUNTDOWN_PRESETS = [
   { label: '5 min', seconds: 300 },
@@ -111,9 +137,10 @@ function formatPreacherReadout(seconds: number): string {
 }
 
 const STAGE_THEMES: { id: StageTheme; label: string; desc: string }[] = [
-  { id: 'obsidian', label: 'Preto Puro', desc: 'Fundo preto com texto branco nítido' },
+  { id: 'obsidian', label: 'Obsidiana', desc: 'Fundo escuro com texto branco nítido' },
   { id: 'high-contrast', label: 'Alto Contraste', desc: 'Letras amarelas de máxima leitura' },
   { id: 'midnight-blue', label: 'Azul Noturno', desc: 'Fundo azul escuro suave aos olhos' },
+  { id: 'paper-light', label: 'Papel Claro', desc: 'Fundo claro ideal para ambientes iluminados' },
 ];
 
 export function NoticesWorkspace({
@@ -136,6 +163,8 @@ export function NoticesWorkspace({
   onUpdatePreacherTimer,
   onUpdateStageSettings,
   onSendStageAlert,
+  onOpenStageQr,
+  connectedStageScreens = 0,
 }: NoticesWorkspaceProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -146,6 +175,7 @@ export function NoticesWorkspace({
   const [customMinutes, setCustomMinutes] = useState('10');
   const [customPreacherMin, setCustomPreacherMin] = useState('40');
   const [stageMessage, setStageMessage] = useState('');
+  const [stageTarget, setStageTarget] = useState<StageAlertTarget>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const { favorites, toggleNoticeFavorite } = useFavorites();
@@ -811,12 +841,12 @@ export function NoticesWorkspace({
             </div>
           </div>
 
-          {/* Private Stage Alert Panel (Band / Worship Leader only) */}
+          {/* Private Stage Alert Panel (Band / Pulpit / All Stage Screens) */}
           <div className="rounded-xl border border-studio-border bg-studio-surface p-5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4 text-amber-400" />
-                <h2 className="text-base font-semibold text-studio-text">Alerta para o Palco</h2>
+                <h2 className="text-base font-semibold text-studio-text">Recados para o Palco</h2>
               </div>
               {liveState.stageAlert?.active && (
                 <button
@@ -829,23 +859,50 @@ export function NoticesWorkspace({
               )}
             </div>
             <p className="mt-1 text-xs text-studio-muted">
-              Aparece somente na Tela de Retorno do Palco (nunca vai para o projetor da igreja).
+              Escolha o destino abaixo. Nunca aparece no projetor da congregação.
             </p>
+
+            {/* Target Segmented Selector */}
+            <div className="mt-3 grid grid-cols-3 gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
+              {STAGE_ALERT_TARGETS.map((t) => {
+                const active = stageTarget === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setStageTarget(t.id)}
+                    className={`h-8 rounded-md px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-amber-600 text-white'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
 
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!stageMessage.trim()) return;
-                onSendStageAlert(stageMessage.trim());
+                onSendStageAlert(stageMessage.trim(), stageTarget);
                 setStageMessage('');
               }}
-              className="mt-3.5 flex gap-2"
+              className="mt-3 flex gap-2"
             >
               <input
                 type="text"
                 value={stageMessage}
                 onChange={(e) => setStageMessage(e.target.value)}
-                placeholder="Digite uma instrução para a banda..."
+                placeholder={
+                  stageTarget === 'pulpit'
+                    ? 'Digite um recado privado para o pregador...'
+                    : stageTarget === 'musicians'
+                      ? 'Digite uma instrução para os músicos...'
+                      : 'Digite uma instrução para todas as telas de palco...'
+                }
                 className="h-9 flex-1 rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-amber-500 focus:outline-none"
               />
               <button
@@ -858,11 +915,11 @@ export function NoticesWorkspace({
             </form>
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {QUICK_STAGE_ALERTS.map((msg) => (
+              {QUICK_STAGE_ALERTS_BY_TARGET[stageTarget].map((msg) => (
                 <button
                   key={msg}
                   type="button"
-                  onClick={() => onSendStageAlert(msg)}
+                  onClick={() => onSendStageAlert(msg, stageTarget)}
                   className="rounded-md border border-studio-border bg-studio-bg px-2.5 py-1.5 text-xs text-studio-body transition-colors hover:border-amber-500/50 hover:text-amber-700 dark:text-amber-300"
                 >
                   {msg}
@@ -872,19 +929,45 @@ export function NoticesWorkspace({
 
             {liveState.stageAlert?.active && (
               <div className="mt-3.5 rounded-lg border border-amber-500/40 bg-amber-500/12 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
-                <span className="font-semibold">Ativo no palco:</span> {liveState.stageAlert.message}
+                <span className="font-semibold">
+                  Ativo (
+                  {liveState.stageAlert.target === 'pulpit'
+                    ? 'Púlpito'
+                    : liveState.stageAlert.target === 'musicians'
+                      ? 'Músicos'
+                      : 'Todas'}
+                  ):
+                </span>{' '}
+                {liveState.stageAlert.message}
               </div>
             )}
           </div>
 
-          {/* Stage Return Layout & Size Customizer */}
+          {/* Stage Return Layout & Size Customizer + Unified QR Code */}
           <div className="rounded-xl border border-studio-border bg-studio-surface p-5">
-            <div className="flex items-center gap-2">
-              <Monitor className="h-4 w-4 text-blue-400" />
-              <h2 className="text-base font-semibold text-studio-text">Layout da Tela de Palco</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Monitor className="h-4 w-4 text-blue-400" />
+                <h2 className="text-base font-semibold text-studio-text">Telas de Retorno de Palco</h2>
+              </div>
+              {onOpenStageQr && (
+                <button
+                  type="button"
+                  onClick={onOpenStageQr}
+                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-500/45 bg-blue-600/15 px-3 text-xs font-semibold text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-600/25"
+                >
+                  <QrCode className="h-3.5 w-3.5" />
+                  <span>QR Telas Externas</span>
+                  {connectedStageScreens > 0 && (
+                    <span className="font-mono text-[11px] font-bold text-emerald-500 tabular-nums">
+                      ({connectedStageScreens})
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
             <p className="mt-1 text-xs text-studio-muted">
-              Ajusta ao vivo o tamanho do texto, tema de contraste e elementos visíveis no monitor de retorno.
+              Ajusta ao vivo o Retorno Geral. Tablets de Músicos e Púlpito também possuem ajuste local independente.
             </p>
 
             <div className="mt-4 space-y-4">
@@ -907,8 +990,8 @@ export function NoticesWorkspace({
               </div>
 
               <div>
-                <div className="mb-1.5 text-xs text-studio-body">Esquema de Cores do Palco</div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="mb-1.5 text-xs text-studio-body">Esquema de Cores do Retorno Geral</div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                   {STAGE_THEMES.map((st) => {
                     const active = (liveState.stageSettings?.theme ?? 'obsidian') === st.id;
                     return (
@@ -919,7 +1002,7 @@ export function NoticesWorkspace({
                         title={st.desc}
                         className={`h-8 rounded-lg border px-2 text-xs font-medium whitespace-nowrap transition-colors ${
                           active
-                            ? 'border-blue-500 bg-blue-600/20 text-white'
+                            ? 'border-blue-500 bg-blue-600/20 text-blue-700 dark:text-white'
                             : 'border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
                         }`}
                       >

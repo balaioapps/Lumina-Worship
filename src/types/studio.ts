@@ -16,6 +16,7 @@ export type StudioLayerKind =
   | 'text'
   | 'badge'
   | 'shape'
+  | 'graphic'
   | 'image'
   | 'video'
   | 'pix-qr'
@@ -40,49 +41,229 @@ export type StudioGuidedRole =
   | 'agenda'
   | 'ticker';
 
+/**
+ * 45 offline fonts: 5 legacy keys + 20 extra bundled @fontsource WOFF2 + 20 curated offline system stacks.
+ */
 export type StudioFontFamily =
+  // Legacy 5 (kept intact for 100% backward compatibility)
   | 'sans'
   | 'serif'
   | 'classic'
   | 'script'
-  | 'mono';
+  | 'mono'
+  // Bundled @fontsource Display & Impacto
+  | 'bebas'
+  | 'anton'
+  | 'oswald'
+  | 'archivo-black'
+  | 'barlow-condensed'
+  | 'syne'
+  | 'righteous'
+  // Bundled @fontsource Modernas Sans
+  | 'montserrat'
+  | 'poppins'
+  | 'outfit'
+  | 'raleway'
+  | 'bricolage'
+  // Bundled @fontsource Editoriais & Serifadas
+  | 'cormorant'
+  | 'fraunces'
+  | 'dm-serif'
+  | 'abril'
+  | 'lora'
+  // Bundled @fontsource Caligráficas
+  | 'great-vibes'
+  | 'caveat'
+  | 'pacifico'
+  // Native Offline System Stacks (20 distinct typographic voices)
+  | 'sys-impact'
+  | 'sys-arial-black'
+  | 'sys-bahnschrift'
+  | 'sys-franklin'
+  | 'sys-century-gothic'
+  | 'sys-trebuchet'
+  | 'sys-candara'
+  | 'sys-corbel'
+  | 'sys-georgia'
+  | 'sys-palatino'
+  | 'sys-garamond'
+  | 'sys-cambria'
+  | 'sys-constantia'
+  | 'sys-book-antiqua'
+  | 'sys-bodoni'
+  | 'sys-baskerville'
+  | 'sys-rockwell'
+  | 'sys-copperplate'
+  | 'sys-segoe-script'
+  | 'sys-consolas';
 
 export type StudioEntranceAnim =
   | 'none'
   | 'fade'
   | 'rise'
+  | 'drop'
   | 'slide-left'
   | 'slide-right'
+  | 'slide-up-big'
+  | 'slide-down-big'
   | 'zoom'
+  | 'zoom-out'
   | 'blur-in'
-  | 'pop';
+  | 'blur-rise'
+  | 'pop'
+  | 'bounce-in'
+  | 'elastic-up'
+  | 'flip-x'
+  | 'flip-y'
+  | 'rotate-in'
+  | 'tilt-in'
+  | 'swing-in'
+  | 'wipe-right'
+  | 'wipe-left'
+  | 'wipe-up'
+  | 'wipe-down'
+  | 'iris-in'
+  | 'tracking-in'
+  | 'glitch-in'
+  | 'glow-reveal';
 
 export type StudioLoopAnim =
   | 'none'
   | 'float'
+  | 'float-wide'
   | 'pulse'
+  | 'heartbeat'
   | 'breathe'
   | 'sway'
+  | 'pendulum'
   | 'shimmer'
-  | 'drift';
+  | 'glow-pulse'
+  | 'neon-flicker'
+  | 'drift'
+  | 'orbit'
+  | 'spin-slow'
+  | 'spin-reverse'
+  | 'bounce-soft'
+  | 'wobble'
+  | 'tilt-3d'
+  | 'wave-y'
+  | 'zoom-kenburns'
+  | 'pan-x'
+  | 'flash-soft'
+  | 'rubber-soft'
+  | 'sparkle';
 
-export type StudioTransition = 'fade' | 'slide' | 'zoom' | 'none';
+export type StudioAnimEasing = 'smooth' | 'elastic' | 'snappy' | 'linear';
 
-export type StudioBgKind = 'theme' | 'gradient' | 'solid' | 'media';
+export type StudioTransition =
+  | 'fade'
+  | 'slide'
+  | 'slide-right'
+  | 'slide-up'
+  | 'slide-down'
+  | 'zoom'
+  | 'zoom-out'
+  | 'blur'
+  | 'flip'
+  | 'wipe-right'
+  | 'wipe-up'
+  | 'iris'
+  | 'flash-white'
+  | 'none';
 
-export type StudioShapeVariant = 'rect' | 'circle' | 'line' | 'pill-frame' | 'ring';
+export type StudioBgKind = 'theme' | 'gradient' | 'mesh' | 'pattern' | 'solid' | 'media';
+
+export type StudioShapeVariant =
+  | 'rect'
+  | 'circle'
+  | 'line'
+  | 'pill-frame'
+  | 'ring'
+  | 'diamond'
+  | 'triangle'
+  | 'hexagon'
+  | 'star'
+  | 'arch'
+  | 'ribbon'
+  | 'double-frame';
+
+export type StudioOverlayEffectId =
+  | 'none'
+  | 'gold-dust'
+  | 'bokeh-soft'
+  | 'top-rays'
+  | 'side-beam'
+  | 'center-halo'
+  | 'bottom-stage-glow'
+  | 'twinkling-stars'
+  | 'embers'
+  | 'snow-petals'
+  | 'aurora-veil'
+  | 'floating-orbs'
+  | 'lens-flares'
+  | 'prism-leak'
+  | 'sacred-glory'
+  | 'spotlight-duo';
+
+export type StudioTextureId =
+  | 'none'
+  | 'film-grain'
+  | 'editorial-paper'
+  | 'linen'
+  | 'concrete'
+  | 'analog-noise'
+  | 'led-scanline'
+  | 'dot-mesh'
+  | 'brushed-metal'
+  | 'canvas-weave';
+
+export type StudioTextShadowStyle =
+  | 'none'
+  | 'soft'
+  | 'deep'
+  | 'hard'
+  | '3d'
+  | 'long'
+  | 'neon'
+  | 'double'
+  | 'retro';
+
+export type StudioBlendMode =
+  | 'normal'
+  | 'screen'
+  | 'overlay'
+  | 'multiply'
+  | 'soft-light'
+  | 'lighten'
+  | 'color-dodge';
 
 export interface StudioBackground {
   kind: StudioBgKind;
   /** Used when kind === 'theme' (Lumina THEME_PRESETS id) */
   themeId: string;
-  /** Used when kind === 'solid' */
+  /** Used when kind === 'solid' or base color for 'pattern' */
   solidColor: string;
   /** Used when kind === 'gradient' */
   gradientColors: [string, string, string?];
   gradientAngle: number; // degrees
-  gradientStyle: 'linear' | 'radial';
+  gradientStyle: 'linear' | 'radial' | 'conic';
   gradientAnimated: boolean;
+  /** Used when kind === 'mesh' (4-point organic mesh gradient) */
+  meshColors?: [string, string, string, string];
+  /** Optional SVG geometric/ornamental pattern overlay (also primary when kind === 'pattern') */
+  patternId?: string;
+  patternColor?: string;
+  patternOpacity?: number; // 0..1
+  patternScale?: number; // 0.4..3
+  /** Optional animated light / particle atmosphere overlay */
+  overlayEffect?: StudioOverlayEffectId;
+  overlayColor?: string;
+  overlayIntensity?: number; // 0..1
+  /** Optional subtle surface texture */
+  textureId?: StudioTextureId;
+  textureOpacity?: number; // 0..1
+  /** Edge vignette strength 0..1 */
+  vignetteStrength?: number;
   /** Used when kind === 'media' (IndexedDB mediaStorage id) */
   mediaId: string | null;
   mediaKind?: 'image' | 'video';
@@ -107,18 +288,40 @@ export interface StudioLayerStyle {
   lineHeight?: number;
   color?: string;
   textShadow?: boolean;
+  /** Rich text effects */
+  textGradient?: [string, string, string?] | null;
+  textGradientAngle?: number;
+  textStrokeWidth?: number; // 0..6 (scaled relative to font)
+  textStrokeColor?: string;
+  textGlowColor?: string;
+  textGlowSize?: number; // 0..40
+  textShadowStyle?: StudioTextShadowStyle;
+  textHighlightColor?: string;
+  textHighlightOpacity?: number; // 0..1
   /** Container / card background */
   bgColor?: string;
   bgOpacity?: number; // 0..1
+  cardGradient?: [string, string] | null;
+  cardGradientAngle?: number;
   backdropBlurPx?: number;
   borderColor?: string;
   borderWidth?: number;
   borderRadius?: number; // in px at 1000px base (scaled with cqw)
   paddingCqw?: number;
   boxShadow?: boolean;
-  /** Shape specific */
+  /** Shape & Vector Graphic specific */
   shapeVariant?: StudioShapeVariant;
   accentColor?: string;
+  graphicFillMode?: 'solid' | 'gradient' | 'outline';
+  graphicGradient?: [string, string];
+  graphicStrokeWidth?: number;
+  /** Blend & CSS visual filters */
+  blendMode?: StudioBlendMode;
+  filterBrightness?: number; // 0.3..2 (default 1)
+  filterContrast?: number; // 0.3..2 (default 1)
+  filterSaturate?: number; // 0..2.5 (default 1)
+  filterBlur?: number; // 0..16 px
+  filterHue?: number; // -180..180 deg
   /** Media fit */
   mediaFit?: 'cover' | 'contain';
 }
@@ -127,6 +330,7 @@ export interface StudioLayerAnim {
   entrance: StudioEntranceAnim;
   entranceDelayMs: number;
   entranceDurationMs: number;
+  entranceEasing?: StudioAnimEasing;
   loop: StudioLoopAnim;
   /** Loop cycle speed in seconds */
   loopDurationSec: number;
@@ -157,6 +361,8 @@ export interface StudioLayer {
   locked: boolean;
   /** Primary text content (text, badge, ticker, countdown label, etc.) */
   text?: string;
+  /** Graphic catalog id (when kind === 'graphic') */
+  graphicId?: string;
   /** Media id from IndexedDB (image / video layers) */
   mediaId?: string | null;
   mediaKind?: 'image' | 'video';
@@ -272,28 +478,104 @@ export const STUDIO_ENTRANCE_LABELS: Record<StudioEntranceAnim, string> = {
   none: 'Nenhuma',
   fade: 'Esmaecer',
   rise: 'Subir suave',
+  drop: 'Descer suave',
   'slide-left': 'Entrar da esquerda',
   'slide-right': 'Entrar da direita',
+  'slide-up-big': 'Subir amplo',
+  'slide-down-big': 'Descer amplo',
   zoom: 'Zoom suave',
+  'zoom-out': 'Zoom recuando',
   'blur-in': 'Desfocar e revelar',
+  'blur-rise': 'Desfocar subindo',
   pop: 'Salto elástico',
+  'bounce-in': 'Quique suave',
+  'elastic-up': 'Elástico subindo',
+  'flip-x': 'Virar vertical (3D)',
+  'flip-y': 'Virar horizontal (3D)',
+  'rotate-in': 'Girar suave',
+  'tilt-in': 'Inclinar 3D',
+  'swing-in': 'Balanço de entrada',
+  'wipe-right': 'Revelar à direita',
+  'wipe-left': 'Revelar à esquerda',
+  'wipe-up': 'Revelar subindo',
+  'wipe-down': 'Revelar descendo',
+  'iris-in': 'Abertura circular',
+  'tracking-in': 'Expandir letras',
+  'glitch-in': 'Pulso digital',
+  'glow-reveal': 'Brilho celestial',
 };
 
 export const STUDIO_LOOP_LABELS: Record<StudioLoopAnim, string> = {
   none: 'Parado',
   float: 'Flutuar',
+  'float-wide': 'Flutuar amplo',
   pulse: 'Pulso suave',
+  heartbeat: 'Batimento',
   breathe: 'Respirar (escala)',
   sway: 'Balanço leve',
+  pendulum: 'Pêndulo',
   shimmer: 'Brilho vivo',
+  'glow-pulse': 'Halo pulsante',
+  'neon-flicker': 'Neon vivo',
   drift: 'Deriva lenta',
+  orbit: 'Órbita suave',
+  'spin-slow': 'Girar contínuo',
+  'spin-reverse': 'Girar reverso',
+  'bounce-soft': 'Quique leve',
+  wobble: 'Oscilar suave',
+  'tilt-3d': 'Inclinação 3D',
+  'wave-y': 'Onda vertical',
+  'zoom-kenburns': 'Ken Burns (zoom)',
+  'pan-x': 'Deslize panorâmico',
+  'flash-soft': 'Cintilar suave',
+  'rubber-soft': 'Elástico sutil',
+  sparkle: 'Estrela viva',
+};
+
+export const STUDIO_EASING_LABELS: Record<StudioAnimEasing, string> = {
+  smooth: 'Suave',
+  elastic: 'Elástico',
+  snappy: 'Ágil',
+  linear: 'Linear',
 };
 
 export const STUDIO_TRANSITION_LABELS: Record<StudioTransition, string> = {
   fade: 'Esmaecer',
-  slide: 'Deslizar',
+  slide: 'Deslizar esquerda',
+  'slide-right': 'Deslizar direita',
+  'slide-up': 'Subir cortina',
+  'slide-down': 'Descer cortina',
   zoom: 'Zoom suave',
+  'zoom-out': 'Zoom recuo',
+  blur: 'Desfoque cinematográfico',
+  flip: 'Virar 3D',
+  'wipe-right': 'Cortina lateral',
+  'wipe-up': 'Cortina vertical',
+  iris: 'Íris circular',
+  'flash-white': 'Clarão de luz',
   none: 'Corte direto',
+};
+
+export const STUDIO_TEXT_SHADOW_LABELS: Record<StudioTextShadowStyle, string> = {
+  none: 'Sem sombra',
+  soft: 'Suave',
+  deep: 'Profunda (LED)',
+  hard: 'Recorte seco',
+  '3d': 'Extrusão 3D',
+  long: 'Sombra longa',
+  neon: 'Brilho Neon',
+  double: 'Contorno duplo',
+  retro: 'Retrô deslocada',
+};
+
+export const STUDIO_BLEND_MODE_LABELS: Record<StudioBlendMode, string> = {
+  normal: 'Normal',
+  screen: 'Tela (Screen)',
+  overlay: 'Sobrepor',
+  multiply: 'Multiplicar',
+  'soft-light': 'Luz suave',
+  lighten: 'Clarear',
+  'color-dodge': 'Subexposição (Brilho)',
 };
 
 export const STUDIO_FONT_LABELS: Record<StudioFontFamily, string> = {
@@ -302,20 +584,65 @@ export const STUDIO_FONT_LABELS: Record<StudioFontFamily, string> = {
   classic: 'Cinzel',
   script: 'Dancing Script',
   mono: 'JetBrains Mono',
+  bebas: 'Bebas Neue',
+  anton: 'Anton',
+  oswald: 'Oswald',
+  'archivo-black': 'Archivo Black',
+  'barlow-condensed': 'Barlow Condensed',
+  syne: 'Syne',
+  righteous: 'Righteous',
+  montserrat: 'Montserrat',
+  poppins: 'Poppins',
+  outfit: 'Outfit',
+  raleway: 'Raleway',
+  bricolage: 'Bricolage Grotesque',
+  cormorant: 'Cormorant Garamond',
+  fraunces: 'Fraunces',
+  'dm-serif': 'DM Serif Display',
+  abril: 'Abril Fatface',
+  lora: 'Lora',
+  'great-vibes': 'Great Vibes',
+  caveat: 'Caveat',
+  pacifico: 'Pacifico',
+  'sys-impact': 'Impact',
+  'sys-arial-black': 'Arial Black',
+  'sys-bahnschrift': 'Bahnschrift',
+  'sys-franklin': 'Franklin Gothic',
+  'sys-century-gothic': 'Century Gothic',
+  'sys-trebuchet': 'Trebuchet MS',
+  'sys-candara': 'Candara',
+  'sys-corbel': 'Corbel',
+  'sys-georgia': 'Georgia',
+  'sys-palatino': 'Palatino',
+  'sys-garamond': 'Garamond',
+  'sys-cambria': 'Cambria',
+  'sys-constantia': 'Constantia',
+  'sys-book-antiqua': 'Book Antiqua',
+  'sys-bodoni': 'Bodoni Classic',
+  'sys-baskerville': 'Baskerville',
+  'sys-rockwell': 'Rockwell Slab',
+  'sys-copperplate': 'Copperplate',
+  'sys-segoe-script': 'Segoe Script',
+  'sys-consolas': 'Consolas',
 };
 
-export const STUDIO_COLOR_PALETTES: Array<{
+export interface StudioColorPalette {
   id: string;
   name: string;
+  category?: string;
   accent: string;
   gradient: [string, string, string];
   text: string;
   muted: string;
   themeId: string;
-}> = [
+}
+
+/** Legacy 6 palettes retained here; full 64-palette catalog lives in src/data/studioBackgrounds.ts */
+export const STUDIO_COLOR_PALETTES: StudioColorPalette[] = [
   {
     id: 'noite-azul',
     name: 'Azul Celestial',
+    category: 'adoracao',
     accent: '#60a5fa',
     gradient: ['#050b18', '#0d2552', '#173e82'],
     text: '#f8fafc',
@@ -325,6 +652,7 @@ export const STUDIO_COLOR_PALETTES: Array<{
   {
     id: 'ouro-gloria',
     name: 'Ouro & Âmbar',
+    category: 'ouro',
     accent: '#fbbf24',
     gradient: ['#120a03', '#3b2106', '#6b3b09'],
     text: '#fffbeb',
@@ -334,6 +662,7 @@ export const STUDIO_COLOR_PALETTES: Array<{
   {
     id: 'esmeralda',
     name: 'Esmeralda',
+    category: 'natureza',
     accent: '#34d399',
     gradient: ['#03110d', '#063729', '#0a5a42'],
     text: '#ecfdf5',
@@ -343,6 +672,7 @@ export const STUDIO_COLOR_PALETTES: Array<{
   {
     id: 'carmesim',
     name: 'Vinho & Luz',
+    category: 'solene',
     accent: '#fb7185',
     gradient: ['#140307', '#4c0d1f', '#7f1d35'],
     text: '#fff1f2',
@@ -352,6 +682,7 @@ export const STUDIO_COLOR_PALETTES: Array<{
   {
     id: 'ardosia-led',
     name: 'Minimal LED',
+    category: 'minimal',
     accent: '#e2e8f0',
     gradient: ['#070a0f', '#141c28', '#243244'],
     text: '#f8fafc',
@@ -361,6 +692,7 @@ export const STUDIO_COLOR_PALETTES: Array<{
   {
     id: 'fogo-vivo',
     name: 'Fogo & Cobre',
+    category: 'conferencia',
     accent: '#fb923c',
     gradient: ['#140602', '#521a06', '#9a3412'],
     text: '#fff7ed',

@@ -1,4 +1,5 @@
 import type { ScheduleRoster, TeamMember, TeamRole } from '../types/worship';
+import { escapeHtml } from './htmlUtils';
 
 const VALID_MEDIA_ROLES = new Set<TeamRole>([
   'Projeção',
@@ -47,14 +48,6 @@ export function formatRosterWhatsApp(roster: ScheduleRoster, members: TeamMember
   return text;
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 export function printRosterPdf(roster: ScheduleRoster, members: TeamMember[]) {
   const memberMap = new Map(members.map((m) => [m.id, m]));

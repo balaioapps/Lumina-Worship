@@ -3,14 +3,7 @@ import {
   formatIsoDatePtBr,
   type EmetPcSermon,
 } from './emetStudioStore';
-
-function escapeHtml(raw: string): string {
-  return (raw || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from './htmlUtils';
 
 /**
  * Generates a book-quality printable sermon / pulpit sheet inside a hidden iframe

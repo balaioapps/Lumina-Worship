@@ -39,8 +39,12 @@ export function PWAInstallButton() {
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
             role="dialog"
             aria-modal="true"
+            onClick={() => setShowIOSGuide(false)}
           >
-            <div className="w-full max-w-sm rounded-xl border border-studio-border bg-studio-surface p-5 shadow-2xl">
+            <div
+              className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-xl border border-studio-border bg-studio-surface p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-studio-text">Instalar no iPhone / iPad</h3>
                 <button

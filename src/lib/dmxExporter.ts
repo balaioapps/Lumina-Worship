@@ -15,6 +15,8 @@ import type {
   DmxZone,
 } from '../types/worship';
 
+import { escapeHtml } from './htmlUtils';
+
 function clampByte(v: number, fallback = 0): number {
   if (!Number.isFinite(v)) return fallback;
   return Math.max(0, Math.min(255, Math.round(v)));
@@ -23,15 +25,6 @@ function clampByte(v: number, fallback = 0): number {
 function clampMultiplier(v: number, fallback = 1): number {
   if (!Number.isFinite(v)) return fallback;
   return Math.max(0, Math.min(2, Number(v.toFixed(4))));
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function formatMultiplier(val: number | undefined): string {

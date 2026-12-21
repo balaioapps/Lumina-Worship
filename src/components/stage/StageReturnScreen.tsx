@@ -1,86 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Maximize2, Minimize2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Maximize2, Minimize2, Wifi, WifiOff, X } from 'lucide-react';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import {
   LIVE_STATE_STORAGE_KEY,
+  STAGE_PAYLOAD_STORAGE_KEY,
   SYNC_CHANNEL_NAME,
   loadLiveState,
+  loadStagePayload,
   type SyncMessage,
 } from '../../lib/liveSync';
+import {
+  STAGE_THEME_PALETTES,
+  formatPreacherTimer,
+  formatStageClock as formatClock,
+  formatStageCountdown as formatCountdown,
+  isAlertForProfile,
+  loadSavedStageProfile,
+  parseProfileFromUrl,
+  saveStageProfile,
+} from '../../lib/stagePrefs';
 import { extractTokensAndMarkup } from '../../lib/typographyEngine';
-import type { LiveOutputState, StageTheme } from '../../types/worship';
-
-function formatClock(date: Date): string {
-  return date.toLocaleTimeString('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-function formatCountdown(seconds: number): string {
-  const clamped = Math.max(0, Math.floor(seconds));
-  const mins = Math.floor(clamped / 60);
-  const secs = clamped % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-function formatPreacherTimer(seconds: number): string {
-  const isOvertime = seconds < 0;
-  const abs = Math.abs(Math.trunc(seconds));
-  const hrs = Math.floor(abs / 3600);
-  const mins = Math.floor((abs % 3600) / 60);
-  const secs = abs % 60;
-  const prefix = isOvertime ? '+' : '';
-  if (hrs > 0) {
-    return `${prefix}${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  }
-  return `${prefix}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-const STAGE_THEME_CLASSES: Record<
+import type {
+  LiveOutputState,
+  StageBroadcastPayload,
+  StageProfile,
   StageTheme,
-  {
-    root: string;
-    border: string;
-    label: string;
-    accent: string;
-    primaryText: string;
-    nextHeader: string;
-    nextText: string;
-  }
-> = {
-  obsidian: {
-    root: 'bg-[#050709] text-white',
-    border: 'border-[#1E2630]',
-    label: 'text-[#8A96A6]',
-    accent: 'text-blue-400',
-    primaryText: 'text-white',
-    nextHeader: 'text-amber-400/90',
-    nextText: 'text-amber-200/85',
-  },
-  'high-contrast': {
-    root: 'bg-black text-white',
-    border: 'border-white/20',
-    label: 'text-white/75',
-    accent: 'text-yellow-400',
-    primaryText: 'text-yellow-300',
-    nextHeader: 'text-white/80',
-    nextText: 'text-white/85',
-  },
-  'midnight-blue': {
-    root: 'bg-[#071022] text-white',
-    border: 'border-[#1C2E4A]',
-    label: 'text-sky-200/65',
-    accent: 'text-sky-400',
-    primaryText: 'text-[#F4F8FF]',
-    nextHeader: 'text-blue-300',
-    nextText: 'text-sky-100/80',
-  },
-};
+} from '../../types/worship';
+import { MusiciansStageView } from './MusiciansStageView';
+import { PulpitStageView } from './PulpitStageView';
+import { StageProfilePicker } from './StageProfilePicker';
+
 
 export function StageReturnScreen() {
-  const [liveState, setLiveState] = useState<LiveOutputState>(() => loadLiveState());
+  const [stagePayload, setStagePayload] = useState<StageBroadcastPayload | null>(() =>
+    loadStagePayload()
+  );
+  const [liveState, setLiveState] = useState<LiveOutputState>(
+    () => loadStagePayload()?.liveState ?? loadLiveState()
+  );
+  const [profile, setProfile] = useState<StageProfile | null>(
+    () => parseProfileFromUrl() ?? loadSavedStageProfile()
+  );
+  const [sseConnected, setSseConnected] = useState(false);
+  const [localSynced, setLocalSynced] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [showHud, setShowHud] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -93,6 +55,11 @@ export function StageReturnScreen() {
     }
   });
   const hideTimerRef = useRef<number | null>(null);
+
+  const selectProfile = (next: StageProfile | null) => {
+    setProfile(next);
+    saveStageProfile(next);
+  };
 
   const adjustLocalScale = (delta: number) => {
     setLocalScaleOffset((prev) => {
@@ -114,25 +81,93 @@ export function StageReturnScreen() {
   const nextSermonImg = useCustomMediaUrl(nextSermonMediaId);
 
   useEffect(() => {
-    document.title = 'Retorno de Palco — Lumina Worship';
+    const titleSuffix =
+      profile === 'musicians'
+        ? 'Tela dos Músicos'
+        : profile === 'pulpit'
+          ? 'Tela do Púlpito'
+          : 'Retorno de Palco';
+    document.title = `${titleSuffix} — Lumina Worship`;
+  }, [profile]);
 
-    const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
-    channel.onmessage = (event: MessageEvent<SyncMessage>) => {
-      if (event.data?.type === 'STATE_UPDATE') {
-        setLiveState(event.data.payload);
-      }
-    };
-    channel.postMessage({ type: 'REQUEST_STATE' } satisfies SyncMessage);
+  // Dual Real-Time Sync: Same-PC (BroadcastChannel + localStorage) + LAN Wi-Fi Devices (SSE /api/stage/events)
+  useEffect(() => {
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      channel.onmessage = (event: MessageEvent<SyncMessage>) => {
+        if (event.data?.type === 'STAGE_PAYLOAD') {
+          setStagePayload(event.data.payload);
+          setLiveState(event.data.payload.liveState);
+          setLocalSynced(true);
+        } else if (event.data?.type === 'STATE_UPDATE') {
+          setLiveState(event.data.payload);
+          setLocalSynced(true);
+        }
+      };
+      channel.postMessage({ type: 'REQUEST_STATE' } satisfies SyncMessage);
+    } catch {
+      // BroadcastChannel unavailable on some older mobile browsers
+    }
 
     const onStorage = (e: StorageEvent) => {
-      if (e.key === LIVE_STATE_STORAGE_KEY && e.newValue) {
+      if (e.key === STAGE_PAYLOAD_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as StageBroadcastPayload;
+          if (parsed?.liveState) {
+            setStagePayload(parsed);
+            setLiveState(parsed.liveState);
+            setLocalSynced(true);
+          }
+        } catch {
+          // ignore
+        }
+      } else if (e.key === LIVE_STATE_STORAGE_KEY && e.newValue) {
         try {
           setLiveState(JSON.parse(e.newValue) as LiveOutputState);
+          setLocalSynced(true);
         } catch {
           // ignore
         }
       }
     };
+
+    // Read-only LAN SSE stream for external tablets/phones/TVs via QR Code
+    let eventSource: EventSource | null = null;
+    let reconnectTimer: number | null = null;
+    let disposed = false;
+
+    const connectSse = () => {
+      if (disposed) return;
+      try {
+        eventSource = new EventSource('/api/stage/events');
+        eventSource.onopen = () => setSseConnected(true);
+        eventSource.addEventListener('stage_payload', (ev) => {
+          try {
+            const parsed = JSON.parse((ev as MessageEvent).data) as StageBroadcastPayload;
+            if (parsed?.liveState) {
+              setStagePayload(parsed);
+              setLiveState(parsed.liveState);
+              setSseConnected(true);
+            }
+          } catch {
+            // ignore malformed payload
+          }
+        });
+        eventSource.onerror = () => {
+          setSseConnected(false);
+          eventSource?.close();
+          eventSource = null;
+          if (!disposed) {
+            reconnectTimer = window.setTimeout(connectSse, 2500);
+          }
+        };
+      } catch {
+        setSseConnected(false);
+      }
+    };
+
+    connectSse();
 
     const clockTimer = window.setInterval(() => setNow(new Date()), 250);
     const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -141,7 +176,10 @@ export function StageReturnScreen() {
     document.addEventListener('fullscreenchange', onFullscreenChange);
 
     return () => {
-      channel.close();
+      disposed = true;
+      channel?.close();
+      eventSource?.close();
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
       window.clearInterval(clockTimer);
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
@@ -157,7 +195,6 @@ export function StageReturnScreen() {
       return;
     }
     window.close();
-    // If browser did not close the tab (same-tab navigation / popup-blocked), return to Operator Studio
     window.setTimeout(() => {
       window.location.href = `${window.location.origin}${window.location.pathname}`;
     }, 120);
@@ -170,7 +207,7 @@ export function StageReturnScreen() {
       hideTimerRef.current = window.setTimeout(() => setShowHud(false), 3200);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && profile === 'general') {
         e.preventDefault();
         handleExitStage();
       }
@@ -185,7 +222,7 @@ export function StageReturnScreen() {
       window.removeEventListener('keydown', onKeyDown);
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     };
-  }, [handleExitStage]);
+  }, [handleExitStage, profile]);
 
   const toggleFullscreen = async () => {
     try {
@@ -199,6 +236,46 @@ export function StageReturnScreen() {
     }
   };
 
+  const isConnected = sseConnected || localSynced;
+
+  // Profile Picker (first time scanning the unified QR Code or after clicking "Trocar tela")
+  if (!profile) {
+    return <StageProfilePicker connected={isConnected} onSelect={(p) => selectProfile(p)} />;
+  }
+
+  // Dedicated Musicians Screen
+  if (profile === 'musicians') {
+    return (
+      <MusiciansStageView
+        liveState={liveState}
+        payload={stagePayload}
+        now={now}
+        connected={isConnected}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => void toggleFullscreen()}
+        onSwitchProfile={() => selectProfile(null)}
+        onExit={handleExitStage}
+      />
+    );
+  }
+
+  // Dedicated Pulpit Screen
+  if (profile === 'pulpit') {
+    return (
+      <PulpitStageView
+        liveState={liveState}
+        payload={stagePayload}
+        now={now}
+        connected={isConnected}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => void toggleFullscreen()}
+        onSwitchProfile={() => selectProfile(null)}
+        onExit={handleExitStage}
+      />
+    );
+  }
+
+  // General Stage Return Screen (Classic TV / Stage Monitor)
   const stageSettings = liveState.stageSettings ?? {
     fontScale: 1.0,
     showClock: true,
@@ -208,7 +285,7 @@ export function StageReturnScreen() {
     theme: 'obsidian' as StageTheme,
   };
   const showChords = stageSettings.showChords !== false;
-  const palette = STAGE_THEME_CLASSES[stageSettings.theme] ?? STAGE_THEME_CLASSES.obsidian;
+  const palette = STAGE_THEME_PALETTES[stageSettings.theme] ?? STAGE_THEME_PALETTES.obsidian;
   const stageScale = Math.max(
     0.65,
     Math.min(1.65, (stageSettings.fontScale || 1) + localScaleOffset)
@@ -323,48 +400,51 @@ export function StageReturnScreen() {
     nextText = 'QR Code no telão';
   }
 
+  const showGeneralAlert = isAlertForProfile(liveState.stageAlert, 'general');
+
   return (
     <div
-      className={`flex h-screen w-screen flex-col justify-between overflow-hidden p-8 select-none transition-colors ${palette.root}`}
+      className={`flex h-[100dvh] w-full flex-col justify-between overflow-hidden p-4 sm:p-6 md:p-8 select-none transition-colors ${palette.root}`}
     >
-      {/* Top Stage Header: Song/Ref + Preacher Timer + Live Clock + Countdown */}
+      {/* Top Stage Header */}
       <header className={`flex items-center justify-between gap-6 border-b pb-5 ${palette.border}`}>
         <div className="min-w-0">
-          <div className={`text-xs font-semibold uppercase tracking-[0.2em] ${palette.accent}`}>
-            Retorno de Palco
+          <div className="flex items-center gap-2.5">
+            <span className={`text-xs font-semibold uppercase tracking-[0.2em] ${palette.accent}`}>
+              Retorno Geral
+            </span>
+            {isConnected ? (
+              <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+            ) : (
+              <WifiOff className="h-3.5 w-3.5 text-amber-400" />
+            )}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-3">
-            <span className="truncate text-xl font-semibold text-[#CBD5E1]">{currentLabel}</span>
+            <span className={`truncate text-xl font-semibold ${palette.secondaryText}`}>
+              {currentLabel}
+            </span>
             {currentSection && (
-              <span className="flex shrink-0 items-center gap-1.5 font-mono text-sm font-bold uppercase tracking-wider text-blue-300">
+              <span className={`flex shrink-0 items-center gap-1.5 font-mono text-sm font-bold uppercase tracking-wider ${palette.accent}`}>
                 <span>{currentSection}</span>
                 {nextSection && nextSection !== currentSection && (
                   <>
-                    <span className="text-white/40">→</span>
-                    <span className="text-amber-300/90">{nextSection}</span>
+                    <span className={palette.label}>→</span>
+                    <span className={palette.chordText}>{nextSection}</span>
                   </>
                 )}
               </span>
             )}
             {showChords && (songMusicalKey || songBpm) && (
               <div className="flex shrink-0 items-center gap-2 font-mono text-sm font-bold tabular-nums">
-                {songMusicalKey && (
-                  <span className="rounded-md border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-amber-300">
-                    Tom: {songMusicalKey}
-                  </span>
-                )}
-                {songBpm && (
-                  <span className="rounded-md border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-white/90">
-                    {songBpm} BPM
-                  </span>
-                )}
+                {songMusicalKey && <span className={palette.chordText}>Tom: {songMusicalKey}</span>}
+                {songMusicalKey && songBpm && <span className={palette.label}>·</span>}
+                {songBpm && <span className={palette.secondaryText}>{songBpm} BPM</span>}
               </div>
             )}
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-8">
-          {/* Exclusive Preacher Timer (NEVER shown on congregation projector) */}
           {stageSettings.showPreacherTimer && preacher?.active && (
             <div
               className={`rounded-xl border px-5 py-2.5 text-right transition-colors ${
@@ -378,10 +458,10 @@ export function StageReturnScreen() {
               <div
                 className={`text-[11px] font-bold uppercase tracking-[0.2em] ${
                   preacherOvertime
-                    ? 'text-rose-300'
+                    ? 'text-rose-400'
                     : preacherWarning
-                      ? 'text-amber-300'
-                      : 'text-blue-300'
+                      ? 'text-amber-400'
+                      : palette.accent
                 }`}
               >
                 {preacherOvertime
@@ -394,10 +474,10 @@ export function StageReturnScreen() {
               <div
                 className={`font-mono text-5xl font-bold leading-none tabular-nums ${
                   preacherOvertime
-                    ? 'text-rose-200'
+                    ? 'text-rose-300'
                     : preacherWarning
-                      ? 'text-amber-200'
-                      : 'text-white'
+                      ? 'text-amber-300'
+                      : palette.primaryText
                 }`}
               >
                 {formatPreacherTimer(preacherSeconds)}
@@ -421,7 +501,7 @@ export function StageReturnScreen() {
               <div className={`text-[11px] font-semibold uppercase tracking-[0.18em] ${palette.label}`}>
                 Horário Local
               </div>
-              <div className="font-mono text-4xl font-bold text-white tabular-nums">
+              <div className={`font-mono text-4xl font-bold tabular-nums ${palette.primaryText}`}>
                 {formatClock(now)}
               </div>
             </div>
@@ -429,9 +509,8 @@ export function StageReturnScreen() {
         </div>
       </header>
 
-      {/* Subtle Slide Progress Indicator */}
       {progressPct !== null && (
-        <div className="h-[3px] w-full shrink-0 overflow-hidden bg-white/[0.08]">
+        <div className="h-[3px] w-full shrink-0 overflow-hidden bg-blue-500/15">
           <div
             className="h-full bg-blue-500/80 transition-[width] duration-200"
             style={{ width: `${progressPct}%` }}
@@ -439,22 +518,20 @@ export function StageReturnScreen() {
         </div>
       )}
 
-      {/* Private Operator Alert Banner (Band Only) */}
-      {liveState.stageAlert?.active && (
-        <div className="mt-5 flex items-center gap-4 rounded-xl border border-amber-500/60 bg-amber-500/18 px-6 py-4 text-amber-200">
-          <AlertTriangle className="h-7 w-7 shrink-0 text-amber-400" />
+      {showGeneralAlert && liveState.stageAlert && (
+        <div className={`mt-5 flex items-center gap-4 rounded-xl border px-6 py-4 ${palette.alertBanner}`}>
+          <AlertTriangle className={`h-7 w-7 shrink-0 ${palette.alertTitle}`} />
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
+            <div className={`text-xs font-bold uppercase tracking-[0.2em] ${palette.alertTitle}`}>
               Mensagem da Mídia para o Palco
             </div>
-            <div className="mt-0.5 text-2xl font-bold text-white">
+            <div className={`mt-0.5 text-2xl font-bold ${palette.alertText}`}>
               {liveState.stageAlert.message}
             </div>
           </div>
         </div>
       )}
 
-      {/* Primary Current Slide (Visual preview for Sermon PDF/Images, Scaled high-contrast text otherwise) */}
       <main className="flex min-h-0 flex-1 flex-col justify-center py-6">
         <div className={`flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] ${palette.label}`}>
           <span>Agora no Projetor</span>
@@ -512,7 +589,7 @@ export function StageReturnScreen() {
           <div className="mt-4 flex min-h-0 flex-1 flex-col justify-center overflow-y-auto">
             {currentChords && (
               <div
-                className="mb-2 font-mono font-bold tracking-wider text-amber-300"
+                className={`mb-2 font-mono font-bold tracking-wider ${palette.chordText}`}
                 style={{ fontSize: `${(2.0 * stageScale).toFixed(2)}rem` }}
               >
                 {currentChords}
@@ -526,21 +603,19 @@ export function StageReturnScreen() {
             </div>
             {currentSubtext && (
               <div
-                className="mt-4 font-medium leading-snug text-white/80"
+                className={`mt-4 font-medium leading-snug ${palette.secondaryText}`}
                 style={{ fontSize: `${(1.85 * stageScale).toFixed(2)}rem` }}
               >
                 {currentSubtext}
               </div>
             )}
             {stageNotes && (
-              <div className={`mt-6 rounded-xl border bg-white/[0.04] p-5 ${palette.border}`}>
-                <div
-                  className={`text-xs font-semibold uppercase tracking-[0.2em] ${palette.accent}`}
-                >
+              <div className={`mt-6 rounded-xl border p-5 ${palette.border} ${palette.surfaceMuted}`}>
+                <div className={`text-xs font-semibold uppercase tracking-[0.2em] ${palette.accent}`}>
                   Notas do Pregador (Exclusivo Palco)
                 </div>
                 <p
-                  className="mt-2 whitespace-pre-line leading-relaxed text-white/85"
+                  className={`mt-2 whitespace-pre-line leading-relaxed ${palette.secondaryText}`}
                   style={{ fontSize: `${(1.35 * stageScale).toFixed(2)}rem` }}
                 >
                   {stageNotes}
@@ -551,7 +626,6 @@ export function StageReturnScreen() {
         )}
       </main>
 
-      {/* Next Slide Preview Footer (hidden for sermon since shown side-by-side above) */}
       {stageSettings.showNextSlide && liveState.content.kind !== 'sermon' && (
         <footer className={`border-t pt-5 ${palette.border}`}>
           <div className={`text-xs font-semibold uppercase tracking-[0.2em] ${palette.nextHeader}`}>
@@ -559,7 +633,7 @@ export function StageReturnScreen() {
           </div>
           {nextChords && (
             <div
-              className="mt-1.5 font-mono font-bold tracking-wider text-amber-300/90"
+              className={`mt-1.5 font-mono font-bold tracking-wider ${palette.chordNextText}`}
               style={{ fontSize: `${(1.35 * stageScale).toFixed(2)}rem` }}
             >
               {nextChords}
@@ -574,12 +648,20 @@ export function StageReturnScreen() {
         </footer>
       )}
 
-      {/* Auto-hiding Local Font Scale + Fullscreen + Exit / Close (Esc) controls */}
+      {/* Auto-hiding HUD: Trocar tela + Local Font Scale + Fullscreen + Exit */}
       <div
-        className={`fixed bottom-5 right-5 z-40 flex items-center gap-2 transition-opacity duration-300 ${
+        className={`fixed bottom-5 right-5 z-40 flex flex-wrap items-center gap-2 transition-opacity duration-300 ${
           showHud ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
+        <button
+          type="button"
+          onClick={() => selectProfile(null)}
+          className="flex items-center gap-1.5 rounded-lg border border-[#2A3544] bg-[#11161D]/90 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md hover:bg-[#171E27]"
+        >
+          <ArrowLeftRight className="h-3.5 w-3.5" />
+          Trocar tela
+        </button>
         <div className="flex items-center gap-1 rounded-lg border border-[#2A3544] bg-[#11161D]/90 p-1 backdrop-blur-md">
           <button
             type="button"
@@ -612,7 +694,7 @@ export function StageReturnScreen() {
           className="flex items-center gap-2 rounded-lg border border-[#2A3544] bg-[#11161D]/90 px-3.5 py-2 text-xs font-medium text-white backdrop-blur-md hover:bg-[#171E27]"
         >
           {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          {isFullscreen ? 'Sair da Tela Cheia' : 'Tela Cheia (Palco)'}
+          {isFullscreen ? 'Sair da Tela Cheia' : 'Tela Cheia'}
         </button>
         <button
           type="button"

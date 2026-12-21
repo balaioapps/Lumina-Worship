@@ -1,34 +1,61 @@
+import { useState, type ReactNode } from 'react';
 import {
   AlignCenter,
   AlignLeft,
   AlignRight,
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Lock,
   Plus,
+  RotateCcw,
   Trash2,
   Unlock,
   Upload,
 } from 'lucide-react';
+import {
+  STUDIO_OVERLAY_EFFECTS,
+  STUDIO_PATTERNS,
+  STUDIO_TEXTURES,
+} from '../../data/studioBackgrounds';
+import {
+  STUDIO_FONTS,
+  STUDIO_FONT_CATEGORY_LABELS,
+  type StudioFontCategory,
+} from '../../data/studioFonts';
+import {
+  STUDIO_GRAPHICS,
+  STUDIO_GRAPHIC_CATEGORY_LABELS,
+  type StudioGraphicCategory,
+} from '../../data/studioGraphics';
 import { THEME_PRESETS } from '../../data/themes';
 import {
+  STUDIO_BLEND_MODE_LABELS,
   STUDIO_CATEGORY_LABELS,
   STUDIO_COLOR_PALETTES,
+  STUDIO_EASING_LABELS,
   STUDIO_ENTRANCE_LABELS,
-  STUDIO_FONT_LABELS,
   STUDIO_LOOP_LABELS,
+  STUDIO_TEXT_SHADOW_LABELS,
   STUDIO_TRANSITION_LABELS,
   type StudioAgendaItem,
+  type StudioAnimEasing,
   type StudioArt,
   type StudioArtCategory,
   type StudioBackground,
   type StudioBgKind,
+  type StudioBlendMode,
+  type StudioColorPalette,
   type StudioEntranceAnim,
   type StudioFontFamily,
   type StudioLayer,
   type StudioLoopAnim,
+  type StudioOverlayEffectId,
   type StudioShapeVariant,
+  type StudioTextShadowStyle,
+  type StudioTextureId,
   type StudioTransition,
 } from '../../types/studio';
 import type {
@@ -47,19 +74,50 @@ interface StudioInspectorProps {
   availableImages: Array<{ id: string; name: string; kind: 'image' | 'video' }>;
   onUpdateArt: (updater: (prev: StudioArt) => StudioArt) => void;
   onUpdateLayer: (layerId: string, updater: (prev: StudioLayer) => StudioLayer) => void;
+  onApplyPalette: (palette: StudioColorPalette) => void;
   onDuplicateLayer: (layerId: string) => void;
   onDeleteLayer: (layerId: string) => void;
   onMoveLayerZ: (layerId: string, dir: 'up' | 'down') => void;
   onUploadMedia?: (files: FileList) => Promise<void>;
+  onOpenGallery?: (tab: 'backgrounds' | 'text' | 'elements') => void;
   customMedia: CustomMediaBg[];
   presentationMedia: PresentationMediaItem[];
 }
 
 function Label({ children }: { children: string }) {
   return (
-    <label className="block text-[11px] font-medium text-studio-muted mb-1">
+    <label className="mb-1 block text-[11px] font-medium text-studio-muted">
       {children}
     </label>
+  );
+}
+
+function Section({
+  title,
+  defaultOpen = true,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="border-t border-studio-border pt-2.5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between py-0.5 text-left text-[11px] font-semibold text-studio-text hover:text-blue-500"
+      >
+        <span>{title}</span>
+        {open ? (
+          <ChevronDown className="h-3.5 w-3.5 text-studio-muted" />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5 text-studio-muted" />
+        )}
+      </button>
+      {open && <div className="mt-2.5 space-y-2.5">{children}</div>}
+    </div>
   );
 }
 
@@ -67,6 +125,24 @@ const inputCls =
   'w-full rounded-md border border-studio-border bg-studio-surface px-2.5 py-1.5 text-xs text-studio-text outline-none focus:border-blue-500';
 const selectCls =
   'w-full rounded-md border border-studio-border bg-studio-surface px-2 py-1.5 text-xs text-studio-text outline-none focus:border-blue-500';
+
+const SHAPE_VARIANT_LABELS: Record<StudioShapeVariant, string> = {
+  rect: 'Retângulo / Cartão',
+  circle: 'Círculo preenchido',
+  ring: 'Aro circular',
+  line: 'Linha divisória',
+  'pill-frame': 'Moldura Pílula',
+  diamond: 'Losango',
+  triangle: 'Triângulo',
+  hexagon: 'Hexágono',
+  star: 'Estrela',
+  arch: 'Arco Sacro',
+  ribbon: 'Fita / Faixa',
+  'double-frame': 'Moldura Dupla',
+};
+
+const FONT_GROUPS: StudioFontCategory[] = ['display', 'sans', 'serif', 'classic', 'script', 'mono'];
+const GRAPHIC_GROUPS: StudioGraphicCategory[] = ['cristaos', 'molduras', 'divisores', 'formas'];
 
 export function StudioInspector({
   art,
@@ -77,10 +153,12 @@ export function StudioInspector({
   availableImages,
   onUpdateArt,
   onUpdateLayer,
+  onApplyPalette,
   onDuplicateLayer,
   onDeleteLayer,
   onMoveLayerZ,
   onUploadMedia,
+  onOpenGallery,
 }: StudioInspectorProps) {
   const updateBg = (patch: Partial<StudioBackground>) => {
     onUpdateArt((prev) => ({
@@ -89,60 +167,24 @@ export function StudioInspector({
     }));
   };
 
-  const applyPalette = (paletteId: string) => {
-    const pal = STUDIO_COLOR_PALETTES.find((p) => p.id === paletteId);
-    if (!pal) return;
-    onUpdateArt((prev) => ({
-      ...prev,
-      accentColor: pal.accent,
-      background: {
-        ...prev.background,
-        themeId: pal.themeId,
-        gradientColors: pal.gradient,
-        solidColor: pal.gradient[0],
-      },
-      layers: prev.layers.map((ly) => {
-        if (ly.kind === 'badge') {
-          return {
-            ...ly,
-            style: {
-              ...ly.style,
-              color: pal.muted,
-              borderColor: pal.accent,
-              bgColor: pal.accent,
-            },
-          };
-        }
-        if (ly.kind === 'shape' && ly.style.shapeVariant === 'line') {
-          return { ...ly, style: { ...ly.style, bgColor: pal.accent } };
-        }
-        if (ly.kind === 'shape' && ly.style.shapeVariant === 'ring') {
-          return { ...ly, style: { ...ly.style, borderColor: pal.accent } };
-        }
-        if (ly.kind === 'ticker') {
-          return { ...ly, style: { ...ly.style, bgColor: pal.accent } };
-        }
-        if (ly.kind === 'agenda') {
-          return { ...ly, style: { ...ly.style, accentColor: pal.accent } };
-        }
-        return ly;
-      }),
-    }));
-  };
-
   const renderBackgroundControls = () => {
     const bg = art.background;
-    return (
-      <div className="space-y-3 border-t border-studio-border pt-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-studio-text">Fundo animado</span>
-        </div>
+    const meshColors = bg.meshColors ?? [
+      bg.gradientColors[0] ?? '#0b132b',
+      bg.gradientColors[1] ?? '#1d4ed8',
+      bg.gradientColors[2] ?? '#7c3aed',
+      '#0f172a',
+    ];
 
-        <div className="grid grid-cols-4 gap-1 rounded-md border border-studio-border bg-studio-panel p-0.5">
+    return (
+      <Section title="Fundo, Padrão & Atmosfera" defaultOpen>
+        <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
           {(
             [
               { id: 'theme', label: 'Tema' },
               { id: 'gradient', label: 'Degradê' },
+              { id: 'mesh', label: 'Mesh' },
+              { id: 'pattern', label: 'Padrão' },
               { id: 'solid', label: 'Cor' },
               { id: 'media', label: 'Mídia' },
             ] as Array<{ id: StudioBgKind; label: string }>
@@ -151,7 +193,7 @@ export function StudioInspector({
               key={opt.id}
               type="button"
               onClick={() => updateBg({ kind: opt.id })}
-              className={`rounded px-1.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+              className={`rounded px-1.5 py-1 text-[10px] font-medium whitespace-nowrap transition-colors ${
                 bg.kind === opt.id
                   ? 'bg-blue-600 text-white'
                   : 'text-studio-muted hover:text-studio-text'
@@ -162,9 +204,19 @@ export function StudioInspector({
           ))}
         </div>
 
+        {onOpenGallery && (
+          <button
+            type="button"
+            onClick={() => onOpenGallery('backgrounds')}
+            className="w-full rounded-md border border-studio-border bg-studio-surface py-1.5 text-[11px] font-medium text-blue-500 hover:border-blue-500"
+          >
+            Abrir galeria visual de fundos (160+)
+          </button>
+        )}
+
         {bg.kind === 'theme' && (
           <div>
-            <Label>Tema animado (CMG / Efeitos)</Label>
+            <Label>Tema animado 60fps</Label>
             <select
               value={bg.themeId}
               onChange={(e) => updateBg({ themeId: e.target.value })}
@@ -179,9 +231,9 @@ export function StudioInspector({
           </div>
         )}
 
-        {bg.kind === 'solid' && (
+        {(bg.kind === 'solid' || bg.kind === 'pattern') && (
           <div>
-            <Label>Cor de fundo</Label>
+            <Label>Cor base</Label>
             <div className="flex items-center gap-2">
               <input
                 type="color"
@@ -228,12 +280,13 @@ export function StudioInspector({
                 <select
                   value={bg.gradientStyle}
                   onChange={(e) =>
-                    updateBg({ gradientStyle: e.target.value as 'linear' | 'radial' })
+                    updateBg({ gradientStyle: e.target.value as 'linear' | 'radial' | 'conic' })
                   }
                   className={selectCls}
                 >
                   <option value="linear">Linear</option>
                   <option value="radial">Radial</option>
+                  <option value="conic">Cônico</option>
                 </select>
               </div>
               <div>
@@ -256,6 +309,37 @@ export function StudioInspector({
                 className="accent-blue-500"
               />
               Movimento contínuo suave
+            </label>
+          </div>
+        )}
+
+        {bg.kind === 'mesh' && (
+          <div className="space-y-2">
+            <div className="grid grid-cols-4 gap-1.5">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx}>
+                  <Label>{`P${idx + 1}`}</Label>
+                  <input
+                    type="color"
+                    value={meshColors[idx]}
+                    onChange={(e) => {
+                      const next: [string, string, string, string] = [...meshColors];
+                      next[idx] = e.target.value;
+                      updateBg({ meshColors: next });
+                    }}
+                    className="h-8 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                  />
+                </div>
+              ))}
+            </div>
+            <label className="flex items-center gap-2 text-xs text-studio-body">
+              <input
+                type="checkbox"
+                checked={bg.gradientAnimated}
+                onChange={(e) => updateBg({ gradientAnimated: e.target.checked })}
+                className="accent-blue-500"
+              />
+              Respirar orgânico (GPU)
             </label>
           </div>
         )}
@@ -302,6 +386,158 @@ export function StudioInspector({
           </div>
         )}
 
+        {/* Pattern overlay (works on any background!) */}
+        <div className="space-y-2 border-t border-studio-border-subtle pt-2.5">
+          <div>
+            <Label>Padrão geométrico / sacro (36)</Label>
+            <select
+              value={bg.patternId ?? 'none'}
+              onChange={(e) => {
+                const pid = e.target.value;
+                updateBg({
+                  patternId: pid,
+                  patternOpacity:
+                    pid === 'none' ? 0 : Math.max(0.18, bg.patternOpacity ?? 0.2),
+                });
+              }}
+              className={selectCls}
+            >
+              {STUDIO_PATTERNS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {bg.patternId && bg.patternId !== 'none' && (
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <Label>Cor</Label>
+                <input
+                  type="color"
+                  value={bg.patternColor ?? '#ffffff'}
+                  onChange={(e) => updateBg({ patternColor: e.target.value })}
+                  className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                />
+              </div>
+              <div>
+                <Label>{`Força ${Math.round((bg.patternOpacity ?? 0.2) * 100)}%`}</Label>
+                <input
+                  type="range"
+                  min={0.04}
+                  max={0.85}
+                  step={0.04}
+                  value={bg.patternOpacity ?? 0.2}
+                  onChange={(e) => updateBg({ patternOpacity: Number(e.target.value) })}
+                  className="mt-1.5 w-full accent-blue-500"
+                />
+              </div>
+              <div>
+                <Label>{`Escala ${(bg.patternScale ?? 1).toFixed(1)}x`}</Label>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.5}
+                  step={0.1}
+                  value={bg.patternScale ?? 1}
+                  onChange={(e) => updateBg({ patternScale: Number(e.target.value) })}
+                  className="mt-1.5 w-full accent-blue-500"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Animated Atmosphere Overlay (16) */}
+        <div className="space-y-2 border-t border-studio-border-subtle pt-2.5">
+          <div>
+            <Label>Atmosfera / Luzes animadas (16)</Label>
+            <select
+              value={bg.overlayEffect ?? 'none'}
+              onChange={(e) => {
+                const id = e.target.value as StudioOverlayEffectId;
+                const meta = STUDIO_OVERLAY_EFFECTS.find((o) => o.id === id);
+                updateBg({
+                  overlayEffect: id,
+                  overlayColor: meta?.defaultColor ?? bg.overlayColor ?? '#ffffff',
+                  overlayIntensity:
+                    id === 'none' ? 0 : Math.max(0.55, bg.overlayIntensity ?? 0.65),
+                });
+              }}
+              className={selectCls}
+            >
+              {STUDIO_OVERLAY_EFFECTS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {bg.overlayEffect && bg.overlayEffect !== 'none' && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label>Cor da luz</Label>
+                <input
+                  type="color"
+                  value={bg.overlayColor ?? '#fbbf24'}
+                  onChange={(e) => updateBg({ overlayColor: e.target.value })}
+                  className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                />
+              </div>
+              <div>
+                <Label>{`Intensidade ${Math.round((bg.overlayIntensity ?? 0.65) * 100)}%`}</Label>
+                <input
+                  type="range"
+                  min={0.15}
+                  max={1}
+                  step={0.05}
+                  value={bg.overlayIntensity ?? 0.65}
+                  onChange={(e) => updateBg({ overlayIntensity: Number(e.target.value) })}
+                  className="mt-1.5 w-full accent-blue-500"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Surface Texture (10) */}
+        <div className="grid grid-cols-2 gap-2 border-t border-studio-border-subtle pt-2.5">
+          <div>
+            <Label>Textura (10)</Label>
+            <select
+              value={bg.textureId ?? 'none'}
+              onChange={(e) => {
+                const tid = e.target.value as StudioTextureId;
+                updateBg({
+                  textureId: tid,
+                  textureOpacity:
+                    tid === 'none' ? 0 : Math.max(0.28, bg.textureOpacity ?? 0.35),
+                });
+              }}
+              className={selectCls}
+            >
+              {STUDIO_TEXTURES.map((tx) => (
+                <option key={tx.id} value={tx.id}>
+                  {tx.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label>{`Vinheta (${Math.round((bg.vignetteStrength ?? 0) * 100)}%)`}</Label>
+            <input
+              type="range"
+              min={0}
+              max={0.9}
+              step={0.05}
+              value={bg.vignetteStrength ?? 0}
+              onChange={(e) => updateBg({ vignetteStrength: Number(e.target.value) })}
+              className="mt-2 w-full accent-blue-500"
+            />
+          </div>
+        </div>
+
+        {/* Scrim, Blur & Speed */}
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <Label>{`Escurecer (${Math.round(bg.scrimOpacity * 100)}%)`}</Label>
@@ -330,7 +566,7 @@ export function StudioInspector({
         </div>
         {bg.kind === 'theme' && (
           <div>
-            <Label>{`Velocidade do efeito (${bg.motionSpeed.toFixed(2)}x)`}</Label>
+            <Label>{`Velocidade do tema (${bg.motionSpeed.toFixed(2)}x)`}</Label>
             <input
               type="range"
               min={0.25}
@@ -342,7 +578,7 @@ export function StudioInspector({
             />
           </div>
         )}
-      </div>
+      </Section>
     );
   };
 
@@ -392,7 +628,7 @@ export function StudioInspector({
         </div>
       </div>
       <div>
-        <Label>Transição ao entrar no ar</Label>
+        <Label>Transição ao entrar no ar (14)</Label>
         <select
           value={art.transition}
           onChange={(e) =>
@@ -408,13 +644,24 @@ export function StudioInspector({
         </select>
       </div>
       <div>
-        <Label>Paleta rápida</Label>
+        <div className="mb-1 flex items-center justify-between">
+          <span className="text-[11px] font-medium text-studio-muted">Paletas rápidas</span>
+          {onOpenGallery && (
+            <button
+              type="button"
+              onClick={() => onOpenGallery('backgrounds')}
+              className="text-[10px] font-medium text-blue-500 hover:underline"
+            >
+              Ver todas (64)
+            </button>
+          )}
+        </div>
         <div className="grid grid-cols-3 gap-1.5">
           {STUDIO_COLOR_PALETTES.map((p) => (
             <button
               key={p.id}
               type="button"
-              onClick={() => applyPalette(p.id)}
+              onClick={() => onApplyPalette(p)}
               className="flex items-center gap-1.5 rounded-md border border-studio-border bg-studio-surface px-2 py-1.5 text-[11px] text-studio-body hover:border-blue-500 hover:text-studio-text"
             >
               <span
@@ -641,7 +888,9 @@ export function StudioInspector({
             {instagramConfig.handle ? (
               <span>
                 Perfil ativo:{' '}
-                <strong className="font-mono text-studio-text">@{instagramConfig.handle.replace(/^@/, '')}</strong>
+                <strong className="font-mono text-studio-text">
+                  @{instagramConfig.handle.replace(/^@/, '')}
+                </strong>
               </span>
             ) : (
               <span className="text-amber-500">
@@ -744,13 +993,14 @@ export function StudioInspector({
   // ========================== MODO GUIADO ==========================
   if (editMode === 'guided') {
     const guidedLayers = art.layers
-      .filter((ly) =>
-        Boolean(ly.guidedRole) ||
-        ly.kind === 'pix-qr' ||
-        ly.kind === 'instagram-qr' ||
-        ly.kind === 'countdown' ||
-        ly.kind === 'agenda' ||
-        ly.kind === 'ticker'
+      .filter(
+        (ly) =>
+          Boolean(ly.guidedRole) ||
+          ly.kind === 'pix-qr' ||
+          ly.kind === 'instagram-qr' ||
+          ly.kind === 'countdown' ||
+          ly.kind === 'agenda' ||
+          ly.kind === 'ticker'
       )
       .sort((a, b) => a.y - b.y);
 
@@ -765,15 +1015,17 @@ export function StudioInspector({
 
         {renderArtMetaControls()}
 
-        <div className="space-y-3 border-t border-studio-border pt-3">
-          <span className="text-xs font-semibold text-studio-text">Campos da arte</span>
+        <Section title="Campos da arte" defaultOpen>
           {guidedLayers.length === 0 ? (
             <p className="text-xs text-studio-muted">
               Esta arte não possui campos guiados. Use o Modo Livre para editar camadas.
             </p>
           ) : (
             guidedLayers.map((ly) => (
-              <div key={ly.id} className="space-y-1.5 border-b border-studio-border-subtle pb-3 last:border-b-0">
+              <div
+                key={ly.id}
+                className="space-y-1.5 border-b border-studio-border-subtle pb-3 last:border-b-0"
+              >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold text-studio-text">{ly.name}</span>
                   <label className="flex items-center gap-1 text-[11px] text-studio-muted">
@@ -806,21 +1058,21 @@ export function StudioInspector({
               </div>
             ))
           )}
-        </div>
+        </Section>
 
         {renderBackgroundControls()}
       </div>
     );
   }
 
-  // ========================== MODO LIVRE ==========================
+  // ========================== MODO LIVRE (SEM CAMADA) ==========================
   if (!selectedLayer) {
     return (
       <div className="space-y-4 p-4">
         <div>
           <h2 className="text-xs font-semibold text-studio-text">Arte e Fundo</h2>
           <p className="mt-0.5 text-[11px] text-studio-muted">
-            Clique em uma camada no palco para ajustar posição, estilo e animações.
+            Clique em uma camada no palco para ajustar estilo, efeitos e animações.
           </p>
         </div>
         {renderArtMetaControls()}
@@ -829,12 +1081,16 @@ export function StudioInspector({
     );
   }
 
+  // ========================== MODO LIVRE (CAMADA SELECIONADA) ==========================
   const ly = selectedLayer;
   const st = ly.style;
-  const isTextLike = ly.kind === 'text' || ly.kind === 'badge' || ly.kind === 'ticker' || ly.kind === 'countdown';
+  const isTextLike =
+    ly.kind === 'text' || ly.kind === 'badge' || ly.kind === 'ticker' || ly.kind === 'countdown';
+  const hasTextGrad = Boolean(st.textGradient && st.textGradient.length >= 2);
+  const hasCardGrad = Boolean(st.cardGradient && st.cardGradient.length >= 2);
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-3 p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <input
@@ -890,8 +1146,7 @@ export function StudioInspector({
       </div>
 
       {/* Content */}
-      <div className="space-y-2 border-t border-studio-border pt-3">
-        <span className="text-[11px] font-semibold text-studio-text">Conteúdo</span>
+      <Section title="Conteúdo" defaultOpen>
         {(ly.kind === 'text' || ly.kind === 'badge' || ly.kind === 'ticker') && (
           <textarea
             rows={ly.kind === 'badge' ? 1 : 3}
@@ -945,7 +1200,7 @@ export function StudioInspector({
                 onUpdateLayer(ly.id, (prev) => ({
                   ...prev,
                   mediaId: chosen?.id ?? null,
-                  mediaKind: chosen?.kind ?? prev.kind === 'video' ? 'video' : 'image',
+                  mediaKind: chosen?.kind ?? (prev.kind === 'video' ? 'video' : 'image'),
                 }));
               }}
               className={selectCls}
@@ -977,7 +1232,7 @@ export function StudioInspector({
         )}
         {ly.kind === 'shape' && (
           <div>
-            <Label>Formato da forma</Label>
+            <Label>Formato da forma (12)</Label>
             <select
               value={st.shapeVariant ?? 'rect'}
               onChange={(e) =>
@@ -988,22 +1243,542 @@ export function StudioInspector({
               }
               className={selectCls}
             >
-              <option value="rect">Retângulo / Cartão</option>
-              <option value="circle">Círculo preenchido</option>
-              <option value="ring">Aro / Moldura circular</option>
-              <option value="line">Linha divisória</option>
+              {(Object.keys(SHAPE_VARIANT_LABELS) as StudioShapeVariant[]).map((sv) => (
+                <option key={sv} value={sv}>
+                  {SHAPE_VARIANT_LABELS[sv]}
+                </option>
+              ))}
             </select>
+          </div>
+        )}
+        {ly.kind === 'graphic' && (
+          <div className="space-y-2">
+            <div>
+              <Label>Elemento vetorial (128+)</Label>
+              <select
+                value={ly.graphicId ?? STUDIO_GRAPHICS[0].id}
+                onChange={(e) => {
+                  const found = STUDIO_GRAPHICS.find((g) => g.id === e.target.value);
+                  onUpdateLayer(ly.id, (prev) => ({
+                    ...prev,
+                    graphicId: e.target.value,
+                    name: found?.name ?? prev.name,
+                  }));
+                }}
+                className={selectCls}
+              >
+                {GRAPHIC_GROUPS.map((cat) => (
+                  <optgroup key={cat} label={STUDIO_GRAPHIC_CATEGORY_LABELS[cat]}>
+                    {STUDIO_GRAPHICS.filter((g) => g.category === cat).map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
+              {(
+                [
+                  { id: 'solid', label: 'Sólido' },
+                  { id: 'gradient', label: 'Degradê' },
+                  { id: 'outline', label: 'Contorno' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayer(ly.id, (p) => ({
+                      ...p,
+                      style: {
+                        ...p.style,
+                        graphicFillMode: m.id,
+                        graphicGradient:
+                          m.id === 'gradient'
+                            ? p.style.graphicGradient ?? [p.style.color ?? '#fbbf24', '#f43f5e']
+                            : p.style.graphicGradient,
+                      },
+                    }))
+                  }
+                  className={`rounded py-1 text-[10px] font-medium ${
+                    (st.graphicFillMode ?? 'solid') === m.id
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label>Cor principal</Label>
+                <input
+                  type="color"
+                  value={st.color ?? '#fbbf24'}
+                  onChange={(e) =>
+                    onUpdateLayer(ly.id, (p) => ({
+                      ...p,
+                      style: {
+                        ...p.style,
+                        color: e.target.value,
+                        graphicGradient: p.style.graphicGradient
+                          ? [e.target.value, p.style.graphicGradient[1]]
+                          : undefined,
+                      },
+                    }))
+                  }
+                  className="h-8 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                />
+              </div>
+              {(st.graphicFillMode ?? 'solid') === 'gradient' ? (
+                <div>
+                  <Label>Cor 2 (degradê)</Label>
+                  <input
+                    type="color"
+                    value={st.graphicGradient?.[1] ?? '#f43f5e'}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: {
+                          ...p.style,
+                          graphicGradient: [p.style.color ?? '#fbbf24', e.target.value],
+                        },
+                      }))
+                    }
+                    className="h-8 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <Label>{`Brilho (${st.textGlowSize ?? 0}px)`}</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={32}
+                    value={st.textGlowSize ?? 0}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: {
+                          ...p.style,
+                          textGlowSize: Number(e.target.value),
+                          textGlowColor: p.style.textGlowColor ?? p.style.color ?? '#fbbf24',
+                        },
+                      }))
+                    }
+                    className="mt-2 w-full accent-blue-500"
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
         {ly.kind === 'pix-qr' && renderPixControls(ly)}
         {ly.kind === 'instagram-qr' && renderInstagramControls(ly)}
         {ly.kind === 'countdown' && renderCountdownControls(ly)}
         {ly.kind === 'agenda' && renderAgendaEditor(ly)}
-      </div>
+      </Section>
+
+      {/* Typography & Rich Text Effects */}
+      {isTextLike && (
+        <Section title="Tipografia & Efeitos Pro" defaultOpen>
+          {onOpenGallery && (
+            <button
+              type="button"
+              onClick={() => onOpenGallery('text')}
+              className="w-full rounded-md border border-studio-border bg-studio-surface py-1.5 text-[11px] font-medium text-blue-500 hover:border-blue-500"
+            >
+              Abrir galeria de efeitos (44) & fontes (45)
+            </button>
+          )}
+          <div>
+            <Label>Fonte (45 offline)</Label>
+            <select
+              value={st.fontFamily ?? 'sans'}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, fontFamily: e.target.value as StudioFontFamily },
+                }))
+              }
+              className={selectCls}
+            >
+              {FONT_GROUPS.map((cat) => (
+                <optgroup key={cat} label={STUDIO_FONT_CATEGORY_LABELS[cat]}>
+                  {STUDIO_FONTS.filter((f) => f.category === cat).map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            <div>
+              <Label>{`Tam. ${(st.fontSizeCqw ?? 3).toFixed(1)}`}</Label>
+              <input
+                type="number"
+                step={0.2}
+                min={0.8}
+                max={24}
+                value={st.fontSizeCqw ?? 3}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, fontSizeCqw: Math.max(0.8, Number(e.target.value) || 3) },
+                  }))
+                }
+                className={`${inputCls} px-1.5 font-mono tabular-nums`}
+              />
+            </div>
+            <div>
+              <Label>Peso</Label>
+              <select
+                value={st.fontWeight ?? 700}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: {
+                      ...p.style,
+                      fontWeight: Number(e.target.value) as 400 | 500 | 600 | 700 | 800,
+                    },
+                  }))
+                }
+                className={selectCls}
+              >
+                <option value={400}>Normal</option>
+                <option value={500}>Médio</option>
+                <option value={600}>Semi</option>
+                <option value={700}>Negrito</option>
+                <option value={800}>Extra</option>
+              </select>
+            </div>
+            <div>
+              <Label>Entrelinha</Label>
+              <input
+                type="number"
+                step={0.05}
+                min={0.85}
+                max={2.2}
+                value={st.lineHeight ?? 1.15}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, lineHeight: Math.max(0.85, Number(e.target.value) || 1.15) },
+                  }))
+                }
+                className={`${inputCls} px-1.5 font-mono tabular-nums`}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              value={st.color ?? '#ffffff'}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, color: e.target.value },
+                }))
+              }
+              className="h-8 w-10 shrink-0 cursor-pointer rounded border border-studio-border bg-transparent"
+            />
+            <div className="flex flex-1 gap-1">
+              {(
+                [
+                  { id: 'left', icon: AlignLeft },
+                  { id: 'center', icon: AlignCenter },
+                  { id: 'right', icon: AlignRight },
+                ] as const
+              ).map(({ id, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayer(ly.id, (p) => ({
+                      ...p,
+                      style: { ...p.style, textAlign: id },
+                    }))
+                  }
+                  className={`flex flex-1 items-center justify-center rounded border py-1.5 ${
+                    (st.textAlign ?? 'center') === id
+                      ? 'border-blue-500 bg-blue-600/15 text-blue-500'
+                      : 'border-studio-border text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <Label>{`Espaçamento letras (${(st.letterSpacingEm ?? 0).toFixed(2)}em)`}</Label>
+            <input
+              type="range"
+              min={-0.06}
+              max={0.35}
+              step={0.01}
+              value={st.letterSpacingEm ?? 0}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, letterSpacingEm: Number(e.target.value) },
+                }))
+              }
+              className="w-full accent-blue-500"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-studio-body">
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(st.italic)}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, italic: e.target.checked },
+                  }))
+                }
+                className="accent-blue-500"
+              />
+              Itálico
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(st.uppercase)}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, uppercase: e.target.checked },
+                  }))
+                }
+                className="accent-blue-500"
+              />
+              Maiúsculas
+            </label>
+          </div>
+
+          {/* Text Gradient */}
+          <div className="space-y-2 border-t border-studio-border-subtle pt-2">
+            <label className="flex items-center gap-2 text-xs font-medium text-studio-text">
+              <input
+                type="checkbox"
+                checked={hasTextGrad}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: {
+                      ...p.style,
+                      textGradient: e.target.checked
+                        ? ['#fef3c7', '#f59e0b', '#b45309']
+                        : null,
+                      textGradientAngle: p.style.textGradientAngle ?? 180,
+                    },
+                  }))
+                }
+                className="accent-blue-500"
+              />
+              Degradê no texto
+            </label>
+            {hasTextGrad && st.textGradient && (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[0, 1, 2].map((idx) => (
+                    <input
+                      key={idx}
+                      type="color"
+                      value={st.textGradient?.[idx] ?? '#f59e0b'}
+                      onChange={(e) => {
+                        const cur = st.textGradient!;
+                        const next: [string, string, string?] = [
+                          cur[0],
+                          cur[1],
+                          cur[2] ?? cur[1],
+                        ];
+                        next[idx] = e.target.value;
+                        onUpdateLayer(ly.id, (p) => ({
+                          ...p,
+                          style: { ...p.style, textGradient: next },
+                        }));
+                      }}
+                      className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                    />
+                  ))}
+                </div>
+                <div>
+                  <Label>{`Ângulo degradê (${st.textGradientAngle ?? 180}°)`}</Label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    value={st.textGradientAngle ?? 180}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textGradientAngle: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Outline / Stroke */}
+          <div className="grid grid-cols-2 gap-2 border-t border-studio-border-subtle pt-2">
+            <div>
+              <Label>{`Contorno (${(st.textStrokeWidth ?? 0).toFixed(1)})`}</Label>
+              <input
+                type="range"
+                min={0}
+                max={5}
+                step={0.5}
+                value={st.textStrokeWidth ?? 0}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: {
+                      ...p.style,
+                      textStrokeWidth: Number(e.target.value),
+                      textStrokeColor: p.style.textStrokeColor ?? '#000000',
+                    },
+                  }))
+                }
+                className="mt-1.5 w-full accent-blue-500"
+              />
+            </div>
+            <div>
+              <Label>Cor do contorno</Label>
+              <input
+                type="color"
+                value={st.textStrokeColor ?? '#000000'}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, textStrokeColor: e.target.value },
+                  }))
+                }
+                className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+              />
+            </div>
+          </div>
+
+          {/* Shadow & Neon Glow */}
+          <div className="space-y-2 border-t border-studio-border-subtle pt-2">
+            <div>
+              <Label>Estilo de sombra (9)</Label>
+              <select
+                value={st.textShadowStyle ?? (st.textShadow ? 'deep' : 'none')}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: {
+                      ...p.style,
+                      textShadowStyle: e.target.value as StudioTextShadowStyle,
+                      textShadow: e.target.value !== 'none',
+                    },
+                  }))
+                }
+                className={selectCls}
+              >
+                {(Object.keys(STUDIO_TEXT_SHADOW_LABELS) as StudioTextShadowStyle[]).map((s) => (
+                  <option key={s} value={s}>
+                    {STUDIO_TEXT_SHADOW_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label>{`Brilho Neon (${st.textGlowSize ?? 0})`}</Label>
+                <input
+                  type="range"
+                  min={0}
+                  max={40}
+                  step={2}
+                  value={st.textGlowSize ?? 0}
+                  onChange={(e) =>
+                    onUpdateLayer(ly.id, (p) => ({
+                      ...p,
+                      style: {
+                        ...p.style,
+                        textGlowSize: Number(e.target.value),
+                        textGlowColor: p.style.textGlowColor ?? p.style.color ?? '#60a5fa',
+                      },
+                    }))
+                  }
+                  className="mt-1.5 w-full accent-blue-500"
+                />
+              </div>
+              <div>
+                <Label>Cor do brilho</Label>
+                <input
+                  type="color"
+                  value={st.textGlowColor ?? '#60a5fa'}
+                  onChange={(e) =>
+                    onUpdateLayer(ly.id, (p) => ({
+                      ...p,
+                      style: { ...p.style, textGlowColor: e.target.value },
+                    }))
+                  }
+                  className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Highlight / Tarja */}
+          <div className="grid grid-cols-2 gap-2 border-t border-studio-border-subtle pt-2">
+            <div>
+              <Label>{`Tarja (${Math.round((st.textHighlightOpacity ?? 0) * 100)}%)`}</Label>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={st.textHighlightOpacity ?? 0}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: {
+                      ...p.style,
+                      textHighlightOpacity: Number(e.target.value),
+                      textHighlightColor: p.style.textHighlightColor ?? '#f59e0b',
+                    },
+                  }))
+                }
+                className="mt-1.5 w-full accent-blue-500"
+              />
+            </div>
+            <div>
+              <Label>Cor da tarja</Label>
+              <input
+                type="color"
+                value={st.textHighlightColor ?? '#f59e0b'}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, textHighlightColor: e.target.value },
+                  }))
+                }
+                className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+              />
+            </div>
+          </div>
+        </Section>
+      )}
 
       {/* Geometry & Quick Align */}
-      <div className="space-y-2 border-t border-studio-border pt-3">
-        <span className="text-[11px] font-semibold text-studio-text">Posição e tamanho (%)</span>
+      <Section title="Posição e tamanho (%)" defaultOpen={false}>
         <div className="grid grid-cols-4 gap-1.5">
           {[
             { k: 'x', label: 'X' },
@@ -1086,140 +1861,10 @@ export function StudioInspector({
             />
           </div>
         </div>
-      </div>
-
-      {/* Typography */}
-      {isTextLike && (
-        <div className="space-y-2 border-t border-studio-border pt-3">
-          <span className="text-[11px] font-semibold text-studio-text">Tipografia</span>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <Label>Fonte</Label>
-              <select
-                value={st.fontFamily ?? 'sans'}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (p) => ({
-                    ...p,
-                    style: { ...p.style, fontFamily: e.target.value as StudioFontFamily },
-                  }))
-                }
-                className={selectCls}
-              >
-                {(Object.keys(STUDIO_FONT_LABELS) as StudioFontFamily[]).map((f) => (
-                  <option key={f} value={f}>
-                    {STUDIO_FONT_LABELS[f]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label>{`Tamanho (${(st.fontSizeCqw ?? 3).toFixed(1)})`}</Label>
-              <input
-                type="number"
-                step={0.2}
-                min={0.8}
-                max={24}
-                value={st.fontSizeCqw ?? 3}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (p) => ({
-                    ...p,
-                    style: { ...p.style, fontSizeCqw: Math.max(0.8, Number(e.target.value) || 3) },
-                  }))
-                }
-                className={`${inputCls} font-mono tabular-nums`}
-              />
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="color"
-              value={st.color ?? '#ffffff'}
-              onChange={(e) =>
-                onUpdateLayer(ly.id, (p) => ({
-                  ...p,
-                  style: { ...p.style, color: e.target.value },
-                }))
-              }
-              className="h-8 w-10 shrink-0 cursor-pointer rounded border border-studio-border bg-transparent"
-            />
-            <div className="flex flex-1 gap-1">
-              {(
-                [
-                  { id: 'left', icon: AlignLeft },
-                  { id: 'center', icon: AlignCenter },
-                  { id: 'right', icon: AlignRight },
-                ] as const
-              ).map(({ id, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() =>
-                    onUpdateLayer(ly.id, (p) => ({
-                      ...p,
-                      style: { ...p.style, textAlign: id },
-                    }))
-                  }
-                  className={`flex flex-1 items-center justify-center rounded border py-1.5 ${
-                    (st.textAlign ?? 'center') === id
-                      ? 'border-blue-500 bg-blue-600/15 text-blue-500'
-                      : 'border-studio-border text-studio-muted hover:text-studio-text'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-studio-body">
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={Boolean(st.italic)}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (p) => ({
-                    ...p,
-                    style: { ...p.style, italic: e.target.checked },
-                  }))
-                }
-                className="accent-blue-500"
-              />
-              Itálico
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={Boolean(st.uppercase)}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (p) => ({
-                    ...p,
-                    style: { ...p.style, uppercase: e.target.checked },
-                  }))
-                }
-                className="accent-blue-500"
-              />
-              Maiúsculas
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={Boolean(st.textShadow)}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (p) => ({
-                    ...p,
-                    style: { ...p.style, textShadow: e.target.checked },
-                  }))
-                }
-                className="accent-blue-500"
-              />
-              Sombra
-            </label>
-          </div>
-        </div>
-      )}
+      </Section>
 
       {/* Surface / Card */}
-      <div className="space-y-2 border-t border-studio-border pt-3">
-        <span className="text-[11px] font-semibold text-studio-text">Fundo, borda e canto</span>
+      <Section title="Fundo, borda e canto" defaultOpen={ly.kind === 'shape'}>
         <div className="grid grid-cols-2 gap-2">
           <div>
             <Label>Cor de fundo</Label>
@@ -1253,6 +1898,67 @@ export function StudioInspector({
             />
           </div>
         </div>
+
+        <label className="flex items-center gap-2 text-xs text-studio-body">
+          <input
+            type="checkbox"
+            checked={hasCardGrad}
+            onChange={(e) =>
+              onUpdateLayer(ly.id, (p) => ({
+                ...p,
+                style: {
+                  ...p.style,
+                  cardGradient: e.target.checked
+                    ? [p.style.bgColor ?? '#1d4ed8', '#7c3aed']
+                    : null,
+                  bgOpacity: e.target.checked ? Math.max(0.85, p.style.bgOpacity ?? 0.9) : p.style.bgOpacity,
+                },
+              }))
+            }
+            className="accent-blue-500"
+          />
+          Degradê no preenchimento
+        </label>
+        {hasCardGrad && st.cardGradient && (
+          <div className="grid grid-cols-3 gap-1.5">
+            <input
+              type="color"
+              value={st.cardGradient[0]}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, cardGradient: [e.target.value, st.cardGradient![1]] },
+                }))
+              }
+              className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+            />
+            <input
+              type="color"
+              value={st.cardGradient[1]}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, cardGradient: [st.cardGradient![0], e.target.value] },
+                }))
+              }
+              className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+            />
+            <input
+              type="range"
+              min={0}
+              max={360}
+              value={st.cardGradientAngle ?? 135}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, cardGradientAngle: Number(e.target.value) },
+                }))
+              }
+              className="mt-2 w-full accent-blue-500"
+            />
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-2">
           <div>
             <Label>{`Borda (${st.borderWidth ?? 0}px)`}</Label>
@@ -1322,11 +2028,144 @@ export function StudioInspector({
             />
           </div>
         </div>
-      </div>
+      </Section>
 
-      {/* Animations */}
-      <div className="space-y-2 border-t border-studio-border pt-3">
-        <span className="text-[11px] font-semibold text-studio-text">Animações</span>
+      {/* Blend Mode & Filters */}
+      <Section title="Filtros & Mesclagem" defaultOpen={false}>
+        <div>
+          <Label>Modo de mesclagem</Label>
+          <select
+            value={st.blendMode ?? 'normal'}
+            onChange={(e) =>
+              onUpdateLayer(ly.id, (p) => ({
+                ...p,
+                style: { ...p.style, blendMode: e.target.value as StudioBlendMode },
+              }))
+            }
+            className={selectCls}
+          >
+            {(Object.keys(STUDIO_BLEND_MODE_LABELS) as StudioBlendMode[]).map((bm) => (
+              <option key={bm} value={bm}>
+                {STUDIO_BLEND_MODE_LABELS[bm]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <Label>{`Brilho (${Math.round((st.filterBrightness ?? 1) * 100)}%)`}</Label>
+            <input
+              type="range"
+              min={0.4}
+              max={1.8}
+              step={0.05}
+              value={st.filterBrightness ?? 1}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, filterBrightness: Number(e.target.value) },
+                }))
+              }
+              className="w-full accent-blue-500"
+            />
+          </div>
+          <div>
+            <Label>{`Contraste (${Math.round((st.filterContrast ?? 1) * 100)}%)`}</Label>
+            <input
+              type="range"
+              min={0.4}
+              max={1.8}
+              step={0.05}
+              value={st.filterContrast ?? 1}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, filterContrast: Number(e.target.value) },
+                }))
+              }
+              className="w-full accent-blue-500"
+            />
+          </div>
+          <div>
+            <Label>{`Saturação (${Math.round((st.filterSaturate ?? 1) * 100)}%)`}</Label>
+            <input
+              type="range"
+              min={0}
+              max={2.2}
+              step={0.05}
+              value={st.filterSaturate ?? 1}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, filterSaturate: Number(e.target.value) },
+                }))
+              }
+              className="w-full accent-blue-500"
+            />
+          </div>
+          <div>
+            <Label>{`Matiz (${st.filterHue ?? 0}°)`}</Label>
+            <input
+              type="range"
+              min={-180}
+              max={180}
+              step={5}
+              value={st.filterHue ?? 0}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, filterHue: Number(e.target.value) },
+                }))
+              }
+              className="w-full accent-blue-500"
+            />
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex-1">
+            <Label>{`Desfoque camada (${st.filterBlur ?? 0}px)`}</Label>
+            <input
+              type="range"
+              min={0}
+              max={14}
+              step={1}
+              value={st.filterBlur ?? 0}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, filterBlur: Number(e.target.value) },
+                }))
+              }
+              className="w-full accent-blue-500"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateLayer(ly.id, (p) => ({
+                ...p,
+                style: {
+                  ...p.style,
+                  blendMode: 'normal',
+                  filterBrightness: 1,
+                  filterContrast: 1,
+                  filterSaturate: 1,
+                  filterHue: 0,
+                  filterBlur: 0,
+                },
+              }))
+            }
+            className="mt-4 flex items-center gap-1 rounded border border-studio-border px-2 py-1 text-[10px] text-studio-muted hover:text-studio-text"
+            title="Zerar filtros"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Zerar
+          </button>
+        </div>
+      </Section>
+
+      {/* Animations (28 entrances + 4 easings + 24 loops) */}
+      <Section title="Animações (28 entradas · 24 loops)" defaultOpen>
         <div className="grid grid-cols-2 gap-2">
           <div>
             <Label>Entrada</Label>
@@ -1369,6 +2208,44 @@ export function StudioInspector({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
+            <Label>Curva de entrada</Label>
+            <select
+              value={ly.anim.entranceEasing ?? 'smooth'}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  anim: { ...p.anim, entranceEasing: e.target.value as StudioAnimEasing },
+                }))
+              }
+              className={selectCls}
+            >
+              {(Object.keys(STUDIO_EASING_LABELS) as StudioAnimEasing[]).map((ez) => (
+                <option key={ez} value={ez}>
+                  {STUDIO_EASING_LABELS[ez]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label>{`Duração (${ly.anim.entranceDurationMs}ms)`}</Label>
+            <input
+              type="range"
+              min={200}
+              max={2000}
+              step={50}
+              value={ly.anim.entranceDurationMs}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  anim: { ...p.anim, entranceDurationMs: Number(e.target.value) },
+                }))
+              }
+              className="mt-2 w-full accent-blue-500"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
             <Label>{`Atraso (${ly.anim.entranceDelayMs}ms)`}</Label>
             <input
               type="range"
@@ -1390,7 +2267,7 @@ export function StudioInspector({
             <input
               type="range"
               min={1.5}
-              max={10}
+              max={12}
               step={0.5}
               value={ly.anim.loopDurationSec}
               onChange={(e) =>
@@ -1403,7 +2280,7 @@ export function StudioInspector({
             />
           </div>
         </div>
-      </div>
+      </Section>
     </div>
   );
 }

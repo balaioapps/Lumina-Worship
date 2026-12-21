@@ -97,6 +97,7 @@ interface MediaPixWorkspaceProps {
   onAddPixToService: () => void;
   onUpdateInstagramConfig: (patch: Partial<InstagramConfig>) => void;
   onProjectInstagram: () => void;
+  studioModuleEnabled?: boolean;
   publishedStudioArts169?: StudioArt[];
   publishedStudioLoops169?: StudioPlaylist[];
   studioLoopState?: StudioLiveLoopState;
@@ -1215,6 +1216,7 @@ export function MediaPixWorkspace({
   onAddPixToService,
   onUpdateInstagramConfig,
   onProjectInstagram,
+  studioModuleEnabled = true,
   publishedStudioArts169 = [],
   publishedStudioLoops169 = [],
   studioLoopState,
@@ -1231,6 +1233,12 @@ export function MediaPixWorkspace({
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const sermonImagesInputRef = useRef<HTMLInputElement | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<'media' | 'pix' | 'instagram' | 'studio'>('media');
+
+  useEffect(() => {
+    if (!studioModuleEnabled && activeSubTab === 'studio') {
+      setActiveSubTab('media');
+    }
+  }, [studioModuleEnabled, activeSubTab]);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [draggingDeck, setDraggingDeck] = useState(false);
@@ -1460,21 +1468,23 @@ export function MediaPixWorkspace({
               )}
               {isInstagramLive && <span className="h-2 w-2 rounded-full bg-emerald-300" />}
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('studio')}
-              className={`flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
-                activeSubTab === 'studio'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-studio-muted hover:text-studio-text'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Estúdio ({publishedStudioArts169.length + publishedStudioLoops169.length})
-              {liveState.content.kind === 'studio-art' && !liveState.logoMode && !liveState.countdown.active && (
-                <span className="h-2 w-2 rounded-full bg-emerald-300" />
-              )}
-            </button>
+            {studioModuleEnabled && (
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('studio')}
+                className={`flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  activeSubTab === 'studio'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Estúdio ({publishedStudioArts169.length + publishedStudioLoops169.length})
+                {liveState.content.kind === 'studio-art' && !liveState.logoMode && !liveState.countdown.active && (
+                  <span className="h-2 w-2 rounded-full bg-emerald-300" />
+                )}
+              </button>
+            )}
           </div>
         </div>
 

@@ -26,6 +26,11 @@ function safeEqualString(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function isLoopbackAddress(addr) {
+  const s = String(addr || '');
+  return s === '127.0.0.1' || s === '::1' || s === '::ffff:127.0.0.1';
+}
+
 function sanitizeDownloadFileName(raw) {
   const clean = String(raw || 'lumina-backup.lumina.zip')
     .replace(/[^a-zA-Z0-9._-]/g, '-')
@@ -435,8 +440,12 @@ function registerBackupTransferRoutes(app, deps) {
   };
   process.once('exit', cleanupAll);
 
-  // Create a new send or receive session
+  // Create a new send or receive session (restricted to local host PC)
   app.post('/api/backup/session', (req, res) => {
+    if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
+      res.status(403).json({ error: 'Apenas o computador local pode iniciar sessões de backup.' });
+      return;
+    }
     const mode = req.body && req.body.mode === 'receive' ? 'receive' : 'send';
     const rawFileName =
       req.body && typeof req.body.fileName === 'string'
