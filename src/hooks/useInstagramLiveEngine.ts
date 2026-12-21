@@ -37,9 +37,9 @@ interface UseInstagramLiveEngineOptions {
 function pickRecorderMimeType(): string {
   if (typeof MediaRecorder === 'undefined') return 'video/webm';
   const candidates = [
-    'video/webm;codecs=vp8,opus',
-    'video/webm;codecs=vp9,opus',
     'video/webm;codecs=h264,opus',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
     'video/webm',
   ];
   for (const mime of candidates) {
@@ -838,8 +838,8 @@ export function useInstagramLiveEngine({
     try {
       const recorder = new MediaRecorder(combinedStream, {
         mimeType,
-        videoBitsPerSecond: 3_000_000,
-        audioBitsPerSecond: 128_000,
+        videoBitsPerSecond: 6_000_000,
+        audioBitsPerSecond: 192_000,
       });
       recorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0 && window.luminaDesktop?.igLive) {

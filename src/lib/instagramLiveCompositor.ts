@@ -8,8 +8,10 @@ import type {
 } from '../types/worship';
 import { drawStudioArtOnLiveCanvas } from './studioCanvas2d';
 
-export const IG_LIVE_WIDTH = 720;
-export const IG_LIVE_HEIGHT = 1280;
+export const IG_LIVE_WIDTH = 1080;
+export const IG_LIVE_HEIGHT = 1920;
+const IG_LOGICAL_WIDTH = 720;
+const IG_LOGICAL_HEIGHT = 1280;
 export const IG_LIVE_DEFAULT_RTMP_URL = 'rtmps://live-upload.instagram.com:443/rtmp/';
 const IG_LIVE_STORAGE_KEY = 'lumina_instagram_live_config_v1';
 
@@ -188,6 +190,8 @@ export function drawInstagramLiveFrame({
 }: DrawInstagramLiveFrameOptions): void {
   // 1. Background fill
   ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#07090D';
   ctx.fillRect(0, 0, width, height);
 
@@ -260,12 +264,20 @@ export function drawInstagramLiveFrame({
     );
   }
 
+  // 3..6. Scale logical 720x1280 overlay coordinates proportionally to native canvas (e.g. 1080x1920)
+  const overlayScaleX = width / IG_LOGICAL_WIDTH;
+  const overlayScaleY = height / IG_LOGICAL_HEIGHT;
+  ctx.save();
+  ctx.scale(overlayScaleX, overlayScaleY);
+  const logicalW = IG_LOGICAL_WIDTH;
+  const logicalH = IG_LOGICAL_HEIGHT;
+
   // 3. Subtle readability gradient (top & safe-area bottom)
   const topGrad = ctx.createLinearGradient(0, 0, 0, 210);
   topGrad.addColorStop(0, 'rgba(0,0,0,0.45)');
   topGrad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = topGrad;
-  ctx.fillRect(0, 0, width, 210);
+  ctx.fillRect(0, 0, logicalW, 210);
 
   // 4. Church Logo (top-right inside safe area)
   if (config.overlays.logo && logoImgEl && logoImgEl.complete && logoImgEl.naturalWidth > 0) {
@@ -278,14 +290,14 @@ export function drawInstagramLiveFrame({
     ctx.globalAlpha = 0.92;
     ctx.shadowColor = 'rgba(0,0,0,0.65)';
     ctx.shadowBlur = 12;
-    ctx.drawImage(logoImgEl, width - lw - 34, 96, lw, lh);
+    ctx.drawImage(logoImgEl, logicalW - lw - 34, 96, lw, lh);
     ctx.restore();
   }
 
   // 5. Primary Mirrored Projection Overlay (SAFE AREA: Y = 620..880 — above IG comments!)
-  const safeAnchorBottom = Math.round(height * 0.695); // ~890px (leaves bottom ~30% for Instagram comments!)
+  const safeAnchorBottom = Math.round(logicalH * 0.695); // ~890px (leaves bottom ~30% for Instagram comments!)
   const padX = 38;
-  const maxCardW = width - padX * 2;
+  const maxCardW = logicalW - padX * 2;
   const canShowPrimary = !liveState.blackout && !liveState.clearText && !liveState.logoMode;
 
   if (canShowPrimary) {
@@ -349,7 +361,7 @@ export function drawInstagramLiveFrame({
         ctx.shadowColor = 'rgba(0,0,0,0.6)';
         ctx.shadowBlur = 10;
         lines.forEach((line, idx) => {
-          ctx.fillText(line, width / 2, cardY + 24 + idx * lineH);
+          ctx.fillText(line, logicalW / 2, cardY + 24 + idx * lineH);
         });
         ctx.shadowBlur = 0;
       }
@@ -439,7 +451,9 @@ export function drawInstagramLiveFrame({
     }
   }
 
-  // 6b. Published 9:16 Studio Art (live native broadcast overlay or full screen)
+  ctx.restore();
+
+  // 6b. Published 9:16 Studio Art (rendered at native full width x height, e.g. 1080x1920)
   if (studioArt) {
     drawStudioArtOnLiveCanvas(ctx, width, height, studioArt, {
       nowMs: Date.now(),
@@ -454,21 +468,22 @@ export function drawInstagramLiveFrame({
   // 7. Optional visual Safe Area guide (PREVIEW ONLY — never sent to Instagram!)
   if (showSafeAreaGuide) {
     ctx.save();
+    ctx.scale(overlayScaleX, overlayScaleY);
     // Top Instagram UI bar area
     ctx.fillStyle = 'rgba(236, 72, 153, 0.14)';
-    ctx.fillRect(0, 0, width, 86);
+    ctx.fillRect(0, 0, logicalW, 86);
     // Bottom Instagram comments/actions zone
-    const bottomZoneY = Math.round(height * 0.71);
-    ctx.fillRect(0, bottomZoneY, width, height - bottomZoneY);
+    const bottomZoneY = Math.round(logicalH * 0.71);
+    ctx.fillRect(0, bottomZoneY, logicalW, logicalH - bottomZoneY);
 
     ctx.setLineDash([8, 6]);
     ctx.strokeStyle = 'rgba(244, 114, 182, 0.85)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, 86);
-    ctx.lineTo(width, 86);
+    ctx.lineTo(logicalW, 86);
     ctx.moveTo(0, bottomZoneY);
-    ctx.lineTo(width, bottomZoneY);
+    ctx.lineTo(logicalW, bottomZoneY);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -476,8 +491,8 @@ export function drawInstagramLiveFrame({
     ctx.font = '700 18px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ÁREA DO TOPO DO INSTAGRAM', width / 2, 43);
-    ctx.fillText('ÁREA DE COMENTÁRIOS DO INSTAGRAM', width / 2, bottomZoneY + 46);
+    ctx.fillText('ÁREA DO TOPO DO INSTAGRAM', logicalW / 2, 43);
+    ctx.fillText('ÁREA DE COMENTÁRIOS DO INSTAGRAM', logicalW / 2, bottomZoneY + 46);
     ctx.restore();
   }
 

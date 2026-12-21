@@ -643,7 +643,14 @@ function buildRemoteSnapshot(
 
 function OperatorStudio() {
   const [activeApp, setActiveApp] = useState<'lumina' | 'emet-pc'>('lumina');
-  const [operatorMode, setOperatorMode] = useState<OperatorMode>('basic');
+  const [operatorMode, setOperatorMode] = useState<OperatorMode>(() => {
+    try {
+      const saved = window.localStorage.getItem('lumina_operator_mode_v1');
+      return saved === 'basic' || saved === 'advanced' ? saved : 'advanced';
+    } catch {
+      return 'advanced';
+    }
+  });
   const [activeTab, setActiveTab] = useState<OperatorTab>('songs');
   const isBasicMode = operatorMode === 'basic';
   const [basicModeConfig, setBasicModeConfig] = useState<BasicModeConfig>(() =>
@@ -840,6 +847,11 @@ function OperatorStudio() {
 
   const handleSetOperatorMode = (nextMode: OperatorMode) => {
     setOperatorMode(nextMode);
+    try {
+      window.localStorage.setItem('lumina_operator_mode_v1', nextMode);
+    } catch {
+      // ignore storage errors
+    }
     if (nextMode === 'basic' && activeTab !== 'settings') {
       const key = activeTab === 'instagram-live' ? 'instagramLive' : activeTab;
       if (!basicModeConfig.tabs[key]) {

@@ -347,7 +347,7 @@ export function InstagramLiveWorkspace({
             <div className="rounded-xl border border-studio-border bg-studio-surface p-3.5">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-studio-text">
-                  Prévia da Live (720×1280)
+                  Prévia da Live (1080×1920 Full HD)
                 </span>
                 <button
                   type="button"

@@ -262,7 +262,23 @@ export function MobileRemoteScreen() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const [cameraIncludeAudio, setCameraIncludeAudio] = useState(true);
-  const [cameraQualityPreset, setCameraQualityPreset] = useState<'smooth' | 'hd'>('smooth');
+  const [cameraAudioMode, setCameraAudioMode] = useState<'music' | 'voice'>(() => {
+    try {
+      return window.localStorage.getItem('lumina_remote_camera_audio_mode_v1') === 'voice'
+        ? 'voice'
+        : 'music';
+    } catch {
+      return 'music';
+    }
+  });
+  const [cameraQualityPreset, setCameraQualityPreset] = useState<'smooth' | 'hd' | 'fhd'>(() => {
+    try {
+      const saved = window.localStorage.getItem('lumina_remote_camera_quality_v1');
+      return saved === 'smooth' || saved === 'hd' || saved === 'fhd' ? saved : 'fhd';
+    } catch {
+      return 'fhd';
+    }
+  });
   const [remoteHttpsUrl, setRemoteHttpsUrl] = useState<string | null>(null);
   const [copiedHelper, setCopiedHelper] = useState<'flag' | 'origin' | null>(null);
   const [showRemoteIgKey, setShowRemoteIgKey] = useState(false);
@@ -363,6 +379,8 @@ export function MobileRemoteScreen() {
       facing?: 'environment' | 'user';
       deviceId?: string;
       includeAudio?: boolean;
+      qualityPreset?: 'smooth' | 'hd' | 'fhd';
+      audioMode?: 'music' | 'voice';
     }) => {
       setCameraError(null);
       setCameraNotice(null);
@@ -388,6 +406,8 @@ export function MobileRemoteScreen() {
       const targetFacing = opts?.facing ?? cameraFacing;
       const targetDeviceId = opts?.deviceId;
       const wantAudio = opts?.includeAudio ?? cameraIncludeAudio;
+      const targetQuality = opts?.qualityPreset ?? cameraQualityPreset;
+      const targetAudioMode = opts?.audioMode ?? cameraAudioMode;
 
       setCameraStarting(true);
       try {
@@ -396,22 +416,42 @@ export function MobileRemoteScreen() {
           cameraStream.getTracks().forEach((t) => t.stop());
         }
 
+        const isPortrait =
+          typeof window !== 'undefined' ? window.innerHeight >= window.innerWidth : true;
+        const longSide = targetQuality === 'fhd' ? 1920 : 1280;
+        const shortSide = targetQuality === 'fhd' ? 1080 : 720;
+        const idealWidth = isPortrait ? shortSide : longSide;
+        const idealHeight = isPortrait ? longSide : shortSide;
+
         const primaryVideoConstraints: MediaTrackConstraints = targetDeviceId
           ? {
               deviceId: { exact: targetDeviceId },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
+              width: { ideal: idealWidth },
+              height: { ideal: idealHeight },
               frameRate: { ideal: 30, max: 60 },
             }
           : {
               facingMode: { ideal: targetFacing },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
+              width: { ideal: idealWidth },
+              height: { ideal: idealHeight },
               frameRate: { ideal: 30, max: 60 },
             };
 
         const audioConstraints: MediaTrackConstraints | boolean = wantAudio
-          ? { echoCancellation: true, noiseSuppression: true }
+          ? targetAudioMode === 'voice'
+            ? {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+                sampleRate: { ideal: 48000 },
+              }
+            : {
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: false,
+                channelCount: { ideal: 2 },
+                sampleRate: { ideal: 48000 },
+              }
           : false;
 
         let stream: MediaStream;
@@ -494,7 +534,7 @@ export function MobileRemoteScreen() {
         setCameraStarting(false);
       }
     },
-    [cameraFacing, cameraStream, cameraIncludeAudio]
+    [cameraFacing, cameraStream, cameraIncludeAudio, cameraQualityPreset, cameraAudioMode]
   );
 
   // Bind stream to <video> AFTER it mounts when cameraActive flips to true
@@ -533,7 +573,12 @@ export function MobileRemoteScreen() {
       source: 'remote',
       label: 'Celular (Wi-Fi)',
       pin,
-      maxBitrateBps: cameraQualityPreset === 'hd' ? 3_200_000 : 2_000_000,
+      maxBitrateBps:
+        cameraQualityPreset === 'fhd'
+          ? 5_500_000
+          : cameraQualityPreset === 'hd'
+            ? 3_800_000
+            : 2_400_000,
       maxFramerate: 30,
       onStatsChange: (stats) => {
         mjpegListeners = stats.mjpegListeners;
@@ -544,10 +589,10 @@ export function MobileRemoteScreen() {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const frameUrl = `/api/camera/frame?source=remote&pin=${encodeURIComponent(pin)}&label=${encodeURIComponent('Celular (Wi-Fi)')}`;
-    // Keep MJPEG fallback lightweight so church Wi-Fi never saturates
-    const maxWidth = 540;
-    const jpegQuality = 0.58;
-    const targetFrameMs = 66; // ~15 FPS only if WebRTC fails
+    // Keep MJPEG fallback reasonably crisp while staying safe for local Wi-Fi
+    const maxWidth = cameraQualityPreset === 'smooth' ? 540 : 720;
+    const jpegQuality = cameraQualityPreset === 'smooth' ? 0.6 : 0.72;
+    const targetFrameMs = cameraQualityPreset === 'smooth' ? 66 : 50; // ~15-20 FPS only if WebRTC fails
 
     const captureBlob = (): Promise<Blob | null> =>
       new Promise((resolve) => {
@@ -704,6 +749,30 @@ export function MobileRemoteScreen() {
       } else if (next) {
         void startCamera({ includeAudio: true });
       }
+    }
+  };
+
+  const handleSelectCameraAudioMode = (nextMode: 'music' | 'voice') => {
+    setCameraAudioMode(nextMode);
+    try {
+      window.localStorage.setItem('lumina_remote_camera_audio_mode_v1', nextMode);
+    } catch {
+      // ignore storage errors
+    }
+    if (cameraActive && cameraIncludeAudio) {
+      void startCamera({ audioMode: nextMode });
+    }
+  };
+
+  const handleSelectCameraQuality = (nextQuality: 'smooth' | 'hd' | 'fhd') => {
+    setCameraQualityPreset(nextQuality);
+    try {
+      window.localStorage.setItem('lumina_remote_camera_quality_v1', nextQuality);
+    } catch {
+      // ignore storage errors
+    }
+    if (cameraActive) {
+      void startCamera({ qualityPreset: nextQuality });
     }
   };
 
@@ -1908,32 +1977,68 @@ export function MobileRemoteScreen() {
           </span>
         </button>
 
-        {cameraActive && (
+        {cameraIncludeAudio && (
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => setCameraQualityPreset('smooth')}
+              onClick={() => handleSelectCameraAudioMode('music')}
               className={`flex h-8 items-center justify-center rounded-lg border text-[11px] font-semibold transition-colors ${
-                cameraQualityPreset === 'smooth'
+                cameraAudioMode === 'music'
                   ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
                   : 'border-studio-border bg-studio-panel text-studio-muted'
               }`}
             >
-              Fluidez (30+ FPS)
+              Som Música (sem corte)
             </button>
             <button
               type="button"
-              onClick={() => setCameraQualityPreset('hd')}
+              onClick={() => handleSelectCameraAudioMode('voice')}
               className={`flex h-8 items-center justify-center rounded-lg border text-[11px] font-semibold transition-colors ${
-                cameraQualityPreset === 'hd'
+                cameraAudioMode === 'voice'
                   ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
                   : 'border-studio-border bg-studio-panel text-studio-muted'
               }`}
             >
-              Alta Nitidez (HD)
+              Voz (tira ruído)
             </button>
           </div>
         )}
+
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleSelectCameraQuality('smooth')}
+            className={`flex h-8 items-center justify-center rounded-lg border text-[11px] font-semibold transition-colors ${
+              cameraQualityPreset === 'smooth'
+                ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-studio-border bg-studio-panel text-studio-muted'
+            }`}
+          >
+            Fluido (720p)
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSelectCameraQuality('hd')}
+            className={`flex h-8 items-center justify-center rounded-lg border text-[11px] font-semibold transition-colors ${
+              cameraQualityPreset === 'hd'
+                ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-studio-border bg-studio-panel text-studio-muted'
+            }`}
+          >
+            HD (720p+)
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSelectCameraQuality('fhd')}
+            className={`flex h-8 items-center justify-center rounded-lg border text-[11px] font-semibold transition-colors ${
+              cameraQualityPreset === 'fhd'
+                ? 'border-pink-500/70 bg-pink-600/15 text-pink-700 dark:text-pink-300'
+                : 'border-studio-border bg-studio-panel text-studio-muted'
+            }`}
+          >
+            Full HD (1080p)
+          </button>
+        </div>
       </div>
 
       {/* Synced Live Configuration on Windows .exe */}
