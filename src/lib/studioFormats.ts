@@ -85,7 +85,7 @@ export const STUDIO_FORMATS: Record<StudioFormat, StudioFormatMeta> = {
     safeZone: { top: 6, bottom: 6, left: 5, right: 5, label: 'Área segura · Telão 16:9' },
     zoomBaseW: 880,
     zoomBaseH: 495,
-    fitClass: 'w-full max-w-[960px] aspect-video',
+    fitClass: 'w-full max-w-[min(960px,calc(64vh*16/9))] aspect-video',
     fontRatioFrom16x9: 1,
   },
 };

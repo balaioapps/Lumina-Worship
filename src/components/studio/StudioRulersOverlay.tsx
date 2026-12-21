@@ -5,6 +5,7 @@ import type { StudioGuide } from '../../types/studio';
 
 interface StudioRulersOverlayProps {
   visible: boolean;
+  fitFullWidth?: boolean;
   formatMeta: StudioFormatMeta;
   guides: StudioGuide[];
   onAddGuide: (axis: 'x' | 'y', posPct: number) => void;
@@ -18,6 +19,7 @@ const RULER_SIZE = 20;
 
 export function StudioRulersOverlay({
   visible,
+  fitFullWidth = false,
   formatMeta,
   guides,
   onAddGuide,
@@ -71,7 +73,11 @@ export function StudioRulersOverlay({
   };
 
   if (!visible) {
-    return <div className="relative inline-block">{children}</div>;
+    return (
+      <div className={`relative ${fitFullWidth ? 'flex w-full justify-center' : 'inline-block'}`}>
+        {children}
+      </div>
+    );
   }
 
   const hStep = formatMeta.width >= 1600 ? 200 : 120;
@@ -88,9 +94,12 @@ export function StudioRulersOverlay({
 
   return (
     <div
-      className="relative inline-grid"
+      className={`relative ${fitFullWidth ? 'grid w-full' : 'inline-grid'}`}
       style={{
-        gridTemplateColumns: `${RULER_SIZE}px auto`,
+        maxWidth: fitFullWidth ? 'calc(min(960px, 64vh * 16 / 9) + 20px)' : undefined,
+        gridTemplateColumns: fitFullWidth
+          ? `${RULER_SIZE}px minmax(0, 1fr)`
+          : `${RULER_SIZE}px auto`,
         gridTemplateRows: `${RULER_SIZE}px auto`,
       }}
     >
@@ -159,7 +168,7 @@ export function StudioRulersOverlay({
       </div>
 
       {/* Stage + Custom Guides Overlay */}
-      <div ref={stageWrapRef} className="relative">
+      <div ref={stageWrapRef} className={`relative ${fitFullWidth ? 'w-full min-w-0' : ''}`}>
         {children}
 
         {guides.map((g) => {

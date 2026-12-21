@@ -354,6 +354,16 @@ export function StudioWorkspace({
     onClearInitialArt?.();
   }, [initialArtId, catalog.arts, onClearInitialArt]);
 
+  useEffect(() => {
+    if (catalog.arts.length === 0) {
+      if (selectedArtId !== null) setSelectedArtId(null);
+      return;
+    }
+    if (!selectedArtId || !catalog.arts.some((r) => r.id === selectedArtId)) {
+      setSelectedArtId(catalog.arts[0].id);
+    }
+  }, [catalog.arts, selectedArtId]);
+
   const activeArtRecord = useMemo(
     () => catalog.arts.find((r) => r.id === selectedArtId) ?? null,
     [catalog.arts, selectedArtId]
@@ -3354,6 +3364,7 @@ export function StudioWorkspace({
                 ) : (
                   <StudioRulersOverlay
                     visible={showRulers}
+                    fitFullWidth={canvasZoom === 'fit' && activeArt.format === '16:9'}
                     formatMeta={getStudioFormatMeta(activeArt.format)}
                     guides={activeArt.guides ?? []}
                     onAddGuide={handleAddGuide}
