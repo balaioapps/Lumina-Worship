@@ -138,6 +138,7 @@ import { StudioArtCanvas } from './StudioArtCanvas';
 import { StudioBrandKitPanel } from './StudioBrandKitPanel';
 import { StudioCarouselStrip } from './StudioCarouselStrip';
 import { StudioExportModal } from './StudioExportModal';
+import { StudioFormatToolbar } from './StudioFormatToolbar';
 import { StudioGalleryPanel } from './StudioGalleryPanel';
 import type { StudioBackgroundAsset } from '../../data/studioAssetPack';
 import { StudioInspector } from './StudioInspector';
@@ -2938,6 +2939,15 @@ export function StudioWorkspace({
                   </div>
                 )}
               </div>
+            )}
+
+            {/* Canva-style Contextual Quick Formatting Bar */}
+            {activeArt && selectedLayer && selectedLayers.length === 1 && !selectedLayer.locked && (
+              <StudioFormatToolbar
+                art={activeArt}
+                layer={selectedLayer}
+                onUpdateLayer={updateLayer}
+              />
             )}
 
             {/* Scrollable Canvas Stage Viewport */}

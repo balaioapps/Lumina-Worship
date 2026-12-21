@@ -632,10 +632,12 @@ export function drawStudioArtOnLiveCanvas(
         ctx.save();
         ctx.globalAlpha *= layer.style.textHighlightOpacity;
         ctx.fillStyle = layer.style.textHighlightColor;
+        const padX = (layer.style.textHighlightPad ?? 0.34) * fs;
+        const rad = (layer.style.textHighlightRadius ?? 0.16) * fs;
         lines.forEach((line, i) => {
-          const tw = Math.min(w, ctx.measureText(line).width + fs * 0.5);
+          const tw = Math.min(w, ctx.measureText(line).width + padX * 2);
           const rx = align === 'left' ? 0 : align === 'right' ? w - tw : (w - tw) / 2;
-          drawRoundedRect2d(ctx, rx, startY + i * lh - fs * 0.06, tw, lh * 0.94, fs * 0.16);
+          drawRoundedRect2d(ctx, rx, startY + i * lh - fs * 0.06, tw, lh * 0.94, rad);
           ctx.fill();
         });
         ctx.restore();
@@ -705,6 +707,32 @@ export function drawStudioArtOnLiveCanvas(
           }
           if (layer.style.color !== 'transparent' || layer.style.textGradient) {
             ctx.fillText(line, tx, ly, w);
+          }
+          if (layer.style.underline || layer.style.strikethrough) {
+            const tw = Math.min(w, ctx.measureText(line).width);
+            const lx = align === 'left' ? 0 : align === 'right' ? w - tw : (w - tw) / 2;
+            ctx.save();
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.strokeStyle = layer.style.textGradient?.[0] ?? layer.style.color ?? '#ffffff';
+            ctx.lineWidth = Math.max(1.5, fs * 0.068);
+            ctx.lineCap = 'round';
+            if (layer.style.underline) {
+              const uy = ly + fs * 1.06;
+              ctx.beginPath();
+              ctx.moveTo(lx, uy);
+              ctx.lineTo(lx + tw, uy);
+              ctx.stroke();
+            }
+            if (layer.style.strikethrough) {
+              const sy = ly + fs * 0.52;
+              ctx.beginPath();
+              ctx.moveTo(lx, sy);
+              ctx.lineTo(lx + tw, sy);
+              ctx.stroke();
+            }
+            ctx.restore();
           }
         });
       }

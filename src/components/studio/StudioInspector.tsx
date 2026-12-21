@@ -17,6 +17,7 @@ import {
   Unlock,
   Upload,
 } from 'lucide-react';
+import { CanvaColorGrid } from './CanvaColorPopover';
 import {
   STUDIO_ASSET_CATEGORY_LABELS,
   STUDIO_BACKGROUND_ASSETS,
@@ -1628,43 +1629,41 @@ export function StudioInspector({
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-2.5">
               <div>
                 <Label>Cor principal</Label>
-                <input
-                  type="color"
+                <CanvaColorGrid
                   value={st.color ?? '#fbbf24'}
-                  onChange={(e) =>
+                  onChange={(hex) =>
                     onUpdateLayer(ly.id, (p) => ({
                       ...p,
                       style: {
                         ...p.style,
-                        color: e.target.value,
+                        color: hex,
                         graphicGradient: p.style.graphicGradient
-                          ? [e.target.value, p.style.graphicGradient[1]]
+                          ? [hex, p.style.graphicGradient[1]]
                           : undefined,
                       },
                     }))
                   }
-                  className="h-8 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                  documentColors={[art.accentColor]}
                 />
               </div>
               {(st.graphicFillMode ?? 'solid') === 'gradient' ? (
                 <div>
                   <Label>Cor 2 (degradê)</Label>
-                  <input
-                    type="color"
+                  <CanvaColorGrid
                     value={st.graphicGradient?.[1] ?? '#f43f5e'}
-                    onChange={(e) =>
+                    onChange={(hex) =>
                       onUpdateLayer(ly.id, (p) => ({
                         ...p,
                         style: {
                           ...p.style,
-                          graphicGradient: [p.style.color ?? '#fbbf24', e.target.value],
+                          graphicGradient: [p.style.color ?? '#fbbf24', hex],
                         },
                       }))
                     }
-                    className="h-8 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                    documentColors={[art.accentColor]}
                   />
                 </div>
               ) : (
@@ -1685,7 +1684,7 @@ export function StudioInspector({
                         },
                       }))
                     }
-                    className="mt-2 w-full accent-blue-500"
+                    className="mt-1 w-full accent-blue-500"
                   />
                 </div>
               )}
@@ -1792,19 +1791,9 @@ export function StudioInspector({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <input
-              type="color"
-              value={st.color ?? '#ffffff'}
-              onChange={(e) =>
-                onUpdateLayer(ly.id, (p) => ({
-                  ...p,
-                  style: { ...p.style, color: e.target.value },
-                }))
-              }
-              className="h-8 w-10 shrink-0 cursor-pointer rounded border border-studio-border bg-transparent"
-            />
-            <div className="flex flex-1 gap-1">
+          <div>
+            <Label>Alinhamento</Label>
+            <div className="flex gap-1">
               {(
                 [
                   { id: 'left', icon: AlignLeft },
@@ -1851,7 +1840,21 @@ export function StudioInspector({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs text-studio-body">
+          <div>
+            <Label>Cor do texto</Label>
+            <CanvaColorGrid
+              value={st.color ?? '#ffffff'}
+              onChange={(hex) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, color: hex, textGradient: null },
+                }))
+              }
+              documentColors={[art.accentColor]}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-studio-body">
             <label className="flex items-center gap-1.5">
               <input
                 type="checkbox"
@@ -1865,6 +1868,34 @@ export function StudioInspector({
                 className="accent-blue-500"
               />
               Itálico
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(st.underline)}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, underline: e.target.checked },
+                  }))
+                }
+                className="accent-blue-500"
+              />
+              <span className="underline">Sublinhado</span>
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(st.strikethrough)}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (p) => ({
+                    ...p,
+                    style: { ...p.style, strikethrough: e.target.checked },
+                  }))
+                }
+                className="accent-blue-500"
+              />
+              <span className="line-through">Tachado</span>
             </label>
             <label className="flex items-center gap-1.5">
               <input
@@ -2206,43 +2237,93 @@ export function StudioInspector({
             </div>
           )}
 
-          {/* Highlight / Tarja */}
-          <div className="grid grid-cols-2 gap-2 border-t border-studio-border-subtle pt-2">
-            <div>
-              <Label>{`Tarja (${Math.round((st.textHighlightOpacity ?? 0) * 100)}%)`}</Label>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={st.textHighlightOpacity ?? 0}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (p) => ({
-                    ...p,
-                    style: {
-                      ...p.style,
-                      textHighlightOpacity: Number(e.target.value),
-                      textHighlightColor: p.style.textHighlightColor ?? '#f59e0b',
-                    },
-                  }))
-                }
-                className="mt-1.5 w-full accent-blue-500"
-              />
+          {/* Highlight / Grifo / Tarja */}
+          <div className="space-y-2 border-t border-studio-border-subtle pt-2">
+            <div className="flex items-center justify-between">
+              <Label>{`Grifo / Tarja (${Math.round((st.textHighlightOpacity ?? 0) * 100)}%)`}</Label>
+              {(st.textHighlightOpacity ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayer(ly.id, (p) => ({
+                      ...p,
+                      style: { ...p.style, textHighlightOpacity: 0 },
+                    }))
+                  }
+                  className="text-[10px] font-medium text-rose-500 hover:underline"
+                >
+                  Remover
+                </button>
+              )}
             </div>
-            <div>
-              <Label>Cor da tarja</Label>
-              <input
-                type="color"
-                value={st.textHighlightColor ?? '#f59e0b'}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (p) => ({
-                    ...p,
-                    style: { ...p.style, textHighlightColor: e.target.value },
-                  }))
-                }
-                className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
-              />
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={st.textHighlightOpacity ?? 0}
+              onChange={(e) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: {
+                    ...p.style,
+                    textHighlightOpacity: Number(e.target.value),
+                    textHighlightColor: p.style.textHighlightColor ?? '#facc15',
+                  },
+                }))
+              }
+              className="w-full accent-blue-500"
+            />
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { label: 'Reto', rad: 0, pad: 0.28 },
+                  { label: 'Suave', rad: 0.16, pad: 0.34 },
+                  { label: 'Pílula', rad: 0.85, pad: 0.5 },
+                ] as const
+              ).map((opt) => {
+                const active = Math.abs((st.textHighlightRadius ?? 0.16) - opt.rad) < 0.08;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: {
+                          ...p.style,
+                          textHighlightRadius: opt.rad,
+                          textHighlightPad: opt.pad,
+                          textHighlightOpacity: Math.max(0.85, p.style.textHighlightOpacity ?? 0.9),
+                          textHighlightColor: p.style.textHighlightColor ?? '#facc15',
+                        },
+                      }))
+                    }
+                    className={`rounded border py-1 text-[10px] font-medium ${
+                      active
+                        ? 'border-blue-500 bg-blue-600/15 text-blue-500'
+                        : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
+            <CanvaColorGrid
+              value={st.textHighlightColor ?? '#facc15'}
+              onChange={(hex) =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: {
+                    ...p.style,
+                    textHighlightColor: hex,
+                    textHighlightOpacity: Math.max(0.85, p.style.textHighlightOpacity ?? 0.9),
+                  },
+                }))
+              }
+              documentColors={[art.accentColor]}
+            />
           </div>
         </Section>
       )}
@@ -2373,19 +2454,18 @@ export function StudioInspector({
 
       {/* Surface / Card */}
       <Section title="Fundo, borda e canto" defaultOpen={ly.kind === 'shape'}>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-2">
           <div>
-            <Label>Cor de fundo</Label>
-            <input
-              type="color"
+            <Label>Cor de fundo / forma</Label>
+            <CanvaColorGrid
               value={st.bgColor && st.bgColor.startsWith('#') ? st.bgColor : '#0f172a'}
-              onChange={(e) =>
+              onChange={(hex) =>
                 onUpdateLayer(ly.id, (p) => ({
                   ...p,
-                  style: { ...p.style, bgColor: e.target.value },
+                  style: { ...p.style, bgColor: hex, bgOpacity: Math.max(0.85, p.style.bgOpacity ?? 1) },
                 }))
               }
-              className="h-8 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+              documentColors={[art.accentColor]}
             />
           </div>
           <div>
@@ -2503,19 +2583,26 @@ export function StudioInspector({
             />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-2">
           <div>
             <Label>Cor da borda</Label>
-            <input
-              type="color"
+            <CanvaColorGrid
               value={st.borderColor && st.borderColor.startsWith('#') ? st.borderColor : '#60a5fa'}
-              onChange={(e) =>
+              onChange={(hex) =>
                 onUpdateLayer(ly.id, (p) => ({
                   ...p,
-                  style: { ...p.style, borderColor: e.target.value },
+                  style: { ...p.style, borderColor: hex, borderWidth: Math.max(2, p.style.borderWidth ?? 2) },
                 }))
               }
-              className="h-8 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+              documentColors={[art.accentColor]}
+              allowTransparent
+              clearLabel="Sem borda"
+              onClear={() =>
+                onUpdateLayer(ly.id, (p) => ({
+                  ...p,
+                  style: { ...p.style, borderWidth: 0 },
+                }))
+              }
             />
           </div>
           <div>

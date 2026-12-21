@@ -16,6 +16,13 @@ import bgEditorialPapel from '../assets/images/bg_editorial_papel_1797864752951.
 import bgConferenciaJovens from '../assets/images/bg_conferencia_jovens_1797864751015.jpg';
 import bgSantaCeia from '../assets/images/bg_santa_ceia_1797864751968.jpg';
 import bgMinimalArco from '../assets/images/bg_minimal_arco_1797864752441.jpg';
+import bgLouvorAzul from '../assets/images/bg_louvor_azul_telao_1797865305565.jpg';
+import bgBibliaLuz from '../assets/images/bg_biblia_luz_cafe_1797865309251.jpg';
+import bgBatismoAgua from '../assets/images/bg_batismo_agua_luz_1797865307107.jpg';
+import bgMarmoreOuro from '../assets/images/bg_marmore_ouro_editorial_1797865307237.jpg';
+import bgNoiteEstrelada from '../assets/images/bg_noite_estrelada_monte_1797865307551.jpg';
+import bgEsmeraldaSeda from '../assets/images/bg_abstrato_esmeralda_seda_1797865306214.jpg';
+import { buildGiantProceduralAssets } from './studioAssetPackGiant';
 
 export const STUDIO_ASSET_PREFIX = 'asset:';
 
@@ -25,9 +32,11 @@ export type StudioAssetCategory =
   | 'editorial'
   | 'eventos'
   | 'sacro'
-  | 'avisos';
+  | 'avisos'
+  | 'texturas'
+  | 'arquitetura';
 
-export type StudioAssetRatio = '4:5' | '9:16' | '16:9';
+export type StudioAssetRatio = '1:1' | '4:5' | '9:16' | '16:9';
 
 export type StudioAssetKind = 'photo' | 'illustration';
 
@@ -38,6 +47,8 @@ export const STUDIO_ASSET_CATEGORY_LABELS: Record<StudioAssetCategory, string> =
   eventos: 'Eventos & Jovens',
   sacro: 'Santa Ceia & Fé',
   avisos: 'Avisos & Redes',
+  texturas: 'Texturas & Mármore',
+  arquitetura: 'Arquitetura & Arcos',
 };
 
 export interface StudioBackgroundAsset {
@@ -56,6 +67,7 @@ export interface StudioBackgroundAsset {
 }
 
 const RATIO_VIEWBOX: Record<StudioAssetRatio, { w: number; h: number }> = {
+  '1:1': { w: 900, h: 900 },
   '16:9': { w: 1280, h: 720 },
   '4:5': { w: 800, h: 1000 },
   '9:16': { w: 720, h: 1280 },
@@ -130,12 +142,78 @@ const PHOTO_ASSETS: StudioBackgroundAsset[] = [
     id: 'photo-minimal-arco',
     mediaId: `${STUDIO_ASSET_PREFIX}photo-minimal-arco`,
     name: 'Arcos de Luz & Areia',
-    category: 'avisos',
+    category: 'arquitetura',
     kind: 'photo',
     ratio: '9:16',
     tags: ['arco', 'arquitetura', 'minimalista', 'areia', 'aviso', 'story', 'boas-vindas', 'claro'],
     recommendedScrim: 0.08,
     url: bgMinimalArco,
+  },
+  {
+    id: 'photo-louvor-azul-telao',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-louvor-azul-telao`,
+    name: 'Palco Azul Royal & Ciano',
+    category: 'adoracao',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['palco', 'azul', 'ciano', 'louvor', 'adoracao', 'telao', 'culto', 'led'],
+    recommendedScrim: 0.22,
+    url: bgLouvorAzul,
+  },
+  {
+    id: 'photo-biblia-luz-cafe',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-biblia-luz-cafe`,
+    name: 'Bíblia & Luz da Manhã',
+    category: 'editorial',
+    kind: 'photo',
+    ratio: '4:5',
+    tags: ['biblia', 'linho', 'luz', 'devocional', 'versiculo', 'manha', 'feed'],
+    recommendedScrim: 0.06,
+    url: bgBibliaLuz,
+  },
+  {
+    id: 'photo-batismo-agua-luz',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-batismo-agua-luz`,
+    name: 'Águas Cristalinas & Sol',
+    category: 'natureza',
+    kind: 'photo',
+    ratio: '9:16',
+    tags: ['agua', 'batismo', 'turquesa', 'luz', 'natureza', 'story', 'paz'],
+    recommendedScrim: 0.16,
+    url: bgBatismoAgua,
+  },
+  {
+    id: 'photo-marmore-ouro',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-marmore-ouro`,
+    name: 'Mármore Branco & Ouro',
+    category: 'texturas',
+    kind: 'photo',
+    ratio: '4:5',
+    tags: ['marmore', 'ouro', 'textura', 'luxo', 'claro', 'mulheres', 'convite', 'feed'],
+    recommendedScrim: 0.02,
+    url: bgMarmoreOuro,
+  },
+  {
+    id: 'photo-noite-estrelada-monte',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-noite-estrelada-monte`,
+    name: 'Noite Estrelada & Aurora',
+    category: 'natureza',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['noite', 'estrelas', 'aurora', 'vigilia', 'oracao', 'montanha', 'telao'],
+    recommendedScrim: 0.18,
+    url: bgNoiteEstrelada,
+  },
+  {
+    id: 'photo-esmeralda-seda',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-esmeralda-seda`,
+    name: 'Seda Esmeralda & Bronze',
+    category: 'texturas',
+    kind: 'photo',
+    ratio: '9:16',
+    tags: ['seda', 'esmeralda', 'verde', 'tecido', 'textura', 'elegante', 'story', 'conferencia'],
+    recommendedScrim: 0.18,
+    url: bgEsmeraldaSeda,
   },
 ];
 
@@ -789,6 +867,7 @@ const ILLUSTRATION_ASSETS: StudioBackgroundAsset[] = [
 export const STUDIO_BACKGROUND_ASSETS: StudioBackgroundAsset[] = [
   ...PHOTO_ASSETS,
   ...ILLUSTRATION_ASSETS,
+  ...buildGiantProceduralAssets(),
 ];
 
 const ASSET_BY_MEDIA_ID: Record<string, StudioBackgroundAsset> = Object.fromEntries(

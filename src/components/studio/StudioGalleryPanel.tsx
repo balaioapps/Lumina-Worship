@@ -232,6 +232,7 @@ export function StudioGalleryPanel({
   const [assetCat, setAssetCat] = useState<'all' | StudioAssetCategory>('all');
   const [assetRatio, setAssetRatio] = useState<'all' | StudioAssetRatio>('all');
   const [assetKind, setAssetKind] = useState<'all' | StudioAssetKind>('all');
+  const [assetVisibleCount, setAssetVisibleCount] = useState(30);
   const [bgCat, setBgCat] = useState<'all' | StudioBgCategory>('all');
   const [patCat, setPatCat] = useState<'all' | 'geometrico' | 'sacro' | 'editorial' | 'palco'>('all');
   const [palCat, setPalCat] = useState<'all' | StudioBgCategory>('all');
@@ -553,6 +554,8 @@ export function StudioGalleryPanel({
       { id: 'eventos', label: 'Eventos' },
       { id: 'sacro', label: 'Santa Ceia' },
       { id: 'avisos', label: 'Avisos' },
+      { id: 'texturas', label: 'Texturas' },
+      { id: 'arquitetura', label: 'Arcos' },
     ];
 
     const bgCats: Array<{ id: 'all' | StudioBgCategory; label: string }> = [
@@ -620,22 +623,30 @@ export function StudioGalleryPanel({
               />
             )}
 
-            {/* Biblioteca de Imagens & Cenários Offline (30 itens) */}
-            {bgSub === 'images' && (
+            {/* Biblioteca Gigante de Imagens & Cenários Offline (228+ itens) */}
+            {bgSub === 'images' && (() => {
+              const photoCount = STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'photo').length;
+              const illCount = STUDIO_BACKGROUND_ASSETS.length - photoCount;
+              const visibleAssets = filteredAssets.slice(0, assetVisibleCount);
+              const remaining = Math.max(0, filteredAssets.length - visibleAssets.length);
+              return (
               <div className="space-y-2">
                 <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
                   {(
                     [
                       { id: 'all', label: `Todos (${STUDIO_BACKGROUND_ASSETS.length})` },
-                      { id: 'photo', label: 'Fotos (6)' },
-                      { id: 'illustration', label: 'Ilustr. (24)' },
+                      { id: 'photo', label: `Fotos (${photoCount})` },
+                      { id: 'illustration', label: `Ilustr. (${illCount})` },
                     ] as const
                   ).map((k) => (
                     <button
                       key={k.id}
                       type="button"
-                      onClick={() => setAssetKind(k.id)}
-                      className={`rounded px-1 py-1 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                      onClick={() => {
+                        setAssetKind(k.id);
+                        setAssetVisibleCount(30);
+                      }}
+                      className={`rounded px-1 py-1 text-[10px] font-medium tabular-nums whitespace-nowrap transition-colors ${
                         assetKind === k.id
                           ? 'bg-studio-surface text-studio-text shadow-sm'
                           : 'text-studio-muted hover:text-studio-text'
@@ -651,7 +662,10 @@ export function StudioGalleryPanel({
                     <button
                       key={c.id}
                       type="button"
-                      onClick={() => setAssetCat(c.id)}
+                      onClick={() => {
+                        setAssetCat(c.id);
+                        setAssetVisibleCount(30);
+                      }}
                       className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
                         assetCat === c.id
                           ? 'bg-blue-600 text-white'
@@ -663,13 +677,16 @@ export function StudioGalleryPanel({
                   ))}
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   <span className="text-[10px] text-studio-muted mr-0.5">Formato:</span>
-                  {(['all', '4:5', '9:16', '16:9'] as const).map((r) => (
+                  {(['all', '1:1', '4:5', '9:16', '16:9'] as const).map((r) => (
                     <button
                       key={r}
                       type="button"
-                      onClick={() => setAssetRatio(r)}
+                      onClick={() => {
+                        setAssetRatio(r);
+                        setAssetVisibleCount(30);
+                      }}
                       className={`rounded px-1.5 py-0.5 text-[10px] font-medium tabular-nums whitespace-nowrap ${
                         assetRatio === r
                           ? 'bg-blue-600 text-white'
@@ -686,88 +703,121 @@ export function StudioGalleryPanel({
                     Nenhum fundo encontrado para esse filtro.
                   </p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {filteredAssets.map((asset) => {
-                      const fav = isFavorite('backgrounds', asset.mediaId);
-                      const isActive =
-                        activeBg?.kind === 'media' && activeBg.mediaId === asset.mediaId;
-                      return (
-                        <div
-                          key={asset.id}
-                          className={`group relative overflow-hidden rounded-md border bg-studio-surface transition-colors ${
-                            isActive
-                              ? 'border-blue-500 ring-1 ring-blue-500/40'
-                              : 'border-studio-border hover:border-blue-500/70'
-                          }`}
+                  <>
+                    <div className="flex items-center justify-between text-[10px] text-studio-muted">
+                      <span className="tabular-nums">
+                        Mostrando {visibleAssets.length} de {filteredAssets.length} fundos
+                      </span>
+                      {(assetCat !== 'all' || assetRatio !== 'all' || assetKind !== 'all' || query) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAssetCat('all');
+                            setAssetRatio('all');
+                            setAssetKind('all');
+                            setQuery('');
+                            setAssetVisibleCount(30);
+                          }}
+                          className="font-medium text-blue-500 hover:underline"
                         >
-                          <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
-                            <img
-                              src={asset.url}
-                              alt={asset.name}
-                              loading="lazy"
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                            />
-                            <span className="absolute left-1 top-1 rounded bg-black/65 px-1 py-0.5 text-[9px] font-medium text-white tabular-nums backdrop-blur-sm">
-                              {asset.ratio}
-                            </span>
-                            {asset.kind === 'photo' && (
-                              <span className="absolute bottom-1 left-1 rounded bg-amber-500/90 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-slate-950">
-                                HD
+                          Limpar filtros
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {visibleAssets.map((asset) => {
+                        const fav = isFavorite('backgrounds', asset.mediaId);
+                        const isActive =
+                          activeBg?.kind === 'media' && activeBg.mediaId === asset.mediaId;
+                        return (
+                          <div
+                            key={asset.id}
+                            className={`group relative overflow-hidden rounded-md border bg-studio-surface transition-colors ${
+                              isActive
+                                ? 'border-blue-500 ring-1 ring-blue-500/40'
+                                : 'border-studio-border hover:border-blue-500/70'
+                            }`}
+                          >
+                            <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
+                              <img
+                                src={asset.url}
+                                alt={asset.name}
+                                loading="lazy"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
+                              <span className="absolute left-1 top-1 rounded bg-black/65 px-1 py-0.5 text-[9px] font-medium text-white tabular-nums backdrop-blur-sm">
+                                {asset.ratio}
                               </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => toggleFav('backgrounds', asset.mediaId)}
-                              title={fav ? 'Remover dos favoritos' : 'Favoritar fundo'}
-                              className={`absolute right-1 top-1 rounded bg-black/55 p-0.5 backdrop-blur-sm ${
-                                fav
-                                  ? 'text-amber-400'
-                                  : 'text-white/75 opacity-0 group-hover:opacity-100'
-                              }`}
-                            >
-                              <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
-                            </button>
-                          </div>
-                          <div className="p-1.5 space-y-1">
-                            <div className="truncate text-[10px] font-medium text-studio-text" title={asset.name}>
-                              {asset.name}
-                            </div>
-                            <div className="grid grid-cols-2 gap-1">
+                              {asset.kind === 'photo' && (
+                                <span className="absolute bottom-1 left-1 rounded bg-amber-500/90 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-slate-950">
+                                  HD
+                                </span>
+                              )}
                               <button
                                 type="button"
-                                onClick={() =>
-                                  onUpdateBackground({
-                                    kind: 'media',
-                                    mediaId: asset.mediaId,
-                                    mediaKind: 'image',
-                                    mediaFit: 'cover',
-                                    scrimOpacity: asset.recommendedScrim,
-                                    blurPx: 0,
-                                  })
-                                }
-                                className="rounded border border-studio-border bg-studio-bg py-0.5 text-[10px] font-medium text-studio-text transition-colors hover:border-blue-500 hover:bg-blue-600 hover:text-white"
-                                title="Definir como plano de fundo da arte"
+                                onClick={() => toggleFav('backgrounds', asset.mediaId)}
+                                title={fav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+                                className={`absolute right-1 top-1 rounded bg-black/55 p-0.5 backdrop-blur-sm ${
+                                  fav
+                                    ? 'text-amber-400'
+                                    : 'text-white/75 opacity-0 group-hover:opacity-100'
+                                }`}
                               >
-                                Fundo
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onAddAssetLayer?.(asset)}
-                                className="flex items-center justify-center gap-0.5 rounded border border-studio-border bg-studio-bg py-0.5 text-[10px] font-medium text-studio-body transition-colors hover:border-blue-500 hover:text-blue-500"
-                                title="Inserir como camada de imagem (aceita arco, círculo e duotone)"
-                              >
-                                <Layers className="h-2.5 w-2.5" />
-                                Camada
+                                <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
                               </button>
                             </div>
+                            <div className="p-1.5 space-y-1">
+                              <div className="truncate text-[10px] font-medium text-studio-text" title={asset.name}>
+                                {asset.name}
+                              </div>
+                              <div className="grid grid-cols-2 gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateBackground({
+                                      kind: 'media',
+                                      mediaId: asset.mediaId,
+                                      mediaKind: 'image',
+                                      mediaFit: 'cover',
+                                      scrimOpacity: asset.recommendedScrim,
+                                      blurPx: 0,
+                                    })
+                                  }
+                                  className="rounded border border-studio-border bg-studio-bg py-0.5 text-[10px] font-medium text-studio-text transition-colors hover:border-blue-500 hover:bg-blue-600 hover:text-white"
+                                  title="Definir como plano de fundo da arte"
+                                >
+                                  Fundo
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onAddAssetLayer?.(asset)}
+                                  className="flex items-center justify-center gap-0.5 rounded border border-studio-border bg-studio-bg py-0.5 text-[10px] font-medium text-studio-body transition-colors hover:border-blue-500 hover:text-blue-500"
+                                  title="Inserir como camada de imagem (aceita arco, círculo e duotone)"
+                                >
+                                  <Layers className="h-2.5 w-2.5" />
+                                  Camada
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+
+                    {remaining > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAssetVisibleCount((c) => c + 30)}
+                        className="w-full rounded-md border border-studio-border bg-studio-surface py-2 text-[11px] font-medium text-studio-text tabular-nums transition-colors hover:border-blue-500 hover:text-blue-500"
+                      >
+                        Carregar mais (+{Math.min(30, remaining)} de {remaining})
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
-            )}
+              );
+            })()}
 
             {/* Degradês & Mesh (84 presets) */}
             {bgSub === 'gradients' && (

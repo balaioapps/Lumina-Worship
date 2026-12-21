@@ -358,10 +358,24 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
     out.paintOrder = 'stroke fill';
   }
 
+  const decParts: string[] = [];
+  if (style.underline) decParts.push('underline');
+  if (style.strikethrough) decParts.push('line-through');
+  if (decParts.length > 0) {
+    out.textDecorationLine = decParts.join(' ');
+    out.textDecorationThickness = '0.07em';
+    out.textUnderlineOffset = '0.14em';
+    out.textDecorationColor = hasGrad
+      ? style.textGradient?.[0] ?? '#ffffff'
+      : style.color ?? '#ffffff';
+  }
+
   if (hasHighlight && style.textHighlightColor) {
+    const padX = style.textHighlightPad ?? 0.34;
+    const rad = style.textHighlightRadius ?? 0.16;
     out.backgroundColor = hexToRgba(style.textHighlightColor, style.textHighlightOpacity ?? 0.9);
-    out.padding = '0.08em 0.34em';
-    out.borderRadius = '0.16em';
+    out.padding = `0.08em ${padX}em`;
+    out.borderRadius = `${rad}em`;
     out.boxDecorationBreak = 'clone';
     (out as Record<string, unknown>).WebkitBoxDecorationBreak = 'clone';
   }

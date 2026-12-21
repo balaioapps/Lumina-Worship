@@ -304,6 +304,8 @@ export interface StudioLayerStyle {
   fontSizeCqw?: number;
   fontWeight?: 400 | 500 | 600 | 700 | 800;
   italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
   uppercase?: boolean;
   textAlign?: 'left' | 'center' | 'right';
   letterSpacingEm?: number;
@@ -328,6 +330,8 @@ export interface StudioLayerStyle {
   textShadowOpacity?: number; // 0..1
   textHighlightColor?: string;
   textHighlightOpacity?: number; // 0..1
+  textHighlightRadius?: number; // 0..1 (em multiplier, default 0.16)
+  textHighlightPad?: number; // 0.1..0.8 (em horizontal padding, default 0.34)
   /** Container / card background */
   bgColor?: string;
   bgOpacity?: number; // 0..1
