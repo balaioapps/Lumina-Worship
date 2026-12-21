@@ -1,9 +1,11 @@
-// Local LAN WebRTC broadcaster & viewer for 30-60 FPS low-latency Live Camera streaming
+// Local LAN WebRTC broadcaster & viewer for silky-smooth 30 FPS low-latency streaming
 // Zero external servers needed (iceServers: [] works directly over local Wi-Fi & localhost).
+// Supports both phone->PC camera+mic (/api/camera/rtc) and PC->phone 9:16 Live return (/api/ig-preview/rtc).
 
 export interface CameraBroadcasterStats {
   mjpegListeners: number;
   rtcConnectedPeers: number;
+  activeViewers: number;
 }
 
 export interface CameraBroadcasterOptions {
@@ -12,6 +14,8 @@ export interface CameraBroadcasterOptions {
   label: string;
   pin?: string;
   maxBitrateBps?: number;
+  maxFramerate?: number;
+  apiBase?: string; // default '/api/camera/rtc'
   onStatsChange?: (stats: CameraBroadcasterStats) => void;
 }
 
@@ -38,10 +42,54 @@ async function postJson<T = unknown>(url: string, body: unknown, keepalive = fal
   }
 }
 
+/** Prefer hardware-accelerated H.264 codec when available for low CPU/heat and fluid motion. */
+function preferHardwareVideoCodec(pc: RTCPeerConnection, transceiver: RTCRtpTransceiver): void {
+  try {
+    if (
+      typeof RTCRtpSender === 'undefined' ||
+      typeof RTCRtpSender.getCapabilities !== 'function' ||
+      typeof transceiver.setCodecPreferences !== 'function'
+    ) {
+      return;
+    }
+    const caps = RTCRtpSender.getCapabilities('video');
+    if (!caps || !caps.codecs || caps.codecs.length === 0) return;
+    const h264: RTCRtpCodec[] = [];
+    const vp8: RTCRtpCodec[] = [];
+    const rest: RTCRtpCodec[] = [];
+    for (const codec of caps.codecs) {
+      const mime = codec.mimeType.toLowerCase();
+      if (mime === 'video/h264') {
+        h264.push(codec);
+      } else if (mime === 'video/vp8') {
+        vp8.push(codec);
+      } else {
+        rest.push(codec);
+      }
+    }
+    // Only reorder if H.264 or VP8 exist
+    if (h264.length > 0 || vp8.length > 0) {
+      void pc;
+      transceiver.setCodecPreferences([...h264, ...vp8, ...rest]);
+    }
+  } catch {
+    // Codec preference is optional across browsers
+  }
+}
+
 export function startCameraBroadcaster(
   options: CameraBroadcasterOptions
 ): CameraBroadcasterHandle {
-  const { stream, source, label, pin, maxBitrateBps = 2_800_000, onStatsChange } = options;
+  const {
+    stream,
+    source,
+    label,
+    pin,
+    maxBitrateBps = 2_400_000,
+    maxFramerate = 30,
+    apiBase = '/api/camera/rtc',
+    onStatsChange,
+  } = options;
   if (typeof RTCPeerConnection === 'undefined') {
     return { stop: () => {} };
   }
@@ -50,10 +98,11 @@ export function startCameraBroadcaster(
   const sessionId = makeId(source === 'remote' ? 'phone' : 'pc');
   const peers = new Map<string, RTCPeerConnection>();
   const pendingIce = new Map<string, RTCIceCandidateInit[]>();
-  let lastMjpegListeners = 1;
+  let lastMjpegListeners = 0;
   let lastConnectedCount = 0;
+  let lastReportedViewers = 0;
 
-  // Hint browser hardware encoder for smooth motion rather than still-image sharpness
+  // Hint browser encoder to favor smooth motion over static frame sharpness
   for (const track of stream.getVideoTracks()) {
     try {
       if ('contentHint' in track) {
@@ -67,7 +116,11 @@ export function startCameraBroadcaster(
   const emitStats = () => {
     let connected = 0;
     for (const pc of peers.values()) {
-      if (pc.connectionState === 'connected' || pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+      if (
+        pc.connectionState === 'connected' ||
+        pc.iceConnectionState === 'connected' ||
+        pc.iceConnectionState === 'completed'
+      ) {
         connected += 1;
       }
     }
@@ -75,6 +128,7 @@ export function startCameraBroadcaster(
     onStatsChange?.({
       mjpegListeners: lastMjpegListeners,
       rtcConnectedPeers: connected,
+      activeViewers: Math.max(connected, lastReportedViewers),
     });
   };
 
@@ -96,33 +150,55 @@ export function startCameraBroadcaster(
     closePeer(viewerId);
     if (stopped) return;
 
-    const pc = new RTCPeerConnection({ iceServers: [] });
+    const pc = new RTCPeerConnection({
+      iceServers: [],
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+    });
     peers.set(viewerId, pc);
     pendingIce.set(viewerId, []);
 
     for (const track of stream.getVideoTracks()) {
       const sender = pc.addTrack(track, stream);
+      const transceiver = pc.getTransceivers().find((t) => t.sender === sender);
+      if (transceiver) {
+        preferHardwareVideoCodec(pc, transceiver);
+      }
       try {
         const params = sender.getParameters();
         if (!params.encodings || params.encodings.length === 0) {
           params.encodings = [{}];
         }
         params.encodings[0].maxBitrate = maxBitrateBps;
-        params.encodings[0].maxFramerate = 60;
+        params.encodings[0].maxFramerate = maxFramerate;
+        params.encodings[0].priority = 'high';
+        params.encodings[0].networkPriority = 'high';
+        // Crucial for Wi-Fi fluidity: keep FPS smooth instead of freezing frames on dips!
+        (params as RTCRtpSendParameters & { degradationPreference?: string }).degradationPreference =
+          'maintain-framerate';
         await sender.setParameters(params);
       } catch {
         // Optional bitrate/framerate tuning
       }
     }
 
+    for (const track of stream.getAudioTracks()) {
+      try {
+        pc.addTrack(track, stream);
+      } catch {
+        // Optional audio forwarding
+      }
+    }
+
     pc.onicecandidate = (event) => {
       if (stopped || !event.candidate) return;
-      void postJson('/api/camera/rtc/signal', {
+      void postJson(`${apiBase}/signal`, {
         role: 'broadcaster',
         sessionId,
         viewerId,
         type: 'ice',
         payload: event.candidate.toJSON(),
+        ...(pin ? { pin } : {}),
       });
     };
 
@@ -137,15 +213,19 @@ export function startCameraBroadcaster(
     pc.oniceconnectionstatechange = handleState;
 
     try {
-      const offer = await pc.createOffer({ offerToReceiveVideo: false, offerToReceiveAudio: false });
+      const offer = await pc.createOffer({
+        offerToReceiveVideo: false,
+        offerToReceiveAudio: false,
+      });
       if (stopped) return;
       await pc.setLocalDescription(offer);
-      await postJson('/api/camera/rtc/signal', {
+      await postJson(`${apiBase}/signal`, {
         role: 'broadcaster',
         sessionId,
         viewerId,
         type: 'offer',
         payload: offer,
+        ...(pin ? { pin } : {}),
       });
     } catch {
       closePeer(viewerId);
@@ -166,7 +246,9 @@ export function startCameraBroadcaster(
 
     if (msg.type === 'answer' && msg.payload) {
       try {
-        await pc.setRemoteDescription(new RTCSessionDescription(msg.payload as RTCSessionDescriptionInit));
+        await pc.setRemoteDescription(
+          new RTCSessionDescription(msg.payload as RTCSessionDescriptionInit)
+        );
         const queued = pendingIce.get(viewerId) ?? [];
         pendingIce.set(viewerId, []);
         for (const cand of queued) {
@@ -188,31 +270,53 @@ export function startCameraBroadcaster(
   };
 
   const run = async () => {
-    const reg = await postJson<{ ok: boolean; mjpegListeners?: number }>(
-      '/api/camera/rtc/broadcaster',
-      { sessionId, source, label, pin }
+    const reg = await postJson<{ ok: boolean; mjpegListeners?: number; activeViewers?: number }>(
+      `${apiBase}/broadcaster`,
+      {
+        sessionId,
+        source,
+        label,
+        pin,
+        hasAudio: stream.getAudioTracks().length > 0,
+      }
     );
-    if (reg && typeof reg.mjpegListeners === 'number') {
-      lastMjpegListeners = reg.mjpegListeners;
+    if (reg) {
+      if (typeof reg.mjpegListeners === 'number') lastMjpegListeners = reg.mjpegListeners;
+      if (typeof reg.activeViewers === 'number') lastReportedViewers = reg.activeViewers;
       emitStats();
     }
 
-    let quickTicksRemaining = 20;
+    let quickTicksRemaining = 25;
     while (!stopped) {
       try {
+        const pinParam = pin ? `&pin=${encodeURIComponent(pin)}` : '';
         const res = await fetch(
-          `/api/camera/rtc/poll?role=broadcaster&sessionId=${encodeURIComponent(sessionId)}`,
+          `${apiBase}/poll?role=broadcaster&sessionId=${encodeURIComponent(sessionId)}${pinParam}`,
           { cache: 'no-store' }
         );
         if (res.ok) {
           const data = (await res.json()) as {
             messages?: Array<{ from?: string; type: string; payload: unknown }>;
             mjpegListeners?: number;
+            activeViewers?: number;
           };
-          if (typeof data.mjpegListeners === 'number' && data.mjpegListeners !== lastMjpegListeners) {
+          let dirty = false;
+          if (
+            typeof data.mjpegListeners === 'number' &&
+            data.mjpegListeners !== lastMjpegListeners
+          ) {
             lastMjpegListeners = data.mjpegListeners;
-            emitStats();
+            dirty = true;
           }
+          if (
+            typeof data.activeViewers === 'number' &&
+            data.activeViewers !== lastReportedViewers
+          ) {
+            lastReportedViewers = data.activeViewers;
+            dirty = true;
+          }
+          if (dirty) emitStats();
+
           const messages = data.messages ?? [];
           if (messages.length > 0) {
             quickTicksRemaining = 25;
@@ -227,7 +331,7 @@ export function startCameraBroadcaster(
       }
 
       if (stopped) break;
-      const delayMs = quickTicksRemaining > 0 || lastConnectedCount === 0 ? 180 : 650;
+      const delayMs = quickTicksRemaining > 0 || lastConnectedCount === 0 ? 110 : 500;
       if (quickTicksRemaining > 0) quickTicksRemaining -= 1;
       await new Promise((r) => window.setTimeout(r, delayMs));
     }
@@ -242,7 +346,7 @@ export function startCameraBroadcaster(
       for (const viewerId of Array.from(peers.keys())) {
         closePeer(viewerId);
       }
-      void postJson('/api/camera/rtc/stop', { sessionId }, true);
+      void postJson(`${apiBase}/stop`, { sessionId, ...(pin ? { pin } : {}) }, true);
     },
   };
 }
@@ -250,6 +354,8 @@ export function startCameraBroadcaster(
 export interface CameraViewerOptions {
   onStream: (stream: MediaStream | null) => void;
   onTransportChange?: (transport: 'webrtc' | 'mjpeg') => void;
+  apiBase?: string; // default '/api/camera/rtc'
+  pin?: string;
 }
 
 export interface CameraViewerHandle {
@@ -257,7 +363,7 @@ export interface CameraViewerHandle {
 }
 
 export function startCameraViewer(options: CameraViewerOptions): CameraViewerHandle {
-  const { onStream, onTransportChange } = options;
+  const { onStream, onTransportChange, apiBase = '/api/camera/rtc', pin } = options;
   if (typeof RTCPeerConnection === 'undefined') {
     onTransportChange?.('mjpeg');
     return { stop: () => {} };
@@ -293,7 +399,7 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
     const res = await postJson<{
       ok: boolean;
       broadcaster?: { sessionId: string; source: string } | null;
-    }>('/api/camera/rtc/viewer-join', { viewerId });
+    }>(`${apiBase}/viewer-join`, { viewerId, ...(pin ? { pin } : {}) });
     if (res?.broadcaster?.sessionId) {
       activeSessionId = res.broadcaster.sessionId;
     } else {
@@ -306,11 +412,28 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
     if (stopped) return;
     activeSessionId = sessionId;
 
-    const peer = new RTCPeerConnection({ iceServers: [] });
+    const peer = new RTCPeerConnection({
+      iceServers: [],
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+    });
     pc = peer;
 
     peer.ontrack = (event) => {
       if (stopped) return;
+      // Minimize receiver jitter-buffer delay for real-time fluidity & tight lip-sync
+      try {
+        const recv = event.receiver as RTCRtpReceiver & {
+          playoutDelayHint?: number;
+          jitterBufferTarget?: number;
+        };
+        if (recv) {
+          recv.playoutDelayHint = 0;
+          if ('jitterBufferTarget' in recv) recv.jitterBufferTarget = 0;
+        }
+      } catch {
+        // Optional browser hint
+      }
       const incoming = event.streams[0] ?? new MediaStream([event.track]);
       connected = true;
       onStream(incoming);
@@ -319,12 +442,13 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
 
     peer.onicecandidate = (event) => {
       if (stopped || !event.candidate) return;
-      void postJson('/api/camera/rtc/signal', {
+      void postJson(`${apiBase}/signal`, {
         role: 'viewer',
         sessionId,
         viewerId,
         type: 'ice',
         payload: event.candidate.toJSON(),
+        ...(pin ? { pin } : {}),
       });
     };
 
@@ -347,12 +471,13 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
       const answer = await peer.createAnswer();
       if (stopped) return;
       await peer.setLocalDescription(answer);
-      await postJson('/api/camera/rtc/signal', {
+      await postJson(`${apiBase}/signal`, {
         role: 'viewer',
         sessionId,
         viewerId,
         type: 'answer',
         payload: answer,
+        ...(pin ? { pin } : {}),
       });
 
       const queued = pendingIce;
@@ -367,12 +492,13 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
 
   const run = async () => {
     await requestJoin();
-    let quickTicksRemaining = 25;
+    let quickTicksRemaining = 28;
 
     while (!stopped) {
       try {
+        const pinParam = pin ? `&pin=${encodeURIComponent(pin)}` : '';
         const res = await fetch(
-          `/api/camera/rtc/poll?role=viewer&viewerId=${encodeURIComponent(viewerId)}`,
+          `${apiBase}/poll?role=viewer&viewerId=${encodeURIComponent(viewerId)}${pinParam}`,
           { cache: 'no-store' }
         );
         if (res.ok) {
@@ -388,11 +514,11 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
           } else if (
             serverSessionId &&
             (serverSessionId !== activeSessionId ||
-              (!connected && !pc && Date.now() - lastJoinAttemptAt > 2500))
+              (!connected && !pc && Date.now() - lastJoinAttemptAt > 1800))
           ) {
             resetPeer();
             await requestJoin();
-            quickTicksRemaining = 25;
+            quickTicksRemaining = 28;
           }
 
           const messages = data.messages ?? [];
@@ -418,7 +544,7 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
       }
 
       if (stopped) break;
-      const delayMs = quickTicksRemaining > 0 || !connected ? 200 : 1200;
+      const delayMs = quickTicksRemaining > 0 || !connected ? 120 : 1000;
       if (quickTicksRemaining > 0) quickTicksRemaining -= 1;
       await new Promise((r) => window.setTimeout(r, delayMs));
     }

@@ -9,6 +9,7 @@ import {
   type BasicModeConfig,
   type BasicModeDirectorConfig,
   type BasicModeEditingConfig,
+  type BasicModeShortcutsConfig,
   type BasicModeTabsConfig,
 } from '../../lib/basicModeConfig';
 
@@ -17,20 +18,32 @@ interface BasicModeSettingsPanelProps {
   isBasicMode: boolean;
   onChange: (next: BasicModeConfig) => void;
   onSwitchToBasicMode: () => void;
+  onSwitchToAdvancedMode?: () => void;
 }
 
 interface ToggleOption<K extends string> {
   key: K;
   label: string;
   description: string;
+  keys?: string[];
 }
 
 const TAB_OPTIONS: Array<ToggleOption<keyof BasicModeTabsConfig>> = [
   { key: 'songs', label: 'Músicas & Culto', description: 'Letras, lista de músicas e ordem do culto' },
   { key: 'bible', label: 'Bíblia Sagrada', description: 'Busca e projeção rápida de versículos' },
   { key: 'emet', label: 'Esboço Emet', description: 'Importação e projeção de esboços de pregação' },
+  {
+    key: 'studio',
+    label: 'Estúdio de Artes',
+    description: 'Criação e edição de artes/loops (artes já disponibilizadas continuam funcionando em Mídia & PIX)',
+  },
   { key: 'notices', label: 'Avisos & Palco', description: 'Avisos, carrossel, contagem e recados ao palco' },
   { key: 'media', label: 'Mídia & PIX', description: 'Galeria de imagens/vídeos, slides PDF e PIX' },
+  {
+    key: 'instagramLive',
+    label: 'Live Instagram (9:16)',
+    description: 'Transmissão vertical para Instagram com câmera, áudio e sobreposições',
+  },
   { key: 'themes', label: 'Temas & Fundos', description: 'Fundos animados, logo e estilos de texto' },
   { key: 'escalas', label: 'Escalas de Mídia', description: 'Voluntários e escalas da equipe' },
   { key: 'dmx', label: 'Iluminação DMX', description: 'Console, cenas e controle dos refletores' },
@@ -49,13 +62,13 @@ const CHROME_OPTIONS: Array<ToggleOption<keyof BasicModeChromeConfig>> = [
   },
   {
     key: 'camera',
-    label: 'Câmera ao Vivo',
-    description: 'Botão de câmera no cabeçalho superior',
+    label: 'Atalho Live IG no topo',
+    description: 'Botão rápido de Live Instagram na barra superior',
   },
   {
     key: 'quickSearch',
-    label: 'Busca Rápida (Ctrl+K)',
-    description: 'Pesquisa instantânea de músicas e versículos no topo',
+    label: 'Barra de Busca Rápida',
+    description: 'Campo de pesquisa instantânea no topo do aplicativo',
   },
   {
     key: 'stageOutput',
@@ -71,6 +84,21 @@ const CHROME_OPTIONS: Array<ToggleOption<keyof BasicModeChromeConfig>> = [
     key: 'emetPcButton',
     label: 'Alternar para Emet PC',
     description: 'Atalho discreto no rodapé da barra lateral para abrir a Bíblia de Estudo',
+  },
+  {
+    key: 'modeSwitch',
+    label: 'Botão Básico / Avançado no topo',
+    description: 'Oculte para evitar troca acidental pelos voluntários (você ainda pode voltar aqui em Configurações)',
+  },
+  {
+    key: 'themeToggle',
+    label: 'Botão Claro / Escuro no topo',
+    description: 'Atalho rápido de aparência na barra superior',
+  },
+  {
+    key: 'sidebarCollapse',
+    label: 'Recolher menu lateral',
+    description: 'Botão para recolher/expandir a coluna esquerda de navegação',
   },
 ];
 
@@ -120,8 +148,8 @@ const EDITING_OPTIONS: Array<ToggleOption<keyof BasicModeEditingConfig>> = [
 const DIRECTOR_OPTIONS: Array<ToggleOption<keyof BasicModeDirectorConfig>> = [
   {
     key: 'quickSearchAndShortcuts',
-    label: 'Busca rápida e ajuda de atalhos (?)',
-    description: 'Atalho Ctrl+K e modal com a lista de teclas no monitor',
+    label: 'Botão de Busca e ajuda de atalhos no monitor',
+    description: 'Botões de lupa e guia de teclas (?) na coluna direita ao vivo',
   },
   {
     key: 'lowerThirdAndAlerts',
@@ -131,7 +159,7 @@ const DIRECTOR_OPTIONS: Array<ToggleOption<keyof BasicModeDirectorConfig>> = [
   {
     key: 'countdownAndPix',
     label: 'Contagem regressiva e PIX rápido',
-    description: 'Atalhos de contagem e botão PIX (P) no monitor',
+    description: 'Atalhos de contagem e botão PIX no monitor',
   },
   {
     key: 'carouselControls',
@@ -141,7 +169,7 @@ const DIRECTOR_OPTIONS: Array<ToggleOption<keyof BasicModeDirectorConfig>> = [
   {
     key: 'dmxControls',
     label: 'Cenas rápidas DMX no monitor',
-    description: 'Seletor de cena, blackout e atalhos numéricos 1–9',
+    description: 'Seletor de cena e blackout de iluminação na coluna direita',
   },
   {
     key: 'dmxAutomation',
@@ -150,11 +178,126 @@ const DIRECTOR_OPTIONS: Array<ToggleOption<keyof BasicModeDirectorConfig>> = [
   },
 ];
 
+const SHORTCUT_OPTIONS: Array<ToggleOption<keyof BasicModeShortcutsConfig>> = [
+  {
+    key: 'slideNavigation',
+    keys: ['↑', '↓', 'PgUp', 'PgDn'],
+    label: 'Avançar e voltar slides',
+    description: 'Permite usar setas direcionais e Page Up / Page Down durante a projeção',
+  },
+  {
+    key: 'projectorToggle',
+    keys: ['F5'],
+    label: 'Abrir / fechar Projetor',
+    description: 'Liga ou desliga a janela do telão no segundo monitor pelo teclado',
+  },
+  {
+    key: 'quickCommand',
+    keys: ['Ctrl + K'],
+    label: 'Busca Rápida Global',
+    description: 'Abre o comando rápido de músicas, Bíblia e ações em qualquer tela',
+  },
+  {
+    key: 'tabSwitching',
+    keys: ['Alt + 1', 'Alt + 2'],
+    label: 'Trocar entre Músicas e Bíblia',
+    description: 'Atalhos rápidos para alternar entre as duas abas principais',
+  },
+  {
+    key: 'jumpSlide',
+    keys: ['1 – 9'],
+    label: 'Saltar direto para slide 1 a 9',
+    description: 'Pula instantaneamente para o slide numérico da projeção ativa',
+  },
+  {
+    key: 'jumpSection',
+    keys: ['Alt + 1–9'],
+    label: 'Saltar para seção da música',
+    description: 'Vai direto para Verso, Refrão ou Ponte da música aberta',
+  },
+  {
+    key: 'blackout',
+    keys: ['B'],
+    label: 'Tela Preta (Blackout)',
+    description: 'Escurece imediatamente o telão sem fechar a janela do projetor',
+  },
+  {
+    key: 'clearText',
+    keys: ['C'],
+    label: 'Limpar Texto',
+    description: 'Esconde somente as letras/versículos mantendo o fundo animado',
+  },
+  {
+    key: 'logoMode',
+    keys: ['L'],
+    label: 'Tela de Logo / Espera',
+    description: 'Alterna a tela de espera com a logomarca da igreja',
+  },
+  {
+    key: 'pixOverlay',
+    keys: ['P'],
+    label: 'Projetar Ofertas / PIX',
+    description: 'Envia a tela de dízimos e ofertas ao ar com uma tecla',
+  },
+  {
+    key: 'shortcutsHelp',
+    keys: ['?'],
+    label: 'Abrir guia de atalhos',
+    description: 'Mostra a janela de referência rápida com as teclas ativas',
+  },
+  {
+    key: 'escapeClose',
+    keys: ['Esc'],
+    label: 'Fechar janelas e prévia expandida',
+    description: 'Fecha modais ou sai do modo tela cheia local',
+  },
+];
+
+function GroupQuickActions({
+  enabled,
+  total,
+  onEnableAll,
+  onDisableAll,
+}: {
+  enabled: number;
+  total: number;
+  onEnableAll: () => void;
+  onDisableAll: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      <button
+        type="button"
+        onClick={onEnableAll}
+        disabled={enabled === total}
+        className="text-[11px] font-medium text-blue-600 hover:underline disabled:cursor-not-allowed disabled:opacity-40 dark:text-blue-400"
+      >
+        Todos
+      </button>
+      <span className="text-studio-subtle" aria-hidden="true">
+        ·
+      </span>
+      <button
+        type="button"
+        onClick={onDisableAll}
+        disabled={enabled === 0}
+        className="text-[11px] font-medium text-studio-muted hover:text-studio-text hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Nenhum
+      </button>
+      <span className="ml-1 font-mono text-xs text-studio-muted tabular-nums">
+        {enabled}/{total}
+      </span>
+    </div>
+  );
+}
+
 export function BasicModeSettingsPanel({
   config,
   isBasicMode,
   onChange,
   onSwitchToBasicMode,
+  onSwitchToAdvancedMode,
 }: BasicModeSettingsPanelProps) {
   const activePresetId = detectBasicModePresetId(config);
   const counts = countBasicModeEnabled(config);
@@ -174,6 +317,18 @@ export function BasicModeSettingsPanel({
     });
   };
 
+  const setGroupAll = <G extends keyof BasicModeConfig>(group: G, value: boolean) => {
+    const current = config[group];
+    const nextGroup = { ...current };
+    for (const k of Object.keys(current) as Array<keyof BasicModeConfig[G]>) {
+      nextGroup[k] = value as BasicModeConfig[G][typeof k];
+    }
+    onChange({
+      ...config,
+      [group]: nextGroup,
+    });
+  };
+
   const activePresetLabel =
     activePresetId === 'custom'
       ? 'Personalizado'
@@ -186,7 +341,7 @@ export function BasicModeSettingsPanel({
         <div>
           <h1 className="text-lg font-semibold text-studio-text">Personalizar Modo Básico</h1>
           <p className="mt-1 text-xs text-studio-muted">
-            Escolha exatamente quais abas, botões e ferramentas ficam visíveis para operadores no Modo Básico. Fica salvo neste PC e acompanha o backup completo.
+            Escolha exatamente quais abas, botões, ferramentas e atalhos de teclado ficam liberados para operadores no Modo Básico. Fica salvo neste PC e acompanha o backup completo.
           </p>
         </div>
 
@@ -201,29 +356,33 @@ export function BasicModeSettingsPanel({
         </button>
       </div>
 
-      {/* Mode context & live summary line (unboxed metadata with tabular figures) */}
+      {/* Mode context & live summary line */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-studio-border bg-studio-surface px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-studio-muted">
           <span className="font-semibold text-studio-text">{activePresetLabel}</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
-            {counts.tabs.enabled} de {counts.tabs.total} abas
+            {counts.tabs.enabled}/{counts.tabs.total} abas
           </span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
-            {counts.chrome.enabled} de {counts.chrome.total} botões
+            {counts.chrome.enabled}/{counts.chrome.total} botões
           </span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
-            {counts.editing.enabled} de {counts.editing.total} edição
+            {counts.editing.enabled}/{counts.editing.total} edição
           </span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
-            {counts.director.enabled} de {counts.director.total} monitor
+            {counts.director.enabled}/{counts.director.total} monitor
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums">
+            {counts.shortcuts.enabled}/{counts.shortcuts.total} atalhos
           </span>
         </div>
 
-        {!isBasicMode && (
+        {!isBasicMode ? (
           <button
             type="button"
             onClick={onSwitchToBasicMode}
@@ -231,6 +390,16 @@ export function BasicModeSettingsPanel({
           >
             Testar no Modo Básico
           </button>
+        ) : (
+          onSwitchToAdvancedMode && (
+            <button
+              type="button"
+              onClick={onSwitchToAdvancedMode}
+              className="h-7 shrink-0 rounded-md border border-studio-border bg-studio-elevated px-2.5 text-xs font-medium text-studio-text transition-colors hover:bg-studio-hover whitespace-nowrap"
+            >
+              Voltar ao Modo Avançado
+            </button>
+          )
         )}
       </div>
 
@@ -284,16 +453,19 @@ export function BasicModeSettingsPanel({
 
       {/* Group 1: Sidebar Tabs */}
       <section className="border-t border-studio-border-subtle pt-5 space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-studio-text">Abas do menu lateral</h2>
             <p className="mt-0.5 text-xs text-studio-muted">
               A aba Configurações permanece sempre visível para garantir acesso a estes ajustes.
             </p>
           </div>
-          <span className="shrink-0 font-mono text-xs text-studio-muted tabular-nums">
-            {counts.tabs.enabled}/{counts.tabs.total}
-          </span>
+          <GroupQuickActions
+            enabled={counts.tabs.enabled}
+            total={counts.tabs.total}
+            onEnableAll={() => setGroupAll('tabs', true)}
+            onDisableAll={() => setGroupAll('tabs', false)}
+          />
         </div>
 
         {noCoreTabsEnabled && (
@@ -337,18 +509,21 @@ export function BasicModeSettingsPanel({
 
       {/* Group 2: Chrome Buttons */}
       <section className="border-t border-studio-border-subtle pt-5 space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-studio-text">
               Botões das barras (lateral e topo)
             </h2>
             <p className="mt-0.5 text-xs text-studio-muted">
-              O botão principal de projetar o telão (F5) permanece sempre visível.
+              O botão principal de projetar o telão permanece sempre visível.
             </p>
           </div>
-          <span className="shrink-0 font-mono text-xs text-studio-muted tabular-nums">
-            {counts.chrome.enabled}/{counts.chrome.total}
-          </span>
+          <GroupQuickActions
+            enabled={counts.chrome.enabled}
+            total={counts.chrome.total}
+            onEnableAll={() => setGroupAll('chrome', true)}
+            onDisableAll={() => setGroupAll('chrome', false)}
+          />
         </div>
 
         <div className="divide-y divide-studio-border-subtle rounded-xl border border-studio-border bg-studio-surface">
@@ -372,18 +547,73 @@ export function BasicModeSettingsPanel({
         </div>
       </section>
 
-      {/* Group 3: Editing & Workspace Extras */}
+      {/* Group 3: Keyboard Shortcuts */}
       <section className="border-t border-studio-border-subtle pt-5 space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-studio-text">Atalhos de teclado</h2>
+            <p className="mt-0.5 text-xs text-studio-muted">
+              Escolha quais teclas respondem no Modo Básico para evitar acionamentos acidentais durante o culto.
+            </p>
+          </div>
+          <GroupQuickActions
+            enabled={counts.shortcuts.enabled}
+            total={counts.shortcuts.total}
+            onEnableAll={() => setGroupAll('shortcuts', true)}
+            onDisableAll={() => setGroupAll('shortcuts', false)}
+          />
+        </div>
+
+        <div className="divide-y divide-studio-border-subtle rounded-xl border border-studio-border bg-studio-surface">
+          {SHORTCUT_OPTIONS.map((opt) => (
+            <label
+              key={opt.key}
+              className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-studio-hover"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-studio-text">{opt.label}</span>
+                  {opt.keys && (
+                    <span className="flex flex-wrap items-center gap-1">
+                      {opt.keys.map((k) => (
+                        <kbd
+                          key={k}
+                          className="rounded border border-studio-border bg-studio-bg px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-700 dark:text-blue-300"
+                        >
+                          {k}
+                        </kbd>
+                      ))}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 text-[11px] text-studio-muted">{opt.description}</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={config.shortcuts[opt.key]}
+                onChange={() => toggleFlag('shortcuts', opt.key)}
+                className="h-4 w-4 shrink-0 cursor-pointer rounded accent-blue-600"
+              />
+            </label>
+          ))}
+        </div>
+      </section>
+
+      {/* Group 4: Editing & Workspace Extras */}
+      <section className="border-t border-studio-border-subtle pt-5 space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-studio-text">Opções em Músicas e Bíblia</h2>
             <p className="mt-0.5 text-xs text-studio-muted">
               Libere ou proteja ferramentas de edição de slides, cifras, estilos e traduções.
             </p>
           </div>
-          <span className="shrink-0 font-mono text-xs text-studio-muted tabular-nums">
-            {counts.editing.enabled}/{counts.editing.total}
-          </span>
+          <GroupQuickActions
+            enabled={counts.editing.enabled}
+            total={counts.editing.total}
+            onEnableAll={() => setGroupAll('editing', true)}
+            onDisableAll={() => setGroupAll('editing', false)}
+          />
         </div>
 
         <div className="divide-y divide-studio-border-subtle rounded-xl border border-studio-border bg-studio-surface">
@@ -407,20 +637,23 @@ export function BasicModeSettingsPanel({
         </div>
       </section>
 
-      {/* Group 4: Live Director & DMX Automations */}
+      {/* Group 5: Live Director & DMX Automations */}
       <section className="border-t border-studio-border-subtle pt-5 space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-studio-text">
               Painel do Monitor e automações
             </h2>
             <p className="mt-0.5 text-xs text-studio-muted">
-              Define quais controles rápidos e atalhos aparecem na coluna direita ao vivo.
+              Define quais controles rápidos e automações aparecem na coluna direita ao vivo.
             </p>
           </div>
-          <span className="shrink-0 font-mono text-xs text-studio-muted tabular-nums">
-            {counts.director.enabled}/{counts.director.total}
-          </span>
+          <GroupQuickActions
+            enabled={counts.director.enabled}
+            total={counts.director.total}
+            onEnableAll={() => setGroupAll('director', true)}
+            onDisableAll={() => setGroupAll('director', false)}
+          />
         </div>
 
         <div className="divide-y divide-studio-border-subtle rounded-xl border border-studio-border bg-studio-surface">

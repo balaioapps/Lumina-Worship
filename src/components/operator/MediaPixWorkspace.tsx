@@ -22,6 +22,7 @@ import {
   Repeat,
   RotateCcw,
   Search,
+  Sparkles,
   Star,
   Trash2,
   Tv,
@@ -30,6 +31,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { StudioArtCanvas } from '../studio/StudioArtCanvas';
+import type { StudioArt, StudioLiveLoopState, StudioPlaylist } from '../../types/studio';
 import {
   INSTAGRAM_QR_THEMES,
   PIX_QR_THEMES,
@@ -94,6 +97,17 @@ interface MediaPixWorkspaceProps {
   onAddPixToService: () => void;
   onUpdateInstagramConfig: (patch: Partial<InstagramConfig>) => void;
   onProjectInstagram: () => void;
+  publishedStudioArts169?: StudioArt[];
+  publishedStudioLoops169?: StudioPlaylist[];
+  studioLoopState?: StudioLiveLoopState;
+  canOpenStudio?: boolean;
+  onProjectStudioArt?: (art: StudioArt) => void;
+  onAddStudioArtToService?: (art: StudioArt) => void;
+  onStartStudioLoop?: (playlist: StudioPlaylist) => void;
+  onAddStudioLoopToService?: (playlist: StudioPlaylist) => void;
+  onToggleStudioLoopPause?: () => void;
+  onStepStudioLoop?: (delta: -1 | 1) => void;
+  onEditInStudio?: (artId?: string) => void;
 }
 
 function SermonSlideThumb({
@@ -1201,11 +1215,22 @@ export function MediaPixWorkspace({
   onAddPixToService,
   onUpdateInstagramConfig,
   onProjectInstagram,
+  publishedStudioArts169 = [],
+  publishedStudioLoops169 = [],
+  studioLoopState,
+  canOpenStudio = false,
+  onProjectStudioArt,
+  onAddStudioArtToService,
+  onStartStudioLoop,
+  onAddStudioLoopToService,
+  onToggleStudioLoopPause,
+  onStepStudioLoop,
+  onEditInStudio,
 }: MediaPixWorkspaceProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const sermonImagesInputRef = useRef<HTMLInputElement | null>(null);
-  const [activeSubTab, setActiveSubTab] = useState<'media' | 'pix' | 'instagram'>('media');
+  const [activeSubTab, setActiveSubTab] = useState<'media' | 'pix' | 'instagram' | 'studio'>('media');
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [draggingDeck, setDraggingDeck] = useState(false);
@@ -1434,6 +1459,21 @@ export function MediaPixWorkspace({
                 </span>
               )}
               {isInstagramLive && <span className="h-2 w-2 rounded-full bg-emerald-300" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('studio')}
+              className={`flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
+                activeSubTab === 'studio'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-studio-muted hover:text-studio-text'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Estúdio ({publishedStudioArts169.length + publishedStudioLoops169.length})
+              {liveState.content.kind === 'studio-art' && !liveState.logoMode && !liveState.countdown.active && (
+                <span className="h-2 w-2 rounded-full bg-emerald-300" />
+              )}
             </button>
           </div>
         </div>
@@ -2452,6 +2492,212 @@ export function MediaPixWorkspace({
             previewLabel="INSTAGRAM"
           />
         </section>
+        )}
+
+        {activeSubTab === 'studio' && (
+          <section className="space-y-6 rounded-xl border border-studio-border bg-studio-surface p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-studio-text">
+                  Artes & Loops do Estúdio (16:9)
+                </h2>
+                <p className="mt-0.5 text-xs text-studio-muted">
+                  Apenas telas disponibilizadas no Estúdio aparecem aqui, prontas para projetar ao vivo (sem controles de edição).
+                </p>
+              </div>
+              {canOpenStudio && onEditInStudio && (
+                <button
+                  type="button"
+                  onClick={() => onEditInStudio()}
+                  className="rounded-lg border border-studio-border px-3 py-1.5 text-xs font-semibold text-studio-body hover:border-blue-500 hover:text-studio-text"
+                >
+                  Abrir Estúdio
+                </button>
+              )}
+            </div>
+
+            {studioLoopState?.active && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-500/40 bg-blue-600/10 px-4 py-3">
+                <div className="text-xs">
+                  <span className="font-semibold text-studio-text">
+                    Loop no ar: {studioLoopState.playlistName}
+                  </span>
+                  <span className="ml-2 font-mono text-studio-muted tabular-nums">
+                    {studioLoopState.currentIndex + 1}/{studioLoopState.totalItems} ·{' '}
+                    {studioLoopState.paused ? 'Pausado' : 'Automático'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onStepStudioLoop?.(-1)}
+                    className="rounded-md border border-studio-border bg-studio-surface p-1.5 text-studio-body hover:text-studio-text"
+                    title="Anterior"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleStudioLoopPause?.()}
+                    className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    {studioLoopState.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                    {studioLoopState.paused ? 'Retomar' : 'Pausar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onStepStudioLoop?.(1)}
+                    className="rounded-md border border-studio-border bg-studio-surface p-1.5 text-studio-body hover:text-studio-text"
+                    title="Próxima"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {publishedStudioLoops169.length > 0 && (
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-semibold text-studio-text">
+                  Sequências automáticas (Loops)
+                </h3>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {publishedStudioLoops169.map((pl) => {
+                    const isActive =
+                      studioLoopState?.active && studioLoopState.playlistId === pl.id;
+                    return (
+                      <div
+                        key={pl.id}
+                        className={`flex items-center justify-between gap-3 rounded-lg border p-3.5 ${
+                          isActive
+                            ? 'border-blue-500 bg-blue-600/10'
+                            : 'border-studio-border bg-studio-bg'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold text-studio-text">
+                            {pl.name}
+                          </div>
+                          <div className="mt-0.5 text-xs text-studio-muted tabular-nums">
+                            {pl.items.length} artes · {pl.repeat ? 'Loop contínuo' : 'Uma passada'}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onAddStudioLoopToService?.(pl)}
+                            className="rounded-md border border-studio-border p-2 text-studio-muted hover:text-studio-text"
+                            title="Adicionar loop à Programação do Culto"
+                          >
+                            <ListPlus className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onStartStudioLoop?.(pl)}
+                            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                            {isActive ? 'Reiniciar Loop' : 'Iniciar Loop'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-semibold text-studio-text">
+                Artes individuais disponibilizadas
+              </h3>
+              {publishedStudioArts169.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-studio-border p-8 text-center">
+                  <Sparkles className="mx-auto h-6 w-6 text-studio-muted" />
+                  <p className="mt-2 text-xs text-studio-muted">
+                    Nenhuma arte 16:9 foi disponibilizada ainda.
+                  </p>
+                  {canOpenStudio && onEditInStudio && (
+                    <button
+                      type="button"
+                      onClick={() => onEditInStudio()}
+                      className="mt-3 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white"
+                    >
+                      Criar no Estúdio
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {publishedStudioArts169.map((art) => {
+                    const isLive =
+                      liveState.content.kind === 'studio-art' &&
+                      liveState.content.artId === art.id &&
+                      !liveState.content.playlistId &&
+                      !liveState.logoMode &&
+                      !liveState.countdown.active;
+                    return (
+                      <div
+                        key={art.id}
+                        className={`overflow-hidden rounded-lg border bg-studio-bg transition-colors ${
+                          isLive ? 'border-blue-500 ring-1 ring-blue-500/40' : 'border-studio-border'
+                        }`}
+                      >
+                        <div className="relative aspect-video w-full overflow-hidden bg-black">
+                          <StudioArtCanvas
+                            art={art}
+                            pixConfig={pixConfig}
+                            instagramConfig={instagramConfig}
+                            churchLogoId={liveState.settings.churchLogoId}
+                            churchName={liveState.settings.churchName}
+                            isPreview
+                            disableAnimations
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 p-3">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold text-studio-text">
+                              {art.name}
+                            </div>
+                            <div className="text-[11px] text-studio-muted tabular-nums">
+                              16:9 · {art.defaultDurationSec}s
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {canOpenStudio && onEditInStudio && (
+                              <button
+                                type="button"
+                                onClick={() => onEditInStudio(art.id)}
+                                className="rounded-md border border-studio-border px-2 py-1 text-[10px] font-medium text-studio-muted hover:text-studio-text"
+                              >
+                                Editar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onAddStudioArtToService?.(art)}
+                              className="rounded-md border border-studio-border p-1.5 text-studio-muted hover:text-studio-text"
+                              title="Adicionar à Programação do Culto"
+                            >
+                              <ListPlus className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onProjectStudioArt?.(art)}
+                              className="flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-500"
+                            >
+                              <Tv className="h-3 w-3" />
+                              {isLive ? 'No ar' : 'Projetar'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
         )}
       </div>
     </div>

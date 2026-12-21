@@ -3,15 +3,19 @@ import {
   BookOpen,
   Camera,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Copy,
   Eraser,
   ExternalLink,
+  Eye,
   EyeOff,
   FileText,
   Globe,
   Image as ImageIcon,
+  Instagram,
   KeyRound,
   Layers,
   Lightbulb,
@@ -21,6 +25,8 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  Mic,
+  MicOff,
   Monitor,
   MonitorOff,
   Moon,
@@ -35,19 +41,29 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Shield,
   ShieldAlert,
   SkipForward,
+  Smartphone,
   Sparkles,
   Square,
   Sun,
   Users,
+  Video,
+  Volume2,
   Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
 import { useUiPreferences } from '../../hooks/useUiPreferences';
-import { startCameraBroadcaster } from '../../lib/liveCameraRtc';
-import type { RemoteCommand, RemoteSnapshot, ServiceItem } from '../../types/worship';
+import { formatLiveDuration } from '../../lib/instagramLiveCompositor';
+import { startCameraBroadcaster, startCameraViewer } from '../../lib/liveCameraRtc';
+import type {
+  InstagramLiveOverlays,
+  RemoteCommand,
+  RemoteSnapshot,
+  ServiceItem,
+} from '../../types/worship';
 import { RemoteBibleTab } from './RemoteBibleTab';
 import { RemoteDmxTab } from './RemoteDmxTab';
 import { RemoteEscalasTab } from './RemoteEscalasTab';
@@ -239,12 +255,33 @@ export function MobileRemoteScreen() {
   const [selectedCameraId, setSelectedCameraId] = useState<string>('');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
-  const [cameraProjectMode, setCameraProjectMode] = useState<'fullscreen' | 'background'>('fullscreen');
+  const [cameraIncludeAudio, setCameraIncludeAudio] = useState(true);
   const [cameraQualityPreset, setCameraQualityPreset] = useState<'smooth' | 'hd'>('smooth');
   const [remoteHttpsUrl, setRemoteHttpsUrl] = useState<string | null>(null);
   const [copiedHelper, setCopiedHelper] = useState<'flag' | 'origin' | null>(null);
+  const [showRemoteIgKey, setShowRemoteIgKey] = useState(false);
+  const [showRemoteRtmpPanel, setShowRemoteRtmpPanel] = useState(false);
+  const [remoteRtmpUrl, setRemoteRtmpUrl] = useState('rtmps://live-upload.instagram.com:443/rtmp/');
+  const [remoteStreamKey, setRemoteStreamKey] = useState('');
+  const [remoteIgKeySaved, setRemoteIgKeySaved] = useState(false);
+  const [confirmingRemoteStop, setConfirmingRemoteStop] = useState(false);
+  const [showLiveReturnPreview, setShowLiveReturnPreview] = useState(true);
+  const [igPreviewStream, setIgPreviewStream] = useState<MediaStream | null>(null);
+  const [igPreviewTransport, setIgPreviewTransport] = useState<'webrtc' | 'jpeg' | 'idle'>('idle');
+  const [igPreviewFallbackUrl, setIgPreviewFallbackUrl] = useState<string>('');
+  const remoteRtmpDirtyRef = useRef(false);
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
-  const cameraProjectingOnTelao = Boolean(snapshot?.liveCamera?.active);
+  const igPreviewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const igLiveSnap = snapshot?.instagramLive ?? null;
+  const igLiveIsLive = igLiveSnap?.status.state === 'live';
+  const igLiveIsStarting =
+    igLiveSnap?.status.state === 'starting' || igLiveSnap?.status.state === 'reconnecting';
+
+  useEffect(() => {
+    if (!remoteRtmpDirtyRef.current && igLiveSnap?.config.rtmpUrl) {
+      setRemoteRtmpUrl(igLiveSnap.config.rtmpUrl);
+    }
+  }, [igLiveSnap?.config.rtmpUrl]);
 
   const isInsecureLanContext =
     typeof window !== 'undefined' &&
@@ -313,13 +350,14 @@ export function MobileRemoteScreen() {
         keepalive: true,
       }).catch(() => {});
     }
-    if (snapshot?.liveCamera?.active && snapshot.liveCamera.source === 'remote') {
-      void sendCommand({ action: 'SET_LIVE_CAMERA', active: false });
-    }
-  }, [pin, sendCommand, snapshot?.liveCamera?.active, snapshot?.liveCamera?.source]);
+  }, [pin]);
 
   const startCamera = useCallback(
-    async (opts?: { facing?: 'environment' | 'user'; deviceId?: string }) => {
+    async (opts?: {
+      facing?: 'environment' | 'user';
+      deviceId?: string;
+      includeAudio?: boolean;
+    }) => {
       setCameraError(null);
       setCameraNotice(null);
 
@@ -335,7 +373,7 @@ export function MobileRemoteScreen() {
           window.location.hostname !== '127.0.0.1';
         setCameraError(
           isInsecure
-            ? 'O navegador exige conexão segura (HTTPS) para abrir a câmera no celular. Acesse pelo link HTTPS do aplicativo.'
+            ? 'O navegador exige conexão segura (HTTPS) para abrir a câmera e o microfone no celular. Acesse pelo link HTTPS do aplicativo.'
             : 'Este navegador não disponibilizou acesso à câmera (mediaDevices indisponível).'
         );
         return;
@@ -343,6 +381,7 @@ export function MobileRemoteScreen() {
 
       const targetFacing = opts?.facing ?? cameraFacing;
       const targetDeviceId = opts?.deviceId;
+      const wantAudio = opts?.includeAudio ?? cameraIncludeAudio;
 
       setCameraStarting(true);
       try {
@@ -365,23 +404,41 @@ export function MobileRemoteScreen() {
               frameRate: { ideal: 30, max: 60 },
             };
 
+        const audioConstraints: MediaTrackConstraints | boolean = wantAudio
+          ? { echoCancellation: true, noiseSuppression: true }
+          : false;
+
         let stream: MediaStream;
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             video: primaryVideoConstraints,
-            audio: false,
+            audio: audioConstraints,
           });
         } catch (primaryErr) {
-          const errName = primaryErr instanceof DOMException ? primaryErr.name : '';
-          if (
-            errName === 'OverconstrainedError' ||
-            errName === 'ConstraintNotSatisfiedError' ||
-            errName === 'NotFoundError' ||
-            errName === 'AbortError'
-          ) {
-            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          if (wantAudio) {
+            try {
+              // Retry without microphone if user denied mic or device lacks mic constraint
+              stream = await navigator.mediaDevices.getUserMedia({
+                video: primaryVideoConstraints,
+                audio: false,
+              });
+              setCameraNotice('Câmera ligada sem microfone (permissão de áudio indisponível).');
+            } catch {
+              stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+              setCameraNotice('Câmera ligada sem microfone.');
+            }
           } else {
-            throw primaryErr;
+            const errName = primaryErr instanceof DOMException ? primaryErr.name : '';
+            if (
+              errName === 'OverconstrainedError' ||
+              errName === 'ConstraintNotSatisfiedError' ||
+              errName === 'NotFoundError' ||
+              errName === 'AbortError'
+            ) {
+              stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            } else {
+              throw primaryErr;
+            }
           }
         }
 
@@ -431,7 +488,7 @@ export function MobileRemoteScreen() {
         setCameraStarting(false);
       }
     },
-    [cameraFacing, cameraStream]
+    [cameraFacing, cameraStream, cameraIncludeAudio]
   );
 
   // Bind stream to <video> AFTER it mounts when cameraActive flips to true
@@ -457,19 +514,21 @@ export function MobileRemoteScreen() {
     };
   }, [cameraStream]);
 
-  // Stream phone camera at 30-60 FPS over LAN WebRTC with an adaptive low-latency MJPEG fallback
+  // Stream phone camera smoothly over LAN WebRTC (H.264 30fps, zero dual-encoding stutter!)
   useEffect(() => {
     if (!cameraActive || !cameraStream || !pin) return;
     let cancelled = false;
-    let mjpegListeners = 1;
+    let mjpegListeners = 0;
     let rtcConnectedPeers = 0;
+    const startedAt = Date.now();
 
     const rtcHandle = startCameraBroadcaster({
       stream: cameraStream,
       source: 'remote',
       label: 'Celular (Wi-Fi)',
       pin,
-      maxBitrateBps: cameraQualityPreset === 'hd' ? 4_000_000 : 2_600_000,
+      maxBitrateBps: cameraQualityPreset === 'hd' ? 3_200_000 : 2_000_000,
+      maxFramerate: 30,
       onStatsChange: (stats) => {
         mjpegListeners = stats.mjpegListeners;
         rtcConnectedPeers = stats.rtcConnectedPeers;
@@ -479,9 +538,10 @@ export function MobileRemoteScreen() {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const frameUrl = `/api/camera/frame?source=remote&pin=${encodeURIComponent(pin)}&label=${encodeURIComponent('Celular (Wi-Fi)')}`;
-    const maxWidth = cameraQualityPreset === 'hd' ? 960 : 720;
-    const jpegQuality = cameraQualityPreset === 'hd' ? 0.76 : 0.66;
-    const targetFrameMs = 33; // ~30 FPS fallback target
+    // Keep MJPEG fallback lightweight so church Wi-Fi never saturates
+    const maxWidth = 540;
+    const jpegQuality = 0.58;
+    const targetFrameMs = 66; // ~15 FPS only if WebRTC fails
 
     const captureBlob = (): Promise<Blob | null> =>
       new Promise((resolve) => {
@@ -504,13 +564,16 @@ export function MobileRemoteScreen() {
     const pump = async () => {
       let sentInitialSnapshot = false;
       while (!cancelled) {
-        // When WebRTC is actively feeding all viewers and no MJPEG <img> is listening, skip JPEG encoding
-        if (sentInitialSnapshot && rtcConnectedPeers > 0 && mjpegListeners === 0) {
-          await new Promise((r) => window.setTimeout(r, 400));
+        // After 1 fast initial snapshot, yield completely to WebRTC for 2.2s so phone CPU stays free during handshake
+        const withinHandshake = Date.now() - startedAt < 2200;
+        if (sentInitialSnapshot && (rtcConnectedPeers > 0 || mjpegListeners === 0 || withinHandshake)) {
+          await new Promise((r) => window.setTimeout(r, rtcConnectedPeers > 0 ? 750 : 250));
           continue;
         }
 
         const started = performance.now();
+        const abortCtrl = new AbortController();
+        const timeoutId = window.setTimeout(() => abortCtrl.abort(), 1200);
         try {
           const blob = await captureBlob();
           if (cancelled) break;
@@ -519,6 +582,7 @@ export function MobileRemoteScreen() {
               method: 'POST',
               headers: { 'Content-Type': 'image/jpeg' },
               body: blob,
+              signal: abortCtrl.signal,
             });
             sentInitialSnapshot = true;
             if (resp.ok) {
@@ -529,7 +593,9 @@ export function MobileRemoteScreen() {
             }
           }
         } catch {
-          // Transient Wi-Fi blip — retry smoothly on next tick
+          // Transient Wi-Fi blip or timeout — retry cleanly
+        } finally {
+          window.clearTimeout(timeoutId);
         }
         const elapsed = performance.now() - started;
         const delay = Math.max(0, targetFrameMs - elapsed);
@@ -551,51 +617,102 @@ export function MobileRemoteScreen() {
     };
   }, [cameraActive, cameraStream, pin, cameraQualityPreset]);
 
+  // Subscribe to PC -> Phone 9:16 Live Return Preview over WebRTC (/api/ig-preview/rtc) when tab is open
+  useEffect(() => {
+    if (!isCameraTabOpen || !showLiveReturnPreview || !pin) {
+      setIgPreviewStream(null);
+      setIgPreviewTransport('idle');
+      setIgPreviewFallbackUrl('');
+      return;
+    }
+
+    let gotRtc = false;
+    let fallbackTimer: number | null = null;
+    let jpegInterval: number | null = null;
+
+    const viewer = startCameraViewer({
+      apiBase: '/api/ig-preview/rtc',
+      pin,
+      onStream: (incoming) => {
+        setIgPreviewStream(incoming);
+        if (incoming) {
+          gotRtc = true;
+          setIgPreviewTransport('webrtc');
+          setIgPreviewFallbackUrl('');
+        }
+      },
+      onTransportChange: (t) => {
+        if (t === 'webrtc') {
+          gotRtc = true;
+          setIgPreviewTransport('webrtc');
+          setIgPreviewFallbackUrl('');
+        } else if (!gotRtc) {
+          setIgPreviewTransport('jpeg');
+        }
+      },
+    });
+
+    fallbackTimer = window.setTimeout(() => {
+      if (!gotRtc) {
+        setIgPreviewTransport('jpeg');
+        const refresh = () => {
+          setIgPreviewFallbackUrl(`/api/ig-preview/latest.jpg?pin=${encodeURIComponent(pin)}&t=${Date.now()}`);
+        };
+        refresh();
+        jpegInterval = window.setInterval(refresh, 750);
+      }
+    }, 2000);
+
+    return () => {
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+      if (jpegInterval !== null) window.clearInterval(jpegInterval);
+      viewer.stop();
+    };
+  }, [isCameraTabOpen, showLiveReturnPreview, pin]);
+
+  useEffect(() => {
+    const el = igPreviewVideoRef.current;
+    if (!el) return;
+    if (igPreviewStream) {
+      el.srcObject = igPreviewStream;
+      void el.play().catch(() => {});
+    } else {
+      el.srcObject = null;
+    }
+  }, [igPreviewStream]);
+
   const handleFlipCamera = () => {
     const nextFacing = cameraFacing === 'environment' ? 'user' : 'environment';
     void startCamera({ facing: nextFacing });
-    if (cameraProjectingOnTelao) {
-      void sendCommand({
-        action: 'SET_LIVE_CAMERA',
-        active: true,
-        mode: snapshot?.liveCamera?.mode ?? cameraProjectMode,
-        source: 'remote',
-        mirror: nextFacing === 'user',
-      });
+  };
+
+  const handleToggleCameraIncludeAudio = () => {
+    const next = !cameraIncludeAudio;
+    setCameraIncludeAudio(next);
+    if (cameraActive && cameraStream) {
+      const audioTracks = cameraStream.getAudioTracks();
+      if (audioTracks.length > 0) {
+        audioTracks.forEach((t) => {
+          t.enabled = next;
+        });
+      } else if (next) {
+        void startCamera({ includeAudio: true });
+      }
     }
   };
 
-  const handleToggleProjectCamera = () => {
-    if (cameraProjectingOnTelao) {
-      void sendCommand({ action: 'SET_LIVE_CAMERA', active: false });
-      setCameraNotice('Câmera retirada do telão.');
-    } else {
-      void sendCommand({
-        action: 'SET_LIVE_CAMERA',
-        active: true,
-        mode: cameraProjectMode,
-        source: 'remote',
-        mirror: cameraFacing === 'user',
-      });
-      setCameraNotice(
-        cameraProjectMode === 'background'
-          ? 'Câmera projetada como fundo ao vivo com letras por cima!'
-          : 'Câmera projetada em tela cheia no telão!'
-      );
-    }
-  };
-
-  const handleChangeCameraProjectMode = (mode: 'fullscreen' | 'background') => {
-    setCameraProjectMode(mode);
-    if (cameraProjectingOnTelao) {
-      void sendCommand({
-        action: 'SET_LIVE_CAMERA',
-        active: true,
-        mode,
-        source: 'remote',
-        mirror: cameraFacing === 'user',
-      });
-    }
+  const handleSaveRemoteIgKey = () => {
+    const trimmedUrl = remoteRtmpUrl.trim();
+    const trimmedKey = remoteStreamKey.trim();
+    const patch: { rtmpUrl?: string; streamKey?: string } = {};
+    if (trimmedUrl) patch.rtmpUrl = trimmedUrl;
+    if (trimmedKey) patch.streamKey = trimmedKey;
+    if (Object.keys(patch).length === 0) return;
+    void sendCommand({ action: 'IG_LIVE_UPDATE_CONFIG', patch });
+    remoteRtmpDirtyRef.current = false;
+    setRemoteStreamKey('');
+    setRemoteIgKeySaved(true);
+    window.setTimeout(() => setRemoteIgKeySaved(false), 2500);
   };
 
   // PIN entry gate when opened manually without QR Code PIN
@@ -759,17 +876,17 @@ export function MobileRemoteScreen() {
           </div>
         )}
 
-        {/* Active Camera / Lower-Third / Countdown quick dismiss strip */}
-        {(snapshot?.liveCamera?.active || snapshot?.lowerThird.active || snapshot?.countdown.active) && (
+        {/* Active Live Instagram / Lower-Third / Countdown quick dismiss strip */}
+        {(igLiveIsLive || snapshot?.lowerThird.active || snapshot?.countdown.active) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-studio-border-subtle pt-2.5">
-            {snapshot.liveCamera?.active && (
+            {igLiveIsLive && (
               <button
                 type="button"
-                onClick={() => void sendCommand({ action: 'SET_LIVE_CAMERA', active: false })}
+                onClick={() => handleSelectModule('camera')}
                 className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-600 px-3 text-xs font-semibold text-white shadow-sm active:scale-[0.98]"
               >
-                <MonitorOff className="h-3.5 w-3.5" />
-                Tirar Câmera do Telão
+                <Instagram className="h-3.5 w-3.5" />
+                Live IG NO AR · Abrir
               </button>
             )}
             {snapshot.lowerThird.active && (
@@ -1336,13 +1453,35 @@ export function MobileRemoteScreen() {
   );
 
   const cameraTabContent = (
-    <div className="flex h-full flex-col overflow-y-auto bg-studio-bg p-4 text-studio-text">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-bold text-studio-text">Câmera ao Vivo para o Telão</h2>
-          <p className="text-xs text-studio-muted">
-            Ligue a câmera do celular e toque em Projetar no Telão para transmitir ao vivo via Wi-Fi.
-          </p>
+    <div className="flex h-full flex-col gap-3 overflow-y-auto bg-studio-bg p-4 text-studio-text">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+              igLiveIsLive ? 'bg-rose-500/20 text-rose-500' : 'bg-pink-500/15 text-pink-500'
+            }`}
+          >
+            <Instagram className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-studio-text">Live Instagram (9:16)</h2>
+              {igLiveIsLive && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                  NO AR · {formatLiveDuration(igLiveSnap?.status.elapsedSeconds ?? 0)}
+                </span>
+              )}
+              {igLiveSnap?.status.state === 'reconnecting' && (
+                <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                  Reconectando...
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-studio-muted">
+              Câmera e microfone do celular vão direto para a Live (nunca para o telão).
+            </p>
+          </div>
         </div>
         {cameraActive && cameraDevices.length > 1 && (
           <select
@@ -1483,86 +1622,214 @@ export function MobileRemoteScreen() {
         </div>
       )}
 
-      {/* Projection Mode Selector & Direct Telão Action when camera is active */}
-      {cameraActive && (
-        <div className="mb-3 space-y-2 rounded-2xl border border-studio-border bg-studio-surface p-3">
+      {/* Primary Start/Stop Broadcast CTA with in-app stop confirmation */}
+      {confirmingRemoteStop ? (
+        <div className="space-y-2 rounded-xl border border-rose-500/50 bg-rose-500/15 p-3">
+          <p className="text-center text-xs font-semibold text-rose-900 dark:text-rose-200">
+            Tem certeza que deseja encerrar a Live no Instagram agora?
+          </p>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => handleChangeCameraProjectMode('fullscreen')}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
-                (cameraProjectingOnTelao ? snapshot?.liveCamera?.mode : cameraProjectMode) === 'fullscreen'
-                  ? 'border-blue-500/70 bg-blue-600/20 text-blue-800 dark:text-blue-200'
-                  : 'border-studio-border bg-studio-panel text-studio-muted hover:text-studio-text'
-              }`}
+              onClick={() => setConfirmingRemoteStop(false)}
+              className="flex min-h-[42px] items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-xs font-semibold text-studio-text"
             >
-              <Monitor className="h-3.5 w-3.5" />
-              Tela Cheia
+              Cancelar
             </button>
             <button
               type="button"
-              onClick={() => handleChangeCameraProjectMode('background')}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
-                (cameraProjectingOnTelao ? snapshot?.liveCamera?.mode : cameraProjectMode) === 'background'
-                  ? 'border-blue-500/70 bg-blue-600/20 text-blue-800 dark:text-blue-200'
-                  : 'border-studio-border bg-studio-panel text-studio-muted hover:text-studio-text'
-              }`}
+              onClick={() => {
+                setConfirmingRemoteStop(false);
+                void sendCommand({ action: 'IG_LIVE_STOP' });
+              }}
+              className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-rose-600 text-xs font-bold text-white"
             >
-              <Layers className="h-3.5 w-3.5" />
-              Fundo c/ Letras
+              <Square className="h-3.5 w-3.5 fill-current" />
+              Confirmar Encerrar
             </button>
           </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={
+            !igLiveIsLive &&
+            !igLiveIsStarting &&
+            (!igLiveSnap?.config.hasStreamKey || !igLiveSnap?.status.ffmpegAvailable)
+          }
+          onClick={() => {
+            if (igLiveIsLive) {
+              setConfirmingRemoteStop(true);
+            } else {
+              void sendCommand({ action: igLiveIsStarting ? 'IG_LIVE_STOP' : 'IG_LIVE_START' });
+            }
+          }}
+          className={`flex min-h-[46px] w-full shrink-0 items-center justify-center gap-2 rounded-xl text-sm font-bold text-white shadow-md transition-colors disabled:opacity-45 ${
+            igLiveIsLive || igLiveIsStarting
+              ? 'bg-rose-600 hover:bg-rose-500'
+              : 'bg-pink-600 hover:bg-pink-500'
+          }`}
+        >
+          {igLiveIsLive || igLiveIsStarting ? (
+            <>
+              <Square className="h-4 w-4 fill-current" />
+              {igLiveIsLive ? 'Encerrar Live no Instagram' : 'Parar Conexão'}
+            </>
+          ) : (
+            <>
+              <Radio className="h-4 w-4" />
+              Iniciar Live no Instagram
+            </>
+          )}
+        </button>
+      )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setCameraQualityPreset('smooth')}
-              className={`flex h-8 items-center justify-center gap-1 rounded-lg border text-[11px] font-semibold transition-colors ${
-                cameraQualityPreset === 'smooth'
-                  ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
-                  : 'border-studio-border bg-studio-panel text-studio-muted hover:text-studio-text'
-              }`}
-            >
-              Fluidez (30+ FPS)
-            </button>
-            <button
-              type="button"
-              onClick={() => setCameraQualityPreset('hd')}
-              className={`flex h-8 items-center justify-center gap-1 rounded-lg border text-[11px] font-semibold transition-colors ${
-                cameraQualityPreset === 'hd'
-                  ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
-                  : 'border-studio-border bg-studio-panel text-studio-muted hover:text-studio-text'
-              }`}
-            >
-              Alta Nitidez (HD)
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleToggleProjectCamera}
-            className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white shadow-lg transition-colors ${
-              cameraProjectingOnTelao
-                ? 'bg-rose-600 hover:bg-rose-500'
-                : 'bg-emerald-600 hover:bg-emerald-500'
-            }`}
-          >
-            {cameraProjectingOnTelao ? (
-              <>
-                <MonitorOff className="h-4 w-4" />
-                Tirar Câmera do Telão
-              </>
-            ) : (
-              <>
-                <Monitor className="h-4 w-4" />
-                Projetar no Telão Agora
-              </>
-            )}
-          </button>
+      {igLiveIsLive && (igLiveSnap?.config.audioMuted || igLiveSnap?.audioSilenceWarning) && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-200">
+          <MicOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span>
+            {igLiveSnap?.config.audioMuted
+              ? 'Atenção: o áudio da Live está MUDO.'
+              : 'Atenção: sem sinal de áudio há mais de 6s. Verifique o microfone/mesa.'}
+          </span>
         </div>
       )}
 
-      <div className="relative flex min-h-[240px] flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl border border-studio-border bg-studio-panel">
+      {igLiveSnap?.status.error && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200">
+          {igLiveSnap.status.error}
+        </div>
+      )}
+
+      {/* Compact Readiness Diagnostics Row */}
+      {igLiveSnap && (
+        <div className="grid grid-cols-4 gap-1.5">
+          {[
+            {
+              label: 'PC .exe',
+              ok: igLiveSnap.status.ffmpegAvailable,
+              val: igLiveSnap.status.ffmpegAvailable ? 'OK' : 'Offline',
+            },
+            {
+              label: 'Vídeo',
+              ok:
+                igLiveSnap.config.videoSource === 'remote'
+                  ? igLiveSnap.phoneReady
+                  : true,
+              val:
+                igLiveSnap.config.videoSource === 'remote'
+                  ? igLiveSnap.phoneReady
+                    ? igLiveSnap.phoneTransport === 'webrtc'
+                      ? 'Fluido'
+                      : 'Reserva'
+                    : 'Off'
+                  : 'PC',
+            },
+            {
+              label: 'Áudio',
+              ok:
+                !igLiveSnap.config.audioMuted &&
+                Boolean(
+                  igLiveSnap.hasAudioSignal ||
+                    (igLiveSnap.config.audioSource === 'remote' && igLiveSnap.phoneHasAudio)
+                ),
+              val: igLiveSnap.config.audioMuted
+                ? 'Mudo'
+                : igLiveSnap.hasAudioSignal
+                  ? 'OK'
+                  : 'Sem sinal',
+            },
+            {
+              label: 'Chave',
+              ok: igLiveSnap.config.hasStreamKey,
+              val: igLiveSnap.config.hasStreamKey ? 'OK' : 'Falta',
+            },
+          ].map((chip) => (
+            <div
+              key={chip.label}
+              className={`rounded-lg border px-2 py-1.5 text-center ${
+                chip.ok
+                  ? 'border-emerald-500/35 bg-emerald-500/10'
+                  : 'border-studio-border bg-studio-surface'
+              }`}
+            >
+              <div className="text-[9px] font-bold uppercase tracking-wider text-studio-muted">
+                {chip.label}
+              </div>
+              <div
+                className={`truncate text-[10px] font-semibold ${
+                  chip.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {chip.val}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* PC -> Phone 9:16 Live Return Preview Monitor (ultra-fluid WebRTC) */}
+      <div className="rounded-2xl border border-studio-border bg-studio-surface p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-studio-text">
+              Retorno da Live (9:16)
+            </span>
+            {showLiveReturnPreview && igPreviewTransport === 'webrtc' && (
+              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                Fluido
+              </span>
+            )}
+            {showLiveReturnPreview && igPreviewTransport === 'jpeg' && (
+              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                Reserva
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowLiveReturnPreview((v) => !v)}
+            className="flex h-7 items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-[11px] font-semibold text-studio-body"
+          >
+            {showLiveReturnPreview ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+            {showLiveReturnPreview ? 'Ocultar' : 'Mostrar'}
+          </button>
+        </div>
+
+        {showLiveReturnPreview && (
+          <div className="relative mx-auto mt-2.5 aspect-[9/16] w-full max-w-[200px] overflow-hidden rounded-xl border border-studio-border bg-black shadow-lg">
+            {igPreviewStream ? (
+              <video
+                ref={igPreviewVideoRef}
+                autoPlay
+                playsInline
+                muted
+                className="h-full w-full object-contain"
+              />
+            ) : igPreviewFallbackUrl ? (
+              <img
+                src={igPreviewFallbackUrl}
+                alt="Retorno da Live"
+                className="h-full w-full object-contain"
+              />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center px-3 text-center text-[11px] text-white/60">
+                <Loader2 className="mb-2 h-5 w-5 animate-spin text-pink-400" />
+                Conectando prévia vertical do PC...
+              </div>
+            )}
+            {igLiveIsLive && (
+              <div className="absolute left-2 top-2 flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold text-white shadow">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                AO VIVO
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Phone Camera Preview & Local Mic Sender */}
+      <div className="relative flex min-h-[220px] shrink-0 flex-col items-center justify-center overflow-hidden rounded-2xl border border-studio-border bg-studio-panel">
         {cameraActive ? (
           <>
             <video
@@ -1570,54 +1837,373 @@ export function MobileRemoteScreen() {
               autoPlay
               playsInline
               muted
-              className="h-full w-full object-cover"
+              className="h-[240px] w-full object-cover"
             />
-            <div
-              className={`absolute top-3 left-3 flex items-center gap-2 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md ${
-                cameraProjectingOnTelao ? 'bg-red-600/95' : 'bg-emerald-600/90'
-              }`}
-            >
+            <div className="absolute left-3 top-3 flex items-center gap-2 rounded-lg bg-emerald-600/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md">
               <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-              {cameraProjectingOnTelao ? 'NO AR NO TELÃO' : 'PRONTA P/ TELÃO'} ·{' '}
-              {cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}
+              ENVIANDO P/ PC · {cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}
             </div>
-            <div className="absolute bottom-4 flex flex-wrap items-center justify-center gap-2 px-3">
+            <div className="absolute bottom-3 flex flex-wrap items-center justify-center gap-2 px-3">
               <button
                 type="button"
                 disabled={cameraStarting}
                 onClick={handleFlipCamera}
-                className="flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/65 px-3.5 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/80 disabled:opacity-60"
+                className="flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/65 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/80 disabled:opacity-60"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                Alternar Câmera
+                Alternar
               </button>
               <button
                 type="button"
                 onClick={stopCamera}
-                className="rounded-xl bg-red-600/95 px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-red-500"
+                className="rounded-xl bg-red-600/95 px-3.5 py-2 text-xs font-semibold text-white shadow-lg hover:bg-red-500"
               >
-                Desligar Câmera
+                Desligar
               </button>
             </div>
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center p-6 text-center">
-            <Camera className="mb-3 h-12 w-12 text-studio-subtle" />
-            <h3 className="text-sm font-semibold text-studio-text">Câmera Desativada</h3>
+          <div className="flex flex-col items-center justify-center p-5 text-center">
+            <Camera className="mb-2.5 h-10 w-10 text-studio-subtle" />
+            <h3 className="text-sm font-semibold text-studio-text">Câmera do Celular Desativada</h3>
             <p className="mt-1 max-w-xs text-xs text-studio-muted">
-              Toque abaixo para ligar a câmera do celular e transmitir ao vivo para o telão.
+              Ligue para enviar imagem e microfone ao computador via Wi-Fi para a Live.
             </p>
             <button
               type="button"
               disabled={cameraStarting}
               onClick={() => void startCamera()}
-              className="mt-5 flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-blue-500 disabled:opacity-60"
+              className="mt-4 flex items-center gap-2 rounded-xl bg-pink-600 px-5 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-pink-500 disabled:opacity-60"
             >
               {cameraStarting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {cameraStarting ? 'Conectando câmera...' : 'Ligar Câmera ao Vivo'}
+              {cameraStarting ? 'Conectando...' : 'Ligar Câmera e Microfone'}
             </button>
           </div>
         )}
+      </div>
+
+      {/* Phone Mic + Quality Controls */}
+      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-studio-border bg-studio-surface p-3">
+        <button
+          type="button"
+          onClick={handleToggleCameraIncludeAudio}
+          className={`flex min-h-[40px] items-center justify-between rounded-xl border px-3 text-xs font-semibold transition-colors ${
+            cameraIncludeAudio
+              ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+              : 'border-studio-border bg-studio-bg text-studio-muted'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {cameraIncludeAudio ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+            Incluir áudio do celular (microfone)
+          </span>
+          <span className="text-[10px] font-bold uppercase">
+            {cameraIncludeAudio ? 'Ligado' : 'Desligado'}
+          </span>
+        </button>
+
+        {cameraActive && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setCameraQualityPreset('smooth')}
+              className={`flex h-8 items-center justify-center rounded-lg border text-[11px] font-semibold transition-colors ${
+                cameraQualityPreset === 'smooth'
+                  ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-studio-border bg-studio-panel text-studio-muted'
+              }`}
+            >
+              Fluidez (30+ FPS)
+            </button>
+            <button
+              type="button"
+              onClick={() => setCameraQualityPreset('hd')}
+              className={`flex h-8 items-center justify-center rounded-lg border text-[11px] font-semibold transition-colors ${
+                cameraQualityPreset === 'hd'
+                  ? 'border-emerald-500/70 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-studio-border bg-studio-panel text-studio-muted'
+              }`}
+            >
+              Alta Nitidez (HD)
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Synced Live Configuration on Windows .exe */}
+      <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-3.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-studio-muted">
+            Configuração da Live (PC .exe)
+          </h3>
+          {igLiveSnap && (
+            <span className="text-[10px] text-studio-muted">
+              {igLiveSnap.config.hasStreamKey
+                ? `Chave ••••${igLiveSnap.config.streamKeyLast4}`
+                : 'Sem chave salva'}
+            </span>
+          )}
+        </div>
+
+        {/* Video source */}
+        <div className="space-y-1.5">
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-studio-text">
+            <Video className="h-3.5 w-3.5 text-pink-500" /> Origem do Vídeo
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                void sendCommand({
+                  action: 'IG_LIVE_UPDATE_CONFIG',
+                  patch: { videoSource: 'local' },
+                })
+              }
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold ${
+                igLiveSnap?.config.videoSource === 'local'
+                  ? 'border-pink-500 bg-pink-500/15 text-pink-700 dark:text-pink-300'
+                  : 'border-studio-border bg-studio-bg text-studio-muted'
+              }`}
+            >
+              <Video className="h-3.5 w-3.5" /> Notebook/PC
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void sendCommand({
+                  action: 'IG_LIVE_UPDATE_CONFIG',
+                  patch: { videoSource: 'remote' },
+                })
+              }
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold ${
+                igLiveSnap?.config.videoSource === 'remote'
+                  ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-studio-border bg-studio-bg text-studio-muted'
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" /> Celular Wi-Fi
+            </button>
+          </div>
+        </div>
+
+        {/* Audio source + mute + gain + delay */}
+        <div className="space-y-2 border-t border-studio-border-subtle pt-3">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-studio-text">
+              <Mic className="h-3.5 w-3.5 text-pink-500" /> Origem do Áudio
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                void sendCommand({
+                  action: 'IG_LIVE_UPDATE_CONFIG',
+                  patch: { audioMuted: !igLiveSnap?.config.audioMuted },
+                })
+              }
+              className={`flex h-6 items-center gap-1 rounded-md px-2 text-[10px] font-bold ${
+                igLiveSnap?.config.audioMuted
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
+              {igLiveSnap?.config.audioMuted ? (
+                <>
+                  <MicOff className="h-3 w-3" /> Mudo
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3 w-3" /> Ativo
+                </>
+              )}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                void sendCommand({
+                  action: 'IG_LIVE_UPDATE_CONFIG',
+                  patch: { audioSource: 'local' },
+                })
+              }
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold ${
+                igLiveSnap?.config.audioSource === 'local'
+                  ? 'border-pink-500 bg-pink-500/15 text-pink-700 dark:text-pink-300'
+                  : 'border-studio-border bg-studio-bg text-studio-muted'
+              }`}
+            >
+              <Mic className="h-3.5 w-3.5" /> Mesa / PC
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void sendCommand({
+                  action: 'IG_LIVE_UPDATE_CONFIG',
+                  patch: { audioSource: 'remote' },
+                })
+              }
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold ${
+                igLiveSnap?.config.audioSource === 'remote'
+                  ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-studio-border bg-studio-bg text-studio-muted'
+              }`}
+            >
+              <Wifi className="h-3.5 w-3.5" /> Celular Wi-Fi
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-[11px]">
+            <label className="space-y-1">
+              <div className="flex justify-between text-studio-muted">
+                <span>Volume</span>
+                <span className="font-mono">
+                  {Math.round((igLiveSnap?.config.audioGain ?? 1) * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={0.05}
+                value={igLiveSnap?.config.audioGain ?? 1}
+                onChange={(e) =>
+                  void sendCommand({
+                    action: 'IG_LIVE_UPDATE_CONFIG',
+                    patch: { audioGain: Number(e.target.value) },
+                  })
+                }
+                className="w-full accent-pink-500"
+              />
+            </label>
+            <label className="space-y-1">
+              <div className="flex justify-between text-studio-muted">
+                <span>Atraso (ms)</span>
+                <span className="font-mono">{igLiveSnap?.config.audioDelayMs ?? 0}ms</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1000}
+                step={20}
+                value={igLiveSnap?.config.audioDelayMs ?? 0}
+                onChange={(e) =>
+                  void sendCommand({
+                    action: 'IG_LIVE_UPDATE_CONFIG',
+                    patch: { audioDelayMs: Number(e.target.value) },
+                  })
+                }
+                className="w-full accent-pink-500"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Overlays toggles */}
+        <div className="space-y-2 border-t border-studio-border-subtle pt-3">
+          <span className="text-xs font-semibold text-studio-text">
+            Textos sobrepostos na Live
+          </span>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { key: 'bible', label: 'Versículos', icon: BookOpen },
+                { key: 'song', label: 'Letras', icon: Music },
+                { key: 'outline', label: 'Esboço', icon: Layers },
+                { key: 'lowerThird', label: 'Avisos', icon: Megaphone },
+                { key: 'logo', label: 'Logo', icon: Shield },
+                { key: 'pix', label: 'PIX', icon: QrCode },
+              ] as Array<{ key: keyof InstagramLiveOverlays; label: string; icon: typeof BookOpen }>
+            ).map(({ key, label, icon: Icon }) => {
+              const active = Boolean(igLiveSnap?.config.overlays[key]);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() =>
+                    void sendCommand({
+                      action: 'IG_LIVE_UPDATE_CONFIG',
+                      patch: { overlays: { [key]: !active } },
+                    })
+                  }
+                  className={`flex min-h-[38px] items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? 'border-pink-500/70 bg-pink-500/15 text-pink-700 dark:text-pink-300'
+                      : 'border-studio-border bg-studio-bg text-studio-muted'
+                  }`}
+                >
+                  <Icon className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Collapsible RTMPS URL & Stream Key panel */}
+        <div className="border-t border-studio-border-subtle pt-2">
+          <button
+            type="button"
+            onClick={() => setShowRemoteRtmpPanel((v) => !v)}
+            className="flex w-full items-center justify-between py-1 text-xs font-semibold text-studio-body hover:text-studio-text"
+          >
+            <span>Servidor RTMPS &amp; Chave do Instagram</span>
+            {showRemoteRtmpPanel ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </button>
+          {showRemoteRtmpPanel && (
+            <div className="mt-2 space-y-2">
+              <input
+                type="text"
+                value={remoteRtmpUrl}
+                onChange={(e) => {
+                  remoteRtmpDirtyRef.current = true;
+                  setRemoteRtmpUrl(e.target.value);
+                }}
+                placeholder="rtmps://live-upload.instagram.com:443/rtmp/"
+                className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-[11px] text-studio-text focus:border-pink-500 focus:outline-none"
+              />
+              <div className="relative">
+                <input
+                  type={showRemoteIgKey ? 'text' : 'password'}
+                  value={remoteStreamKey}
+                  onChange={(e) => setRemoteStreamKey(e.target.value)}
+                  placeholder={
+                    igLiveSnap?.config.hasStreamKey
+                      ? `Chave atual (••••${igLiveSnap.config.streamKeyLast4}) — cole nova para trocar`
+                      : 'Cole a chave do Instagram Live Producer'
+                  }
+                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg pl-3 pr-9 font-mono text-[11px] text-studio-text focus:border-pink-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowRemoteIgKey((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-studio-muted"
+                >
+                  {showRemoteIgKey ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveRemoteIgKey}
+                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-pink-600 text-xs font-semibold text-white hover:bg-pink-500"
+              >
+                {remoteIgKeySaved ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> Salvo no Notebook!
+                  </>
+                ) : (
+                  'Salvar chave no PC'
+                )}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1631,7 +2217,7 @@ export function MobileRemoteScreen() {
     { id: 'media', label: 'Mídia, PIX & Insta', icon: ImageIcon },
     { id: 'themes', label: 'Temas & Fundos', icon: Palette },
     { id: 'escalas', label: 'Escalas de Mídia', icon: Users },
-    { id: 'camera', label: 'Câmera ao Vivo', icon: Camera },
+    { id: 'camera', label: 'Live Instagram', icon: Instagram },
     { id: 'dmx', label: 'Iluminação DMX', icon: Lightbulb },
     { id: 'settings', label: 'Configurações', icon: Settings },
   ];
@@ -1803,7 +2389,7 @@ export function MobileRemoteScreen() {
       {sidebarNavItems.map((item) => {
         const Icon = item.icon;
         const active = activeTab === item.id;
-        const isCameraLive = item.id === 'camera' && (cameraActive || cameraProjectingOnTelao);
+        const isCameraLive = item.id === 'camera' && (cameraActive || igLiveIsLive);
         const isDmxBlackout = item.id === 'dmx' && Boolean(snapshot?.dmx?.blackout);
         return (
           <button

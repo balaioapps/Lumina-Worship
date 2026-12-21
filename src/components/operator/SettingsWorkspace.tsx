@@ -95,6 +95,7 @@ interface SettingsWorkspaceProps {
   isBasicMode: boolean;
   onUpdateBasicModeConfig: (next: BasicModeConfig) => void;
   onSwitchToBasicMode: () => void;
+  onSwitchToAdvancedMode?: () => void;
   uiPrefs: UiPreferences;
   isFullscreen: boolean;
   onUpdateUiPrefs: (patch: Partial<UiPreferences>) => void;
@@ -181,6 +182,7 @@ export function SettingsWorkspace({
   isBasicMode,
   onUpdateBasicModeConfig,
   onSwitchToBasicMode,
+  onSwitchToAdvancedMode,
   uiPrefs,
   isFullscreen,
   onUpdateUiPrefs,
@@ -1392,6 +1394,7 @@ export function SettingsWorkspace({
               isBasicMode={isBasicMode}
               onChange={onUpdateBasicModeConfig}
               onSwitchToBasicMode={onSwitchToBasicMode}
+              onSwitchToAdvancedMode={onSwitchToAdvancedMode}
             />
           )}
 

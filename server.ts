@@ -696,6 +696,9 @@ async function startServer() {
       'PREACHER_TIMER',
       'SEND_STAGE_ALERT',
       'SET_LIVE_CAMERA',
+      'IG_LIVE_UPDATE_CONFIG',
+      'IG_LIVE_START',
+      'IG_LIVE_STOP',
       'UPDATE_SETTINGS',
       'DMX_TRIGGER_SCENE',
       'DMX_TOGGLE_BLACKOUT',
@@ -1029,6 +1032,192 @@ async function startServer() {
     const messages = rtcToViewer.get(viewerId) ?? [];
     if (messages.length > 0) {
       rtcToViewer.set(viewerId, []);
+    }
+    res.json({
+      messages,
+      broadcaster: active
+        ? { sessionId: active.sessionId, source: active.source, label: active.label }
+        : null,
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // PC -> Phone 9:16 Live Return Preview Relay (dedicated WebRTC + tiny JPEG fallback)
+  // ---------------------------------------------------------------------------
+  let igPreviewBroadcaster: { sessionId: string; source: 'local'; label: string; updatedAt: number } | null = null;
+  let igPreviewToBroadcaster: Array<{ from: string; type: string; payload: unknown }> = [];
+  const igPreviewToViewer = new Map<string, Array<{ sessionId: string; type: string; payload: unknown }>>();
+  const igPreviewViewerSeen = new Map<string, number>();
+  let latestIgPreviewFrame: Buffer | null = null;
+
+  const getActiveIgPreviewBroadcaster = () => {
+    if (igPreviewBroadcaster && Date.now() - igPreviewBroadcaster.updatedAt > 12000) {
+      igPreviewBroadcaster = null;
+      igPreviewToBroadcaster = [];
+      igPreviewToViewer.clear();
+    }
+    return igPreviewBroadcaster;
+  };
+
+  const countActiveIgPreviewViewers = () => {
+    const now = Date.now();
+    for (const [vid, ts] of igPreviewViewerSeen.entries()) {
+      if (now - ts > 4500) {
+        igPreviewViewerSeen.delete(vid);
+        igPreviewToViewer.delete(vid);
+      }
+    }
+    return igPreviewViewerSeen.size;
+  };
+
+  app.post(
+    '/api/ig-preview/frame',
+    express.raw({
+      type: ['image/jpeg', 'image/webp', 'application/octet-stream'],
+      limit: '512kb',
+    }),
+    (req: Request, res: Response) => {
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        res.status(400).json({ error: 'Frame inválido.' });
+        return;
+      }
+      latestIgPreviewFrame = req.body;
+      res.json({ ok: true, activeViewers: countActiveIgPreviewViewers() });
+    }
+  );
+
+  app.get('/api/ig-preview/latest.jpg', (req: Request, res: Response) => {
+    if (String(req.query.pin ?? '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    if (!latestIgPreviewFrame) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.send(latestIgPreviewFrame);
+  });
+
+  app.post('/api/ig-preview/rtc/broadcaster', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const sessionId = String(body.sessionId ?? '').slice(0, 64);
+    if (!sessionId) {
+      res.status(400).json({ error: 'sessionId obrigatório.' });
+      return;
+    }
+    if (!igPreviewBroadcaster || igPreviewBroadcaster.sessionId !== sessionId) {
+      igPreviewToBroadcaster = [];
+      igPreviewToViewer.clear();
+    }
+    igPreviewBroadcaster = {
+      sessionId,
+      source: 'local',
+      label: String(body.label ?? 'Prévia Live IG').slice(0, 64),
+      updatedAt: Date.now(),
+    };
+    res.json({ ok: true, mjpegListeners: 0, activeViewers: countActiveIgPreviewViewers() });
+  });
+
+  app.post('/api/ig-preview/rtc/stop', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const sessionId = String(body.sessionId ?? '');
+    if (!sessionId || igPreviewBroadcaster?.sessionId === sessionId) {
+      igPreviewBroadcaster = null;
+      igPreviewToBroadcaster = [];
+      igPreviewToViewer.clear();
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/ig-preview/rtc/viewer-join', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (String(body.pin ?? '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    const viewerId = String(body.viewerId ?? '').slice(0, 64);
+    if (!viewerId) {
+      res.status(400).json({ error: 'viewerId obrigatório.' });
+      return;
+    }
+    igPreviewViewerSeen.set(viewerId, Date.now());
+    const active = getActiveIgPreviewBroadcaster();
+    if (!active) {
+      res.json({ ok: true, broadcaster: null });
+      return;
+    }
+    igPreviewToViewer.set(viewerId, []);
+    igPreviewToBroadcaster.push({ from: viewerId, type: 'viewer_join', payload: null });
+    if (igPreviewToBroadcaster.length > 200) igPreviewToBroadcaster.shift();
+    res.json({
+      ok: true,
+      broadcaster: { sessionId: active.sessionId, source: active.source, label: active.label },
+    });
+  });
+
+  app.post('/api/ig-preview/rtc/signal', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const role = body.role === 'broadcaster' ? 'broadcaster' : 'viewer';
+    if (role === 'viewer' && String(body.pin ?? '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    const sessionId = String(body.sessionId ?? '').slice(0, 64);
+    const viewerId = String(body.viewerId ?? '').slice(0, 64);
+    const type = String(body.type ?? '').slice(0, 32);
+    const payload = body.payload !== undefined ? body.payload : null;
+    if (!viewerId || !type) {
+      res.status(400).json({ error: 'Sinal inválido.' });
+      return;
+    }
+
+    if (role === 'broadcaster') {
+      const queue = igPreviewToViewer.get(viewerId) ?? [];
+      queue.push({ sessionId, type, payload });
+      if (queue.length > 120) queue.shift();
+      igPreviewToViewer.set(viewerId, queue);
+    } else {
+      igPreviewViewerSeen.set(viewerId, Date.now());
+      const active = getActiveIgPreviewBroadcaster();
+      if (active && (!sessionId || active.sessionId === sessionId)) {
+        igPreviewToBroadcaster.push({ from: viewerId, type, payload });
+        if (igPreviewToBroadcaster.length > 200) igPreviewToBroadcaster.shift();
+      }
+    }
+    res.json({ ok: true });
+  });
+
+  app.get('/api/ig-preview/rtc/poll', (req: Request, res: Response) => {
+    const role = req.query.role === 'broadcaster' ? 'broadcaster' : 'viewer';
+    const active = getActiveIgPreviewBroadcaster();
+
+    if (role === 'broadcaster') {
+      const sessionId = String(req.query.sessionId ?? '');
+      const activeViewers = countActiveIgPreviewViewers();
+      if (active && active.sessionId === sessionId) {
+        active.updatedAt = Date.now();
+        const messages = igPreviewToBroadcaster;
+        igPreviewToBroadcaster = [];
+        res.json({ messages, mjpegListeners: 0, activeViewers });
+        return;
+      }
+      res.json({ messages: [], mjpegListeners: 0, activeViewers });
+      return;
+    }
+
+    if (String(req.query.pin ?? '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    const viewerId = String(req.query.viewerId ?? '');
+    if (viewerId) {
+      igPreviewViewerSeen.set(viewerId, Date.now());
+    }
+    const messages = igPreviewToViewer.get(viewerId) ?? [];
+    if (messages.length > 0) {
+      igPreviewToViewer.set(viewerId, []);
     }
     res.json({
       messages,

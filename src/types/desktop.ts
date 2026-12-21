@@ -57,6 +57,63 @@ export interface LuminaDesktopAPI {
   downloadUpdate: () => Promise<DesktopUpdateState>;
   installUpdate: () => Promise<void>;
   onUpdateStateChanged: (cb: (state: DesktopUpdateState) => void) => () => void;
+  igLive?: {
+    getStatus: () => Promise<{
+      state: 'idle' | 'starting' | 'live' | 'reconnecting' | 'error';
+      startedAt: number | null;
+      elapsedSeconds: number;
+      error: string | null;
+      ffmpegAvailable: boolean;
+      ffmpegPath: string | null;
+      bytesSent: number;
+      bitrateKbps: number;
+      fps: number;
+      reconnectAttempt: number;
+    }>;
+    start: (payload: { rtmpUrl: string; streamKey: string; mimeType: string }) => Promise<{
+      ok: boolean;
+      error: string | null;
+      status: {
+        state: 'idle' | 'starting' | 'live' | 'reconnecting' | 'error';
+        startedAt: number | null;
+        elapsedSeconds: number;
+        error: string | null;
+        ffmpegAvailable: boolean;
+        ffmpegPath: string | null;
+        bytesSent: number;
+        bitrateKbps: number;
+        fps: number;
+        reconnectAttempt: number;
+      };
+    }>;
+    writeChunk: (chunk: ArrayBuffer | Uint8Array) => void;
+    stop: () => Promise<{
+      state: 'idle' | 'starting' | 'live' | 'reconnecting' | 'error';
+      startedAt: number | null;
+      elapsedSeconds: number;
+      error: string | null;
+      ffmpegAvailable: boolean;
+      ffmpegPath: string | null;
+      bytesSent: number;
+      bitrateKbps: number;
+      fps: number;
+      reconnectAttempt: number;
+    }>;
+    onStatusChanged: (
+      cb: (status: {
+        state: 'idle' | 'starting' | 'live' | 'reconnecting' | 'error';
+        startedAt: number | null;
+        elapsedSeconds: number;
+        error: string | null;
+        ffmpegAvailable: boolean;
+        ffmpegPath: string | null;
+        bytesSent: number;
+        bitrateKbps: number;
+        fps: number;
+        reconnectAttempt: number;
+      }) => void
+    ) => () => void;
+  };
 }
 
 declare global {

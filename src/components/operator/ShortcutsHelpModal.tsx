@@ -1,26 +1,35 @@
 import { Keyboard, X } from 'lucide-react';
+import type { BasicModeShortcutsConfig } from '../../lib/basicModeConfig';
 
 interface ShortcutsHelpModalProps {
   open: boolean;
   onClose: () => void;
+  enabledShortcuts?: BasicModeShortcutsConfig;
 }
 
-export const NAVIGATION_SHORTCUTS = [
-  { keys: ['↓', '→', 'PgDn'], label: 'Avançar para o próximo slide' },
-  { keys: ['↑', '←', 'PgUp'], label: 'Voltar para o slide anterior' },
-  { keys: ['1', '–', '9'], label: 'Saltar direto para o slide 1 a 9 da projeção ativa' },
-  { keys: ['Alt + 1', '–', '9'], label: 'Saltar direto para a seção da música (Verso, Refrão, Ponte)' },
-  { keys: ['Esc'], label: 'Fechar janelas, sair do palco ou da prévia expandida' },
+interface ShortcutRow {
+  id: keyof BasicModeShortcutsConfig;
+  keys: string[];
+  label: string;
+}
+
+export const NAVIGATION_SHORTCUTS: ShortcutRow[] = [
+  { id: 'slideNavigation', keys: ['↓', '→', 'PgDn'], label: 'Avançar para o próximo slide' },
+  { id: 'slideNavigation', keys: ['↑', '←', 'PgUp'], label: 'Voltar para o slide anterior' },
+  { id: 'tabSwitching', keys: ['Alt + 1', 'Alt + 2'], label: 'Alternar entre Músicas e Bíblia' },
+  { id: 'jumpSlide', keys: ['1', '–', '9'], label: 'Saltar direto para o slide 1 a 9 da projeção ativa' },
+  { id: 'jumpSection', keys: ['Alt + 1', '–', '9'], label: 'Saltar direto para a seção da música (Verso, Refrão, Ponte)' },
+  { id: 'escapeClose', keys: ['Esc'], label: 'Fechar janelas, sair do palco ou da prévia expandida' },
 ];
 
-export const OUTPUT_SHORTCUTS = [
-  { keys: ['F5'], label: 'Abrir ou fechar a tela do Projetor no 2º monitor' },
-  { keys: ['Ctrl + K'], label: 'Abrir Busca Rápida Global (músicas, Bíblia e comandos)' },
-  { keys: ['P'], label: 'Projetar tela de Ofertas / PIX em 1 toque' },
-  { keys: ['B'], label: 'Tela Preta (Blackout) no projetor' },
-  { keys: ['C'], label: 'Limpar Texto (manter somente o fundo visual)' },
-  { keys: ['L'], label: 'Tela de Espera / Logo da igreja' },
-  { keys: ['?'], label: 'Abrir ou fechar este guia de atalhos' },
+export const OUTPUT_SHORTCUTS: ShortcutRow[] = [
+  { id: 'projectorToggle', keys: ['F5'], label: 'Abrir ou fechar a tela do Projetor no 2º monitor' },
+  { id: 'quickCommand', keys: ['Ctrl + K'], label: 'Abrir Busca Rápida Global (músicas, Bíblia e comandos)' },
+  { id: 'pixOverlay', keys: ['P'], label: 'Projetar tela de Ofertas / PIX em 1 toque' },
+  { id: 'blackout', keys: ['B'], label: 'Tela Preta (Blackout) no projetor' },
+  { id: 'clearText', keys: ['C'], label: 'Limpar Texto (manter somente o fundo visual)' },
+  { id: 'logoMode', keys: ['L'], label: 'Tela de Espera / Logo da igreja' },
+  { id: 'shortcutsHelp', keys: ['?'], label: 'Abrir ou fechar este guia de atalhos' },
 ];
 
 export const EMET_PC_SHORTCUTS = [
@@ -30,8 +39,15 @@ export const EMET_PC_SHORTCUTS = [
   { keys: ['Esc'], label: 'Fechar busca rápida, prévia ou sair do Modo Púlpito' },
 ];
 
-export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
+export function ShortcutsHelpModal({
+  open,
+  onClose,
+  enabledShortcuts,
+}: ShortcutsHelpModalProps) {
   if (!open) return null;
+
+  const isEnabled = (id: keyof BasicModeShortcutsConfig) =>
+    enabledShortcuts ? Boolean(enabledShortcuts[id]) : true;
 
   return (
     <div
@@ -54,6 +70,7 @@ export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
               <h2 className="text-base font-semibold text-studio-text">Atalhos de Operação Ao Vivo</h2>
               <p className="text-xs text-studio-muted">
                 Disponíveis sempre que nenhum campo de texto estiver em edição.
+                {enabledShortcuts && ' Itens desativados no Modo Básico aparecem esmaecidos.'}
               </p>
             </div>
           </div>
@@ -73,50 +90,76 @@ export function ShortcutsHelpModal({ open, onClose }: ShortcutsHelpModalProps) {
               Navegação de Slides
             </h3>
             <div className="divide-y divide-studio-border-subtle">
-              {NAVIGATION_SHORTCUTS.map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="text-xs text-studio-body">{row.label}</span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {row.keys.map((k, idx) =>
-                      k === '–' ? (
-                        <span key={idx} className="text-xs text-studio-subtle">
-                          –
+              {NAVIGATION_SHORTCUTS.map((row) => {
+                const enabled = isEnabled(row.id);
+                return (
+                  <div
+                    key={row.label}
+                    className={`flex items-center justify-between gap-3 py-2.5 ${enabled ? '' : 'opacity-45'}`}
+                  >
+                    <div className="min-w-0">
+                      <span className="text-xs text-studio-body">{row.label}</span>
+                      {!enabled && (
+                        <span className="ml-1.5 text-[10px] font-semibold uppercase text-studio-subtle">
+                          Desativado
                         </span>
-                      ) : (
-                        <kbd
-                          key={k}
-                          className="rounded border border-studio-border bg-studio-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-studio-text tabular-nums"
-                        >
-                          {k}
-                        </kbd>
-                      )
-                    )}
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {row.keys.map((k, idx) =>
+                        k === '–' ? (
+                          <span key={idx} className="text-xs text-studio-subtle">
+                            –
+                          </span>
+                        ) : (
+                          <kbd
+                            key={k}
+                            className="rounded border border-studio-border bg-studio-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-studio-text tabular-nums"
+                          >
+                            {k}
+                          </kbd>
+                        )
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
           <div>
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-studio-muted">
-              Telão & Busca Rápida
+              Telão &amp; Busca Rápida
             </h3>
             <div className="divide-y divide-studio-border-subtle">
-              {OUTPUT_SHORTCUTS.map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="text-xs text-studio-body">{row.label}</span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {row.keys.map((k) => (
-                      <kbd
-                        key={k}
-                        className="rounded border border-studio-border bg-studio-bg px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 tabular-nums"
-                      >
-                        {k}
-                      </kbd>
-                    ))}
+              {OUTPUT_SHORTCUTS.map((row) => {
+                const enabled = isEnabled(row.id);
+                return (
+                  <div
+                    key={row.label}
+                    className={`flex items-center justify-between gap-3 py-2.5 ${enabled ? '' : 'opacity-45'}`}
+                  >
+                    <div className="min-w-0">
+                      <span className="text-xs text-studio-body">{row.label}</span>
+                      {!enabled && (
+                        <span className="ml-1.5 text-[10px] font-semibold uppercase text-studio-subtle">
+                          Desativado
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {row.keys.map((k) => (
+                        <kbd
+                          key={k}
+                          className="rounded border border-studio-border bg-studio-bg px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 tabular-nums"
+                        >
+                          {k}
+                        </kbd>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

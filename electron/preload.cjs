@@ -28,4 +28,15 @@ contextBridge.exposeInMainWorld('luminaDesktop', {
     ipcRenderer.on('lumina:updater-state-changed', handler);
     return () => ipcRenderer.removeListener('lumina:updater-state-changed', handler);
   },
+  igLive: {
+    getStatus: () => ipcRenderer.invoke('lumina:ig-live-get-status'),
+    start: (payload) => ipcRenderer.invoke('lumina:ig-live-start', payload),
+    writeChunk: (chunk) => ipcRenderer.send('lumina:ig-live-write-chunk', chunk),
+    stop: () => ipcRenderer.invoke('lumina:ig-live-stop'),
+    onStatusChanged: (callback) => {
+      const handler = (_event, state) => callback(state);
+      ipcRenderer.on('lumina:ig-live-status', handler);
+      return () => ipcRenderer.removeListener('lumina:ig-live-status', handler);
+    },
+  },
 });

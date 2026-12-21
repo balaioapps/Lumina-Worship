@@ -11,6 +11,8 @@ files:
   - node_modules/**/*
 includeSubNodeModules: true
 asar: true
+asarUnpack:
+  - node_modules/ffmpeg-static/**
 publish:
   - provider: github
     releaseType: release

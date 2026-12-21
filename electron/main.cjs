@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { registerBackupTransferRoutes } = require('./backupTransferRoutes.cjs');
 const { registerRemoteMediaRoutes } = require('./remoteMediaRoutes.cjs');
+const { createInstagramLiveController } = require('./instagramLive.cjs');
 
 let autoUpdater = null;
 try {
@@ -656,6 +657,9 @@ async function startEmbeddedServer() {
       'PREACHER_TIMER',
       'SEND_STAGE_ALERT',
       'SET_LIVE_CAMERA',
+      'IG_LIVE_UPDATE_CONFIG',
+      'IG_LIVE_START',
+      'IG_LIVE_STOP',
       'UPDATE_SETTINGS',
       'DMX_TRIGGER_SCENE',
       'DMX_TOGGLE_BLACKOUT',
@@ -676,6 +680,7 @@ async function startEmbeddedServer() {
     active: false,
     source: 'remote',
     label: '',
+    hasAudio: false,
     updatedAt: 0,
     frameSeq: 0,
   };
@@ -755,6 +760,7 @@ async function startEmbeddedServer() {
         active: true,
         source,
         label,
+        hasAudio: Boolean(cameraFeedState.source === source ? cameraFeedState.hasAudio : false),
         updatedAt: Date.now(),
         frameSeq: cameraFeedState.frameSeq + 1,
       };
@@ -791,6 +797,7 @@ async function startEmbeddedServer() {
     }
     if (!source || cameraFeedState.source === source) {
       cameraFeedState.active = false;
+      cameraFeedState.hasAudio = false;
       latestCameraFrame = null;
       broadcastCameraStatus();
     }
@@ -856,19 +863,24 @@ async function startEmbeddedServer() {
       body.label || (source === 'remote' ? 'Celular (Wi-Fi)' : 'Câmera do PC')
     ).slice(0, 64);
 
+    const hasAudio = Boolean(body.hasAudio);
     if (!rtcBroadcaster || rtcBroadcaster.sessionId !== sessionId) {
       rtcToBroadcaster = [];
       rtcToViewer.clear();
     }
-    rtcBroadcaster = { sessionId, source, label, updatedAt: Date.now() };
+    rtcBroadcaster = { sessionId, source, label, hasAudio, updatedAt: Date.now() };
 
     const wasActive = cameraFeedState.active;
     const changedMeta =
-      !wasActive || cameraFeedState.source !== source || cameraFeedState.label !== label;
+      !wasActive ||
+      cameraFeedState.source !== source ||
+      cameraFeedState.label !== label ||
+      cameraFeedState.hasAudio !== hasAudio;
     cameraFeedState = {
       active: true,
       source,
       label,
+      hasAudio,
       updatedAt: Date.now(),
       frameSeq: cameraFeedState.frameSeq + 1,
     };
@@ -950,6 +962,7 @@ async function startEmbeddedServer() {
         cameraFeedState.active = true;
         cameraFeedState.source = active.source;
         cameraFeedState.label = active.label;
+        cameraFeedState.hasAudio = Boolean(active.hasAudio);
         cameraFeedState.updatedAt = Date.now();
         if (!wasActive) broadcastCameraStatus();
 
@@ -966,6 +979,192 @@ async function startEmbeddedServer() {
     const messages = rtcToViewer.get(viewerId) || [];
     if (messages.length > 0) {
       rtcToViewer.set(viewerId, []);
+    }
+    res.json({
+      messages,
+      broadcaster: active
+        ? { sessionId: active.sessionId, source: active.source, label: active.label }
+        : null,
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // PC -> Phone 9:16 Live Return Preview Relay (dedicated WebRTC + tiny JPEG fallback)
+  // ---------------------------------------------------------------------------
+  let igPreviewBroadcaster = null;
+  let igPreviewToBroadcaster = [];
+  const igPreviewToViewer = new Map();
+  const igPreviewViewerSeen = new Map();
+  let latestIgPreviewFrame = null;
+
+  const getActiveIgPreviewBroadcaster = () => {
+    if (igPreviewBroadcaster && Date.now() - igPreviewBroadcaster.updatedAt > 12000) {
+      igPreviewBroadcaster = null;
+      igPreviewToBroadcaster = [];
+      igPreviewToViewer.clear();
+    }
+    return igPreviewBroadcaster;
+  };
+
+  const countActiveIgPreviewViewers = () => {
+    const now = Date.now();
+    for (const [vid, ts] of igPreviewViewerSeen.entries()) {
+      if (now - ts > 4500) {
+        igPreviewViewerSeen.delete(vid);
+        igPreviewToViewer.delete(vid);
+      }
+    }
+    return igPreviewViewerSeen.size;
+  };
+
+  serverApp.post(
+    '/api/ig-preview/frame',
+    express.raw({
+      type: ['image/jpeg', 'image/webp', 'application/octet-stream'],
+      limit: '512kb',
+    }),
+    (req, res) => {
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        res.status(400).json({ error: 'Frame inválido.' });
+        return;
+      }
+      latestIgPreviewFrame = req.body;
+      res.json({ ok: true, activeViewers: countActiveIgPreviewViewers() });
+    }
+  );
+
+  serverApp.get('/api/ig-preview/latest.jpg', (req, res) => {
+    if (String(req.query.pin || '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    if (!latestIgPreviewFrame) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.send(latestIgPreviewFrame);
+  });
+
+  serverApp.post('/api/ig-preview/rtc/broadcaster', (req, res) => {
+    const body = req.body || {};
+    const sessionId = String(body.sessionId || '').slice(0, 64);
+    if (!sessionId) {
+      res.status(400).json({ error: 'sessionId obrigatório.' });
+      return;
+    }
+    if (!igPreviewBroadcaster || igPreviewBroadcaster.sessionId !== sessionId) {
+      igPreviewToBroadcaster = [];
+      igPreviewToViewer.clear();
+    }
+    igPreviewBroadcaster = {
+      sessionId,
+      source: 'local',
+      label: String(body.label || 'Prévia Live IG').slice(0, 64),
+      updatedAt: Date.now(),
+    };
+    res.json({ ok: true, mjpegListeners: 0, activeViewers: countActiveIgPreviewViewers() });
+  });
+
+  serverApp.post('/api/ig-preview/rtc/stop', (req, res) => {
+    const body = req.body || {};
+    const sessionId = String(body.sessionId || '');
+    if (!sessionId || (igPreviewBroadcaster && igPreviewBroadcaster.sessionId === sessionId)) {
+      igPreviewBroadcaster = null;
+      igPreviewToBroadcaster = [];
+      igPreviewToViewer.clear();
+    }
+    res.json({ ok: true });
+  });
+
+  serverApp.post('/api/ig-preview/rtc/viewer-join', (req, res) => {
+    const body = req.body || {};
+    if (String(body.pin || '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    const viewerId = String(body.viewerId || '').slice(0, 64);
+    if (!viewerId) {
+      res.status(400).json({ error: 'viewerId obrigatório.' });
+      return;
+    }
+    igPreviewViewerSeen.set(viewerId, Date.now());
+    const active = getActiveIgPreviewBroadcaster();
+    if (!active) {
+      res.json({ ok: true, broadcaster: null });
+      return;
+    }
+    igPreviewToViewer.set(viewerId, []);
+    igPreviewToBroadcaster.push({ from: viewerId, type: 'viewer_join', payload: null });
+    if (igPreviewToBroadcaster.length > 200) igPreviewToBroadcaster.shift();
+    res.json({
+      ok: true,
+      broadcaster: { sessionId: active.sessionId, source: active.source, label: active.label },
+    });
+  });
+
+  serverApp.post('/api/ig-preview/rtc/signal', (req, res) => {
+    const body = req.body || {};
+    const role = body.role === 'broadcaster' ? 'broadcaster' : 'viewer';
+    if (role === 'viewer' && String(body.pin || '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    const sessionId = String(body.sessionId || '').slice(0, 64);
+    const viewerId = String(body.viewerId || '').slice(0, 64);
+    const type = String(body.type || '').slice(0, 32);
+    const payload = body.payload !== undefined ? body.payload : null;
+    if (!viewerId || !type) {
+      res.status(400).json({ error: 'Sinal inválido.' });
+      return;
+    }
+
+    if (role === 'broadcaster') {
+      const queue = igPreviewToViewer.get(viewerId) || [];
+      queue.push({ sessionId, type, payload });
+      if (queue.length > 120) queue.shift();
+      igPreviewToViewer.set(viewerId, queue);
+    } else {
+      igPreviewViewerSeen.set(viewerId, Date.now());
+      const active = getActiveIgPreviewBroadcaster();
+      if (active && (!sessionId || active.sessionId === sessionId)) {
+        igPreviewToBroadcaster.push({ from: viewerId, type, payload });
+        if (igPreviewToBroadcaster.length > 200) igPreviewToBroadcaster.shift();
+      }
+    }
+    res.json({ ok: true });
+  });
+
+  serverApp.get('/api/ig-preview/rtc/poll', (req, res) => {
+    const role = req.query.role === 'broadcaster' ? 'broadcaster' : 'viewer';
+    const active = getActiveIgPreviewBroadcaster();
+
+    if (role === 'broadcaster') {
+      const sessionId = String(req.query.sessionId || '');
+      const activeViewers = countActiveIgPreviewViewers();
+      if (active && active.sessionId === sessionId) {
+        active.updatedAt = Date.now();
+        const messages = igPreviewToBroadcaster;
+        igPreviewToBroadcaster = [];
+        res.json({ messages, mjpegListeners: 0, activeViewers });
+        return;
+      }
+      res.json({ messages: [], mjpegListeners: 0, activeViewers });
+      return;
+    }
+
+    if (String(req.query.pin || '') !== remotePin) {
+      res.status(401).json({ error: 'PIN inválido.' });
+      return;
+    }
+    const viewerId = String(req.query.viewerId || '');
+    if (viewerId) {
+      igPreviewViewerSeen.set(viewerId, Date.now());
+    }
+    const messages = igPreviewToViewer.get(viewerId) || [];
+    if (messages.length > 0) {
+      igPreviewToViewer.set(viewerId, []);
     }
     res.json({
       messages,
@@ -1768,9 +1967,18 @@ function createMainWindow() {
 
   const ses = mainWindow.webContents.session;
   ses.setPermissionCheckHandler((_webContents, permission) => {
-    if (permission === 'serial') return true;
+    if (permission === 'serial' || permission === 'media') return true;
     return false;
   });
+  if (typeof ses.setPermissionRequestHandler === 'function') {
+    ses.setPermissionRequestHandler((_webContents, permission, callback) => {
+      if (permission === 'media' || permission === 'serial') {
+        callback(true);
+        return;
+      }
+      callback(false);
+    });
+  }
   ses.setDevicePermissionHandler((details) => details && details.deviceType === 'serial');
   ses.on('select-serial-port', (event, portList, _webContents, callback) => {
     event.preventDefault();
@@ -2173,6 +2381,25 @@ app.whenReady().then(async () => {
     }
   });
 
+  // Instagram Live (9:16 FFmpeg RTMPS) controller
+  const igLiveController = createInstagramLiveController({
+    onStatusChange: (status) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('lumina:ig-live-status', status);
+      }
+    },
+  });
+  global.__luminaIgLiveController = igLiveController;
+
+  ipcMain.handle('lumina:ig-live-get-status', () => igLiveController.getStatus());
+  ipcMain.handle('lumina:ig-live-start', (_event, payload) =>
+    igLiveController.start(payload || {})
+  );
+  ipcMain.on('lumina:ig-live-write-chunk', (_event, chunk) => {
+    igLiveController.writeChunk(chunk);
+  });
+  ipcMain.handle('lumina:ig-live-stop', () => igLiveController.stop());
+
   screen.on('display-added', notifyDisplaysChanged);
   screen.on('display-removed', notifyDisplaysChanged);
   screen.on('display-metrics-changed', notifyDisplaysChanged);
@@ -2196,7 +2423,24 @@ app.whenReady().then(async () => {
   });
 });
 
+app.on('before-quit', () => {
+  if (global.__luminaIgLiveController) {
+    try {
+      global.__luminaIgLiveController.stop();
+    } catch {
+      // ignore
+    }
+  }
+});
+
 app.on('window-all-closed', () => {
+  if (global.__luminaIgLiveController) {
+    try {
+      global.__luminaIgLiveController.stop();
+    } catch {
+      // ignore
+    }
+  }
   if (localServer) {
     localServer.close();
     localServer = null;

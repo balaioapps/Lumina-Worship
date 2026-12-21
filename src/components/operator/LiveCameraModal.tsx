@@ -21,6 +21,7 @@ export interface CameraFeedStatus {
   active: boolean;
   source: 'remote' | 'local';
   label: string;
+  hasAudio?: boolean;
   updatedAt: number;
   frameSeq: number;
 }

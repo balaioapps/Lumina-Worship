@@ -2,8 +2,10 @@ export interface BasicModeTabsConfig {
   songs: boolean;
   bible: boolean;
   emet: boolean;
+  studio: boolean;
   notices: boolean;
   media: boolean;
+  instagramLive: boolean;
   themes: boolean;
   escalas: boolean;
   dmx: boolean;
@@ -17,6 +19,9 @@ export interface BasicModeChromeConfig {
   stageOutput: boolean;
   updates: boolean;
   emetPcButton: boolean;
+  modeSwitch: boolean;
+  themeToggle: boolean;
+  sidebarCollapse: boolean;
 }
 
 export interface BasicModeEditingConfig {
@@ -39,11 +44,27 @@ export interface BasicModeDirectorConfig {
   dmxAutomation: boolean;
 }
 
+export interface BasicModeShortcutsConfig {
+  slideNavigation: boolean; // Setas / PgUp / PgDn
+  projectorToggle: boolean; // F5
+  quickCommand: boolean; // Ctrl + K
+  tabSwitching: boolean; // Alt + 1 / Alt + 2
+  jumpSlide: boolean; // 1 – 9
+  jumpSection: boolean; // Alt + 1 – 9 (seções da música)
+  blackout: boolean; // B
+  clearText: boolean; // C
+  logoMode: boolean; // L
+  pixOverlay: boolean; // P
+  shortcutsHelp: boolean; // ?
+  escapeClose: boolean; // Esc
+}
+
 export interface BasicModeConfig {
   tabs: BasicModeTabsConfig;
   chrome: BasicModeChromeConfig;
   editing: BasicModeEditingConfig;
   director: BasicModeDirectorConfig;
+  shortcuts: BasicModeShortcutsConfig;
 }
 
 export type BasicModePresetId = 'essential' | 'notices-media' | 'band-sermon' | 'guided-full';
@@ -63,8 +84,10 @@ export const DEFAULT_BASIC_MODE_CONFIG: BasicModeConfig = {
     songs: true,
     bible: true,
     emet: false,
+    studio: false,
     notices: false,
     media: false,
+    instagramLive: true,
     themes: false,
     escalas: false,
     dmx: false,
@@ -77,6 +100,9 @@ export const DEFAULT_BASIC_MODE_CONFIG: BasicModeConfig = {
     stageOutput: false,
     updates: false,
     emetPcButton: false,
+    modeSwitch: true,
+    themeToggle: true,
+    sidebarCollapse: true,
   },
   editing: {
     importAndBackup: false,
@@ -96,6 +122,20 @@ export const DEFAULT_BASIC_MODE_CONFIG: BasicModeConfig = {
     dmxControls: false,
     dmxAutomation: false,
   },
+  shortcuts: {
+    slideNavigation: true,
+    projectorToggle: true,
+    quickCommand: true,
+    tabSwitching: true,
+    jumpSlide: false,
+    jumpSection: false,
+    blackout: true,
+    clearText: true,
+    logoMode: true,
+    pixOverlay: false,
+    shortcutsHelp: false,
+    escapeClose: true,
+  },
 };
 
 export const FULL_ADVANCED_FEATURES: BasicModeConfig = {
@@ -103,8 +143,10 @@ export const FULL_ADVANCED_FEATURES: BasicModeConfig = {
     songs: true,
     bible: true,
     emet: true,
+    studio: true,
     notices: true,
     media: true,
+    instagramLive: true,
     themes: true,
     escalas: true,
     dmx: true,
@@ -117,6 +159,9 @@ export const FULL_ADVANCED_FEATURES: BasicModeConfig = {
     stageOutput: true,
     updates: true,
     emetPcButton: true,
+    modeSwitch: true,
+    themeToggle: true,
+    sidebarCollapse: true,
   },
   editing: {
     importAndBackup: true,
@@ -136,26 +181,44 @@ export const FULL_ADVANCED_FEATURES: BasicModeConfig = {
     dmxControls: true,
     dmxAutomation: true,
   },
+  shortcuts: {
+    slideNavigation: true,
+    projectorToggle: true,
+    quickCommand: true,
+    tabSwitching: true,
+    jumpSlide: true,
+    jumpSection: true,
+    blackout: true,
+    clearText: true,
+    logoMode: true,
+    pixOverlay: true,
+    shortcutsHelp: true,
+    escapeClose: true,
+  },
 };
 
 export const BASIC_MODE_PRESETS: BasicModePreset[] = [
   {
     id: 'essential',
     name: 'Essencial (Padrão)',
-    description: 'Somente Músicas, Bíblia, projeção, câmera, busca rápida e controle remoto.',
+    description:
+      'Somente Músicas, Bíblia, Live Instagram, projeção, busca rápida e atalhos básicos de telão.',
     config: DEFAULT_BASIC_MODE_CONFIG,
   },
   {
     id: 'notices-media',
     name: 'Culto com Avisos e Mídia',
-    description: 'Libera Avisos, Mídia & PIX, rodapé no monitor, carrossel e fundo por música.',
+    description:
+      'Libera Avisos, Mídia & PIX, Live Instagram, rodapé no monitor, carrossel e atalho PIX (P).',
     config: {
       tabs: {
         songs: true,
         bible: true,
         emet: false,
+        studio: false,
         notices: true,
         media: true,
+        instagramLive: true,
         themes: false,
         escalas: false,
         dmx: false,
@@ -168,6 +231,9 @@ export const BASIC_MODE_PRESETS: BasicModePreset[] = [
         stageOutput: false,
         updates: false,
         emetPcButton: false,
+        modeSwitch: true,
+        themeToggle: true,
+        sidebarCollapse: true,
       },
       editing: {
         importAndBackup: false,
@@ -187,19 +253,36 @@ export const BASIC_MODE_PRESETS: BasicModePreset[] = [
         dmxControls: false,
         dmxAutomation: false,
       },
+      shortcuts: {
+        slideNavigation: true,
+        projectorToggle: true,
+        quickCommand: true,
+        tabSwitching: true,
+        jumpSlide: true,
+        jumpSection: false,
+        blackout: true,
+        clearText: true,
+        logoMode: true,
+        pixOverlay: true,
+        shortcutsHelp: true,
+        escapeClose: true,
+      },
     },
   },
   {
     id: 'band-sermon',
     name: 'Banda & Esboço',
-    description: 'Músicas com cifras, edição de slides, Esboço Emet, divisão bíblica e Retorno.',
+    description:
+      'Músicas com cifras, edição de slides, Esboço Emet, divisão bíblica, Retorno e atalhos de seção.',
     config: {
       tabs: {
         songs: true,
         bible: true,
         emet: true,
+        studio: false,
         notices: false,
         media: false,
+        instagramLive: false,
         themes: false,
         escalas: false,
         dmx: false,
@@ -207,11 +290,14 @@ export const BASIC_MODE_PRESETS: BasicModePreset[] = [
       chrome: {
         onlineSearch: true,
         remoteControl: true,
-        camera: true,
+        camera: false,
         quickSearch: true,
         stageOutput: true,
         updates: false,
         emetPcButton: true,
+        modeSwitch: true,
+        themeToggle: true,
+        sidebarCollapse: true,
       },
       editing: {
         importAndBackup: false,
@@ -231,19 +317,36 @@ export const BASIC_MODE_PRESETS: BasicModePreset[] = [
         dmxControls: false,
         dmxAutomation: false,
       },
+      shortcuts: {
+        slideNavigation: true,
+        projectorToggle: true,
+        quickCommand: true,
+        tabSwitching: true,
+        jumpSlide: true,
+        jumpSection: true,
+        blackout: true,
+        clearText: true,
+        logoMode: true,
+        pixOverlay: false,
+        shortcutsHelp: true,
+        escapeClose: true,
+      },
     },
   },
   {
     id: 'guided-full',
     name: 'Operação Guiada Completa',
-    description: 'Todas as abas visíveis, mas ocultando edições técnicas e automação DMX.',
+    description:
+      'Todas as abas e atalhos visíveis, ocultando apenas edições técnicas e automação DMX.',
     config: {
       tabs: {
         songs: true,
         bible: true,
         emet: true,
+        studio: true,
         notices: true,
         media: true,
+        instagramLive: true,
         themes: true,
         escalas: true,
         dmx: true,
@@ -256,6 +359,9 @@ export const BASIC_MODE_PRESETS: BasicModePreset[] = [
         stageOutput: true,
         updates: false,
         emetPcButton: true,
+        modeSwitch: true,
+        themeToggle: true,
+        sidebarCollapse: true,
       },
       editing: {
         importAndBackup: false,
@@ -274,6 +380,20 @@ export const BASIC_MODE_PRESETS: BasicModePreset[] = [
         carouselControls: true,
         dmxControls: true,
         dmxAutomation: false,
+      },
+      shortcuts: {
+        slideNavigation: true,
+        projectorToggle: true,
+        quickCommand: true,
+        tabSwitching: true,
+        jumpSlide: true,
+        jumpSection: true,
+        blackout: true,
+        clearText: true,
+        logoMode: true,
+        pixOverlay: true,
+        shortcutsHelp: true,
+        escapeClose: true,
       },
     },
   },
@@ -294,15 +414,28 @@ export function sanitizeBasicModeConfig(raw: unknown): BasicModeConfig {
     src.director && typeof src.director === 'object'
       ? (src.director as Record<string, unknown>)
       : {};
+  const shortcuts =
+    src.shortcuts && typeof src.shortcuts === 'object'
+      ? (src.shortcuts as Record<string, unknown>)
+      : {};
 
   const d = DEFAULT_BASIC_MODE_CONFIG;
+  const legacyCamera = boolOr(chrome.camera, d.chrome.camera);
+  const legacyQuickSearchAndShortcuts = boolOr(
+    director.quickSearchAndShortcuts,
+    d.director.quickSearchAndShortcuts
+  );
+  const legacyCountdownAndPix = boolOr(director.countdownAndPix, d.director.countdownAndPix);
+
   return {
     tabs: {
       songs: boolOr(tabs.songs, d.tabs.songs),
       bible: boolOr(tabs.bible, d.tabs.bible),
       emet: boolOr(tabs.emet, d.tabs.emet),
+      studio: boolOr(tabs.studio, d.tabs.studio),
       notices: boolOr(tabs.notices, d.tabs.notices),
       media: boolOr(tabs.media, d.tabs.media),
+      instagramLive: boolOr(tabs.instagramLive, legacyCamera),
       themes: boolOr(tabs.themes, d.tabs.themes),
       escalas: boolOr(tabs.escalas, d.tabs.escalas),
       dmx: boolOr(tabs.dmx, d.tabs.dmx),
@@ -310,11 +443,14 @@ export function sanitizeBasicModeConfig(raw: unknown): BasicModeConfig {
     chrome: {
       onlineSearch: boolOr(chrome.onlineSearch, d.chrome.onlineSearch),
       remoteControl: boolOr(chrome.remoteControl, d.chrome.remoteControl),
-      camera: boolOr(chrome.camera, d.chrome.camera),
+      camera: legacyCamera,
       quickSearch: boolOr(chrome.quickSearch, d.chrome.quickSearch),
       stageOutput: boolOr(chrome.stageOutput, d.chrome.stageOutput),
       updates: boolOr(chrome.updates, d.chrome.updates),
       emetPcButton: boolOr(chrome.emetPcButton, d.chrome.emetPcButton),
+      modeSwitch: boolOr(chrome.modeSwitch, d.chrome.modeSwitch),
+      themeToggle: boolOr(chrome.themeToggle, d.chrome.themeToggle),
+      sidebarCollapse: boolOr(chrome.sidebarCollapse, d.chrome.sidebarCollapse),
     },
     editing: {
       importAndBackup: boolOr(editing.importAndBackup, d.editing.importAndBackup),
@@ -327,15 +463,26 @@ export function sanitizeBasicModeConfig(raw: unknown): BasicModeConfig {
       bibleOffline: boolOr(editing.bibleOffline, d.editing.bibleOffline),
     },
     director: {
-      quickSearchAndShortcuts: boolOr(
-        director.quickSearchAndShortcuts,
-        d.director.quickSearchAndShortcuts
-      ),
+      quickSearchAndShortcuts: legacyQuickSearchAndShortcuts,
       lowerThirdAndAlerts: boolOr(director.lowerThirdAndAlerts, d.director.lowerThirdAndAlerts),
-      countdownAndPix: boolOr(director.countdownAndPix, d.director.countdownAndPix),
+      countdownAndPix: legacyCountdownAndPix,
       carouselControls: boolOr(director.carouselControls, d.director.carouselControls),
       dmxControls: boolOr(director.dmxControls, d.director.dmxControls),
       dmxAutomation: boolOr(director.dmxAutomation, d.director.dmxAutomation),
+    },
+    shortcuts: {
+      slideNavigation: boolOr(shortcuts.slideNavigation, d.shortcuts.slideNavigation),
+      projectorToggle: boolOr(shortcuts.projectorToggle, d.shortcuts.projectorToggle),
+      quickCommand: boolOr(shortcuts.quickCommand, d.shortcuts.quickCommand),
+      tabSwitching: boolOr(shortcuts.tabSwitching, d.shortcuts.tabSwitching),
+      jumpSlide: boolOr(shortcuts.jumpSlide, d.shortcuts.jumpSlide),
+      jumpSection: boolOr(shortcuts.jumpSection, d.shortcuts.jumpSection),
+      blackout: boolOr(shortcuts.blackout, d.shortcuts.blackout),
+      clearText: boolOr(shortcuts.clearText, d.shortcuts.clearText),
+      logoMode: boolOr(shortcuts.logoMode, d.shortcuts.logoMode),
+      pixOverlay: boolOr(shortcuts.pixOverlay, legacyCountdownAndPix),
+      shortcutsHelp: boolOr(shortcuts.shortcutsHelp, legacyQuickSearchAndShortcuts),
+      escapeClose: boolOr(shortcuts.escapeClose, d.shortcuts.escapeClose),
     },
   };
 }
@@ -346,6 +493,7 @@ export function cloneBasicModeConfig(cfg: BasicModeConfig): BasicModeConfig {
     chrome: { ...cfg.chrome },
     editing: { ...cfg.editing },
     director: { ...cfg.director },
+    shortcuts: { ...cfg.shortcuts },
   };
 }
 
@@ -360,7 +508,8 @@ export function detectBasicModePresetId(config: BasicModeConfig): BasicModePrese
       sameGroup(config.tabs, preset.config.tabs) &&
       sameGroup(config.chrome, preset.config.chrome) &&
       sameGroup(config.editing, preset.config.editing) &&
-      sameGroup(config.director, preset.config.director)
+      sameGroup(config.director, preset.config.director) &&
+      sameGroup(config.shortcuts, preset.config.shortcuts)
     ) {
       return preset.id;
     }
@@ -378,6 +527,7 @@ export function countBasicModeEnabled(config: BasicModeConfig) {
     chrome: count(config.chrome),
     editing: count(config.editing),
     director: count(config.director),
+    shortcuts: count(config.shortcuts),
   };
 }
 

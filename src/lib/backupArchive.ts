@@ -25,6 +25,13 @@ import {
   saveEmetStudioState,
   type EmetPcStudioState,
 } from './emetStudioStore';
+import {
+  loadStudioCatalog,
+  mergeStudioCatalogs,
+  sanitizeStudioCatalog,
+  saveStudioCatalog,
+} from './studioStore';
+import type { StudioCatalogState } from '../types/studio';
 import { DEFAULT_PIX_CONFIG, parseChurchBackupJson } from './liveSync';
 import {
   deleteMediaBlob,
@@ -131,6 +138,7 @@ export interface BackupDataPayload {
   churchSettings?: BackupChurchVisualSettings;
   basicModeConfig?: BasicModeConfig;
   emetPcStudio?: EmetPcStudioState;
+  mediaStudio?: StudioCatalogState;
   teamMembers?: TeamMember[];
   scheduleRosters?: ScheduleRoster[];
   dmxConfig?: DmxLightingConfig;
@@ -647,6 +655,7 @@ export async function createBackupArchive(
       data.basicModeConfig = sanitizeBasicModeConfig(snapshot.basicModeConfig);
     }
     data.emetPcStudio = loadEmetStudioState();
+    data.mediaStudio = loadStudioCatalog();
   }
   if (selection.escalas) {
     data.teamMembers = snapshot.teamMembers;
@@ -1245,6 +1254,14 @@ export async function restoreBackupArchive(
       ? incomingStudio
       : mergeEmetStudioStates(loadEmetStudioState(), incomingStudio);
     saveEmetStudioState(restoredStudio, { notifyExternal: true });
+  }
+
+  if (cats.core && data.mediaStudio) {
+    const incomingMediaStudio = sanitizeStudioCatalog(data.mediaStudio);
+    const restoredMediaStudio = isReplace
+      ? incomingMediaStudio
+      : mergeStudioCatalogs(loadStudioCatalog(), incomingMediaStudio);
+    saveStudioCatalog(restoredMediaStudio);
   }
 
   onProgress?.({

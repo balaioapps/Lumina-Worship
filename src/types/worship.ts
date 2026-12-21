@@ -1,3 +1,5 @@
+import type { StudioArt, StudioTransition } from './studio';
+
 export type SlideAlignment = 'auto' | 'center' | 'left';
 export type TransitionStyle = 'cinematic' | 'dissolve' | 'slide' | 'zoom' | 'blur' | 'instant';
 export type TypographyStyle =
@@ -396,6 +398,20 @@ export type LiveContent =
       config: InstagramConfig;
     }
   | {
+      kind: 'studio-art';
+      artId: string;
+      art: StudioArt;
+      pixConfig?: PixOfferConfig;
+      instagramConfig?: InstagramConfig;
+      playlistId?: string;
+      playlistName?: string;
+      slideIndex?: number;
+      totalSlides?: number;
+      transition?: StudioTransition;
+      startedAt?: number;
+      nonce?: number;
+    }
+  | {
       kind: 'idle';
     };
 
@@ -424,6 +440,66 @@ export interface LiveCameraState {
   fit: MediaFitMode;
   mirror: boolean;
   sessionId: number;
+}
+
+export interface InstagramLiveOverlays {
+  bible: boolean;
+  song: boolean;
+  outline: boolean;
+  lowerThird: boolean;
+  logo: boolean;
+  pix: boolean;
+}
+
+export interface InstagramLiveConfig {
+  videoSource: 'local' | 'remote';
+  audioSource: 'local' | 'remote';
+  localVideoDeviceId: string;
+  localAudioDeviceId: string;
+  audioMuted: boolean;
+  audioGain: number; // 0..2
+  audioDelayMs: number; // 0..1000
+  mirror: boolean;
+  fit: MediaFitMode;
+  rtmpUrl: string;
+  streamKey: string;
+  overlays: InstagramLiveOverlays;
+}
+
+export interface InstagramLiveStatus {
+  state: 'idle' | 'starting' | 'live' | 'reconnecting' | 'error';
+  startedAt: number | null;
+  elapsedSeconds: number;
+  error: string | null;
+  ffmpegAvailable: boolean;
+  ffmpegPath: string | null;
+  bytesSent: number;
+  bitrateKbps: number;
+  fps: number;
+  reconnectAttempt: number;
+}
+
+export interface RemoteInstagramLiveSummary {
+  config: {
+    videoSource: 'local' | 'remote';
+    audioSource: 'local' | 'remote';
+    audioMuted: boolean;
+    audioGain: number;
+    audioDelayMs: number;
+    mirror: boolean;
+    fit: MediaFitMode;
+    rtmpUrl: string;
+    hasStreamKey: boolean;
+    streamKeyLast4: string;
+    overlays: InstagramLiveOverlays;
+  };
+  status: InstagramLiveStatus;
+  phoneReady: boolean;
+  phoneHasAudio: boolean;
+  phoneTransport?: 'webrtc' | 'mjpeg' | 'none';
+  audioSilenceWarning?: boolean;
+  hasAudioSignal?: boolean;
+  localAudioLevel: number;
 }
 
 export interface LiveOutputState {
@@ -579,6 +655,7 @@ export interface RemoteSnapshot {
     handle: string;
     headline: string;
   };
+  instagramLive?: RemoteInstagramLiveSummary;
   settings: {
     themeId: string;
     customMediaId?: string | null;
@@ -684,6 +761,14 @@ export type RemoteCommand =
       mirror?: boolean;
     }
   | {
+      action: 'IG_LIVE_UPDATE_CONFIG';
+      patch: Partial<Omit<InstagramLiveConfig, 'overlays'>> & {
+        overlays?: Partial<InstagramLiveOverlays>;
+      };
+    }
+  | { action: 'IG_LIVE_START' }
+  | { action: 'IG_LIVE_STOP' }
+  | {
       action: 'UPDATE_SETTINGS';
       patch: Partial<{
         themeId: string;
@@ -742,7 +827,7 @@ export type RemoteCommand =
 
 export interface ServiceItem {
   id: string;
-  type: 'song' | 'bible' | 'notice' | 'media' | 'pix' | 'sermon' | 'outline';
+  type: 'song' | 'bible' | 'notice' | 'media' | 'pix' | 'sermon' | 'outline' | 'studio-art' | 'studio-loop';
   refId: string;
   label: string;
   subtitle?: string;

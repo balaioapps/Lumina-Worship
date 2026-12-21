@@ -241,3 +241,90 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* =========================================================================
+   Estúdio de Mídia — Animações nativas em tempo real (GPU compositor only)
+   ========================================================================= */
+@keyframes studio-enter-fade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes studio-enter-rise {
+  0% { opacity: 0; transform: translate3d(0, 22px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes studio-enter-slide-left {
+  0% { opacity: 0; transform: translate3d(-28px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes studio-enter-slide-right {
+  0% { opacity: 0; transform: translate3d(28px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes studio-enter-zoom {
+  0% { opacity: 0; transform: scale(0.88); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes studio-enter-blur {
+  0% { opacity: 0; transform: scale(0.96); filter: blur(12px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0px); }
+}
+@keyframes studio-enter-pop {
+  0% { opacity: 0; transform: scale(0.78); }
+  65% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes studio-loop-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+@keyframes studio-loop-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}
+@keyframes studio-loop-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+}
+@keyframes studio-loop-sway {
+  0%, 100% { transform: rotate(-1.6deg); }
+  50% { transform: rotate(1.6deg); }
+}
+@keyframes studio-loop-shimmer {
+  0%, 100% { opacity: 0.88; filter: brightness(1); }
+  50% { opacity: 1; filter: brightness(1.22); }
+}
+@keyframes studio-loop-drift {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(8px, -4px, 0); }
+}
+
+@keyframes studio-bg-shift {
+  0% { transform: scale(1.12) translate3d(-2%, -1.5%, 0); }
+  50% { transform: scale(1.18) translate3d(2%, 1.5%, 0); }
+  100% { transform: scale(1.12) translate3d(-2%, -1.5%, 0); }
+}
+
+@keyframes studio-ticker-left {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes studio-ticker-right {
+  0% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.studio-bg-animated {
+  animation: studio-bg-shift 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-respect-reduced {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+  }
+}
+
