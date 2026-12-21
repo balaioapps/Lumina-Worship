@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, safeStorage, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, screen, session, shell } = require('electron');
 const express = require('express');
 const crypto = require('node:crypto');
 const dgram = require('node:dgram');
@@ -1908,8 +1908,49 @@ async function startEmbeddedServer() {
   }
 
   const distDir = path.join(__dirname, '..', 'dist');
-  serverApp.use(express.static(distDir));
+  const KILL_SW_SCRIPT = [
+    "'use strict';",
+    "self.addEventListener('install', () => { self.skipWaiting(); });",
+    "self.addEventListener('activate', (event) => {",
+    '  event.waitUntil((async () => {',
+    '    try {',
+    '      const keys = await caches.keys();',
+    '      await Promise.all(keys.map((key) => caches.delete(key)));',
+    '    } catch {}',
+    '    try { await self.registration.unregister(); } catch {}',
+    '  })());',
+    '});',
+    '',
+  ].join('\n');
+
+  serverApp.get('/sw.js', (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.status(200).send(KILL_SW_SCRIPT);
+  });
+
+  serverApp.get('/registerSW.js', (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.status(200).send('// Service Worker disabled on Lumina Desktop\n');
+  });
+
+  serverApp.use(
+    express.static(distDir, {
+      etag: false,
+      lastModified: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        } else {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    })
+  );
   serverApp.use((_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.sendFile(path.join(distDir, 'index.html'));
   });
 
@@ -2803,8 +2844,26 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
+async function clearDesktopRenderCachesSafely() {
+  try {
+    await session.defaultSession.clearCache();
+  } catch {
+    // ignore HTTP cache cleanup failures
+  }
+  try {
+    // Wipe only stale Service Workers and CacheStorage so Workbox precaches from older
+    // builds never mask updated UI bundles. localstorage and indexdb stay untouched.
+    await session.defaultSession.clearStorageData({
+      storages: ['serviceworkers', 'cachestorage'],
+    });
+  } catch {
+    // ignore storage cleanup failures
+  }
+}
+
 app.whenReady().then(async () => {
   if (!IS_DEV) {
+    await clearDesktopRenderCachesSafely();
     appBaseUrl = await startEmbeddedServer();
   }
 
