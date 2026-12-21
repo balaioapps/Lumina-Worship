@@ -126,11 +126,6 @@ const EDITING_OPTIONS: Array<ToggleOption<keyof BasicModeEditingConfig>> = [
     description: 'Arrastar slides para mudar ordem e remover/duplicar estrofes',
   },
   {
-    key: 'showChords',
-    label: 'Exibir cifras nos slides',
-    description: 'Mostra a linha de acordes acima da letra na lista de slides',
-  },
-  {
     key: 'slideInspector',
     label: 'Inspetor de estilo do slide',
     description: 'Destaque itálico palavra por palavra e alinhamento por slide',
@@ -324,6 +319,7 @@ export function BasicModeSettingsPanel({
   const visibleDirectorEnabledCount = visibleDirectorOptions.filter(
     (opt) => config.director[opt.key]
   ).length;
+  const visibleEditingEnabledCount = EDITING_OPTIONS.filter((opt) => config.editing[opt.key]).length;
   const isDefault = activePresetId === 'essential';
   const noCoreTabsEnabled = !config.tabs.songs && !config.tabs.bible;
 
@@ -344,6 +340,10 @@ export function BasicModeSettingsPanel({
     const current = config[group];
     const nextGroup = { ...current };
     for (const k of Object.keys(current) as Array<keyof BasicModeConfig[G]>) {
+      if (group === 'editing' && k === 'showChords') {
+        nextGroup[k] = false as BasicModeConfig[G][typeof k];
+        continue;
+      }
       nextGroup[k] = value as BasicModeConfig[G][typeof k];
     }
     onChange({
@@ -393,7 +393,7 @@ export function BasicModeSettingsPanel({
           </span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
-            {counts.editing.enabled}/{counts.editing.total} edição
+            {visibleEditingEnabledCount}/{EDITING_OPTIONS.length} edição
           </span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
@@ -628,12 +628,12 @@ export function BasicModeSettingsPanel({
           <div>
             <h2 className="text-sm font-semibold text-studio-text">Opções em Músicas e Bíblia</h2>
             <p className="mt-0.5 text-xs text-studio-muted">
-              Libere ou proteja ferramentas de edição de slides, cifras, estilos e traduções.
+              Libere ou proteja ferramentas de edição de slides, estilos visuais e traduções.
             </p>
           </div>
           <GroupQuickActions
-            enabled={counts.editing.enabled}
-            total={counts.editing.total}
+            enabled={visibleEditingEnabledCount}
+            total={EDITING_OPTIONS.length}
             onEnableAll={() => setGroupAll('editing', true)}
             onDisableAll={() => setGroupAll('editing', false)}
           />

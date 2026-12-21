@@ -85,7 +85,6 @@ function resolveServiceRows(
       if (options.includeMusicDetails) {
         const artist = song?.artist?.trim() || item.subtitle?.trim();
         if (artist) detailParts.push(artist);
-        if (song?.musicalKey?.trim()) detailParts.push(`Tom ${song.musicalKey.trim()}`);
         if (song?.bpm && song.bpm > 0) detailParts.push(`${song.bpm} BPM`);
       }
       return {
@@ -93,7 +92,6 @@ function resolveServiceRows(
         typeLabel,
         title: song?.title?.trim() || item.label,
         details: detailParts.join(' · '),
-        songKey: options.includeMusicDetails ? song?.musicalKey?.trim() : undefined,
         songBpm: options.includeMusicDetails ? song?.bpm : undefined,
       };
     }

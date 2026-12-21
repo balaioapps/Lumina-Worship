@@ -1,11 +1,14 @@
-import type { StageAlert, StageProfile, StageTheme } from '../types/worship';
+import type { MusiciansLayoutMode, StageAlert, StageProfile, StageTheme } from '../types/worship';
 
 export const STAGE_PROFILE_STORAGE_KEY = 'lumina_stage_device_profile_v1';
 export const MUSICIANS_PREFS_STORAGE_KEY = 'lumina_stage_musicians_prefs_v1';
 export const PULPIT_PREFS_STORAGE_KEY = 'lumina_stage_pulpit_prefs_v1';
 
+export type MusiciansLayoutPreference = 'global' | MusiciansLayoutMode;
+
 export interface MusiciansLocalPrefs {
   showChords: boolean;
+  layoutOverride: MusiciansLayoutPreference;
   viewMode: 'triple' | 'full';
   preferFlats: boolean;
   showBpmPulse: boolean;
@@ -27,7 +30,8 @@ export interface PulpitLocalPrefs {
 
 export const DEFAULT_MUSICIANS_PREFS: MusiciansLocalPrefs = {
   showChords: true,
-  viewMode: 'triple',
+  layoutOverride: 'global',
+  viewMode: 'full',
   preferFlats: false,
   showBpmPulse: true,
   fontOffset: 0,
@@ -216,12 +220,22 @@ export function loadMusiciansPrefs(): MusiciansLocalPrefs {
     const raw = localStorage.getItem(MUSICIANS_PREFS_STORAGE_KEY);
     if (!raw) return DEFAULT_MUSICIANS_PREFS;
     const parsed = JSON.parse(raw) as Partial<MusiciansLocalPrefs>;
+    const layoutOverride: MusiciansLayoutPreference =
+      parsed.layoutOverride === 'auto' ||
+      parsed.layoutOverride === '1col' ||
+      parsed.layoutOverride === '2col' ||
+      parsed.layoutOverride === '3col' ||
+      parsed.layoutOverride === 'global'
+        ? parsed.layoutOverride
+        : 'global';
     return {
       ...DEFAULT_MUSICIANS_PREFS,
       ...parsed,
+      showChords: typeof parsed.showChords === 'boolean' ? parsed.showChords : true,
+      layoutOverride,
       fontOffset:
         typeof parsed.fontOffset === 'number' && Number.isFinite(parsed.fontOffset)
-          ? Math.max(-0.25, Math.min(0.45, parsed.fontOffset))
+          ? Math.max(-0.35, Math.min(0.55, parsed.fontOffset))
           : 0,
       theme:
         parsed.theme && parsed.theme in STAGE_THEME_PALETTES

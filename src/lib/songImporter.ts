@@ -1,7 +1,10 @@
 import type { SlideAlignment, Song, SongSlide } from '../types/worship';
 import {
+  extractMusicMetadataFromRaw,
+  hasChordsInRawText,
   parseRawLyricsToSlides,
   sanitizeProjectionSlideText,
+  stripChordsFromRawLyrics,
   stripTablaturesFromRawLyrics,
 } from './typographyEngine';
 
@@ -132,6 +135,12 @@ function parseJsonImport(jsonText: string, fallbackTitle: string): Song[] {
           title,
           artist,
           musicalKey: record.musicalKey ? String(record.musicalKey) : undefined,
+          originalKey: record.originalKey
+            ? String(record.originalKey)
+            : record.musicalKey
+              ? String(record.musicalKey)
+              : undefined,
+          chordSheet: typeof record.chordSheet === 'string' && record.chordSheet.trim() ? record.chordSheet : undefined,
           bpm: typeof record.bpm === 'number' ? record.bpm : undefined,
           slides,
           updatedAt: Date.now(),
@@ -143,12 +152,28 @@ function parseJsonImport(jsonText: string, fallbackTitle: string): Song[] {
     // Holyrics / generic JSON with lyrics string
     const rawLyrics = String(record.lyrics ?? record.letra ?? record.text ?? '').trim();
     if (rawLyrics) {
-      const slides = parseRawLyricsToSlides(rawLyrics, { stripChords: true });
+      const withoutTabs = stripTablaturesFromRawLyrics(rawLyrics);
+      const cleanSource = stripChordsFromRawLyrics(withoutTabs);
+      const containsChords = hasChordsInRawText(withoutTabs);
+      const meta = extractMusicMetadataFromRaw(rawLyrics);
+      const slides = parseRawLyricsToSlides(cleanSource, { stripChords: true }).map(
+        ({ chords: _c, chordLines: _cl, ...rest }) => rest
+      );
       if (slides.length > 0) {
         out.push({
           id: makeSongId(title),
           title,
           artist,
+          musicalKey: record.musicalKey ? String(record.musicalKey) : meta.musicalKey,
+          originalKey: record.musicalKey ? String(record.musicalKey) : meta.musicalKey,
+          bpm: typeof record.bpm === 'number' ? record.bpm : meta.bpm,
+          sourceLyrics: cleanSource || undefined,
+          chordSheet:
+            typeof record.chordSheet === 'string' && record.chordSheet.trim()
+              ? record.chordSheet
+              : containsChords
+                ? withoutTabs.replace(/\r\n/g, '\n').replace(/^\s*\n+|\s+$/g, '')
+                : undefined,
           slides,
           updatedAt: Date.now(),
         });
@@ -170,15 +195,26 @@ function parsePlainTextSong(text: string, fileName: string): Song | null {
     artist = dashSplit.slice(1).join(' - ').trim();
   }
 
-  const cleanedSource = stripTablaturesFromRawLyrics(text).trim();
-  const slides = parseRawLyricsToSlides(cleanedSource, { stripChords: true });
+  const withoutTabs = stripTablaturesFromRawLyrics(text);
+  const cleanSource = stripChordsFromRawLyrics(withoutTabs);
+  const containsChords = hasChordsInRawText(withoutTabs);
+  const meta = extractMusicMetadataFromRaw(text);
+  const slides = parseRawLyricsToSlides(cleanSource, { stripChords: true }).map(
+    ({ chords: _c, chordLines: _cl, ...rest }) => rest
+  );
   if (slides.length === 0) return null;
 
   return {
     id: makeSongId(title),
     title,
     artist,
-    sourceLyrics: cleanedSource || undefined,
+    musicalKey: meta.musicalKey,
+    originalKey: meta.musicalKey,
+    bpm: meta.bpm,
+    sourceLyrics: cleanSource || undefined,
+    chordSheet: containsChords
+      ? withoutTabs.replace(/\r\n/g, '\n').replace(/^\s*\n+|\s+$/g, '') || undefined
+      : undefined,
     slides,
     updatedAt: Date.now(),
   };

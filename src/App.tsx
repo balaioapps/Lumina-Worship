@@ -2549,6 +2549,13 @@ function OperatorStudio() {
         (effectiveOutgoingLiveState.content.kind === 'song'
           ? effectiveOutgoingLiveState.content.allSlides
           : undefined),
+      songChordSheet: currentSong?.chordSheet,
+      songOriginalKey:
+        currentSong?.originalKey ??
+        currentSong?.musicalKey ??
+        (effectiveOutgoingLiveState.content.kind === 'song'
+          ? effectiveOutgoingLiveState.content.originalKey ?? effectiveOutgoingLiveState.content.musicalKey
+          : undefined),
       serviceOrder: currentSvc
         ? {
             serviceName: currentSvc.name,
@@ -5732,9 +5739,15 @@ function OperatorStudio() {
   };
 
   const handleUpdateStageSettings = (patch: Partial<StageDisplaySettings>) => {
+    const normalizedPatch: Partial<StageDisplaySettings> = {
+      ...patch,
+      ...(typeof patch.musiciansFontScale === 'number' && Number.isFinite(patch.musiciansFontScale)
+        ? { musiciansFontScale: Math.max(0.65, Math.min(1.6, Number(patch.musiciansFontScale.toFixed(2)))) }
+        : {}),
+    };
     commitLiveState((prev) => ({
       ...prev,
-      stageSettings: { ...prev.stageSettings, ...patch },
+      stageSettings: { ...prev.stageSettings, ...normalizedPatch },
     }));
   };
 

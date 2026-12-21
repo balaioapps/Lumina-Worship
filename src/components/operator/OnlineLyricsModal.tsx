@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, Music, Plus, Search, X } from 'lucide-react';
 import {
   extractMusicMetadataFromRaw,
+  hasChordsInRawText,
   parseKineticSlide,
   parseRawLyricsToSlides,
+  stripChordsFromRawLyrics,
   stripTablaturesFromRawLyrics,
   type SongSlideDensity,
 } from '../../lib/typographyEngine';
@@ -22,6 +24,7 @@ interface UnifiedSongSearchItem {
 
 interface LoadedSongPayload {
   rawText: string;
+  chordSheet?: string;
   musicalKey?: string;
   bpm?: number;
   source: 'cifraclub' | 'lrclib';
@@ -113,6 +116,7 @@ export function OnlineLyricsModal({
       const data = (await resp.json()) as {
         rawText?: string;
         musicalKey?: string;
+        hasChords?: boolean;
         source?: 'cifraclub' | 'lrclib';
         error?: string;
       };
@@ -124,13 +128,21 @@ export function OnlineLyricsModal({
         return;
       }
 
-      const cleanedRawText = stripTablaturesFromRawLyrics(data.rawText);
-      const detected = extractMusicMetadataFromRaw(cleanedRawText);
+      const withoutTabs = stripTablaturesFromRawLyrics(data.rawText);
+      const cleanedRawText = stripChordsFromRawLyrics(withoutTabs);
+      const detected = extractMusicMetadataFromRaw(data.rawText);
+      const resolvedKey = (data.musicalKey || detected.musicalKey || '').trim() || undefined;
+      const containsChords = Boolean(data.hasChords) || hasChordsInRawText(withoutTabs);
+      const cleanedChordSheet = containsChords
+        ? withoutTabs.replace(/\r\n/g, '\n').replace(/^\s*\n+|\s+$/g, '') || undefined
+        : undefined;
+
       setLoadedById((prev) => ({
         ...prev,
         [item.id]: {
           rawText: cleanedRawText,
-          musicalKey: (data.musicalKey || detected.musicalKey || '').trim() || undefined,
+          chordSheet: cleanedChordSheet,
+          musicalKey: resolvedKey,
           bpm: detected.bpm,
           source: data.source === 'cifraclub' ? 'cifraclub' : 'lrclib',
         },
@@ -216,26 +228,27 @@ export function OnlineLyricsModal({
 
   const handleConfirmImport = (projectNow: boolean) => {
     if (!selected || !activeLoaded?.rawText) return;
-    const slides = parseRawLyricsToSlides(activeLoaded.rawText, {
+    const cleanSlides = parseRawLyricsToSlides(activeLoaded.rawText, {
       stripChords: true,
       density: slideDensity,
-    });
-    if (slides.length === 0) return;
-
-    const initialKey = activeLoaded.musicalKey || undefined;
+    }).map(({ chords: _c, chordLines: _cl, ...rest }) => rest);
+    if (cleanSlides.length === 0) return;
 
     const newSong: Song = {
       id: `song-online-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       title: selected.title,
       artist: selected.artist,
-      musicalKey: initialKey,
-      originalKey: initialKey,
+      musicalKey: activeLoaded.musicalKey,
+      originalKey: activeLoaded.musicalKey,
       transposeSemitones: 0,
-      preferFlats: Boolean(initialKey?.includes('b')),
+      preferFlats: activeLoaded.musicalKey
+        ? activeLoaded.musicalKey.includes('b') || activeLoaded.musicalKey.includes('♭')
+        : undefined,
       bpm: activeLoaded.bpm,
       slideDensity,
       sourceLyrics: activeLoaded.rawText.trim() || undefined,
-      slides,
+      chordSheet: activeLoaded.chordSheet,
+      slides: cleanSlides,
       updatedAt: Date.now(),
     };
 
@@ -258,7 +271,7 @@ export function OnlineLyricsModal({
               Buscar Música Online
             </h2>
             <p className="mt-0.5 text-xs text-studio-muted">
-              Pesquise por nome da música, só pelo cantor ou por um trecho da letra. A projeção sai limpa e o Retorno de Músicos recebe os acordes alinhados automaticamente.
+              Pesquise pelo nome, cantor ou trecho. Ao importar, o telão recebe apenas a letra limpa e a Tela dos Músicos recebe a letra com cifra completa.
             </p>
           </div>
           <button
@@ -395,10 +408,13 @@ export function OnlineLyricsModal({
                     <p className="truncate text-xs text-studio-muted">
                       {selected.artist}
                       {previewSlides.length > 0
-                        ? ` · ${previewSlides.length} slides prontos`
+                        ? ` · ${previewSlides.length} slides`
                         : fetchingId === selected.id
                           ? ' · Carregando letra...'
                           : ''}
+                      {activeLoaded?.chordSheet
+                        ? ` · Cifra dos músicos pronta${activeLoaded.musicalKey ? ` (Tom ${activeLoaded.musicalKey})` : ''}`
+                        : ''}
                     </p>
                   </div>
                   <div className="flex flex-wrap shrink-0 items-center gap-2">

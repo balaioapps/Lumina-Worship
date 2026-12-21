@@ -158,7 +158,7 @@ export function QuickCommandModal({
         id: `song-${song.id}`,
         group: 'Músicas',
         title: song.title,
-        subtitle: `${song.artist}${song.musicalKey ? ` · Tom ${song.musicalKey}` : ''} · ${song.slides.length} slides`,
+        subtitle: `${song.artist} · ${song.slides.length} slides`,
         kind: 'song',
         execute: () => onProjectSongSlide(song, 0),
       });

@@ -19,7 +19,7 @@ const PROFILES: Array<{
     title: 'Tela dos Músicos',
     subtitle: 'Banda, vocal e ministro de louvor',
     details:
-      'Cifras independentes (liga/desliga local), transposição de tom e capotraste sem afetar o telão, slide anterior + atual + próximo simultâneos e visão de música completa.',
+      'Folha inteira da música com letra e cifra alinhadas em colunas, independente dos slides do telão, com transposição da banda e ajuste de capo.',
     icon: Music2,
     accentClass: 'text-amber-300 border-amber-400/35 bg-amber-500/10',
   },
@@ -56,7 +56,7 @@ export function StageProfilePicker({ connected, onSelect }: StageProfilePickerPr
               Escolha o perfil desta tela
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-[#94A3B8] sm:text-base">
-              Todas as configurações de cifra, tom, fonte e tema ficam salvas apenas neste aparelho e
+              Todas as configurações de visualização, fonte e tema ficam salvas apenas neste aparelho e
               nunca alteram o projetor da igreja.
             </p>
           </div>

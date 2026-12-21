@@ -488,7 +488,7 @@ export function ChurchOnboardingModal({
                     </p>
                   </div>
                   <div className="mt-4 border-t border-studio-border pt-3 text-xs text-studio-body">
-                    Tudo do Modo Básico · Retorno de Músicos com cifras · Estúdio de Artes · Emet PC
+                    Tudo do Modo Básico · Retorno de Músicos · Estúdio de Artes · Emet PC
                     · Mesa DMX · Controle Remoto
                   </div>
                 </button>

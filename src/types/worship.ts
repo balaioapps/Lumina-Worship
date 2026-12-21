@@ -50,6 +50,7 @@ export type LyricVerticalPosition = 'top' | 'center' | 'bottom';
 export type StageTheme = 'obsidian' | 'high-contrast' | 'midnight-blue' | 'paper-light';
 export type StageProfile = 'general' | 'musicians' | 'pulpit';
 export type StageAlertTarget = 'all' | 'musicians' | 'pulpit';
+export type MusiciansLayoutMode = 'auto' | '1col' | '2col' | '3col';
 
 export interface AlignedChordLine {
   chords: string;
@@ -90,6 +91,8 @@ export interface Song {
   slideDensity?: 'short' | 'grouped' | 'full';
   /** Canonical source lyrics preserved for lossless switching between 1 linha, 2-3 linhas and Bloco (4) */
   sourceLyrics?: string;
+  /** Full untouched chord + lyric sheet (e.g. Cifra Club) rendered as a complete sheet on Musicians Stage Return */
+  chordSheet?: string;
   slides: SongSlide[];
   updatedAt: number;
 }
@@ -263,6 +266,8 @@ export interface StageAlert {
 
 export interface StageDisplaySettings {
   fontScale: number; // 0.75 to 1.4
+  musiciansFontScale?: number; // 0.65 to 1.6
+  musiciansLayout?: MusiciansLayoutMode;
   showClock: boolean;
   showNextSlide: boolean;
   showPreacherTimer: boolean;
@@ -603,6 +608,8 @@ export interface StageBroadcastPayload {
   updatedAt: number;
   liveState: LiveOutputState;
   songSlides?: SongSlide[];
+  songChordSheet?: string;
+  songOriginalKey?: string;
   serviceOrder?: {
     serviceName: string;
     activeItemId: string | null;

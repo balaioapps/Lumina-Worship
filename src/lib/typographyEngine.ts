@@ -1614,3 +1614,163 @@ export function transposeSongChords(
   };
 }
 
+export interface ChordSheetLine {
+  kind: 'pair' | 'chords' | 'lyric';
+  chords?: string;
+  lyric?: string;
+}
+
+export interface ChordSheetBlock {
+  id: string;
+  section?: string;
+  lines: ChordSheetLine[];
+}
+
+export function hasChordsInRawText(rawText: string): boolean {
+  if (!rawText || !rawText.trim()) return false;
+  const withoutTabs = stripTablaturesFromRawLyrics(rawText);
+  const lines = withoutTabs.replace(/\r\n/g, '\n').split('\n');
+  for (const line of lines) {
+    if (isChordLine(line)) return true;
+    INLINE_CHORD_TAG_REGEX.lastIndex = 0;
+    if (INLINE_CHORD_TAG_REGEX.test(line)) return true;
+  }
+  return false;
+}
+
+/**
+ * Parses a full untouched chord sheet (Cifra Club, ChordPro, or mixed chords+lyrics)
+ * into cohesive stanza blocks while keeping monospace column alignment exact.
+ */
+export function parseChordSheetToBlocks(rawChordSheet: string): ChordSheetBlock[] {
+  if (!rawChordSheet || !rawChordSheet.trim()) return [];
+
+  const cleaned = stripTablaturesFromRawLyrics(rawChordSheet)
+    .replace(/\r\n/g, '\n')
+    .replace(/^\[\d{2}:\d{2}(?:\.\d{1,3})?\]\s*/gm, '');
+
+  const lines = cleaned.split('\n');
+  const blocks: ChordSheetBlock[] = [];
+  let currentLines: ChordSheetLine[] = [];
+  let currentSection: string | undefined;
+  let pendingChords: string | undefined;
+  let blockCounter = 0;
+
+  const flushBlock = () => {
+    if (pendingChords) {
+      currentLines.push({ kind: 'chords', chords: pendingChords });
+      pendingChords = undefined;
+    }
+    if (currentLines.length > 0) {
+      blockCounter++;
+      blocks.push({
+        id: `blk-${blockCounter}`,
+        section: currentSection,
+        lines: currentLines,
+      });
+      currentLines = [];
+      currentSection = undefined;
+    }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const normalizedLine = normalizeRawSpaces(rawLine).replace(/\s+$/, '');
+    const trimmed = normalizedLine.trim();
+
+    if (!trimmed) {
+      flushBlock();
+      continue;
+    }
+
+    if (
+      METADATA_NOISE_LINE_REGEX.test(trimmed) ||
+      /^(?:cifra\s*club|composição|composicao|enviada\s+por|exibir|auto\s*rolagem|tom\s+original)\b/i.test(
+        trimmed
+      ) ||
+      isTablatureLine(trimmed)
+    ) {
+      continue;
+    }
+
+    if (SECTION_HEADER_REGEX.test(trimmed)) {
+      flushBlock();
+      currentSection = trimmed.replace(/^[[(]|[\])]$|:$/g, '').trim();
+      continue;
+    }
+
+    if (isChordLine(normalizedLine)) {
+      // Check if an instrumental section tag is prefixed on the same line (e.g. "[Intro] G  D  Em  C")
+      const instMatch = trimmed.match(INSTRUMENTAL_SECTION_PREFIX_REGEX);
+      if (instMatch && instMatch[0].trim()) {
+        const tag = instMatch[0].replace(/^[[(]|[\]):\s]+$/g, '').trim();
+        const restChords = trimmed.slice(instMatch[0].length).trim();
+        if (currentLines.length > 0 || pendingChords) {
+          flushBlock();
+        }
+        if (tag) currentSection = tag;
+        if (restChords) {
+          currentLines.push({ kind: 'chords', chords: restChords });
+        }
+        continue;
+      }
+
+      const vocalMatch = trimmed.match(VOCAL_SECTION_INLINE_PREFIX_REGEX);
+      if (vocalMatch && vocalMatch[0].trim()) {
+        const tag = vocalMatch[0].replace(/^[[(]|[\]):\s]+$/g, '').trim();
+        if (currentLines.length > 0 || pendingChords) {
+          flushBlock();
+        }
+        if (tag) currentSection = tag;
+        const alignedCandidate = normalizedLine
+          .replace(VOCAL_SECTION_INLINE_PREFIX_REGEX, (m) => ' '.repeat(m.length))
+          .replace(/\s+$/, '');
+        if (alignedCandidate.trim()) {
+          pendingChords = alignedCandidate;
+        }
+        continue;
+      }
+
+      if (pendingChords) {
+        currentLines.push({ kind: 'chords', chords: pendingChords });
+      }
+      pendingChords = normalizedLine;
+      continue;
+    }
+
+    // Inline ChordPro syntax: "[G]Ele entrou em [D/F#]casa"
+    const inline = extractInlineChordProToAligned(normalizedLine);
+    if (inline.found) {
+      if (pendingChords) {
+        currentLines.push({ kind: 'chords', chords: pendingChords });
+        pendingChords = undefined;
+      }
+      if (!inline.lyric.trim()) {
+        if (inline.chords.trim()) {
+          currentLines.push({ kind: 'chords', chords: inline.chords });
+        }
+      } else {
+        const pair = normalizeAlignedPair(inline.chords, inline.lyric);
+        if (pair.chords.trim()) {
+          currentLines.push({ kind: 'pair', chords: pair.chords, lyric: pair.lyric });
+        } else if (pair.lyric.trim()) {
+          currentLines.push({ kind: 'lyric', lyric: pair.lyric });
+        }
+      }
+      continue;
+    }
+
+    if (pendingChords) {
+      const pair = normalizeAlignedPair(pendingChords, normalizedLine);
+      currentLines.push({ kind: 'pair', chords: pair.chords, lyric: pair.lyric });
+      pendingChords = undefined;
+    } else {
+      currentLines.push({ kind: 'lyric', lyric: normalizedLine });
+    }
+  }
+
+  flushBlock();
+  return blocks;
+}
+
+

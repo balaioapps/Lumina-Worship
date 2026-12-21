@@ -20,6 +20,7 @@ import {
 import { useFavorites } from '../../hooks/useFavorites';
 import type {
   LiveOutputState,
+  MusiciansLayoutMode,
   NoticeCategory,
   NoticeItem,
   PreacherTimerState,
@@ -1041,6 +1042,80 @@ export function NoticesWorkspace({
                   />
                   Cronômetro
                 </label>
+              </div>
+
+              {/* Musicians Stage Sheet Global Sizing & Column Layout */}
+              <div className="space-y-3 border-t border-studio-border-subtle pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-studio-text">
+                    Tela dos Músicos (Cifra Completa)
+                  </span>
+                  <span className="text-[11px] text-studio-muted">
+                    Folha inteira em tempo real
+                  </span>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-xs">
+                    <span className="text-studio-body">Tamanho da Cifra e Letra (Músicos)</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-studio-muted tabular-nums">
+                        {Math.round((liveState.stageSettings?.musiciansFontScale ?? 1) * 100)}%
+                      </span>
+                      {(liveState.stageSettings?.musiciansFontScale ?? 1) !== 1 && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateStageSettings({ musiciansFontScale: 1.0 })}
+                          title="Restaurar tamanho padrão (100%)"
+                          className="text-[11px] font-medium text-blue-400 hover:underline"
+                        >
+                          100%
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.65}
+                    max={1.6}
+                    step={0.05}
+                    value={liveState.stageSettings?.musiciansFontScale ?? 1}
+                    onChange={(e) =>
+                      onUpdateStageSettings({ musiciansFontScale: Number(e.target.value) })
+                    }
+                    className="w-full accent-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-xs text-studio-body">Disposição Padrão</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'auto', label: 'Auto' },
+                        { id: '1col', label: '1 Coluna' },
+                        { id: '2col', label: '2 Colunas' },
+                        { id: '3col', label: '3 Colunas' },
+                      ] as Array<{ id: MusiciansLayoutMode; label: string }>
+                    ).map((opt) => {
+                      const active = (liveState.stageSettings?.musiciansLayout ?? 'auto') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onUpdateStageSettings({ musiciansLayout: opt.id })}
+                          className={`h-8 rounded-lg border px-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                            active
+                              ? 'border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                              : 'border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

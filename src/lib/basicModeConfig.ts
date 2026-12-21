@@ -168,7 +168,7 @@ export const FULL_ADVANCED_FEATURES: BasicModeConfig = {
     serviceDuplicateShare: true,
     songVisualBar: true,
     slideEditing: true,
-    showChords: true,
+    showChords: false,
     slideInspector: true,
     bibleCompareAndSplit: true,
     bibleOffline: true,
@@ -273,7 +273,7 @@ export const BASIC_MODE_PRESETS: BasicModePreset[] = [
     id: 'band-sermon',
     name: 'Banda & Esboço',
     description:
-      'Músicas com cifras, edição de slides, Esboço Emet, divisão bíblica, Retorno e atalhos de seção.',
+      'Edição de slides, Esboço Emet, divisão bíblica, Retorno de Palco e atalhos de seção.',
     config: {
       tabs: {
         songs: true,
@@ -304,7 +304,7 @@ export const BASIC_MODE_PRESETS: BasicModePreset[] = [
         serviceDuplicateShare: true,
         songVisualBar: false,
         slideEditing: true,
-        showChords: true,
+        showChords: false,
         slideInspector: false,
         bibleCompareAndSplit: true,
         bibleOffline: true,
@@ -457,7 +457,7 @@ export function sanitizeBasicModeConfig(raw: unknown): BasicModeConfig {
       serviceDuplicateShare: boolOr(editing.serviceDuplicateShare, d.editing.serviceDuplicateShare),
       songVisualBar: boolOr(editing.songVisualBar, d.editing.songVisualBar),
       slideEditing: boolOr(editing.slideEditing, d.editing.slideEditing),
-      showChords: boolOr(editing.showChords, d.editing.showChords),
+      showChords: false,
       slideInspector: boolOr(editing.slideInspector, d.editing.slideInspector),
       bibleCompareAndSplit: boolOr(editing.bibleCompareAndSplit, d.editing.bibleCompareAndSplit),
       bibleOffline: boolOr(editing.bibleOffline, d.editing.bibleOffline),
@@ -518,14 +518,16 @@ export function detectBasicModePresetId(config: BasicModeConfig): BasicModePrese
 }
 
 export function countBasicModeEnabled(config: BasicModeConfig) {
-  const count = (obj: object) => {
-    const values = Object.values(obj) as boolean[];
+  const count = (obj: object, excludeKey?: string) => {
+    const values = Object.entries(obj)
+      .filter(([key]) => key !== excludeKey)
+      .map(([, val]) => Boolean(val));
     return { enabled: values.filter(Boolean).length, total: values.length };
   };
   return {
     tabs: count(config.tabs),
     chrome: count(config.chrome),
-    editing: count(config.editing),
+    editing: count(config.editing, 'showChords'),
     director: count(config.director),
     shortcuts: count(config.shortcuts),
   };

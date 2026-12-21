@@ -133,6 +133,8 @@ export function createInitialLiveState(songs: Song[] = DEFAULT_SONGS): LiveOutpu
     stageAlert: null,
     stageSettings: {
       fontScale: 1.0,
+      musiciansFontScale: 1.0,
+      musiciansLayout: 'auto',
       showClock: true,
       showNextSlide: true,
       showPreacherTimer: true,
@@ -578,6 +580,18 @@ export function loadLiveState(fallbackSongs: Song[] = DEFAULT_SONGS): LiveOutput
         stageSettings: {
           ...defaults.stageSettings,
           ...(parsed.stageSettings ?? {}),
+          musiciansFontScale:
+            typeof parsed.stageSettings?.musiciansFontScale === 'number' &&
+            Number.isFinite(parsed.stageSettings.musiciansFontScale)
+              ? Math.max(0.65, Math.min(1.6, parsed.stageSettings.musiciansFontScale))
+              : defaults.stageSettings.musiciansFontScale,
+          musiciansLayout:
+            parsed.stageSettings?.musiciansLayout === 'auto' ||
+            parsed.stageSettings?.musiciansLayout === '1col' ||
+            parsed.stageSettings?.musiciansLayout === '2col' ||
+            parsed.stageSettings?.musiciansLayout === '3col'
+              ? parsed.stageSettings.musiciansLayout
+              : defaults.stageSettings.musiciansLayout,
         },
         liveCamera: {
           ...(defaults.liveCamera!),
