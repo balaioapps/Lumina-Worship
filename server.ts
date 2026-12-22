@@ -613,7 +613,10 @@ async function startServer() {
   let boundHttpsPort: number | null = null;
   const operatorStreams = new Set<Response>();
   const remoteStreams = new Set<Response>();
+  const advancedRemoteStreams = new Set<Response>();
   const stageStreams = new Set<Response>();
+  const WORKSPACE_SLICES = new Set(['library', 'media', 'studio', 'operations', 'settings']);
+  const latestWorkspaceSlices: Record<string, { data: unknown; version: number; updatedAt: number }> = {};
 
   const sendSse = (res: Response, event: string, data: unknown) => {
     try {
@@ -777,11 +780,18 @@ async function startServer() {
       }
     }
 
+    const mode = String(req.query.mode ?? 'control');
     const pool = role === 'operator' ? operatorStreams : remoteStreams;
     pool.add(res);
+    if (role !== 'operator' && mode === 'advanced') {
+      advancedRemoteStreams.add(res);
+    }
 
     if (role !== 'operator') {
       sendSse(res, 'snapshot', latestRemoteSnapshot);
+      if (mode === 'advanced') {
+        sendSse(res, 'workspace_sync', { slices: latestWorkspaceSlices });
+      }
       broadcastPresence();
     } else {
       sendSse(res, 'operator_pin', { pin: remotePin });
@@ -802,6 +812,7 @@ async function startServer() {
     req.on('close', () => {
       clearInterval(heartbeat);
       pool.delete(res);
+      advancedRemoteStreams.delete(res);
       if (role !== 'operator') {
         broadcastPresence();
       }
@@ -822,6 +833,50 @@ async function startServer() {
       sendSse(client, 'snapshot', latestRemoteSnapshot);
     }
     res.json({ ok: true, connectedRemotes: remoteStreams.size });
+  });
+
+  app.post('/api/remote/workspace', express.json({ limit: '10mb' }), (req: Request, res: Response) => {
+    if (!isOperatorCaller(req)) {
+      res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
+      return;
+    }
+    const body = (req.body ?? {}) as { slice?: string; data?: unknown; version?: number };
+    const slice = String(body.slice ?? '');
+    if (!WORKSPACE_SLICES.has(slice)) {
+      res.status(400).json({ error: 'Fatia de estado inválida.' });
+      return;
+    }
+    const prevVersion = latestWorkspaceSlices[slice]?.version ?? 0;
+    const nextVersion = typeof body.version === 'number' && Number.isFinite(body.version)
+      ? Math.max(prevVersion + 1, Math.round(body.version))
+      : prevVersion + 1;
+    const entry = { data: body.data ?? null, version: nextVersion, updatedAt: Date.now() };
+    latestWorkspaceSlices[slice] = entry;
+    for (const client of advancedRemoteStreams) {
+      sendSse(client, 'workspace_delta', { slice, ...entry });
+    }
+    res.json({ ok: true, slice, version: nextVersion, advancedClients: advancedRemoteStreams.size });
+  });
+
+  app.get('/api/remote/workspace', (req: Request, res: Response) => {
+    const pin = String(req.query.pin ?? req.headers['x-lumina-pin'] ?? '');
+    const check = verifyRemotePin(req, pin);
+    if (!check.ok && !isOperatorCaller(req)) {
+      res
+        .status(check.rateLimited ? 429 : 401)
+        .json({ error: check.rateLimited ? 'Muitas tentativas de PIN.' : 'PIN inválido.' });
+      return;
+    }
+    const reqSlice = String(req.query.slice ?? '');
+    if (reqSlice) {
+      if (!WORKSPACE_SLICES.has(reqSlice)) {
+        res.status(400).json({ error: 'Fatia inválida.' });
+        return;
+      }
+      res.json({ slice: reqSlice, entry: latestWorkspaceSlices[reqSlice] ?? null });
+      return;
+    }
+    res.json({ slices: latestWorkspaceSlices });
   });
 
   // Read-only LAN SSE Hub for External Stage Return Screens (Musicians, Pulpit, General)
@@ -970,7 +1025,40 @@ async function startServer() {
       'DMX_SAVE_CHASE',
       'DMX_DELETE_CHASE',
       'DMX_SET_AUTOMATION',
+      'DMX_UPDATE_CONFIG',
       'ESCALAS_TOGGLE_ASSIGNMENT',
+      'UPSERT_TEAM_MEMBER',
+      'DELETE_TEAM_MEMBER',
+      'UPSERT_SCHEDULE_ROSTER',
+      'DELETE_SCHEDULE_ROSTER',
+      'UPSERT_SONG',
+      'DELETE_SONG',
+      'UPSERT_SERVICE',
+      'DELETE_SERVICE',
+      'ADD_SERVICE_ITEM',
+      'REMOVE_SERVICE_ITEM',
+      'MOVE_SERVICE_ITEM',
+      'UPSERT_OUTLINE',
+      'DELETE_OUTLINE',
+      'UPSERT_NOTICE',
+      'DELETE_NOTICE',
+      'DELETE_MEDIA',
+      'UPDATE_PIX_CONFIG',
+      'UPDATE_INSTAGRAM_CONFIG',
+      'UPSERT_CUSTOM_THEME',
+      'DELETE_CUSTOM_THEME',
+      'STUDIO_UPSERT_ART',
+      'STUDIO_DELETE_ART',
+      'STUDIO_PUBLISH_ART',
+      'STUDIO_UNPUBLISH_ART',
+      'STUDIO_UPSERT_PLAYLIST',
+      'STUDIO_DELETE_PLAYLIST',
+      'STUDIO_PROJECT_ART',
+      'STUDIO_SET_ART_916',
+      'STUDIO_TOGGLE_LOOP',
+      'STUDIO_UPDATE_BRAND_KIT',
+      'UPDATE_FULL_SETTINGS',
+      'TOGGLE_BASIC_MODE',
     ]);
     if (!command || typeof command.action !== 'string' || !allowed.has(command.action)) {
       res.status(400).json({ error: 'Comando inválido.' });

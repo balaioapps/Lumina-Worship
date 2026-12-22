@@ -6,8 +6,31 @@ import {
   loadPresentationMediaMeta,
 } from '../lib/mediaStorage';
 
+type RemoteAssetResolver = (
+  mediaId: string
+) => Promise<{ url: string; kind: 'image' | 'video' } | null>;
+
+let activeRemoteAssetResolver: RemoteAssetResolver | null = null;
+const remoteAssetListeners = new Set<() => void>();
+
+export function setRemoteAssetResolver(resolver: RemoteAssetResolver | null): void {
+  activeRemoteAssetResolver = resolver;
+  for (const listener of remoteAssetListeners) {
+    listener();
+  }
+}
+
 export function useCustomMediaUrl(customMediaId: string | null) {
   const bundledUrl = isStudioAssetId(customMediaId) ? resolveStudioAssetUrl(customMediaId) : null;
+  const [resolverVersion, setResolverVersion] = useState(0);
+
+  useEffect(() => {
+    const onChange = () => setResolverVersion((v) => v + 1);
+    remoteAssetListeners.add(onChange);
+    return () => {
+      remoteAssetListeners.delete(onChange);
+    };
+  }, []);
 
   const [resolved, setResolved] = useState<{
     url: string | null;
@@ -31,6 +54,25 @@ export function useCustomMediaUrl(customMediaId: string | null) {
 
     let cancelled = false;
     let createdUrl: string | null = null;
+    let retryTimer: number | null = null;
+
+    if (activeRemoteAssetResolver) {
+      const resolver = activeRemoteAssetResolver;
+      const attempt = async (triesLeft: number) => {
+        const res = await resolver(customMediaId).catch(() => null);
+        if (cancelled) return;
+        if (res) {
+          setResolved({ url: res.url, kind: res.kind });
+        } else if (triesLeft > 0) {
+          retryTimer = window.setTimeout(() => void attempt(triesLeft - 1), 650);
+        }
+      };
+      void attempt(5);
+      return () => {
+        cancelled = true;
+        if (retryTimer !== null) window.clearTimeout(retryTimer);
+      };
+    }
 
     const bgMeta = loadCustomMediaMeta().find((m) => m.id === customMediaId);
     const presMeta = bgMeta ? undefined : loadPresentationMediaMeta().find((m) => m.id === customMediaId);
@@ -51,7 +93,7 @@ export function useCustomMediaUrl(customMediaId: string | null) {
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [customMediaId]);
+  }, [customMediaId, resolverVersion]);
 
   if (bundledUrl) {
     return { url: bundledUrl, kind: 'image' as const };

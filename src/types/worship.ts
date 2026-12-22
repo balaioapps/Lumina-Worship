@@ -1,4 +1,12 @@
-import type { StudioArt, StudioTransition } from './studio';
+import type {
+  StudioArt,
+  StudioArtRecord,
+  StudioBrandKit,
+  StudioCatalogState,
+  StudioLiveLoopState,
+  StudioPlaylistRecord,
+  StudioTransition,
+} from './studio';
 
 export type SlideAlignment = 'auto' | 'center' | 'left';
 export type TransitionStyle = 'cinematic' | 'dissolve' | 'slide' | 'zoom' | 'blur' | 'instant';
@@ -808,7 +816,75 @@ export interface RemoteSnapshot {
   };
 }
 
-export type RemoteCommand =
+export type RemoteWorkspaceSlice =
+  | 'library'
+  | 'media'
+  | 'studio'
+  | 'operations'
+  | 'settings';
+
+export interface RemoteWorkspaceEntry<T = unknown> {
+  version: number;
+  updatedAt: number;
+  data: T;
+}
+
+export interface RemoteWorkspaceLibrarySlice {
+  songs: Song[];
+  services: WorshipService[];
+  activeServiceId: string | null;
+  sermonDecks: SermonDeck[];
+  emetOutlines: EmetOutline[];
+}
+
+export interface RemoteWorkspaceMediaSlice {
+  customMedia: CustomMediaBg[];
+  presentationMedia: PresentationMediaItem[];
+  pixConfig: PixOfferConfig;
+  instagramConfig: InstagramConfig;
+  customThemes: ThemePreset[];
+}
+
+export interface RemoteWorkspaceStudioSlice {
+  catalog: StudioCatalogState;
+  brandKit: StudioBrandKit;
+  activeArt916Id: string | null;
+  activeArt916AsOverlay: boolean;
+  loopState: StudioLiveLoopState;
+}
+
+export interface RemoteWorkspaceOperationsSlice {
+  notices: NoticeItem[];
+  teamMembers: TeamMember[];
+  scheduleRosters: ScheduleRoster[];
+  dmxConfig: DmxLightingConfig;
+}
+
+export interface RemoteWorkspaceSettingsSlice {
+  projectionSettings: ProjectionSettings;
+  isBasicMode: boolean;
+  dmxEnabled: boolean;
+  igLiveEnabled: boolean;
+  studioEnabled: boolean;
+  instagramLiveConfig?: {
+    rtmpUrl: string;
+    hasStreamKey: boolean;
+    streamKeyLast4: string;
+    fps: number;
+    bitrateKbps: number;
+    bufferMs?: number;
+  };
+}
+
+export interface RemoteWorkspaceState {
+  library?: RemoteWorkspaceEntry<RemoteWorkspaceLibrarySlice>;
+  media?: RemoteWorkspaceEntry<RemoteWorkspaceMediaSlice>;
+  studio?: RemoteWorkspaceEntry<RemoteWorkspaceStudioSlice>;
+  operations?: RemoteWorkspaceEntry<RemoteWorkspaceOperationsSlice>;
+  settings?: RemoteWorkspaceEntry<RemoteWorkspaceSettingsSlice>;
+}
+
+export type RemoteCommandPayload =
   | { action: 'NEXT' }
   | { action: 'PREV' }
   | { action: 'JUMP'; index: number }
@@ -890,6 +966,8 @@ export type RemoteCommand =
         bibleCustomMediaId: string | null;
       }>;
     }
+  | { action: 'UPDATE_FULL_SETTINGS'; patch: Partial<ProjectionSettings> }
+  | { action: 'TOGGLE_BASIC_MODE'; isBasicMode?: boolean }
   | { action: 'DMX_TRIGGER_SCENE'; sceneId: string }
   | { action: 'DMX_TOGGLE_BLACKOUT' }
   | { action: 'DMX_SET_MASTER'; value: number }
@@ -927,13 +1005,52 @@ export type RemoteCommand =
         noticeSceneId: string | null;
       }>;
     }
+  | { action: 'DMX_UPDATE_CONFIG'; patch: Partial<DmxLightingConfig> }
   | {
       action: 'ESCALAS_TOGGLE_ASSIGNMENT';
       rosterId: string;
       dayId: string;
       role: string;
       memberId: string;
-    };
+    }
+  | { action: 'UPSERT_TEAM_MEMBER'; member: TeamMember }
+  | { action: 'DELETE_TEAM_MEMBER'; memberId: string }
+  | { action: 'UPSERT_SCHEDULE_ROSTER'; roster: ScheduleRoster }
+  | { action: 'DELETE_SCHEDULE_ROSTER'; rosterId: string }
+  | { action: 'UPSERT_SONG'; song: Song }
+  | { action: 'DELETE_SONG'; songId: string }
+  | { action: 'UPSERT_SERVICE'; service: WorshipService }
+  | { action: 'DELETE_SERVICE'; serviceId: string }
+  | { action: 'ADD_SERVICE_ITEM'; serviceId: string; item: ServiceItem }
+  | { action: 'REMOVE_SERVICE_ITEM'; serviceId: string; itemId: string }
+  | { action: 'MOVE_SERVICE_ITEM'; serviceId: string; itemId: string; direction: 'up' | 'down' }
+  | { action: 'UPSERT_OUTLINE'; outline: EmetOutline }
+  | { action: 'DELETE_OUTLINE'; outlineId: string }
+  | { action: 'UPSERT_NOTICE'; notice: NoticeItem }
+  | { action: 'DELETE_NOTICE'; noticeId: string }
+  | { action: 'DELETE_MEDIA'; mediaId: string; kind: 'presentation' | 'custom' }
+  | { action: 'UPDATE_PIX_CONFIG'; config: Partial<PixOfferConfig> }
+  | { action: 'UPDATE_INSTAGRAM_CONFIG'; config: Partial<InstagramConfig> }
+  | { action: 'UPSERT_CUSTOM_THEME'; theme: ThemePreset }
+  | { action: 'DELETE_CUSTOM_THEME'; themeId: string }
+  | { action: 'STUDIO_UPSERT_ART'; record: StudioArtRecord }
+  | { action: 'STUDIO_DELETE_ART'; artId: string }
+  | { action: 'STUDIO_PUBLISH_ART'; artId: string }
+  | { action: 'STUDIO_UNPUBLISH_ART'; artId: string }
+  | { action: 'STUDIO_UPSERT_PLAYLIST'; record: StudioPlaylistRecord }
+  | { action: 'STUDIO_DELETE_PLAYLIST'; playlistId: string }
+  | { action: 'STUDIO_PROJECT_ART'; artId: string; useDraft?: boolean }
+  | { action: 'STUDIO_SET_ART_916'; artId: string | null; asOverlay?: boolean }
+  | {
+      action: 'STUDIO_TOGGLE_LOOP';
+      op: 'start' | 'stop' | 'pause' | 'prev' | 'next';
+      playlistId?: string;
+    }
+  | { action: 'STUDIO_UPDATE_BRAND_KIT'; brandKit: StudioBrandKit };
+
+export type RemoteCommand = RemoteCommandPayload & {
+  clientMsgId?: string;
+};
 
 export interface ServiceItem {
   id: string;

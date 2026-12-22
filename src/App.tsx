@@ -90,9 +90,16 @@ const StudioWorkspace = lazy(() =>
   import('./components/studio/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }))
 );
 import { ThemesWorkspace } from './components/operator/ThemesWorkspace';
-import { loadStudioCatalog, saveStudioCatalog } from './lib/studioStore';
+import { loadBrandKit, saveBrandKit } from './lib/studioBrandKit';
+import {
+  loadStudioCatalog,
+  publishArtRecord,
+  saveStudioCatalog,
+  unpublishArtRecord,
+} from './lib/studioStore';
 import type {
   StudioArt,
+  StudioBrandKit,
   StudioCatalogState,
   StudioLiveLoopState,
   StudioPlaylist,
@@ -182,6 +189,7 @@ import {
   deletePresentationMediaFile,
   deleteSermonDeck,
   loadCustomMediaMeta,
+  loadMediaBlob,
   loadPresentationMediaMeta,
   loadSermonDecks,
   reorderSermonDeckSlides,
@@ -232,6 +240,7 @@ import type {
   RemoteCommand,
   RemoteInstagramLiveSummary,
   RemoteSnapshot,
+  RemoteWorkspaceSlice,
   SermonDeck,
   ServiceItem,
   SlideAlignment,
@@ -239,6 +248,7 @@ import type {
   StageAlertTarget,
   StageBroadcastPayload,
   StageDisplaySettings,
+  ThemePreset,
   TypographyStyle,
   WorshipService,
   TeamMember,
@@ -1134,6 +1144,24 @@ function OperatorStudio() {
   const [studioCatalog, setStudioCatalog] = useState<StudioCatalogState>(() =>
     loadStudioCatalog()
   );
+  const [studioBrandKit, setStudioBrandKit] = useState<StudioBrandKit>(() => loadBrandKit());
+  const [customThemes, setCustomThemes] = useState<ThemePreset[]>(() => {
+    try {
+      const raw = window.localStorage.getItem('lumina_custom_themes_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as ThemePreset[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('lumina_custom_themes_v1', JSON.stringify(customThemes));
+    } catch {
+      // ignore storage errors
+    }
+  }, [customThemes]);
   const [studioInitialArtId, setStudioInitialArtId] = useState<string | null>(null);
   const [activeStudioArt916Id, setActiveStudioArt916Id] = useState<string | null>(null);
   const [activeStudioArt916AsOverlay, setActiveStudioArt916AsOverlay] = useState(false);
@@ -2502,6 +2530,129 @@ function OperatorStudio() {
     publishRemoteSnapshot(remoteSnapshot);
   }, [remoteSnapshot, publishRemoteSnapshot]);
 
+  // Publish full workspace slices to LAN hub for Modo Avançado on mobile
+  const workspaceVersionsRef = useRef<Record<RemoteWorkspaceSlice, number>>({
+    library: 0,
+    media: 0,
+    studio: 0,
+    operations: 0,
+    settings: 0,
+  });
+  const latestWorkspacePayloadsRef = useRef<Record<RemoteWorkspaceSlice, unknown>>({
+    library: null,
+    media: null,
+    studio: null,
+    operations: null,
+    settings: null,
+  });
+  const publishWorkspaceSlice = useCallback((slice: RemoteWorkspaceSlice, data: unknown) => {
+    if (!data) return;
+    latestWorkspacePayloadsRef.current[slice] = data;
+    const nextVersion = workspaceVersionsRef.current[slice] + 1;
+    workspaceVersionsRef.current[slice] = nextVersion;
+    void fetch('/api/remote/workspace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slice, version: nextVersion, updatedAt: Date.now(), data }),
+    }).catch(() => {
+      // ignore transient network errors
+    });
+  }, []);
+
+  const librarySliceData = useMemo(
+    () => ({ songs, services, activeServiceId, sermonDecks, emetOutlines }),
+    [songs, services, activeServiceId, sermonDecks, emetOutlines]
+  );
+  const mediaSliceData = useMemo(
+    () => ({ customMedia, presentationMedia, pixConfig, instagramConfig, customThemes }),
+    [customMedia, presentationMedia, pixConfig, instagramConfig, customThemes]
+  );
+  const studioSliceData = useMemo(
+    () => ({
+      catalog: studioCatalog,
+      brandKit: studioBrandKit,
+      activeArt916Id: activeStudioArt916Id,
+      activeArt916AsOverlay: activeStudioArt916AsOverlay,
+      loopState: studioLoopState,
+    }),
+    [
+      studioCatalog,
+      studioBrandKit,
+      activeStudioArt916Id,
+      activeStudioArt916AsOverlay,
+      studioLoopState,
+    ]
+  );
+  const operationsSliceData = useMemo(
+    () => ({ notices, teamMembers, scheduleRosters, dmxConfig }),
+    [notices, teamMembers, scheduleRosters, dmxConfig]
+  );
+  const settingsSliceData = useMemo(
+    () => ({
+      projectionSettings: liveState.settings,
+      isBasicMode,
+      dmxEnabled,
+      igLiveEnabled,
+      studioEnabled,
+      instagramLiveConfig: {
+        rtmpUrl: igLive.config.rtmpUrl,
+        hasStreamKey: Boolean((igLive.config.streamKey || '').trim()),
+        streamKeyLast4: (igLive.config.streamKey || '').trim().slice(-4),
+        fps: igLive.status.fps,
+        bitrateKbps: igLive.status.bitrateKbps,
+      },
+    }),
+    [
+      liveState.settings,
+      isBasicMode,
+      dmxEnabled,
+      igLiveEnabled,
+      studioEnabled,
+      igLive.config.rtmpUrl,
+      igLive.config.streamKey,
+      igLive.status.fps,
+      igLive.status.bitrateKbps,
+    ]
+  );
+
+  latestWorkspacePayloadsRef.current.library = librarySliceData;
+  latestWorkspacePayloadsRef.current.media = mediaSliceData;
+  latestWorkspacePayloadsRef.current.studio = studioSliceData;
+  latestWorkspacePayloadsRef.current.operations = operationsSliceData;
+  latestWorkspacePayloadsRef.current.settings = settingsSliceData;
+
+  const publishAllWorkspaceSlicesRef = useRef<() => void>(() => {});
+  publishAllWorkspaceSlicesRef.current = () => {
+    (Object.keys(latestWorkspacePayloadsRef.current) as RemoteWorkspaceSlice[]).forEach((slice) => {
+      publishWorkspaceSlice(slice, latestWorkspacePayloadsRef.current[slice]);
+    });
+  };
+
+  useEffect(() => {
+    const t = window.setTimeout(() => publishWorkspaceSlice('library', librarySliceData), 280);
+    return () => window.clearTimeout(t);
+  }, [librarySliceData, publishWorkspaceSlice]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => publishWorkspaceSlice('media', mediaSliceData), 280);
+    return () => window.clearTimeout(t);
+  }, [mediaSliceData, publishWorkspaceSlice]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => publishWorkspaceSlice('studio', studioSliceData), 180);
+    return () => window.clearTimeout(t);
+  }, [studioSliceData, publishWorkspaceSlice]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => publishWorkspaceSlice('operations', operationsSliceData), 180);
+    return () => window.clearTimeout(t);
+  }, [operationsSliceData, publishWorkspaceSlice]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => publishWorkspaceSlice('settings', settingsSliceData), 280);
+    return () => window.clearTimeout(t);
+  }, [settingsSliceData, publishWorkspaceSlice]);
+
   // Rich Stage Return Payload (Musicians: allSlides + prev/next; Pulpit: Emet outline + service order)
   const effectiveOutgoingLiveState = useMemo<LiveOutputState>(() => {
     if (!frozenLiveState) return liveState;
@@ -2628,8 +2779,18 @@ function OperatorStudio() {
   }, [stageBroadcastPayload, publishStagePayload]);
 
   // Keep latest remote command executor in a ref so the SSE connection stays persistent
+  const seenRemoteMsgIdsRef = useRef<Set<string>>(new Set());
   const remoteCommandHandlerRef = useRef<(cmd: RemoteCommand) => void>(() => {});
   remoteCommandHandlerRef.current = (cmd: RemoteCommand) => {
+    if (cmd.clientMsgId) {
+      const seen = seenRemoteMsgIdsRef.current;
+      if (seen.has(cmd.clientMsgId)) return;
+      seen.add(cmd.clientMsgId);
+      if (seen.size > 200) {
+        const oldest = seen.values().next().value;
+        if (oldest) seen.delete(oldest);
+      }
+    }
     switch (cmd.action) {
       case 'NEXT':
         handleStepSlide(1);
@@ -3145,6 +3306,235 @@ function OperatorStudio() {
           })
         );
         break;
+      case 'DMX_UPDATE_CONFIG':
+        setDmxConfig((prev) => ({
+          ...prev,
+          ...cmd.patch,
+        }));
+        break;
+      case 'UPDATE_FULL_SETTINGS':
+        handleUpdateSettings(cmd.patch);
+        break;
+      case 'TOGGLE_BASIC_MODE': {
+        const nextMode: OperatorMode =
+          typeof cmd.isBasicMode === 'boolean'
+            ? cmd.isBasicMode
+              ? 'basic'
+              : 'advanced'
+            : isBasicMode
+              ? 'advanced'
+              : 'basic';
+        handleSetOperatorMode(nextMode);
+        break;
+      }
+      case 'UPSERT_SONG':
+        handleSaveSong(cmd.song);
+        break;
+      case 'DELETE_SONG':
+        handleDeleteSong(cmd.songId);
+        break;
+      case 'UPSERT_SERVICE':
+        setServices((prev) => {
+          const exists = prev.some((s) => s.id === cmd.service.id);
+          const updated = exists
+            ? prev.map((s) => (s.id === cmd.service.id ? cmd.service : s))
+            : [cmd.service, ...prev];
+          return updated;
+        });
+        break;
+      case 'DELETE_SERVICE':
+        handleDeleteService(cmd.serviceId);
+        break;
+      case 'ADD_SERVICE_ITEM':
+        setServices((prev) =>
+          prev.map((s) =>
+            s.id === cmd.serviceId
+              ? { ...s, updatedAt: Date.now(), items: [...s.items, cmd.item] }
+              : s
+          )
+        );
+        break;
+      case 'REMOVE_SERVICE_ITEM':
+        setServices((prev) =>
+          prev.map((s) =>
+            s.id === cmd.serviceId
+              ? { ...s, updatedAt: Date.now(), items: s.items.filter((i) => i.id !== cmd.itemId) }
+              : s
+          )
+        );
+        break;
+      case 'MOVE_SERVICE_ITEM':
+        setServices((prev) =>
+          prev.map((s) => {
+            if (s.id !== cmd.serviceId) return s;
+            const idx = s.items.findIndex((i) => i.id === cmd.itemId);
+            if (idx < 0) return s;
+            const targetIdx = cmd.direction === 'up' ? idx - 1 : idx + 1;
+            if (targetIdx < 0 || targetIdx >= s.items.length) return s;
+            const next = [...s.items];
+            const [moved] = next.splice(idx, 1);
+            next.splice(targetIdx, 0, moved);
+            return { ...s, updatedAt: Date.now(), items: next };
+          })
+        );
+        break;
+      case 'UPSERT_OUTLINE':
+        setEmetOutlines((prev) => {
+          const exists = prev.some((o) => o.id === cmd.outline.id);
+          return exists
+            ? prev.map((o) => (o.id === cmd.outline.id ? cmd.outline : o))
+            : [cmd.outline, ...prev];
+        });
+        break;
+      case 'DELETE_OUTLINE':
+        setEmetOutlines((prev) => prev.filter((o) => o.id !== cmd.outlineId));
+        break;
+      case 'UPSERT_NOTICE':
+        setNotices((prev) => {
+          const exists = prev.some((n) => n.id === cmd.notice.id);
+          return exists
+            ? prev.map((n) => (n.id === cmd.notice.id ? cmd.notice : n))
+            : [cmd.notice, ...prev];
+        });
+        break;
+      case 'DELETE_NOTICE':
+        setNotices((prev) => prev.filter((n) => n.id !== cmd.noticeId));
+        break;
+      case 'DELETE_MEDIA':
+        void handleDeletePresentationMedia(cmd.mediaId);
+        break;
+      case 'UPDATE_PIX_CONFIG':
+        setPixConfig((prev) => ({ ...prev, ...cmd.config }));
+        break;
+      case 'UPDATE_INSTAGRAM_CONFIG':
+        setInstagramConfig((prev) => ({ ...prev, ...cmd.config }));
+        break;
+      case 'UPSERT_CUSTOM_THEME':
+        setCustomThemes((prev) => {
+          const exists = prev.some((t) => t.id === cmd.theme.id);
+          return exists
+            ? prev.map((t) => (t.id === cmd.theme.id ? cmd.theme : t))
+            : [cmd.theme, ...prev];
+        });
+        break;
+      case 'DELETE_CUSTOM_THEME':
+        setCustomThemes((prev) => prev.filter((t) => t.id !== cmd.themeId));
+        break;
+      case 'UPSERT_TEAM_MEMBER':
+        setTeamMembers((prev) => {
+          const exists = prev.some((m) => m.id === cmd.member.id);
+          return exists
+            ? prev.map((m) => (m.id === cmd.member.id ? cmd.member : m))
+            : [...prev, cmd.member];
+        });
+        break;
+      case 'DELETE_TEAM_MEMBER':
+        setTeamMembers((prev) => prev.filter((m) => m.id !== cmd.memberId));
+        break;
+      case 'UPSERT_SCHEDULE_ROSTER':
+        setScheduleRosters((prev) => {
+          const exists = prev.some((r) => r.id === cmd.roster.id);
+          return exists
+            ? prev.map((r) => (r.id === cmd.roster.id ? cmd.roster : r))
+            : [cmd.roster, ...prev];
+        });
+        break;
+      case 'DELETE_SCHEDULE_ROSTER':
+        setScheduleRosters((prev) => prev.filter((r) => r.id !== cmd.rosterId));
+        break;
+      case 'STUDIO_UPSERT_ART':
+        setStudioCatalog((prev) => {
+          const exists = prev.arts.some((a) => a.id === cmd.record.id);
+          return {
+            ...prev,
+            arts: exists
+              ? prev.arts.map((a) => (a.id === cmd.record.id ? cmd.record : a))
+              : [cmd.record, ...prev.arts],
+          };
+        });
+        break;
+      case 'STUDIO_DELETE_ART':
+        setStudioCatalog((prev) => ({
+          ...prev,
+          arts: prev.arts.filter((a) => a.id !== cmd.artId),
+          playlists: prev.playlists.map((pl) => ({
+            ...pl,
+            draft: {
+              ...pl.draft,
+              items: pl.draft.items.filter((i) => i.artId !== cmd.artId),
+            },
+            published: pl.published
+              ? {
+                  ...pl.published,
+                  items: pl.published.items.filter((i) => i.artId !== cmd.artId),
+                }
+              : null,
+          })),
+        }));
+        break;
+      case 'STUDIO_PUBLISH_ART':
+        setStudioCatalog((prev) => ({
+          ...prev,
+          arts: prev.arts.map((a) => (a.id === cmd.artId ? publishArtRecord(a) : a)),
+        }));
+        break;
+      case 'STUDIO_UNPUBLISH_ART':
+        setStudioCatalog((prev) => ({
+          ...prev,
+          arts: prev.arts.map((a) => (a.id === cmd.artId ? unpublishArtRecord(a) : a)),
+        }));
+        break;
+      case 'STUDIO_UPSERT_PLAYLIST':
+        setStudioCatalog((prev) => {
+          const exists = prev.playlists.some((p) => p.id === cmd.record.id);
+          return {
+            ...prev,
+            playlists: exists
+              ? prev.playlists.map((p) => (p.id === cmd.record.id ? cmd.record : p))
+              : [cmd.record, ...prev.playlists],
+          };
+        });
+        break;
+      case 'STUDIO_DELETE_PLAYLIST':
+        setStudioCatalog((prev) => ({
+          ...prev,
+          playlists: prev.playlists.filter((p) => p.id !== cmd.playlistId),
+        }));
+        break;
+      case 'STUDIO_PROJECT_ART': {
+        const rec = studioCatalog.arts.find((a) => a.id === cmd.artId);
+        const artToProject = rec ? (cmd.useDraft ? rec.draft : rec.published ?? rec.draft) : null;
+        if (artToProject) {
+          handleProjectStudioArt(artToProject);
+        }
+        break;
+      }
+      case 'STUDIO_SET_ART_916':
+        setActiveStudioArt916Id(cmd.artId);
+        if (typeof cmd.asOverlay === 'boolean') {
+          setActiveStudioArt916AsOverlay(cmd.asOverlay);
+        }
+        setActiveStudioArt916StartedAt(Date.now());
+        break;
+      case 'STUDIO_TOGGLE_LOOP':
+        if (cmd.op === 'stop') {
+          setStudioLoopState((prev) => ({ ...prev, active: false, paused: false, playlistId: null }));
+        } else if (cmd.op === 'pause') {
+          handleToggleStudioLoopPause();
+        } else if (cmd.op === 'prev') {
+          handleStepStudioLoop(-1);
+        } else if (cmd.op === 'next') {
+          handleStepStudioLoop(1);
+        } else if (cmd.op === 'start' && cmd.playlistId) {
+          const rec = studioCatalog.playlists.find((p) => p.id === cmd.playlistId);
+          const pl = rec ? (rec.published ?? rec.draft) : null;
+          if (pl) handleStartStudioLoop(pl);
+        }
+        break;
+      case 'STUDIO_UPDATE_BRAND_KIT':
+        setStudioBrandKit(cmd.brandKit);
+        saveBrandKit(cmd.brandKit);
+        break;
     }
   };
 
@@ -3331,6 +3721,7 @@ function OperatorStudio() {
 
     es.onopen = () => {
       publishRemoteSnapshot(remoteSnapshotRef.current);
+      publishAllWorkspaceSlicesRef.current();
       if (stagePayloadRef.current) {
         publishStagePayload(stagePayloadRef.current);
       }
@@ -3359,8 +3750,32 @@ function OperatorStudio() {
           setConnectedRemotes(data.connectedRemotes);
           if (data.connectedRemotes > 0) {
             publishRemoteSnapshot(remoteSnapshotRef.current);
+            publishAllWorkspaceSlicesRef.current();
           }
         }
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('asset_requested', (event) => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as { id?: string };
+        const assetId = typeof data?.id === 'string' ? data.id.trim() : '';
+        if (!assetId) return;
+        void (async () => {
+          const blob = await loadMediaBlob(assetId);
+          if (!blob) return;
+          await fetch(`/api/remote/media-asset/${encodeURIComponent(assetId)}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': blob.type || 'application/octet-stream',
+            },
+            body: blob,
+          });
+        })().catch(() => {
+          // ignore transient upload errors
+        });
       } catch {
         // ignore
       }

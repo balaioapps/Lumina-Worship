@@ -11,6 +11,9 @@ const MAX_TOTAL_MEDIA_BYTES = 1024 * 1024 * 1024; // 1 GB total temp quota
 const MAX_ACTIVE_UPLOADS = 20;
 const MAX_THUMB_BYTES = 250 * 1024; // 250 KB
 const MAX_THUMBS_CACHED = 250;
+const MAX_ASSET_BYTES = 12 * 1024 * 1024; // 12 MB per relayed asset
+const MAX_ASSET_CACHE_TOTAL = 80 * 1024 * 1024; // 80 MB RAM cap
+const MAX_ASSETS_CACHED = 60;
 
 const EXT_MIME_MAP = {
   '.jpg': 'image/jpeg',
@@ -106,6 +109,9 @@ function registerRemoteMediaRoutes(app, deps) {
   const uploads = new Map();
   // Lightweight in-memory JPEG thumbnails synced from PC IndexedDB so phones can browse the full gallery
   const thumbnails = new Map();
+  // On-demand full-resolution image cache relayed from PC IndexedDB for Mobile Studio & Themes
+  const assets = new Map();
+  const assetRequestCooldown = new Map();
   const fallbackPinFailures = new Map();
   const FALLBACK_PIN_WINDOW_MS = 5 * 60 * 1000;
   const FALLBACK_PIN_MAX_FAILURES = 15;
@@ -439,6 +445,102 @@ function registerRemoteMediaRoutes(app, deps) {
     }
     const id = sanitizeThumbId(req.params.id);
     if (id) thumbnails.delete(id);
+    res.json({ ok: true });
+  });
+
+  const getTotalAssetBytes = () => {
+    let total = 0;
+    for (const entry of assets.values()) total += entry.buffer.length;
+    return total;
+  };
+
+  // Operator PC uploads full image bytes (from IndexedDB) into temporary LAN cache for Mobile Studio / Themes
+  app.post('/api/remote/media-asset/:id', (req, res) => {
+    if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
+      res.status(403).json({ error: 'Apenas o computador principal pode publicar ativos locais.' });
+      return;
+    }
+    const id = sanitizeThumbId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'ID inválido.' });
+      return;
+    }
+    const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    const resolved = resolveAllowedMediaType(contentType, '');
+    if (!resolved) {
+      res.status(415).json({ error: 'Formato não suportado.' });
+      return;
+    }
+    const chunks = [];
+    let totalLen = 0;
+    let failed = false;
+    req.on('data', (chunk) => {
+      if (failed) return;
+      totalLen += chunk.length;
+      if (totalLen > MAX_ASSET_BYTES) {
+        failed = true;
+        res.status(413).json({ error: 'Ativo excede o limite de 12 MB.' });
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (failed) return;
+      if (totalLen === 0) {
+        res.status(400).json({ error: 'Arquivo vazio.' });
+        return;
+      }
+      const buffer = Buffer.concat(chunks, totalLen);
+      while (assets.size >= MAX_ASSETS_CACHED || (getTotalAssetBytes() + buffer.length > MAX_ASSET_CACHE_TOTAL && assets.size > 0)) {
+        const oldestKey = assets.keys().next().value;
+        if (!oldestKey) break;
+        assets.delete(oldestKey);
+      }
+      assets.set(id, { buffer, mimeType: resolved.mimeType, updatedAt: Date.now() });
+      assetRequestCooldown.delete(id);
+      res.json({ ok: true, size: buffer.length });
+    });
+  });
+
+  // Mobile phone fetches full image bytes; if not cached yet, notifies PC via SSE to push it immediately
+  app.get('/api/remote/media-asset/:id', (req, res) => {
+    if (!isAuthorizedOperatorOrPin(req)) {
+      res.status(401).json({ error: 'Não autorizado.' });
+      return;
+    }
+    const id = sanitizeThumbId(req.params.id);
+    if (!id) {
+      res.status(404).end();
+      return;
+    }
+    const entry = assets.get(id);
+    if (!entry) {
+      const now = Date.now();
+      const lastAsked = assetRequestCooldown.get(id) || 0;
+      if (now - lastAsked > 1500) {
+        assetRequestCooldown.set(id, now);
+        for (const op of operatorStreams) {
+          sendSse(op, 'asset_requested', { id });
+        }
+      }
+      res.status(202).json({ pending: true, id });
+      return;
+    }
+    res.setHeader('Content-Type', entry.mimeType);
+    res.setHeader('Content-Length', String(entry.buffer.length));
+    res.setHeader('Cache-Control', 'private, max-age=1800');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(entry.buffer);
+  });
+
+  app.delete('/api/remote/media-asset/:id', (req, res) => {
+    if (!isAuthorizedOperatorOrPin(req)) {
+      res.status(401).json({ error: 'Não autorizado.' });
+      return;
+    }
+    const id = sanitizeThumbId(req.params.id);
+    if (id) assets.delete(id);
     res.json({ ok: true });
   });
 }

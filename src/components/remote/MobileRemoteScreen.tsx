@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Camera,
@@ -65,10 +65,15 @@ import type {
   ServiceItem,
 } from '../../types/worship';
 import { MobileCameraOpticsBar } from './MobileCameraOpticsBar';
+import { MobileModeSelector } from './MobileModeSelector';
 import { RemoteBibleTab } from './RemoteBibleTab';
 import { RemoteDmxTab } from './RemoteDmxTab';
 import { RemoteEscalasTab } from './RemoteEscalasTab';
 import { RemoteMoreTab } from './RemoteMoreTab';
+
+const MobileAdvancedShell = lazy(() =>
+  import('./MobileAdvancedShell').then((m) => ({ default: m.MobileAdvancedShell }))
+);
 
 type RemoteTab =
   | 'live'
@@ -120,6 +125,7 @@ export function MobileRemoteScreen() {
   const [snapshot, setSnapshot] = useState<RemoteSnapshot | null>(null);
   const [sending, setSending] = useState(false);
 
+  const [uiMode, setUiMode] = useState<'choose' | 'control' | 'advanced'>('choose');
   const [activeTab, setActiveTab] = useState<RemoteTab>('live');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -2787,6 +2793,42 @@ export function MobileRemoteScreen() {
     </div>
   );
 
+  if (uiMode === 'choose') {
+    return (
+      <MobileModeSelector
+        connected={connected}
+        churchTitle={snapshot?.title}
+        theme={uiPrefs.theme}
+        onToggleTheme={toggleTheme}
+        onSelectMode={(mode) => setUiMode(mode)}
+      />
+    );
+  }
+
+  if (uiMode === 'advanced') {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-[100dvh] w-full flex-col items-center justify-center gap-3 bg-studio-bg text-studio-muted">
+            <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
+            <span className="text-xs font-medium">Carregando Modo Avançado...</span>
+          </div>
+        }
+      >
+        <MobileAdvancedShell
+          pin={pin}
+          snapshot={snapshot}
+          connected={connected}
+          theme={uiPrefs.theme}
+          cameraTabContent={cameraTabContent}
+          onToggleTheme={toggleTheme}
+          onSwitchToControl={() => setUiMode('control')}
+          onSendCommand={sendCommand}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="flex h-[100dvh] w-full overflow-hidden bg-studio-bg text-studio-text">
       {/* Desktop / Wide Tablet Collapsible Left Sidebar (mirrors PC app) */}
@@ -2872,6 +2914,15 @@ export function MobileRemoteScreen() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setUiMode('advanced')}
+              title="Abrir Modo Avançado completo"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-blue-500/40 bg-blue-600/12 px-2 text-[11px] font-semibold text-blue-700 whitespace-nowrap hover:bg-blue-600/20 dark:text-blue-300"
+            >
+              <Layers className="h-3.5 w-3.5" />
+              Avançado
+            </button>
             {activeTab !== 'dmx' && snapshot?.dmx && (
               <button
                 type="button"
