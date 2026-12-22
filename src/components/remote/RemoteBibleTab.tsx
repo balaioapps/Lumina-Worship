@@ -84,6 +84,19 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
   >(null);
 
   const verseRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
+  }, []);
 
   const selectedBook = getBibleBookById(bookId);
   const parsedQuickRef = useMemo(() => parseBibleReference(quickInput), [quickInput]);
@@ -141,7 +154,11 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
 
   const scrollToVerse = (verseNum: number) => {
     setFocusedVerse(verseNum);
-    window.requestAnimationFrame(() => {
+    if (scrollRafRef.current !== null) {
+      window.cancelAnimationFrame(scrollRafRef.current);
+    }
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
       const el = verseRefs.current.get(verseNum);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -157,6 +174,9 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
   }, [pendingScrollVerse, verses]);
 
   const openAndFocusRef = (targetBookId: number, targetChapter: number, targetVerse?: number) => {
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
+    setSearching(false);
     setSearchResults(null);
     setSearchError(null);
     setPickerStep('closed');
@@ -187,6 +207,9 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
     e.preventDefault();
     const q = quickInput.trim();
     if (!q) {
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
+      setSearching(false);
       setSearchResults(null);
       setSearchError(null);
       return;
@@ -202,6 +225,9 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
     // 2. Numbers-first input (e.g. "3:16", "23"): arm pendingRef and open Cap./Vers. picker
     const nums = parsePendingNumbers(q);
     if (nums) {
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
+      setSearching(false);
       setPendingRef({ chapter: nums.chapter, startVerse: nums.startVerse });
       setSearchResults(null);
       setSearchError(null);
@@ -215,17 +241,24 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
       return;
     }
 
+    searchAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    searchAbortRef.current = ctrl;
+
     setSearching(true);
     setSearchError(null);
     setSearchScope('ALL');
     setLastSearchQuery(q);
     setPickerStep('closed');
     try {
-      const resp = await fetch(`/api/bible/search/${translation}?q=${encodeURIComponent(q)}`);
+      const resp = await fetch(`/api/bible/search/${translation}?q=${encodeURIComponent(q)}`, {
+        signal: ctrl.signal,
+      });
       const data = (await resp.json()) as {
         results?: { bookId: number; chapter: number; verse: number; text: string }[];
         error?: string;
       };
+      if (ctrl.signal.aborted || searchAbortRef.current !== ctrl) return;
       if (!resp.ok) {
         setSearchError(data.error || 'Falha ao pesquisar na Bíblia.');
         setSearchResults([]);
@@ -236,11 +269,21 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
       if (list.length === 0) {
         setSearchError('Nenhum versículo encontrado.');
       }
-    } catch {
+    } catch (err) {
+      if (
+        ctrl.signal.aborted ||
+        searchAbortRef.current !== ctrl ||
+        (err instanceof DOMException && err.name === 'AbortError')
+      ) {
+        return;
+      }
       setSearchError('Falha ao pesquisar na Bíblia.');
       setSearchResults([]);
     } finally {
-      setSearching(false);
+      if (searchAbortRef.current === ctrl) {
+        searchAbortRef.current = null;
+        setSearching(false);
+      }
     }
   };
 
@@ -270,6 +313,9 @@ export function RemoteBibleTab({ snapshot, onSendCommand, onProjected }: RemoteB
               type="button"
               aria-label="Limpar busca"
               onClick={() => {
+                searchAbortRef.current?.abort();
+                searchAbortRef.current = null;
+                setSearching(false);
                 setQuickInput('');
                 setPendingRef({ chapter: null, startVerse: null });
                 setSearchResults(null);

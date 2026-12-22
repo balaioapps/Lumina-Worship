@@ -116,6 +116,18 @@ type ExegesisTab = 'interlinear' | 'study' | 'refs' | 'compare' | 'mine';
 
 const COMPARE_SET: EmetTranslationId[] = ['NVI', 'ARA', 'ARC', 'KJF', 'NVT', 'NAA'];
 
+const COMPARATOR_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  primary: EmetTranslationId;
+  secondary: EmetTranslationId;
+  tertiary: EmetTranslationId | '';
+}> = [
+  { id: 'literal', label: 'Literal · KJF + ARA', primary: 'KJF', secondary: 'ARA', tertiary: '' },
+  { id: 'equilibrio', label: 'Equilíbrio · KJF + NVI', primary: 'KJF', secondary: 'NVI', tertiary: '' },
+  { id: 'dinamica', label: 'Dinâmica · NVI + NTLH + NVT', primary: 'NVI', secondary: 'NTLH', tertiary: 'NVT' },
+];
+
 export function EmetBibleReader({
   prefs,
   onUpdatePrefs,
@@ -966,15 +978,45 @@ export function EmetBibleReader({
                 {book.name} {chapter}
               </h1>
               {prefs.compareMode && (
-                <div
-                  className={`mt-2 hidden gap-6 text-[11px] font-semibold uppercase tracking-wider text-stone-500 md:grid dark:text-stone-400 ${
-                    tertiaryTranslation ? 'md:grid-cols-3' : 'md:grid-cols-2'
-                  }`}
-                >
-                  <span>{prefs.translation}</span>
-                  <span>{prefs.secondaryTranslation}</span>
-                  {tertiaryTranslation && <span>{tertiaryTranslation}</span>}
-                </div>
+                <>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    {COMPARATOR_PRESETS.map((preset) => {
+                      const active =
+                        prefs.translation === preset.primary &&
+                        prefs.secondaryTranslation === preset.secondary &&
+                        tertiaryTranslation === preset.tertiary;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            onUpdatePrefs({
+                              translation: preset.primary,
+                              secondaryTranslation: preset.secondary,
+                            });
+                            setTertiaryTranslation(preset.tertiary);
+                          }}
+                          className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'border-amber-600/50 bg-amber-600/12 text-amber-900 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300'
+                              : 'border-stone-300 bg-white/80 text-stone-600 hover:text-stone-900 dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-300 dark:hover:text-stone-100'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div
+                    className={`mt-2.5 hidden gap-6 text-[11px] font-semibold uppercase tracking-wider text-stone-500 md:grid dark:text-stone-400 ${
+                      tertiaryTranslation ? 'md:grid-cols-3' : 'md:grid-cols-2'
+                    }`}
+                  >
+                    <span>{prefs.translation}</span>
+                    <span>{prefs.secondaryTranslation}</span>
+                    {tertiaryTranslation && <span>{tertiaryTranslation}</span>}
+                  </div>
+                </>
               )}
             </header>
 
@@ -1155,7 +1197,11 @@ export function EmetBibleReader({
                             <span className="mr-2 font-sans text-[10px] font-semibold uppercase tracking-wide text-stone-500">
                               {prefs.secondaryTranslation}
                             </span>
-                            {secText ?? '—'}
+                            {secText ?? (
+                              <span className="font-sans text-xs italic text-stone-500 dark:text-stone-400">
+                                Sem texto nesta versão (diferença de versificação)
+                              </span>
+                            )}
                           </div>
                         )}
                         {prefs.compareMode && tertiaryTranslation && (
@@ -1166,7 +1212,11 @@ export function EmetBibleReader({
                             <span className="mr-2 font-sans text-[10px] font-semibold uppercase tracking-wide text-stone-500">
                               {tertiaryTranslation}
                             </span>
-                            {terText ?? '—'}
+                            {terText ?? (
+                              <span className="font-sans text-xs italic text-stone-500 dark:text-stone-400">
+                                Sem texto nesta versão (diferença de versificação)
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1531,8 +1581,13 @@ export function EmetBibleReader({
                 ) : notes.length === 0 ? (
                   <div className="rounded-xl border border-stone-200 bg-white/70 p-4 text-center text-xs text-stone-500 dark:border-stone-800 dark:bg-[#1B1D20] dark:text-stone-400">
                     <Sparkles className="mx-auto mb-2 h-4 w-4 text-amber-700/60 dark:text-amber-400/60" />
-                    Nenhuma nota ou comentário indexado diretamente em {book.abbrev} {chapter}:
-                    {selectedVerse}.
+                    <p className="font-medium text-stone-700 dark:text-stone-300">
+                      Sem nota de estudo neste versículo
+                    </p>
+                    <p className="mt-1">
+                      Este versículo ({book.abbrev} {chapter}:{selectedVerse}) não possui nota
+                      Aquifer / Tyndale (PT-BR) indexada.
+                    </p>
                   </div>
                 ) : (
                   notes.map((n, idx) => (
@@ -1569,12 +1624,12 @@ export function EmetBibleReader({
                 {loadingExegesis ? (
                   <div className="flex items-center gap-2 py-8 text-xs text-stone-500 dark:text-stone-400">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700 dark:text-amber-400" />
-                    <span>Carregando referências temáticas...</span>
+                    <span>Carregando citações e paralelos...</span>
                   </div>
                 ) : crossRefs.length === 0 ? (
                   <div className="rounded-xl border border-stone-200 bg-white/70 p-4 text-center text-xs text-stone-500 dark:border-stone-800 dark:bg-[#1B1D20] dark:text-stone-400">
-                    Nenhuma referência temática registrada para {book.abbrev} {chapter}:
-                    {selectedVerse}.
+                    Nenhuma citação direta AT ↔ NT ou paralelo sinótico registrado para{' '}
+                    {book.abbrev} {chapter}:{selectedVerse}.
                   </div>
                 ) : (
                   crossRefs.map((ref, idx) => (
@@ -1613,30 +1668,42 @@ export function EmetBibleReader({
                     <span>Carregando traduções para comparação...</span>
                   </div>
                 ) : (
-                  compareVerses.map((item) => (
-                    <div
-                      key={item.id}
-                      className="rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-[#1B1D20]"
-                    >
-                      <div className="mb-1 flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-amber-800 dark:text-amber-400">
-                          {item.id}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onProjectVerse(bookId, chapter, selectedVerse, item.text, item.id)
-                          }
-                          className="text-[10px] font-medium text-stone-500 hover:text-amber-800 dark:text-stone-400 dark:hover:text-amber-300"
-                        >
-                          Projetar
-                        </button>
+                  <>
+                    {(() => {
+                      const present = new Set(compareVerses.map((item) => item.id));
+                      const missing = COMPARE_SET.filter((id) => !present.has(id));
+                      if (missing.length === 0) return null;
+                      return (
+                        <div className="rounded-lg border border-amber-600/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-400/30 dark:text-amber-200">
+                          Sem texto em: {missing.join(', ')} (diferença de versificação)
+                        </div>
+                      );
+                    })()}
+                    {compareVerses.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-[#1B1D20]"
+                      >
+                        <div className="mb-1 flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-amber-800 dark:text-amber-400">
+                            {item.id}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onProjectVerse(bookId, chapter, selectedVerse, item.text, item.id)
+                            }
+                            className="text-[10px] font-medium text-stone-500 hover:text-amber-800 dark:text-stone-400 dark:hover:text-amber-300"
+                          >
+                            Projetar
+                          </button>
+                        </div>
+                        <p className={`${scriptureFontClass} text-sm leading-relaxed text-stone-800 dark:text-stone-200`}>
+                          {item.text}
+                        </p>
                       </div>
-                      <p className={`${scriptureFontClass} text-sm leading-relaxed text-stone-800 dark:text-stone-200`}>
-                        {item.text}
-                      </p>
-                    </div>
-                  ))
+                    ))}
+                  </>
                 )}
               </div>
             )}

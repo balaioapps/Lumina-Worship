@@ -124,7 +124,6 @@ export function MobileRemoteScreen() {
   const [pinError, setPinError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [snapshot, setSnapshot] = useState<RemoteSnapshot | null>(null);
-  const [sending, setSending] = useState(false);
 
   const [uiMode, setUiMode] = useState<'choose' | 'control' | 'advanced'>('choose');
   const [activeTab, setActiveTab] = useState<RemoteTab>('live');
@@ -203,27 +202,37 @@ export function MobileRemoteScreen() {
     };
   }, [pin, connectStream]);
 
-  const sendCommand = useCallback(
+  const sendCommandStrict = useCallback(
     async (command: RemoteCommand) => {
-      if (!pin || sending) return;
-      setSending(true);
-      try {
-        const resp = await fetch('/api/remote/command', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin, command }),
-        });
-        if (resp.status === 401) {
-          setPinError('PIN inválido. Confira o código na tela do operador.');
-          setConnected(false);
-        }
-      } catch {
+      if (!pin) throw new Error('PIN ausente');
+      const resp = await fetch('/api/remote/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin, command }),
+      });
+      if (resp.status === 401) {
+        setPinError('PIN inválido. Confira o código na tela do operador.');
         setConnected(false);
-      } finally {
-        window.setTimeout(() => setSending(false), 75);
+        throw new Error('PIN inválido');
+      }
+      if (!resp.ok) {
+        setConnected(false);
+        throw new Error(`Falha ao enviar comando (${resp.status})`);
       }
     },
-    [pin, sending]
+    [pin]
+  );
+
+  const sendCommand = useCallback(
+    async (command: RemoteCommand) => {
+      if (!pin) return;
+      try {
+        await sendCommandStrict(command);
+      } catch {
+        setConnected(false);
+      }
+    },
+    [pin, sendCommandStrict]
   );
 
   const filteredSongs = useMemo(() => {
@@ -743,6 +752,11 @@ export function MobileRemoteScreen() {
     const pump = async () => {
       let sentInitialSnapshot = false;
       while (!cancelled) {
+        // Pause JPEG fallback pumping while the screen/app is hidden to save battery and CPU
+        if (document.hidden) {
+          await new Promise((r) => window.setTimeout(r, 750));
+          continue;
+        }
         // After 1 fast initial snapshot, yield completely to WebRTC for 2.2s so phone CPU stays free during handshake
         const withinHandshake = Date.now() - startedAt < 2200;
         if (sentInitialSnapshot && (rtcConnectedPeers > 0 || mjpegListeners === 0 || withinHandshake)) {
@@ -835,6 +849,7 @@ export function MobileRemoteScreen() {
       if (!gotRtc) {
         setIgPreviewTransport('jpeg');
         const refresh = () => {
+          if (document.hidden) return;
           setIgPreviewFallbackUrl(`/api/ig-preview/latest.jpg?pin=${encodeURIComponent(pin)}&t=${Date.now()}`);
         };
         refresh();
@@ -2857,7 +2872,7 @@ export function MobileRemoteScreen() {
           cameraTabContent={cameraTabContent}
           onToggleTheme={toggleTheme}
           onSwitchToControl={() => setUiMode('control')}
-          onSendCommand={sendCommand}
+          onSendCommand={sendCommandStrict}
         />
       </Suspense>
     );

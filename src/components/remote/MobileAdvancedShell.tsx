@@ -599,7 +599,7 @@ export function MobileAdvancedShell({
           <button
             type="button"
             onClick={onSwitchToControl}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap"
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
           >
             <Smartphone className="h-3.5 w-3.5 text-blue-500" />
             Controle
@@ -608,12 +608,12 @@ export function MobileAdvancedShell({
             type="button"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-body"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-surface text-studio-body"
           >
             {theme === 'dark' ? (
-              <Sun className="h-3.5 w-3.5 text-amber-400" />
+              <Sun className="h-4 w-4 text-amber-400" />
             ) : (
-              <Moon className="h-3.5 w-3.5 text-blue-600" />
+              <Moon className="h-4 w-4 text-blue-600" />
             )}
           </button>
         </div>

@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { ChevronDown, ChevronUp, EyeOff, Lightbulb } from 'lucide-react';
 import { DMX_PROFILE_CHANNEL_COUNT } from '../../data/defaultDmx';
+import { getDmxScopeDisplayName, resolveDmxScopeZoneIds } from '../../lib/dmxScopes';
 import {
   resolveZoneCalibration,
   type DmxDriverRuntimeState,
@@ -124,7 +125,7 @@ export function computeUStagePositions(zones: DmxZone[]): Map<string, { x: numbe
   return map;
 }
 
-export function DmxMiniStageMonitor({
+export const DmxMiniStageMonitor = memo(function DmxMiniStageMonitor({
   config,
   runtime,
   visible,
@@ -145,8 +146,16 @@ export function DmxMiniStageMonitor({
   }, [config.zones, selectedScope]);
 
   const selectedGroupName = selectedScope.startsWith('group:')
-    ? selectedScope.slice(6)
+    ? getDmxScopeDisplayName(selectedScope)
     : null;
+
+  const highlightedZoneIds = useMemo(
+    () =>
+      selectedScope === 'all'
+        ? new Set<string>()
+        : new Set(resolveDmxScopeZoneIds(config.zones, selectedScope, false)),
+    [config.zones, selectedScope]
+  );
 
   return (
     <div className="border-b border-studio-border bg-studio-panel px-3 py-2">
@@ -254,10 +263,7 @@ export function DmxMiniStageMonitor({
               const visual = formatLedVisual(live, config.blackout || !zone.enabled, visualCal);
 
               const isDirectlySelected = selectedScope === zone.id;
-              const isGroupSelected =
-                Boolean(selectedGroupName) &&
-                (zone.group ?? '').toLowerCase() === selectedGroupName?.toLowerCase();
-              const isHighlighted = isDirectlySelected || isGroupSelected;
+              const isHighlighted = highlightedZoneIds.has(zone.id);
 
               return (
                 <button
@@ -329,4 +335,4 @@ export function DmxMiniStageMonitor({
       )}
     </div>
   );
-}
+});

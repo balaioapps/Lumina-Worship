@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Image as ImageIcon, Palette, Sparkles, Type } from 'lucide-react';
 import { STUDIO_FONTS, resolveStudioFontCss } from '../../data/studioFonts';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
@@ -86,11 +86,21 @@ export function StudioBrandKitPanel({
     return loaded;
   });
   const [savedPing, setSavedPing] = useState(false);
+  const savedPingTimerRef = useRef<number | null>(null);
   const logoMedia = useCustomMediaUrl(churchLogoId);
 
   useEffect(() => {
     saveBrandKit(kit);
   }, [kit]);
+
+  useEffect(() => {
+    return () => {
+      if (savedPingTimerRef.current !== null) {
+        window.clearTimeout(savedPingTimerRef.current);
+        savedPingTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const updateKit = (patch: Partial<StudioBrandKit>) => {
     setKit((prev) => {
@@ -98,7 +108,13 @@ export function StudioBrandKitPanel({
       return next;
     });
     setSavedPing(true);
-    window.setTimeout(() => setSavedPing(false), 1200);
+    if (savedPingTimerRef.current !== null) {
+      window.clearTimeout(savedPingTimerRef.current);
+    }
+    savedPingTimerRef.current = window.setTimeout(() => {
+      savedPingTimerRef.current = null;
+      setSavedPing(false);
+    }, 1200);
   };
 
   return (

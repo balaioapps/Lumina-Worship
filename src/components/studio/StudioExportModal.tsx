@@ -67,6 +67,9 @@ export function StudioExportModal({
   const [copied, setCopied] = useState(false);
   const [rendered, setRendered] = useState<RenderedStudioExport | null>(null);
   const prevUrlRef = useRef<string>('');
+  const openRef = useRef<boolean>(open);
+  openRef.current = open;
+  const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -118,7 +121,22 @@ export function StudioExportModal({
   }, [open, art, mode, scale, pixConfig, instagramConfig, churchLogoId]);
 
   useEffect(() => {
+    if (!open) {
+      setBatchProgress(null);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    }
+  }, [open]);
+
+  useEffect(() => {
     return () => {
+      openRef.current = false;
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
       if (prevUrlRef.current) {
         URL.revokeObjectURL(prevUrlRef.current);
         prevUrlRef.current = '';
@@ -142,6 +160,7 @@ export function StudioExportModal({
       setBatchProgress({ current: 0, total: pages.length });
       try {
         for (let i = 0; i < pages.length; i++) {
+          if (!openRef.current) return;
           setBatchProgress({ current: i + 1, total: pages.length });
           const pageArt = buildArtForPage(art, pages[i]);
           const res = await renderStudioArtExport({
@@ -152,17 +171,24 @@ export function StudioExportModal({
             instagramConfig,
             churchLogoId,
           });
+          if (!openRef.current) return;
           const num = String(i + 1).padStart(2, '0');
           downloadStudioExportBlob(res.blob, `${art.name}-slide-${num}`, art.format, mode, scale);
           if (i < pages.length - 1) {
             await new Promise((r) => window.setTimeout(r, 260));
           }
         }
-        onFlash?.(`${pages.length} slides exportados em sequência!`);
+        if (openRef.current) {
+          onFlash?.(`${pages.length} slides exportados em sequência!`);
+        }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Falha ao exportar slides do carrossel.');
+        if (openRef.current) {
+          setError(err instanceof Error ? err.message : 'Falha ao exportar slides do carrossel.');
+        }
       } finally {
-        setBatchProgress(null);
+        if (openRef.current) {
+          setBatchProgress(null);
+        }
       }
       return;
     }
@@ -176,10 +202,18 @@ export function StudioExportModal({
     if (!rendered) return;
     try {
       await copyStudioCanvasToClipboard(rendered.canvas);
+      if (!openRef.current) return;
       setCopied(true);
       onFlash?.('Imagem copiada! Cole direto no WhatsApp ou editor.');
-      window.setTimeout(() => setCopied(false), 2400);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopied(false);
+      }, 2400);
     } catch (err) {
+      if (!openRef.current) return;
       setError(
         err instanceof Error
           ? err.message

@@ -1,5 +1,10 @@
 import { BIBLE_BOOKS } from '../data/bibleBooks';
 import type { BibleTranslation } from '../types/worship';
+import { findBiblicalCitationsForVerse } from './emetBiblicalCitations';
+
+/** Saved upstream Emet repository for syncing study bases and features */
+export const EMET_UPSTREAM_REPO_URL = 'https://github.com/balaioapps/Emet';
+export const EMET_UPSTREAM_SYNCED_COMMIT = '679387b6';
 
 export type EmetTranslationId =
   | 'KJF'
@@ -332,9 +337,6 @@ let strongInflight: Promise<EmetStrongEntry[]> | null = null;
 let notesAndCommentariesCache: Map<string, EmetCommentaryEntry[]> | null = null;
 let notesInflight: Promise<Map<string, EmetCommentaryEntry[]>> | null = null;
 
-let crossRefsCache: Map<string, EmetCrossRef[]> | null = null;
-let crossRefsInflight: Promise<Map<string, EmetCrossRef[]>> | null = null;
-
 function parseChapterMap(tsv: string): {
   chapterMap: Map<string, EmetVerseRow[]>;
   flat: EmetVerseRow[];
@@ -477,7 +479,7 @@ export async function loadInterlinearChapter(
     if (!inflight) {
       inflight = fetchAndDecompressText(
         `/emet-data/interlinear_books/book_${bookId}.tsv.gz`,
-        `interlinear_book_v2_${bookId}`
+        `interlinear_book_v3_${bookId}`
       )
         .then((tsv) => {
           const map = new Map<string, EmetInterlinearWord[]>();
@@ -540,11 +542,16 @@ export async function ensureStrongLexiconLoaded(): Promise<EmetStrongEntry[]> {
   if (!strongInflight) {
     strongInflight = fetchAndDecompressText(
       '/emet-data/strong_lexicon_ptbr.tsv.gz',
-      'strong_lexicon_v2'
+      'strong_lexicon_v3'
     ).then((tsv) => {
       const map = new Map<string, EmetStrongEntry>();
       const list: EmetStrongEntry[] = [];
       const lines = tsv.split(/\r?\n/);
+      const richness = (e: EmetStrongEntry) =>
+        Math.min(250, e.detailedDef.length) +
+        Math.min(100, e.shortDef.length) +
+        (e.semanticDomain ? 80 : 0) +
+        (e.usageSummary ? 40 : 0);
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (!line) continue;
@@ -565,7 +572,10 @@ export async function ensureStrongLexiconLoaded(): Promise<EmetStrongEntry[]> {
           semanticDomain: (cols[8] || '').trim(),
         };
         if (!entry.shortDef && !entry.detailedDef) continue;
-        map.set(code, entry);
+        const existing = map.get(code);
+        if (!existing || richness(entry) > richness(existing)) {
+          map.set(code, entry);
+        }
         list.push(entry);
       }
       strongMapCache = map;
@@ -620,42 +630,38 @@ export async function loadVerseNotesAndCommentaries(
 ): Promise<EmetCommentaryEntry[]> {
   if (!notesAndCommentariesCache) {
     if (!notesInflight) {
-      notesInflight = Promise.all([
-        fetchAndDecompressText('/emet-data/aquifer_study_notes_ptbr.tsv.gz', 'aquifer_notes_v1'),
-        fetchAndDecompressText('/emet-data/commentaries_ptbr.tsv.gz', 'commentaries_v2'),
-      ]).then(([aquiferTsv, commTsv]) => {
+      notesInflight = fetchAndDecompressText(
+        '/emet-data/aquifer_study_notes_ptbr.tsv.gz',
+        'aquifer_notes_v2'
+      ).then((aquiferTsv) => {
         const map = new Map<string, EmetCommentaryEntry[]>();
-        const ingest = (tsv: string) => {
-          const lines = tsv.split(/\r?\n/);
-          for (let i = 0; i < lines.length; i++) {
-            const line = lines[i];
-            if (!line) continue;
-            const cols = line.split('\t');
-            if (cols.length < 7) continue;
-            const b = Number(cols[0]);
-            const c = Number(cols[1]);
-            const v = Number(cols[2]);
-            const content = cols[6].replace(/\\n/g, '\n').trim();
-            if (!b || !c || !v || !content) continue;
-            const key = `${b}:${c}:${v}`;
-            let arr = map.get(key);
-            if (!arr) {
-              arr = [];
-              map.set(key, arr);
-            }
-            arr.push({
-              bookId: b,
-              chapter: c,
-              verse: v,
-              source: cols[3].trim(),
-              type: cols[4].trim(),
-              title: cols[5].trim(),
-              content,
-            });
+        const lines = aquiferTsv.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (!line) continue;
+          const cols = line.split('\t');
+          if (cols.length < 7) continue;
+          const b = Number(cols[0]);
+          const c = Number(cols[1]);
+          const v = Number(cols[2]);
+          const content = cols[6].replace(/\\n/g, '\n').trim();
+          if (!b || !c || !v || !content) continue;
+          const key = `${b}:${c}:${v}`;
+          let arr = map.get(key);
+          if (!arr) {
+            arr = [];
+            map.set(key, arr);
           }
-        };
-        ingest(aquiferTsv);
-        ingest(commTsv);
+          arr.push({
+            bookId: b,
+            chapter: c,
+            verse: v,
+            source: cols[3].trim(),
+            type: cols[4].trim(),
+            title: cols[5].trim(),
+            content,
+          });
+        }
         notesAndCommentariesCache = map;
         return map;
       });
@@ -670,50 +676,7 @@ export async function loadVerseCrossRefs(
   chapter: number,
   verse: number
 ): Promise<EmetCrossRef[]> {
-  if (!crossRefsCache) {
-    if (!crossRefsInflight) {
-      crossRefsInflight = fetchAndDecompressText(
-        '/emet-data/tsk_crossrefs_ptbr.tsv.gz',
-        'tsk_crossrefs_v2'
-      ).then((tsv) => {
-        const map = new Map<string, EmetCrossRef[]>();
-        const lines = tsv.split(/\r?\n/);
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i];
-          if (!line) continue;
-          const cols = line.split('\t');
-          if (cols.length < 8) continue;
-          const fromBook = Number(cols[0]);
-          const fromChapter = Number(cols[1]);
-          const fromVerse = Number(cols[2]);
-          const toBook = Number(cols[3]);
-          const toChapter = Number(cols[4]);
-          const toVerse = Number(cols[5]);
-          if (!fromBook || !fromChapter || !fromVerse || !toBook) continue;
-          const key = `${fromBook}:${fromChapter}:${fromVerse}`;
-          let arr = map.get(key);
-          if (!arr) {
-            arr = [];
-            map.set(key, arr);
-          }
-          arr.push({
-            fromBook,
-            fromChapter,
-            fromVerse,
-            toBook,
-            toChapter,
-            toVerse,
-            theme: cols[6].trim(),
-            previewText: cols[7].trim(),
-          });
-        }
-        crossRefsCache = map;
-        return map;
-      });
-    }
-    crossRefsCache = await crossRefsInflight;
-  }
-  return crossRefsCache.get(`${bookId}:${chapter}:${verse}`) ?? [];
+  return findBiblicalCitationsForVerse(bookId, chapter, verse);
 }
 
 export function getBookLabel(bookId: number): string {
@@ -774,7 +737,7 @@ export function getCachedStudyStatus(): {
     biblesLoaded: bibleCache.size,
     strongLoaded: Boolean(strongListCache),
     notesLoaded: Boolean(notesAndCommentariesCache),
-    crossRefsLoaded: Boolean(crossRefsCache),
+    crossRefsLoaded: true,
     spurgeonLoaded: Boolean(spurgeonCache),
   };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { getInstagramQrTheme, getPixQrTheme } from '../../data/qrThemes';
 import { getThemeById, resolveActiveProjectionThemeId } from '../../data/themes';
@@ -41,7 +41,7 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function ProjectionCanvas({
+export const ProjectionCanvas = memo(function ProjectionCanvas({
   state,
   customMediaUrl,
   customMediaKind,
@@ -85,15 +85,21 @@ export function ProjectionCanvas({
       return state.countdown.remainingSeconds;
     };
 
-    setLiveRemaining(computeRemaining());
-    if (!state.countdown.running || !state.countdown.targetTimestamp) return;
+    const initial = computeRemaining();
+    setLiveRemaining(initial);
+    if (!state.countdown.running || !state.countdown.targetTimestamp || initial <= 0) return;
 
     const interval = window.setInterval(() => {
-      setLiveRemaining(computeRemaining());
+      if (isPreview && document.hidden) return;
+      const next = computeRemaining();
+      setLiveRemaining(next);
+      if (next <= 0) {
+        window.clearInterval(interval);
+      }
     }, 250);
 
     return () => window.clearInterval(interval);
-  }, [state.countdown.running, state.countdown.targetTimestamp, state.countdown.remainingSeconds]);
+  }, [state.countdown.running, state.countdown.targetTimestamp, state.countdown.remainingSeconds, isPreview]);
 
   // Generate offline EMVCo BR Code QR whenever PIX slide is active
   const pixPayload =
@@ -2056,4 +2062,4 @@ export function ProjectionCanvas({
       />
     </div>
   );
-}
+});

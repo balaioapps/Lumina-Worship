@@ -44,6 +44,20 @@ export function RemoteEscalasTab({ snapshot, onSendCommand }: RemoteEscalasTabPr
     };
   }, [activeDay, members, showAllRoles]);
 
+  const memberRoleCountMap = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!activeDay) return counts;
+    for (const r of MEDIA_TEAM_ROLES) {
+      const ids = activeDay.assignments[r];
+      if (!ids || ids.length === 0) continue;
+      const uniqueIds = new Set(ids);
+      uniqueIds.forEach((id) => {
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      });
+    }
+    return counts;
+  }, [activeDay]);
+
   if (rosters.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-studio-border bg-studio-surface p-6 text-center">
@@ -85,7 +99,7 @@ export function RemoteEscalasTab({ snapshot, onSendCommand }: RemoteEscalasTabPr
                   key={day.id}
                   type="button"
                   onClick={() => setSelectedDayId(day.id)}
-                  className={`flex min-h-[42px] shrink-0 flex-col items-start justify-center rounded-xl border px-3 text-left whitespace-nowrap transition-colors ${
+                  className={`flex min-h-[44px] shrink-0 flex-col items-start justify-center rounded-xl border px-3 text-left whitespace-nowrap transition-colors ${
                     selected
                       ? 'border-blue-500 bg-blue-600 text-white'
                       : 'border-studio-border bg-studio-bg text-studio-body'
@@ -121,14 +135,14 @@ export function RemoteEscalasTab({ snapshot, onSendCommand }: RemoteEscalasTabPr
 
           {visibleRoles.map((role) => {
             const assignedIds = activeDay.assignments[role] ?? [];
+            const assignedSet = new Set(assignedIds);
             const qualified = members.filter((m) => m.roles.includes(role));
             const roleMembers = qualified.length > 0 ? qualified : members;
+            const roleMemberIds = new Set(roleMembers.map((rm) => rm.id));
             // Include anyone already assigned even if outside primary role
             const displayed = [
               ...roleMembers,
-              ...members.filter(
-                (m) => assignedIds.includes(m.id) && !roleMembers.some((rm) => rm.id === m.id)
-              ),
+              ...members.filter((m) => assignedSet.has(m.id) && !roleMemberIds.has(m.id)),
             ];
 
             return (
@@ -147,12 +161,8 @@ export function RemoteEscalasTab({ snapshot, onSendCommand }: RemoteEscalasTabPr
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {displayed.map((m) => {
-                      const isAssigned = assignedIds.includes(m.id);
-                      const inOtherRole =
-                        isAssigned &&
-                        MEDIA_TEAM_ROLES.some(
-                          (r) => r !== role && (activeDay.assignments[r] ?? []).includes(m.id)
-                        );
+                      const isAssigned = assignedSet.has(m.id);
+                      const inOtherRole = isAssigned && (memberRoleCountMap.get(m.id) ?? 0) > 1;
                       return (
                         <button
                           key={m.id}
@@ -166,7 +176,7 @@ export function RemoteEscalasTab({ snapshot, onSendCommand }: RemoteEscalasTabPr
                               memberId: m.id,
                             })
                           }
-                          className={`flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                          className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
                             isAssigned
                               ? inOtherRole
                                 ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-200 font-semibold'

@@ -211,6 +211,15 @@ export function InstagramLiveWorkspace({
     [config, liveState, logoImgEl]
   );
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
+
   const beginOverlayDrag = (
     e: React.PointerEvent,
     slotKey: InstagramOverlaySlotKey,
@@ -218,6 +227,7 @@ export function InstagramLiveWorkspace({
   ) => {
     e.preventDefault();
     e.stopPropagation();
+    dragCleanupRef.current?.();
     const stageEl = previewStageRef.current;
     if (!stageEl) return;
     const rect = stageEl.getBoundingClientRect();
@@ -268,14 +278,22 @@ export function InstagramLiveWorkspace({
       }
     };
 
-    const handleUp = () => {
-      setDragMode(null);
-      setSnapCenterX(false);
+    const cleanup = () => {
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleUp);
       window.removeEventListener('pointercancel', handleUp);
+      if (dragCleanupRef.current === cleanup) {
+        dragCleanupRef.current = null;
+      }
     };
 
+    const handleUp = () => {
+      setDragMode(null);
+      setSnapCenterX(false);
+      cleanup();
+    };
+
+    dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', handleUp);
     window.addEventListener('pointercancel', handleUp);
@@ -285,19 +303,25 @@ export function InstagramLiveWorkspace({
   useEffect(() => {
     let rafId = 0;
     let lastDraw = 0;
+    let cachedCanvas: HTMLCanvasElement | null = null;
+    let cachedCtx: CanvasRenderingContext2D | null = null;
+
     const render = (now: number) => {
-      if (now - lastDraw >= 33) {
+      if (!document.hidden && now - lastDraw >= 33) {
         lastDraw = now;
         const canvas = previewCanvasRef.current;
         if (canvas) {
-          const ctx = canvas.getContext('2d', { alpha: false }) ?? canvas.getContext('2d');
-          if (ctx) {
+          if (canvas !== cachedCanvas) {
+            cachedCanvas = canvas;
+            cachedCtx = canvas.getContext('2d', { alpha: false }) ?? canvas.getContext('2d');
+          }
+          if (cachedCtx) {
             const sourceBroadcast = broadcastCanvasElRef.current;
             if (isStreamingRef.current && sourceBroadcast) {
-              ctx.drawImage(sourceBroadcast, 0, 0, IG_LIVE_WIDTH, IG_LIVE_HEIGHT);
+              cachedCtx.drawImage(sourceBroadcast, 0, 0, IG_LIVE_WIDTH, IG_LIVE_HEIGHT);
             } else {
               drawInstagramLiveFrame({
-                ctx,
+                ctx: cachedCtx,
                 width: IG_LIVE_WIDTH,
                 height: IG_LIVE_HEIGHT,
                 videoEl: activeVideoElRef.current,
@@ -324,6 +348,7 @@ export function InstagramLiveWorkspace({
   // Poll real incoming camera dimensions for discreet preview metadata
   useEffect(() => {
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       const v = activeVideoElRef.current;
       const img = fallbackImgElRef.current;
       if (v && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Cable,
@@ -150,7 +150,22 @@ export function DmxWorkspace({
   const [importText, setImportText] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [copiedMarkdown, setCopiedMarkdown] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const importFileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const markdownPreview = useMemo(
+    () => (activeSubTab === 'export' ? exportDmxMarkdown(config) : ''),
+    [activeSubTab, config]
+  );
 
   const webSerialAvailable = isWebSerialSupported();
   const isHardwareConnected = runtime.connectionStatus === 'connected';
@@ -1809,9 +1824,19 @@ export function DmxWorkspace({
                 <button
                   type="button"
                   onClick={() => {
-                    void navigator.clipboard.writeText(exportDmxMarkdown(config));
-                    setCopiedMarkdown(true);
-                    window.setTimeout(() => setCopiedMarkdown(false), 2000);
+                    void navigator.clipboard
+                      ?.writeText(markdownPreview)
+                      .then(() => {
+                        setCopiedMarkdown(true);
+                        if (copyTimerRef.current !== null) {
+                          window.clearTimeout(copyTimerRef.current);
+                        }
+                        copyTimerRef.current = window.setTimeout(() => {
+                          copyTimerRef.current = null;
+                          setCopiedMarkdown(false);
+                        }, 2000);
+                      })
+                      .catch(() => {});
                   }}
                   className="text-xs font-medium text-blue-400 hover:underline"
                 >
@@ -1820,7 +1845,7 @@ export function DmxWorkspace({
               </div>
               <textarea
                 readOnly
-                value={exportDmxMarkdown(config)}
+                value={markdownPreview}
                 className="h-64 w-full rounded-lg border border-studio-border bg-studio-bg p-3 font-mono text-[11px] text-studio-body focus:outline-none resize-none"
               />
             </div>

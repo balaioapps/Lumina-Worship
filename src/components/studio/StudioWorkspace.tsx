@@ -331,9 +331,24 @@ export function StudioWorkspace({
     yLines: Array<{ pos: number; kind: 'center' | 'safe' | 'layer' }>;
   } | null>(null);
 
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const flash = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
       setToast((prev) => (prev === msg ? null : prev));
     }, 2600);
   }, []);
@@ -990,9 +1005,13 @@ export function StudioWorkspace({
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onUp);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onUp);
     };
   }, [setSelection, updateActiveArt, updateLayer]);
 
@@ -1242,23 +1261,26 @@ export function StudioWorkspace({
     setMarqueeRect({ left: origX, top: origY, width: 0, height: 0 });
   };
 
-  // Loop preview timer
+  // Loop preview timer (keeps side effects out of state updaters and pauses when hidden)
   useEffect(() => {
     if (section !== 'loops' || !activePlaylist || !loopPreviewPlaying || activePlaylist.items.length === 0) {
       return;
     }
     const safeIdx = loopPreviewIdx % activePlaylist.items.length;
     const durMs = Math.max(2000, (activePlaylist.items[safeIdx]?.durationSec ?? 10) * 1000);
+    let elapsed = 0;
+    setLoopElapsedMs(0);
     const id = window.setInterval(() => {
-      setLoopElapsedMs((prev) => {
-        const next = prev + 100;
-        if (next >= durMs) {
-          setLoopPreviewIdx((i) => (i + 1) % activePlaylist.items.length);
-          setReplayKey((k) => k + 1);
-          return 0;
-        }
-        return next;
-      });
+      if (document.hidden) return;
+      elapsed += 100;
+      if (elapsed >= durMs) {
+        elapsed = 0;
+        setLoopElapsedMs(0);
+        setLoopPreviewIdx((i) => (i + 1) % activePlaylist.items.length);
+        setReplayKey((k) => k + 1);
+      } else {
+        setLoopElapsedMs(elapsed);
+      }
     }, 100);
     return () => window.clearInterval(id);
   }, [section, activePlaylist, loopPreviewIdx, loopPreviewPlaying]);

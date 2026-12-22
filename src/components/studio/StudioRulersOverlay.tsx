@@ -35,29 +35,37 @@ export function StudioRulersOverlay({
     posPct: number;
   } | null>(null);
 
+  const onUpdateGuideRef = useRef(onUpdateGuide);
+  onUpdateGuideRef.current = onUpdateGuide;
+
+  const draggingId = draggingGuide?.id ?? null;
+  const draggingAxis = draggingGuide?.axis ?? null;
+
   useEffect(() => {
-    if (!draggingGuide) return;
+    if (!draggingId || !draggingAxis) return;
     const onMove = (e: PointerEvent) => {
       const rect = stageWrapRef.current?.getBoundingClientRect();
-      if (!rect) return;
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
       const rawPct =
-        draggingGuide.axis === 'x'
+        draggingAxis === 'x'
           ? ((e.clientX - rect.left) / rect.width) * 100
           : ((e.clientY - rect.top) / rect.height) * 100;
       const clamped = Math.max(0, Math.min(100, Math.round(rawPct * 10) / 10));
       setDraggingGuide((prev) => (prev ? { ...prev, posPct: clamped } : null));
-      onUpdateGuide(draggingGuide.id, clamped);
+      onUpdateGuideRef.current(draggingId, clamped);
     };
     const onUp = () => {
       setDraggingGuide(null);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-  }, [draggingGuide, onUpdateGuide]);
+  }, [draggingId, draggingAxis]);
 
   const startNewGuideFromRuler = (axis: 'x' | 'y', e: React.PointerEvent) => {
     e.preventDefault();

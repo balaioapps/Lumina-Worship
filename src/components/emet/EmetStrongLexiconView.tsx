@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
-import { BookMarked, Copy, Check, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookMarked, Copy, Check, RotateCcw, Search } from 'lucide-react';
 import {
   ensureStrongLexiconLoaded,
-  searchStrongEntries,
   type EmetStrongEntry,
 } from '../../lib/emetDataLoader';
+import {
+  STRONG_POS_FILTERS,
+  applyStrongFilters,
+  canonicalStrongCode,
+  type StrongPosFilterId,
+} from '../../lib/emetStrongFilter';
 
 interface EmetStrongLexiconViewProps {
   initialCode?: string | null;
@@ -13,11 +18,23 @@ interface EmetStrongLexiconViewProps {
 export function EmetStrongLexiconView({ initialCode }: EmetStrongLexiconViewProps) {
   const [query, setQuery] = useState(initialCode ?? '');
   const [lang, setLang] = useState<'ALL' | 'HEBREW' | 'GREEK'>('ALL');
-  const [results, setResults] = useState<EmetStrongEntry[]>([]);
+  const [posFilter, setPosFilter] = useState<StrongPosFilterId>('ALL');
+  const [onlyDetailed, setOnlyDetailed] = useState(false);
+  const [deduplicateCodes, setDeduplicateCodes] = useState(true);
+  const [allEntries, setAllEntries] = useState<EmetStrongEntry[]>([]);
   const [selected, setSelected] = useState<EmetStrongEntry | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (initialCode) {
@@ -32,20 +49,8 @@ export function EmetStrongLexiconView({ initialCode }: EmetStrongLexiconViewProp
     setLoading(true);
     setError(null);
     void ensureStrongLexiconLoaded()
-      .then(() => searchStrongEntries(query, lang, 120))
       .then((list) => {
-        if (cancelled) return;
-        setResults(list);
-        setSelected((prev) => {
-          if (initialCode) {
-            const exact = list.find(
-              (item) => item.code.toUpperCase() === initialCode.trim().toUpperCase()
-            );
-            if (exact) return exact;
-          }
-          if (prev && list.some((i) => i.code === prev.code)) return prev;
-          return list[0] ?? null;
-        });
+        if (!cancelled) setAllEntries(list);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -57,14 +62,61 @@ export function EmetStrongLexiconView({ initialCode }: EmetStrongLexiconViewProp
     return () => {
       cancelled = true;
     };
-  }, [query, lang, initialCode]);
+  }, []);
+
+  const results = useMemo(
+    () =>
+      applyStrongFilters(allEntries, {
+        query,
+        languageFilter: lang,
+        posFilter,
+        onlyDetailed,
+        deduplicateCodes,
+        limit: 120,
+      }),
+    [allEntries, query, lang, posFilter, onlyDetailed, deduplicateCodes]
+  );
+
+  useEffect(() => {
+    setSelected((prev) => {
+      if (initialCode) {
+        const canonInit = canonicalStrongCode(initialCode);
+        const exact = results.find((item) => canonicalStrongCode(item.code) === canonInit);
+        if (exact) return exact;
+      }
+      if (prev && results.some((i) => i.code === prev.code && i.shortDef === prev.shortDef)) {
+        return prev;
+      }
+      return results[0] ?? null;
+    });
+  }, [results, initialCode]);
+
+  const hasAnyFilter =
+    query.trim().length > 0 ||
+    lang !== 'ALL' ||
+    posFilter !== 'ALL' ||
+    onlyDetailed ||
+    !deduplicateCodes;
+
+  const clearFilters = () => {
+    setQuery('');
+    setLang('ALL');
+    setPosFilter('ALL');
+    setOnlyDetailed(false);
+    setDeduplicateCodes(true);
+  };
 
   const handleCopy = () => {
     if (!selected) return;
     const text = `${selected.code} — ${selected.lemma} (${selected.transliteration})\n${selected.shortDef}\n\n${selected.detailedDef}`;
-    void navigator.clipboard.writeText(text);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1800);
+    }).catch(() => {});
   };
 
   return (
@@ -72,13 +124,26 @@ export function EmetStrongLexiconView({ initialCode }: EmetStrongLexiconViewProp
       {/* Left Search & Entries Column */}
       <aside className="flex w-80 shrink-0 flex-col border-r border-stone-200 bg-stone-50/70 dark:border-stone-800 dark:bg-[#141518] lg:w-96">
         <div className="space-y-2.5 border-b border-stone-200 p-4 dark:border-stone-800">
-          <div>
-            <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
-              Léxico Strong (PT-BR)
-            </h2>
-            <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
-              Hebraico (H0001–H8674) · Grego (G0001–G5624)
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                Léxico Strong (PT-BR)
+              </h2>
+              <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                Hebraico (H0001–H8674) · Grego (G0001–G5624)
+              </p>
+            </div>
+            {hasAnyFilter && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                title="Limpar filtros ativos"
+                className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-stone-300 bg-white px-2 text-[11px] font-medium text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-900 dark:border-stone-700 dark:bg-[#1b1d21] dark:text-stone-300 dark:hover:bg-stone-800"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Limpar
+              </button>
+            )}
           </div>
 
           <div className="relative">
@@ -114,6 +179,52 @@ export function EmetStrongLexiconView({ initialCode }: EmetStrongLexiconViewProp
               </button>
             ))}
           </div>
+
+          {/* Grammatical Class (POS) Filter */}
+          <div className="flex flex-wrap gap-1">
+            {STRONG_POS_FILTERS.map((pos) => (
+              <button
+                key={pos.id}
+                type="button"
+                onClick={() => setPosFilter(pos.id)}
+                className={`h-6 rounded-md border px-2 text-[11px] font-medium transition-colors ${
+                  posFilter === pos.id
+                    ? 'border-amber-600/50 bg-amber-600/12 text-amber-900 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300'
+                    : 'border-stone-200 bg-white/80 text-stone-600 hover:text-stone-900 dark:border-stone-700/80 dark:bg-[#1b1d21] dark:text-stone-400 dark:hover:text-stone-200'
+                }`}
+              >
+                {pos.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Quality & Deduplication Toggles */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setOnlyDetailed((v) => !v)}
+              className={`flex h-6 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${
+                onlyDetailed
+                  ? 'border-amber-600/50 bg-amber-600/12 text-amber-900 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300'
+                  : 'border-stone-200 bg-white/80 text-stone-600 hover:text-stone-900 dark:border-stone-700/80 dark:bg-[#1b1d21] dark:text-stone-400 dark:hover:text-stone-200'
+              }`}
+            >
+              {onlyDetailed && <Check className="h-3 w-3" />}
+              Definição detalhada
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeduplicateCodes((v) => !v)}
+              className={`flex h-6 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${
+                deduplicateCodes
+                  ? 'border-amber-600/50 bg-amber-600/12 text-amber-900 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300'
+                  : 'border-stone-200 bg-white/80 text-stone-600 hover:text-stone-900 dark:border-stone-700/80 dark:bg-[#1b1d21] dark:text-stone-400 dark:hover:text-stone-200'
+              }`}
+            >
+              {deduplicateCodes && <Check className="h-3 w-3" />}
+              Ocultar duplicatas
+            </button>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-stone-200/70 dark:divide-stone-800/80">
@@ -124,15 +235,29 @@ export function EmetStrongLexiconView({ initialCode }: EmetStrongLexiconViewProp
           ) : error ? (
             <div className="p-6 text-center text-xs text-rose-600 dark:text-rose-400">{error}</div>
           ) : results.length === 0 ? (
-            <div className="p-6 text-center text-xs text-stone-500 dark:text-stone-400">
-              Nenhum verbete encontrado para &ldquo;{query}&rdquo;.
+            <div className="space-y-3 p-6 text-center text-xs text-stone-500 dark:text-stone-400">
+              <p>
+                Nenhum verbete encontrado{query.trim() ? ` para “${query.trim()}”` : ''}. Experimente
+                buscar pelo código (ex.: H2617, G3056) ou limpar os filtros ativos.
+              </p>
+              {hasAnyFilter && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#1b1d21] dark:text-stone-200 dark:hover:bg-stone-800"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Limpar filtros
+                </button>
+              )}
             </div>
           ) : (
-            results.map((entry) => {
-              const active = selected?.code === entry.code;
+            results.map((entry, idx) => {
+              const active =
+                selected?.code === entry.code && selected?.shortDef === entry.shortDef;
               return (
                 <button
-                  key={entry.code}
+                  key={`${entry.code}-${idx}`}
                   type="button"
                   onClick={() => setSelected(entry)}
                   className={`flex w-full flex-col gap-0.5 px-4 py-3 text-left transition-colors ${

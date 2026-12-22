@@ -49,8 +49,11 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
   } | null>(null);
 
   const masterThrottleRef = useRef<number | null>(null);
+  const pendingMasterRef = useRef<number | null>(null);
   const colorThrottleRef = useRef<number | null>(null);
   const pendingColorRef = useRef<{ scope: string; values: Partial<DmxRgbwValues> } | null>(null);
+  const onSendCommandRef = useRef(onSendCommand);
+  onSendCommandRef.current = onSendCommand;
 
   // Clear optimistic overrides once authoritative server snapshot arrives
   useEffect(() => {
@@ -60,19 +63,50 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
 
   useEffect(() => {
     return () => {
-      if (masterThrottleRef.current) window.clearTimeout(masterThrottleRef.current);
-      if (colorThrottleRef.current) window.clearTimeout(colorThrottleRef.current);
+      if (masterThrottleRef.current) {
+        window.clearTimeout(masterThrottleRef.current);
+        masterThrottleRef.current = null;
+      }
+      if (pendingMasterRef.current !== null) {
+        const finalMaster = pendingMasterRef.current;
+        pendingMasterRef.current = null;
+        void onSendCommandRef.current({ action: 'DMX_SET_MASTER', value: finalMaster });
+      }
+      if (colorThrottleRef.current) {
+        window.clearTimeout(colorThrottleRef.current);
+        colorThrottleRef.current = null;
+      }
+      if (pendingColorRef.current) {
+        const pending = pendingColorRef.current;
+        pendingColorRef.current = null;
+        void onSendCommandRef.current({
+          action: 'DMX_SET_SCOPE_COLOR',
+          scope: pending.scope,
+          values: pending.values,
+        });
+      }
     };
   }, []);
 
   const emitMasterThrottled = useCallback(
     (value: number) => {
       setOptimisticMaster(value);
+      pendingMasterRef.current = value;
       if (masterThrottleRef.current) return;
+      const sendNow = () => {
+        const pending = pendingMasterRef.current;
+        pendingMasterRef.current = null;
+        if (pending !== null) {
+          void onSendCommand({ action: 'DMX_SET_MASTER', value: pending });
+        }
+      };
+      sendNow();
       masterThrottleRef.current = window.setTimeout(() => {
         masterThrottleRef.current = null;
+        if (pendingMasterRef.current !== null) {
+          sendNow();
+        }
       }, 65);
-      void onSendCommand({ action: 'DMX_SET_MASTER', value });
     },
     [onSendCommand]
   );

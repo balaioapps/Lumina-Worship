@@ -805,10 +805,19 @@ function OperatorStudio() {
     updateUiPrefs({ leftCollapsed: !uiPrefs.leftCollapsed });
   };
   const [draggingEdge, setDraggingEdge] = useState<'left' | 'right' | null>(null);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = null;
+    };
+  }, []);
 
   const startResizeColumn = useCallback(
     (side: 'left' | 'right', e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
+      resizeCleanupRef.current?.();
       const startX = e.clientX;
       const startWidth = side === 'left' ? uiPrefs.leftSidebarWidth : uiPrefs.rightPanelWidth;
       setDraggingEdge(side);
@@ -824,16 +833,26 @@ function OperatorStudio() {
         }
       };
 
-      const onUp = () => {
-        setDraggingEdge(null);
+      const cleanup = () => {
         document.body.style.cursor = '';
         document.body.style.userSelect = '';
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        if (resizeCleanupRef.current === cleanup) {
+          resizeCleanupRef.current = null;
+        }
       };
 
+      const onUp = () => {
+        setDraggingEdge(null);
+        cleanup();
+      };
+
+      resizeCleanupRef.current = cleanup;
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
     },
     [uiPrefs.leftSidebarWidth, uiPrefs.rightPanelWidth, updateUiPrefs]
   );

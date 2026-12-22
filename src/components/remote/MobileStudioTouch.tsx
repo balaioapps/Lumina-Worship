@@ -427,12 +427,45 @@ export function MobileStudioTouch({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pushTimerRef = useRef<number | null>(null);
+  const pendingPushRef = useRef<(() => void) | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
   const historyRef = useRef<{ artId: string | null; past: StudioArt[]; future: StudioArt[] }>({
     artId: null,
     past: [],
     future: [],
   });
   const lastHistoryPushRef = useRef<number>(0);
+
+  const flushPendingPush = useCallback(() => {
+    if (pushTimerRef.current !== null) {
+      window.clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = null;
+    }
+    const fn = pendingPushRef.current;
+    pendingPushRef.current = null;
+    if (fn) fn();
+  }, []);
+
+  const showSavedFeedback = useCallback((durationMs: number) => {
+    setSavedFeedback(true);
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
+      feedbackTimerRef.current = null;
+      setSavedFeedback(false);
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      flushPendingPush();
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
+    };
+  }, [flushPendingPush]);
   const dragRef = useRef<{
     mode: 'move' | 'resize';
     layerId: string;
@@ -472,15 +505,16 @@ export function MobileStudioTouch({
     setHistoryState({ canUndo: h.past.length > 0, canRedo: h.future.length > 0 });
   }, []);
 
-  // Reset Undo/Redo history when switching active art
+  // Flush any pending debounced edit and reset Undo/Redo history when switching active art
   useEffect(() => {
     const id = activeRecord?.id ?? null;
     if (historyRef.current.artId !== id) {
+      flushPendingPush();
       historyRef.current = { artId: id, past: [], future: [] };
       lastHistoryPushRef.current = 0;
       syncHistoryFlags();
     }
-  }, [activeRecord?.id, syncHistoryFlags]);
+  }, [activeRecord?.id, flushPendingPush, syncHistoryFlags]);
 
   const pushHistorySnapshot = useCallback(
     (snapshotArt: StudioArt, force = false) => {
@@ -519,17 +553,21 @@ export function MobileStudioTouch({
         pushTimerRef.current = null;
       }
       const flush = () => {
+        pendingPushRef.current = null;
         void onSendCommand({ action: 'STUDIO_UPSERT_ART', record: synced });
       };
+      pendingPushRef.current = flush;
       if (immediate) {
         flush();
-        setSavedFeedback(true);
-        window.setTimeout(() => setSavedFeedback(false), 1200);
+        showSavedFeedback(1200);
       } else {
-        pushTimerRef.current = window.setTimeout(flush, 160);
+        pushTimerRef.current = window.setTimeout(() => {
+          pushTimerRef.current = null;
+          flush();
+        }, 160);
       }
     },
-    [onOptimisticCatalog, onSendCommand]
+    [onOptimisticCatalog, onSendCommand, showSavedFeedback]
   );
 
   const handleUndo = useCallback(() => {
@@ -793,8 +831,7 @@ export function MobileStudioTouch({
         throw new Error('Resposta inválida ao enviar imagem.');
       }
       setUploadError(null);
-      setSavedFeedback(true);
-      window.setTimeout(() => setSavedFeedback(false), 2200);
+      showSavedFeedback(2200);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Erro ao enviar imagem para o PC');
     } finally {
@@ -912,7 +949,7 @@ export function MobileStudioTouch({
                 key={p.id}
                 type="button"
                 onClick={() => updateActiveArt((art) => selectArtPage(art, p.id), true)}
-                className={`flex h-7 shrink-0 items-center rounded-md px-2.5 text-[11px] font-semibold whitespace-nowrap ${
+                className={`flex h-9 shrink-0 items-center rounded-md px-3 text-[11px] font-semibold whitespace-nowrap ${
                   active
                     ? 'bg-blue-600 text-white'
                     : 'border border-studio-border bg-studio-surface text-studio-muted'
@@ -925,28 +962,28 @@ export function MobileStudioTouch({
           <button
             type="button"
             onClick={() => updateActiveArt((art) => addArtPage(art), true)}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-dashed border-studio-border px-2 text-[11px] font-medium text-studio-muted whitespace-nowrap"
+            className="flex h-9 shrink-0 items-center gap-1 rounded-md border border-dashed border-studio-border px-3 text-[11px] font-medium text-studio-muted whitespace-nowrap"
           >
-            <Plus className="h-3 w-3" /> Slide
+            <Plus className="h-3.5 w-3.5" /> Slide
           </button>
           {pages.length > 1 && activePageId && (
             <button
               type="button"
               onClick={() => updateActiveArt((art) => duplicateArtPage(art, activePageId), true)}
-              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-studio-border px-2 text-[11px] font-medium text-studio-muted"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-studio-border text-studio-muted"
               aria-label="Duplicar slide"
             >
-              <Copy className="h-3 w-3" />
+              <Copy className="h-3.5 w-3.5" />
             </button>
           )}
           {pages.length > 1 && activePageId && (
             <button
               type="button"
               onClick={() => updateActiveArt((art) => deleteArtPage(art, activePageId), true)}
-              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-rose-500/30 px-2 text-[11px] font-medium text-rose-500"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-rose-500/30 text-rose-500"
               aria-label="Excluir slide"
             >
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
@@ -1017,10 +1054,12 @@ export function MobileStudioTouch({
                         type="button"
                         aria-label="Redimensionar camada"
                         onPointerDown={(e) => startLayerDrag(e, layer, 'resize')}
-                        className="absolute -bottom-2.5 -right-2.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-blue-600 shadow-lg"
+                        className="absolute -bottom-3.5 -right-3.5 flex h-10 w-10 items-center justify-center rounded-full"
                         style={{ touchAction: 'none' }}
                       >
-                        <span className="h-2 w-2 rounded-sm bg-white" />
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-blue-600 shadow-lg">
+                          <span className="h-2 w-2 rounded-sm bg-white" />
+                        </span>
                       </button>
                     )}
                   </div>
@@ -1047,29 +1086,29 @@ export function MobileStudioTouch({
           <span className="min-w-0 truncate text-xs font-semibold text-studio-text">
             {selectedLayer.name}
           </span>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => setSheet('edit')}
-              className="flex h-8 items-center gap-1 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white"
+              className="flex h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white"
             >
               <Sliders className="h-3.5 w-3.5" /> Editar
             </button>
             <button
               type="button"
               onClick={() => handleReorderLayer(selectedLayer.id, 'up')}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
               aria-label="Trazer para frente"
             >
-              <ArrowUp className="h-3.5 w-3.5" />
+              <ArrowUp className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => handleReorderLayer(selectedLayer.id, 'down')}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
               aria-label="Enviar para trás"
             >
-              <ArrowDown className="h-3.5 w-3.5" />
+              <ArrowDown className="h-4 w-4" />
             </button>
             <button
               type="button"
@@ -1083,10 +1122,10 @@ export function MobileStudioTouch({
                 );
                 setSelectedLayerId(null);
               }}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-500"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-500"
               aria-label="Excluir camada"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -1396,31 +1435,31 @@ export function MobileStudioTouch({
                             <button
                               type="button"
                               onClick={() => handleReorderLayer(layer.id, 'up')}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
                               aria-label="Subir camada"
                             >
-                              <ArrowUp className="h-3.5 w-3.5" />
+                              <ArrowUp className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleReorderLayer(layer.id, 'down')}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
                               aria-label="Descer camada"
                             >
-                              <ArrowDown className="h-3.5 w-3.5" />
+                              <ArrowDown className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() =>
                                 updateLayer(layer.id, (l) => ({ ...l, visible: !l.visible }), true)
                               }
-                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
                               aria-label={layer.visible ? 'Ocultar' : 'Mostrar'}
                             >
                               {layer.visible ? (
-                                <Eye className="h-3.5 w-3.5" />
+                                <Eye className="h-4 w-4" />
                               ) : (
-                                <EyeOff className="h-3.5 w-3.5 text-studio-muted" />
+                                <EyeOff className="h-4 w-4 text-studio-muted" />
                               )}
                             </button>
                             <button
@@ -1428,13 +1467,13 @@ export function MobileStudioTouch({
                               onClick={() =>
                                 updateLayer(layer.id, (l) => ({ ...l, locked: !l.locked }), true)
                               }
-                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
                               aria-label={layer.locked ? 'Desbloquear' : 'Bloquear'}
                             >
                               {layer.locked ? (
-                                <Lock className="h-3.5 w-3.5 text-amber-500" />
+                                <Lock className="h-4 w-4 text-amber-500" />
                               ) : (
-                                <Unlock className="h-3.5 w-3.5" />
+                                <Unlock className="h-4 w-4" />
                               )}
                             </button>
                           </div>

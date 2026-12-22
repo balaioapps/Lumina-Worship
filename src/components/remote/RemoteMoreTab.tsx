@@ -69,6 +69,8 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
 
   // Direct mobile media upload state
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+  const activeXhrRef = useRef<XMLHttpRequest | null>(null);
   const [uploadTarget, setUploadTarget] = useState<'presentation' | 'background'>('presentation');
   const [uploadAutoProject, setUploadAutoProject] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -78,6 +80,15 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
     kind: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      activeXhrRef.current?.abort();
+      activeXhrRef.current = null;
+    };
+  }, []);
 
   const handleUploadFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0 || uploadingMedia) return;
@@ -98,6 +109,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
     let lastError = '';
 
     for (let i = 0; i < files.length; i += 1) {
+      if (!mountedRef.current) break;
       const file = files[i];
       setUploadFileLabel(
         files.length > 1 ? `(${i + 1}/${files.length}) ${file.name}` : file.name
@@ -107,6 +119,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
       try {
         await new Promise<void>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
+          activeXhrRef.current = xhr;
           const params = new URLSearchParams({
             pin,
             fileName: file.name || 'midia',
@@ -117,12 +130,16 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
           xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
 
           xhr.upload.onprogress = (ev) => {
+            if (!mountedRef.current) return;
             if (ev.lengthComputable && ev.total > 0) {
               setUploadProgress(Math.round((ev.loaded / ev.total) * 100));
             }
           };
 
           xhr.onload = () => {
+            if (activeXhrRef.current === xhr) {
+              activeXhrRef.current = null;
+            }
             if (xhr.status >= 200 && xhr.status < 300) {
               resolve();
               return;
@@ -135,14 +152,30 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
             }
           };
 
-          xhr.onerror = () => reject(new Error('Falha de rede Wi-Fi durante o envio.'));
+          xhr.onerror = () => {
+            if (activeXhrRef.current === xhr) {
+              activeXhrRef.current = null;
+            }
+            reject(new Error('Falha de rede Wi-Fi durante o envio.'));
+          };
+
+          xhr.onabort = () => {
+            if (activeXhrRef.current === xhr) {
+              activeXhrRef.current = null;
+            }
+            reject(new Error('Envio cancelado.'));
+          };
+
           xhr.send(file);
         });
         sentCount += 1;
       } catch (err) {
+        if (!mountedRef.current) break;
         lastError = err instanceof Error ? err.message : 'Não foi possível enviar a mídia.';
       }
     }
+
+    if (!mountedRef.current) return;
 
     setUploadingMedia(false);
     setUploadFileLabel('');
@@ -179,10 +212,24 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
   const cd = snapshot?.countdown;
 
   useEffect(() => {
-    if (!pt?.running && !cd?.running) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 500);
-    return () => window.clearInterval(id);
-  }, [pt?.running, cd?.running]);
+    if (section !== 'stage' || (!pt?.running && !cd?.running)) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      if (!document.hidden) {
+        setNowMs(Date.now());
+      }
+    }, 1000);
+    const onVisibility = () => {
+      if (!document.hidden) {
+        setNowMs(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [section, pt?.running, cd?.running]);
 
   const livePreacherSeconds = pt
     ? pt.running && pt.targetTimestamp

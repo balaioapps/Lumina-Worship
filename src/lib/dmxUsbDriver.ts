@@ -1,4 +1,5 @@
 import { DMX_PROFILE_CHANNEL_COUNT } from '../data/defaultDmx';
+import { resolveDmxScopeZones } from './dmxScopes';
 import type {
   DmxCalibrationMultipliers,
   DmxDriverMode,
@@ -274,10 +275,12 @@ class DmxUsbEngine {
 
   private config: DmxLightingConfig | null = null;
   private currentZones: Record<string, DmxRgbwValues> = {};
+  private renderedZones: Record<string, DmxRgbwValues> = {};
   private targetZones: Record<string, DmxRgbwValues> = {};
   private currentMaster = 255;
   private targetMaster = 255;
   private lastTickMs = 0;
+  private chaseAppliedLastTick = false;
 
   private tickIntervalId: number | null = null;
   private txRunning = false;
@@ -304,7 +307,7 @@ class DmxUsbEngine {
 
   getRuntimeState(): DmxDriverRuntimeState {
     const zones = this.config?.zones ?? [];
-    const universe = buildDmxUniverse(zones, this.currentZones);
+    const universe = buildDmxUniverse(zones, this.renderedZones);
     const previewLen = getHighestPatchedChannel(zones);
     const now = performance.now();
     const recentFrames = this.frameTimestamps.filter((ts) => now - ts < 1000).length;
@@ -314,7 +317,7 @@ class DmxUsbEngine {
       driverMode: this.activeMode,
       fps: this.connectionStatus === 'connected' ? recentFrames : 0,
       lastError: this.lastError,
-      renderedZones: { ...this.currentZones },
+      renderedZones: { ...this.renderedZones },
       universePreview: Array.from(universe.slice(0, previewLen)),
     };
   }
@@ -340,18 +343,23 @@ class DmxUsbEngine {
       this.currentZones = Object.fromEntries(
         Object.entries(effectiveTarget).map(([k, v]) => [k, { ...v }])
       );
+      this.renderedZones = Object.fromEntries(
+        Object.entries(effectiveTarget).map(([k, v]) => [k, { ...v }])
+      );
       this.currentMaster = this.targetMaster;
     } else {
-      // Keep currentZones aligned with active patch: init new zones and prune deleted ones
+      // Keep currentZones & renderedZones aligned with active patch: init new zones and prune deleted ones
       const activeIds = new Set(nextConfig.zones.map((z) => z.id));
       for (const existingId of Object.keys(this.currentZones)) {
         if (!activeIds.has(existingId)) {
           delete this.currentZones[existingId];
+          delete this.renderedZones[existingId];
         }
       }
       for (const zone of nextConfig.zones) {
         if (!this.currentZones[zone.id] && effectiveTarget[zone.id]) {
           this.currentZones[zone.id] = { ...effectiveTarget[zone.id] };
+          this.renderedZones[zone.id] = { ...effectiveTarget[zone.id] };
         }
       }
     }
@@ -424,21 +432,18 @@ class DmxUsbEngine {
     const nextMaster = stepVal(this.currentMaster, this.targetMaster);
     if (nextMaster !== this.currentMaster) changed = true;
 
-    // Apply active chase / movement effects if any
+    // Apply active chase / movement effects on top of base crossfade without mutating base state
     let finalZones = nextCurrent;
+    let hasActiveChase = false;
     if (this.config && this.config.activeChaseId && !this.config.blackout) {
       const activeChase = this.config.chases.find((c) => c.id === this.config?.activeChaseId);
       if (activeChase && activeChase.active) {
+        hasActiveChase = true;
         const timeSec = now / 1000;
         const freq = (activeChase.speedBpm / 60) * Math.PI * 2;
         const chasedZones: Record<string, DmxRgbwValues> = { ...nextCurrent };
         const scope = activeChase.targetScope || 'all';
-        const targetGroupLower = scope.startsWith('group:') ? scope.slice(6).toLowerCase() : null;
-        const targetZones = this.config.zones.filter((z) => {
-          if (!z.enabled) return false;
-          if (!targetGroupLower) return true;
-          return (z.group?.trim() || 'Geral').toLowerCase() === targetGroupLower;
-        });
+        const targetZones = resolveDmxScopeZones(this.config.zones, scope, true);
 
         const hasPrimary = Boolean(activeChase.primaryColor);
         const hasSecondary = Boolean(activeChase.secondaryColor);
@@ -526,10 +531,22 @@ class DmxUsbEngine {
       }
     }
 
-    if (changed) {
-      this.currentZones = finalZones;
+    const chaseJustStopped = this.chaseAppliedLastTick && !hasActiveChase;
+    this.chaseAppliedLastTick = hasActiveChase;
+
+    if (changed || chaseJustStopped) {
+      this.currentZones = nextCurrent;
+      this.renderedZones = finalZones;
       this.currentMaster = nextMaster;
       this.emit();
+    } else if (
+      this.connectionStatus !== 'connected' &&
+      !hasActiveChase &&
+      this.tickIntervalId !== null
+    ) {
+      // Suspend idle 30Hz simulation loop once crossfade has settled and no chase is running
+      window.clearInterval(this.tickIntervalId);
+      this.tickIntervalId = null;
     }
   }
 
@@ -538,7 +555,7 @@ class DmxUsbEngine {
     this.txBusy = true;
     try {
       const roundedZones: Record<string, DmxRgbwValues> = {};
-      for (const [id, vals] of Object.entries(this.currentZones)) {
+      for (const [id, vals] of Object.entries(this.renderedZones)) {
         roundedZones[id] = {
           dimmer: Math.round(vals.dimmer),
           r: Math.round(vals.r),

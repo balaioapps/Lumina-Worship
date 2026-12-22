@@ -159,7 +159,8 @@ export function MusiciansStageView({
   );
 
   useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth);
+    const onResize = () =>
+      setViewportWidth((prev) => (prev === window.innerWidth ? prev : window.innerWidth));
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -191,6 +192,7 @@ export function MusiciansStageView({
     const intervalMs = Math.round(60000 / bpm);
     let beatTimeout: number | null = null;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       setBpmBeat(true);
       if (beatTimeout) window.clearTimeout(beatTimeout);
       beatTimeout = window.setTimeout(

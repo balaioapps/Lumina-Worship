@@ -1438,9 +1438,17 @@ function StudioCountdownLayer({
   const [remaining, setRemaining] = useState<number>(computeRemaining);
 
   useEffect(() => {
-    setRemaining(computeRemaining());
+    const initial = computeRemaining();
+    setRemaining(initial);
+    if (layer.countdownMode !== 'target-time' && initial <= 0) return;
+
     const id = window.setInterval(() => {
-      setRemaining(computeRemaining());
+      if (document.hidden) return;
+      const next = computeRemaining();
+      setRemaining(next);
+      if (layer.countdownMode !== 'target-time' && next <= 0) {
+        window.clearInterval(id);
+      }
     }, 250);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps

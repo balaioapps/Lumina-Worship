@@ -167,22 +167,9 @@ export function LiveDirectorPanel({
     canShowSearchAndShortcuts ||
     canShowLowerThirdAndAlerts ||
     canShowCountdownAndPix;
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [stageAlertOpen, setStageAlertOpen] = useState(false);
   const [quickStageDraft, setQuickStageDraft] = useState('');
   const [stageAlertTarget, setStageAlertTarget] = useState<StageAlertTarget>('all');
-  const clock = new Date(nowMs).toLocaleTimeString('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-
-  useEffect(() => {
-    const t = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(t);
-  }, []);
 
   const isLiveCameraOn = Boolean(liveState.liveCamera?.active);
   const outputStatusLabel = liveState.blackout
@@ -812,9 +799,7 @@ export function LiveDirectorPanel({
               <span className="truncate">{liveState.lowerThird.title}</span>
               <div className="flex shrink-0 items-center gap-2">
                 {liveState.lowerThird.expiresAt && (
-                  <span className="font-mono text-[10px] tabular-nums text-amber-700 dark:text-amber-200">
-                    {Math.max(0, Math.ceil((liveState.lowerThird.expiresAt - nowMs) / 1000))}s
-                  </span>
+                  <LowerThirdCountdownText expiresAt={liveState.lowerThird.expiresAt} />
                 )}
                 <button
                   type="button"
@@ -911,8 +896,61 @@ export function LiveDirectorPanel({
       {/* Bottom Clock */}
       <div className="flex shrink-0 items-center justify-between border-t border-studio-border px-4 py-2.5 text-xs">
         <span className="text-studio-muted">Horário do Culto</span>
-        <span className="font-mono text-sm font-semibold text-studio-text tabular-nums">{clock}</span>
+        <LiveClockText />
       </div>
     </aside>
+  );
+}
+
+function LiveClockText() {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const sync = () => {
+      if (!document.hidden) setNowMs(Date.now());
+    };
+    const t = window.setInterval(sync, 1000);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+
+  const clock = new Date(nowMs).toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+
+  return (
+    <span className="font-mono text-sm font-semibold text-studio-text tabular-nums">{clock}</span>
+  );
+}
+
+function LowerThirdCountdownText({ expiresAt }: { expiresAt: number }) {
+  const [secondsLeft, setSecondsLeft] = useState(() =>
+    Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
+  );
+
+  useEffect(() => {
+    const update = () => {
+      if (document.hidden) return;
+      const next = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+      setSecondsLeft((prev) => (prev === next ? prev : next));
+    };
+    update();
+    const t = window.setInterval(update, 1000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [expiresAt]);
+
+  return (
+    <span className="font-mono text-[10px] tabular-nums text-amber-700 dark:text-amber-200">
+      {secondsLeft}s
+    </span>
   );
 }

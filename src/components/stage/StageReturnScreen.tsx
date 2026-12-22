@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeftRight, Maximize2, Minimize2, Wifi, WifiOff, X } from 'lucide-react';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
+import { useWakeLock } from '../../hooks/useWakeLock';
 import {
   LIVE_STATE_STORAGE_KEY,
   STAGE_PAYLOAD_STORAGE_KEY,
@@ -55,7 +56,11 @@ export function StageReturnScreen() {
     }
   });
   const hideTimerRef = useRef<number | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
+
+  // Keep stage tablet/phone display awake while a stage profile is active
+  useWakeLock(Boolean(profile));
 
   const handleGlobalTranspose = useCallback(
     (songId: string, semitones: number, preferFlats?: boolean) => {
@@ -103,9 +108,11 @@ export function StageReturnScreen() {
   };
 
   const currentSermonMediaId =
-    liveState.content.kind === 'sermon' ? liveState.content.mediaId : null;
+    profile === 'general' && liveState.content.kind === 'sermon' ? liveState.content.mediaId : null;
   const nextSermonMediaId =
-    liveState.content.kind === 'sermon' ? (liveState.content.nextMediaId ?? null) : null;
+    profile === 'general' && liveState.content.kind === 'sermon'
+      ? (liveState.content.nextMediaId ?? null)
+      : null;
   const currentSermonImg = useCustomMediaUrl(currentSermonMediaId);
   const nextSermonImg = useCustomMediaUrl(nextSermonMediaId);
 
@@ -168,7 +175,15 @@ export function StageReturnScreen() {
     let disposed = false;
 
     const connectSse = () => {
-      if (disposed) return;
+      if (disposed || document.hidden) return;
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
       try {
         eventSource = new EventSource('/api/stage/events');
         eventSource.onopen = () => setSseConnected(true);
@@ -188,7 +203,8 @@ export function StageReturnScreen() {
           setSseConnected(false);
           eventSource?.close();
           eventSource = null;
-          if (!disposed) {
+          if (!disposed && !document.hidden) {
+            if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
             reconnectTimer = window.setTimeout(connectSse, 2500);
           }
         };
@@ -199,21 +215,44 @@ export function StageReturnScreen() {
 
     connectSse();
 
-    const clockTimer = window.setInterval(() => setNow(new Date()), 250);
+    let lastClockSec = Math.floor(Date.now() / 1000);
+    const syncClock = () => {
+      if (document.hidden) return;
+      const curSec = Math.floor(Date.now() / 1000);
+      if (curSec !== lastClockSec) {
+        lastClockSec = curSec;
+        setNow(new Date());
+      }
+    };
+    const clockTimer = window.setInterval(syncClock, 1000);
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        syncClock();
+        if (!eventSource && !disposed) {
+          connectSse();
+        }
+      }
+    };
     const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
 
     window.addEventListener('storage', onStorage);
     document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       disposed = true;
       channel?.close();
       channelRef.current = null;
       eventSource?.close();
-      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
       window.clearInterval(clockTimer);
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
 
@@ -226,7 +265,9 @@ export function StageReturnScreen() {
       return;
     }
     window.close();
-    window.setTimeout(() => {
+    if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
       window.location.href = `${window.location.origin}${window.location.pathname}`;
     }, 120);
   }, []);
