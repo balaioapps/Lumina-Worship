@@ -615,29 +615,51 @@ async function startServer() {
   const remoteStreams = new Set<Response>();
   const advancedRemoteStreams = new Set<Response>();
   const stageStreams = new Set<Response>();
+  const MAX_OPERATOR_STREAMS = 8;
+  const MAX_REMOTE_STREAMS = 32;
+  const MAX_STAGE_STREAMS = 24;
+  const MAX_MJPEG_CLIENTS = 24;
+  const ALLOWED_RTC_SIGNAL_TYPES = new Set(['offer', 'answer', 'ice', 'viewer_join']);
   const WORKSPACE_SLICES = new Set(['library', 'media', 'studio', 'operations', 'settings']);
   const latestWorkspaceSlices: Record<string, { data: unknown; version: number; updatedAt: number }> = {};
 
-  const sendSse = (res: Response, event: string, data: unknown) => {
+  const sendSse = (res: Response, event: string, data: unknown): boolean => {
+    if (res.writableEnded || res.destroyed) return false;
     try {
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      return true;
     } catch {
-      // client closed
+      return false;
+    }
+  };
+
+  const broadcastToPool = (
+    pool: Set<Response>,
+    event: string,
+    data: unknown,
+    onRemoved?: () => void
+  ) => {
+    let removed = false;
+    for (const client of Array.from(pool)) {
+      if (!sendSse(client, event, data)) {
+        pool.delete(client);
+        advancedRemoteStreams.delete(client);
+        removed = true;
+      }
+    }
+    if (removed && onRemoved) {
+      onRemoved();
     }
   };
 
   const broadcastPresence = () => {
     const payload = { connectedRemotes: remoteStreams.size };
-    for (const op of operatorStreams) {
-      sendSse(op, 'presence', payload);
-    }
+    broadcastToPool(operatorStreams, 'presence', payload);
   };
 
   const broadcastStagePresence = () => {
     const payload = { connectedStageScreens: stageStreams.size };
-    for (const op of operatorStreams) {
-      sendSse(op, 'stage_presence', payload);
-    }
+    broadcastToPool(operatorStreams, 'stage_presence', payload);
   };
 
   const getLanIpv4Addresses = (preferredSubnet?: string | null): string[] => {
@@ -748,11 +770,17 @@ async function startServer() {
       return;
     }
     remotePin = String(crypto.randomInt(1000, 10000));
-    for (const client of remoteStreams) {
+    const disconnected = new Set<Response>([...remoteStreams, ...advancedRemoteStreams]);
+    for (const client of disconnected) {
       sendSse(client, 'auth_error', { reason: 'pin_rotated' });
-      client.end();
+      try {
+        client.end();
+      } catch {
+        // already closed
+      }
     }
     remoteStreams.clear();
+    advancedRemoteStreams.clear();
     broadcastPresence();
     res.json({ pin: remotePin });
   });
@@ -761,9 +789,15 @@ async function startServer() {
     const role = String(req.query.role ?? 'remote');
     const pin = String(req.query.pin ?? '');
 
-    if (role === 'operator' && !isOperatorCaller(req)) {
-      res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
-      return;
+    if (role === 'operator') {
+      if (!isOperatorCaller(req)) {
+        res.status(403).json({ error: 'Acesso restrito ao operador do Lumina.' });
+        return;
+      }
+      if (operatorStreams.size >= MAX_OPERATOR_STREAMS) {
+        res.status(503).json({ error: 'Limite de sessões do operador atingido.' });
+        return;
+      }
     }
 
     res.setHeader('Content-Type', 'text/event-stream');
@@ -775,6 +809,11 @@ async function startServer() {
       const check = verifyRemotePin(req, pin);
       if (!check.ok) {
         sendSse(res, 'auth_error', { reason: check.rateLimited ? 'rate_limited' : 'invalid_pin' });
+        res.end();
+        return;
+      }
+      if (remoteStreams.size >= MAX_REMOTE_STREAMS) {
+        sendSse(res, 'auth_error', { reason: 'too_many_clients' });
         res.end();
         return;
       }
@@ -801,22 +840,32 @@ async function startServer() {
       sendSse(res, 'emet_auth_state', buildEmetAuthSnapshot());
     }
 
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      clearInterval(heartbeat);
+      const removedFromPool = pool.delete(res);
+      advancedRemoteStreams.delete(res);
+      if (role !== 'operator' && removedFromPool) {
+        broadcastPresence();
+      }
+    };
+
     const heartbeat = setInterval(() => {
+      if (res.writableEnded || res.destroyed) {
+        cleanup();
+        return;
+      }
       try {
         res.write(': ping\n\n');
       } catch {
-        clearInterval(heartbeat);
+        cleanup();
       }
     }, 20000);
 
-    req.on('close', () => {
-      clearInterval(heartbeat);
-      pool.delete(res);
-      advancedRemoteStreams.delete(res);
-      if (role !== 'operator') {
-        broadcastPresence();
-      }
-    });
+    req.on('close', cleanup);
+    res.on('error', cleanup);
   });
 
   app.post('/api/remote/state', (req: Request, res: Response) => {
@@ -829,9 +878,7 @@ async function startServer() {
       return;
     }
     latestRemoteSnapshot = req.body ?? null;
-    for (const client of remoteStreams) {
-      sendSse(client, 'snapshot', latestRemoteSnapshot);
-    }
+    broadcastToPool(remoteStreams, 'snapshot', latestRemoteSnapshot, broadcastPresence);
     res.json({ ok: true, connectedRemotes: remoteStreams.size });
   });
 
@@ -852,8 +899,15 @@ async function startServer() {
       : prevVersion + 1;
     const entry = { data: body.data ?? null, version: nextVersion, updatedAt: Date.now() };
     latestWorkspaceSlices[slice] = entry;
-    for (const client of advancedRemoteStreams) {
-      sendSse(client, 'workspace_delta', { slice, ...entry });
+    let removedRemote = false;
+    for (const client of Array.from(advancedRemoteStreams)) {
+      if (!sendSse(client, 'workspace_delta', { slice, ...entry })) {
+        advancedRemoteStreams.delete(client);
+        if (remoteStreams.delete(client)) removedRemote = true;
+      }
+    }
+    if (removedRemote) {
+      broadcastPresence();
     }
     res.json({ ok: true, slice, version: nextVersion, advancedClients: advancedRemoteStreams.size });
   });
@@ -881,6 +935,10 @@ async function startServer() {
 
   // Read-only LAN SSE Hub for External Stage Return Screens (Musicians, Pulpit, General)
   app.get('/api/stage/events', (req: Request, res: Response) => {
+    if (stageStreams.size >= MAX_STAGE_STREAMS) {
+      res.status(503).json({ error: 'Limite de telas de retorno atingido.' });
+      return;
+    }
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -892,19 +950,30 @@ async function startServer() {
     }
     broadcastStagePresence();
 
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      clearInterval(heartbeat);
+      if (stageStreams.delete(res)) {
+        broadcastStagePresence();
+      }
+    };
+
     const heartbeat = setInterval(() => {
+      if (res.writableEnded || res.destroyed) {
+        cleanup();
+        return;
+      }
       try {
         res.write(': ping\n\n');
       } catch {
-        clearInterval(heartbeat);
+        cleanup();
       }
     }, 20000);
 
-    req.on('close', () => {
-      clearInterval(heartbeat);
-      stageStreams.delete(res);
-      broadcastStagePresence();
-    });
+    req.on('close', cleanup);
+    res.on('error', cleanup);
   });
 
   app.post('/api/stage/state', (req: Request, res: Response) => {
@@ -918,9 +987,7 @@ async function startServer() {
       return;
     }
     latestStagePayload = body;
-    for (const client of stageStreams) {
-      sendSse(client, 'stage_payload', latestStagePayload);
-    }
+    broadcastToPool(stageStreams, 'stage_payload', latestStagePayload, broadcastStagePresence);
     res.json({ ok: true, connectedStageScreens: stageStreams.size });
   });
 
@@ -966,9 +1033,7 @@ async function startServer() {
     }
 
     const payload = { songId, semitones, ...(preferFlats !== undefined ? { preferFlats } : {}) };
-    for (const op of operatorStreams) {
-      sendSse(op, 'stage_transpose', payload);
-    }
+    broadcastToPool(operatorStreams, 'stage_transpose', payload);
     res.json({ ok: true, ...payload });
   });
 
@@ -1064,9 +1129,7 @@ async function startServer() {
       res.status(400).json({ error: 'Comando inválido.' });
       return;
     }
-    for (const op of operatorStreams) {
-      sendSse(op, 'command', command);
-    }
+    broadcastToPool(operatorStreams, 'command', command);
     res.json({ ok: true });
   });
 
@@ -1104,6 +1167,7 @@ async function startServer() {
     rtcBroadcaster: RtcBroadcasterInfo | null;
     rtcToBroadcaster: RtcSignalMessage[];
     rtcToViewer: Map<string, RtcSignalMessage[]>;
+    rtcViewerSeen: Map<string, number>;
   }
 
   const normalizeCameraSlot = (raw: unknown, fallback: CameraSlotId = 'remote-1'): CameraSlotId => {
@@ -1133,6 +1197,7 @@ async function startServer() {
     rtcBroadcaster: null,
     rtcToBroadcaster: [],
     rtcToViewer: new Map<string, RtcSignalMessage[]>(),
+    rtcViewerSeen: new Map<string, number>(),
   });
 
   const cameraSlots: Record<CameraSlotId, CameraSlotState> = {
@@ -1141,11 +1206,24 @@ async function startServer() {
     local: makeSlotState('local'),
   };
   const legacyCameraStreamClients = new Set<Response>();
+  let pruneIgPreviewState: (() => void) | null = null;
 
   const clearSlotRtc = (slotState: CameraSlotState) => {
     slotState.rtcBroadcaster = null;
     slotState.rtcToBroadcaster = [];
     slotState.rtcToViewer.clear();
+    slotState.rtcViewerSeen.clear();
+  };
+
+  const pruneStaleRtcViewers = (slotState: CameraSlotState) => {
+    if (slotState.rtcViewerSeen.size === 0) return;
+    const now = Date.now();
+    for (const [vid, ts] of slotState.rtcViewerSeen.entries()) {
+      if (now - ts > 15000) {
+        slotState.rtcViewerSeen.delete(vid);
+        slotState.rtcToViewer.delete(vid);
+      }
+    }
   };
 
   const getActiveRtcBroadcasterForSlot = (slot: CameraSlotId): RtcBroadcasterInfo | null => {
@@ -1171,7 +1249,11 @@ async function startServer() {
     if (slotState.meta.active && !rtc && Date.now() - slotState.meta.updatedAt > 6000) {
       slotState.meta.active = false;
       slotState.meta.hasAudio = false;
+      slotState.latestFrame = null;
       return true;
+    }
+    if (!slotState.meta.active && slotState.latestFrame) {
+      slotState.latestFrame = null;
     }
     return false;
   };
@@ -1208,16 +1290,16 @@ async function startServer() {
 
   const broadcastCameraStatus = () => {
     const payload = getCameraStatusPayload();
-    for (const op of operatorStreams) {
-      sendSse(op, 'camera_status', payload);
-    }
+    broadcastToPool(operatorStreams, 'camera_status', payload);
   };
 
   const cameraStaleTimer = setInterval(() => {
     let changed = false;
     for (const id of CAMERA_SLOT_IDS) {
       if (refreshSlotStaleness(id)) changed = true;
+      pruneStaleRtcViewers(cameraSlots[id]);
     }
+    pruneIgPreviewState?.();
     if (changed) {
       broadcastCameraStatus();
     }
@@ -1366,6 +1448,15 @@ async function startServer() {
   });
 
   app.get('/api/camera/stream', (req: Request, res: Response) => {
+    const rawSlot = req.query.slot ?? req.query.source;
+    const targetPool = rawSlot
+      ? cameraSlots[normalizeCameraSlot(rawSlot)].streamClients
+      : legacyCameraStreamClients;
+    if (targetPool.size >= MAX_MJPEG_CLIENTS) {
+      res.status(503).json({ error: 'Limite de visualizações simultâneas de câmera atingido.' });
+      return;
+    }
+
     req.socket?.setNoDelay?.(true);
     res.socket?.setNoDelay?.(true);
     res.setHeader('Content-Type', 'multipart/x-mixed-replace; boundary=lumina-frame');
@@ -1374,7 +1465,10 @@ async function startServer() {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
-    const rawSlot = req.query.slot ?? req.query.source;
+    const detach = () => {
+      targetPool.delete(res);
+    };
+
     if (rawSlot) {
       const slot = normalizeCameraSlot(rawSlot);
       const slotState = cameraSlots[slot];
@@ -1384,13 +1478,12 @@ async function startServer() {
         try {
           writeMjpegFrame(res, slotState.latestFrame);
         } catch {
-          slotState.streamClients.delete(res);
+          detach();
           return;
         }
       }
-      req.on('close', () => {
-        slotState.streamClients.delete(res);
-      });
+      req.on('close', detach);
+      res.on('error', detach);
       return;
     }
 
@@ -1400,13 +1493,12 @@ async function startServer() {
       try {
         writeMjpegFrame(res, cameraSlots[primaryId].latestFrame!);
       } catch {
-        legacyCameraStreamClients.delete(res);
+        detach();
         return;
       }
     }
-    req.on('close', () => {
-      legacyCameraStreamClients.delete(res);
-    });
+    req.on('close', detach);
+    res.on('error', detach);
   });
 
   app.post('/api/camera/rtc/broadcaster', (req: Request, res: Response) => {
@@ -1520,8 +1612,12 @@ async function startServer() {
     const slotState = cameraSlots[targetSlot];
     if (slotState.rtcToViewer.size >= 64 && !slotState.rtcToViewer.has(viewerId)) {
       const oldest = slotState.rtcToViewer.keys().next().value;
-      if (oldest !== undefined) slotState.rtcToViewer.delete(oldest);
+      if (oldest !== undefined) {
+        slotState.rtcToViewer.delete(oldest);
+        slotState.rtcViewerSeen.delete(oldest);
+      }
     }
+    slotState.rtcViewerSeen.set(viewerId, Date.now());
     slotState.rtcToViewer.set(viewerId, []);
     slotState.rtcToBroadcaster.push({ from: viewerId, type: 'viewer_join', payload: null });
     if (slotState.rtcToBroadcaster.length > 200) slotState.rtcToBroadcaster.shift();
@@ -1538,7 +1634,7 @@ async function startServer() {
     const viewerId = String(body.viewerId ?? '').slice(0, 64);
     const type = String(body.type ?? '').slice(0, 32);
     const payload = body.payload ?? null;
-    if (!viewerId || !type) {
+    if (!viewerId || !ALLOWED_RTC_SIGNAL_TYPES.has(type)) {
       res.status(400).json({ error: 'Sinal inválido.' });
       return;
     }
@@ -1557,13 +1653,18 @@ async function startServer() {
       }
       if (slotState.rtcToViewer.size >= 64 && !slotState.rtcToViewer.has(viewerId)) {
         const oldest = slotState.rtcToViewer.keys().next().value;
-        if (oldest !== undefined) slotState.rtcToViewer.delete(oldest);
+        if (oldest !== undefined) {
+          slotState.rtcToViewer.delete(oldest);
+          slotState.rtcViewerSeen.delete(oldest);
+        }
       }
       const queue = slotState.rtcToViewer.get(viewerId) ?? [];
       queue.push({ sessionId, type, payload });
       if (queue.length > 120) queue.shift();
       slotState.rtcToViewer.set(viewerId, queue);
+      slotState.rtcViewerSeen.set(viewerId, Date.now());
     } else if (active && (!sessionId || active.sessionId === sessionId)) {
+      slotState.rtcViewerSeen.set(viewerId, Date.now());
       slotState.rtcToBroadcaster.push({ from: viewerId, type, payload });
       if (slotState.rtcToBroadcaster.length > 200) slotState.rtcToBroadcaster.shift();
     }
@@ -1608,7 +1709,10 @@ async function startServer() {
       : (pickPrimaryActiveSlot() ?? 'remote-1');
     const slotState = cameraSlots[targetSlot];
     const active = getActiveRtcBroadcasterForSlot(targetSlot);
-    const viewerId = String(req.query.viewerId ?? '');
+    const viewerId = String(req.query.viewerId ?? '').slice(0, 64);
+    if (viewerId && slotState.rtcToViewer.has(viewerId)) {
+      slotState.rtcViewerSeen.set(viewerId, Date.now());
+    }
     const messages = slotState.rtcToViewer.get(viewerId) ?? [];
     if (messages.length > 0) {
       slotState.rtcToViewer.set(viewerId, []);
@@ -1635,6 +1739,7 @@ async function startServer() {
       igPreviewBroadcaster = null;
       igPreviewToBroadcaster = [];
       igPreviewToViewer.clear();
+      latestIgPreviewFrame = null;
     }
     return igPreviewBroadcaster;
   };
@@ -1648,6 +1753,14 @@ async function startServer() {
       }
     }
     return igPreviewViewerSeen.size;
+  };
+
+  pruneIgPreviewState = () => {
+    getActiveIgPreviewBroadcaster();
+    countActiveIgPreviewViewers();
+    if (!igPreviewBroadcaster && igPreviewViewerSeen.size === 0 && latestIgPreviewFrame) {
+      latestIgPreviewFrame = null;
+    }
   };
 
   app.post(
@@ -1720,6 +1833,7 @@ async function startServer() {
       igPreviewBroadcaster = null;
       igPreviewToBroadcaster = [];
       igPreviewToViewer.clear();
+      latestIgPreviewFrame = null;
     }
     res.json({ ok: true });
   });
@@ -1777,7 +1891,7 @@ async function startServer() {
     const viewerId = String(body.viewerId ?? '').slice(0, 64);
     const type = String(body.type ?? '').slice(0, 32);
     const payload = body.payload !== undefined ? body.payload : null;
-    if (!viewerId || !type) {
+    if (!viewerId || !ALLOWED_RTC_SIGNAL_TYPES.has(type)) {
       res.status(400).json({ error: 'Sinal inválido.' });
       return;
     }
@@ -1803,6 +1917,10 @@ async function startServer() {
     const active = getActiveIgPreviewBroadcaster();
 
     if (role === 'broadcaster') {
+      if (!isOperatorCaller(req)) {
+        res.status(403).json({ error: 'Apenas o operador pode consultar fila de prévia.' });
+        return;
+      }
       const sessionId = String(req.query.sessionId ?? '');
       const activeViewers = countActiveIgPreviewViewers();
       if (active && active.sessionId === sessionId) {

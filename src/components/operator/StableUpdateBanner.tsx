@@ -76,16 +76,6 @@ export function StableUpdateBanner({
             </span>
           </>
         )}
-        {updateState.isPortable && updateState.status === 'available' && (
-          <>
-            <span aria-hidden="true" className="text-studio-subtle">
-              ·
-            </span>
-            <span className="truncate text-studio-muted">
-              Versão portátil: baixe o novo arquivo na página de lançamentos
-            </span>
-          </>
-        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
@@ -97,7 +87,7 @@ export function StableUpdateBanner({
           Ver novidades
         </button>
 
-        {updateState.status === 'available' && !updateState.isPortable && (
+        {updateState.status === 'available' && (
           <button
             type="button"
             onClick={() => void onDownload()}

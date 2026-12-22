@@ -22,6 +22,12 @@ contextBridge.exposeInMainWorld('luminaDesktop', {
   openModule: (moduleId, options) => ipcRenderer.invoke('lumina:open-module', moduleId, options),
   closeModule: (moduleId) => ipcRenderer.invoke('lumina:close-module', moduleId),
   focusMainWindow: () => ipcRenderer.invoke('lumina:focus-main-window'),
+  isMainWindowOpen: () => ipcRenderer.invoke('lumina:is-main-window-open'),
+  onMainWindowStateChanged: (callback) => {
+    const handler = (_event, isOpen) => callback(Boolean(isOpen));
+    ipcRenderer.on('lumina:main-window-state-changed', handler);
+    return () => ipcRenderer.removeListener('lumina:main-window-state-changed', handler);
+  },
   onModulesChanged: (callback) => {
     const handler = (_event, status) => callback(status);
     ipcRenderer.on('lumina:modules-changed', handler);

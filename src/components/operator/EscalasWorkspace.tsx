@@ -145,7 +145,16 @@ export function EscalasWorkspace({
 
   // Quick WhatsApp & preview modal
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   // Inline role picker popover
   const [openPickerRole, setOpenPickerRole] = useState<TeamRole | null>(null);
@@ -222,6 +231,68 @@ export function EscalasWorkspace({
     };
   }, [activeDay, members, showAllRoles]);
 
+  const daySummaryMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        filledCount: number;
+        filledCore: number;
+        hasConflict: boolean;
+        weekday: string;
+        dayMonth: string;
+      }
+    >();
+    for (const day of sortedDays) {
+      let filledCore = 0;
+      for (const r of CORE_ROLES) {
+        if ((day.assignments[r]?.length ?? 0) > 0) filledCore += 1;
+      }
+      const { weekday, dayMonth } = formatDayShort(day.date);
+      map.set(day.id, {
+        filledCount: countDayAssignedMembers(day),
+        filledCore,
+        hasConflict: getDayRoleConflicts(day).size > 0,
+        weekday,
+        dayMonth,
+      });
+    }
+    return map;
+  }, [sortedDays]);
+
+  const activeDayLongLabel = useMemo(
+    () => (activeDay ? formatDayLong(activeDay.date) : ''),
+    [activeDay]
+  );
+
+  const activeDayMemberRolesMap = useMemo(() => {
+    const map = new Map<string, Set<TeamRole>>();
+    if (!activeDay) return map;
+    for (const role of MEDIA_TEAM_ROLES) {
+      for (const memberId of activeDay.assignments[role] ?? []) {
+        let set = map.get(memberId);
+        if (!set) {
+          set = new Set<TeamRole>();
+          map.set(memberId, set);
+        }
+        set.add(role);
+      }
+    }
+    return map;
+  }, [activeDay]);
+
+  const membersByRole = useMemo(() => {
+    const map = new Map<TeamRole, TeamMember[]>();
+    for (const role of MEDIA_TEAM_ROLES) {
+      map.set(role, []);
+    }
+    for (const m of members) {
+      for (const role of m.roles) {
+        map.get(role)?.push(m);
+      }
+    }
+    return map;
+  }, [members]);
+
   const activeDayConflicts = useMemo(
     () => (activeDay ? getDayRoleConflicts(activeDay) : new Map<string, TeamRole[]>()),
     [activeDay]
@@ -242,9 +313,22 @@ export function EscalasWorkspace({
   const handleCopyWhatsApp = () => {
     if (!activeRoster) return;
     const text = formatRosterWhatsApp(activeRoster, members);
-    void navigator.clipboard.writeText(text);
-    setCopiedWhatsApp(true);
-    window.setTimeout(() => setCopiedWhatsApp(false), 2600);
+    if (!navigator.clipboard?.writeText) return;
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopiedWhatsApp(true);
+        if (copiedTimerRef.current !== null) {
+          window.clearTimeout(copiedTimerRef.current);
+        }
+        copiedTimerRef.current = window.setTimeout(() => {
+          copiedTimerRef.current = null;
+          setCopiedWhatsApp(false);
+        }, 2600);
+      })
+      .catch(() => {
+        // ignore clipboard permission errors
+      });
   };
 
   const handleCreateRoster = () => {
@@ -678,12 +762,12 @@ export function EscalasWorkspace({
                     <div className="space-y-1.5">
                       {sortedDays.map((day) => {
                         const isSelected = activeDay?.id === day.id;
-                        const filledCount = countDayAssignedMembers(day);
-                        const filledCore = CORE_ROLES.filter(
-                          (r) => (day.assignments[r]?.length ?? 0) > 0
-                        ).length;
-                        const hasConflict = getDayRoleConflicts(day).size > 0;
-                        const { weekday, dayMonth } = formatDayShort(day.date);
+                        const summary = daySummaryMap.get(day.id);
+                        const filledCount = summary?.filledCount ?? 0;
+                        const filledCore = summary?.filledCore ?? 0;
+                        const hasConflict = summary?.hasConflict ?? false;
+                        const weekday = summary?.weekday ?? '';
+                        const dayMonth = summary?.dayMonth ?? day.date;
 
                         return (
                           <button
@@ -766,7 +850,7 @@ export function EscalasWorkspace({
                               {activeDay.serviceName || 'Culto sem nome'}
                             </h3>
                             <p className="text-xs text-studio-muted">
-                              {formatDayLong(activeDay.date)}
+                              {activeDayLongLabel}
                             </p>
                           </div>
 
@@ -874,7 +958,7 @@ export function EscalasWorkspace({
                         {visibleRoles.map((role) => {
                           const assignedIds = activeDay.assignments[role] || [];
                           const isPickerOpen = openPickerRole === role;
-                          const qualifiedMembers = members.filter((m) => m.roles.includes(role));
+                          const qualifiedMembers = membersByRole.get(role) ?? [];
                           const listMembers =
                             pickerShowAllMembers || qualifiedMembers.length === 0
                               ? members
@@ -994,14 +1078,11 @@ export function EscalasWorkspace({
                                           </p>
                                         ) : (
                                           listMembers.map((m) => {
-                                            const checked = assignedIds.includes(m.id);
+                                            const memberRolesSet = activeDayMemberRolesMap.get(m.id);
+                                            const checked = Boolean(memberRolesSet?.has(role));
                                             const alreadyOtherRole =
                                               !checked &&
-                                              MEDIA_TEAM_ROLES.some(
-                                                (r) =>
-                                                  r !== role &&
-                                                  (activeDay.assignments[r] || []).includes(m.id)
-                                              );
+                                              Boolean(memberRolesSet && memberRolesSet.size > 0);
                                             return (
                                               <button
                                                 key={m.id}

@@ -27,13 +27,21 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-async function postJson<T = unknown>(url: string, body: unknown, keepalive = false): Promise<T | null> {
+const MAX_PENDING_ICE = 64;
+
+async function postJson<T = unknown>(
+  url: string,
+  body: unknown,
+  keepalive = false,
+  signal?: AbortSignal
+): Promise<T | null> {
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       keepalive,
+      signal,
     });
     if (!res.ok) return null;
     return (await res.json()) as T;
@@ -95,6 +103,9 @@ export function startCameraBroadcaster(
   }
 
   let stopped = false;
+  const pollAbort = new AbortController();
+  let sleepTimer: number | null = null;
+  let sleepResolve: (() => void) | null = null;
   const sessionId = makeId(source === 'local' ? 'pc' : source === 'remote-2' ? 'phone2' : 'phone1');
   const slotParam = `&slot=${encodeURIComponent(source)}`;
   const peers = new Map<string, RTCPeerConnection>();
@@ -102,6 +113,20 @@ export function startCameraBroadcaster(
   let lastMjpegListeners = 0;
   let lastConnectedCount = 0;
   let lastReportedViewers = 0;
+
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      if (stopped) {
+        resolve();
+        return;
+      }
+      sleepResolve = resolve;
+      sleepTimer = window.setTimeout(() => {
+        sleepTimer = null;
+        sleepResolve = null;
+        resolve();
+      }, ms);
+    });
 
   // Hint browser encoder to favor smooth motion over static frame sharpness
   for (const track of stream.getVideoTracks()) {
@@ -136,6 +161,9 @@ export function startCameraBroadcaster(
   const closePeer = (viewerId: string) => {
     const pc = peers.get(viewerId);
     if (pc) {
+      pc.onicecandidate = null;
+      pc.onconnectionstatechange = null;
+      pc.oniceconnectionstatechange = null;
       try {
         pc.close();
       } catch {
@@ -267,6 +295,7 @@ export function startCameraBroadcaster(
       } else {
         const queued = pendingIce.get(viewerId) ?? [];
         queued.push(cand);
+        if (queued.length > MAX_PENDING_ICE) queued.shift();
         pendingIce.set(viewerId, queued);
       }
     }
@@ -281,8 +310,11 @@ export function startCameraBroadcaster(
         label,
         pin,
         hasAudio: stream.getAudioTracks().length > 0,
-      }
+      },
+      false,
+      pollAbort.signal
     );
+    if (stopped) return;
     if (reg) {
       if (typeof reg.mjpegListeners === 'number') lastMjpegListeners = reg.mjpegListeners;
       if (typeof reg.activeViewers === 'number') lastReportedViewers = reg.activeViewers;
@@ -295,7 +327,7 @@ export function startCameraBroadcaster(
         const pinParam = pin ? `&pin=${encodeURIComponent(pin)}` : '';
         const res = await fetch(
           `${apiBase}/poll?role=broadcaster&sessionId=${encodeURIComponent(sessionId)}${slotParam}${pinParam}`,
-          { cache: 'no-store' }
+          { cache: 'no-store', signal: pollAbort.signal }
         );
         if (res.ok) {
           const data = (await res.json()) as {
@@ -303,6 +335,7 @@ export function startCameraBroadcaster(
             mjpegListeners?: number;
             activeViewers?: number;
           };
+          if (stopped) break;
           let dirty = false;
           if (
             typeof data.mjpegListeners === 'number' &&
@@ -336,7 +369,7 @@ export function startCameraBroadcaster(
       if (stopped) break;
       const delayMs = quickTicksRemaining > 0 || lastConnectedCount === 0 ? 110 : 500;
       if (quickTicksRemaining > 0) quickTicksRemaining -= 1;
-      await new Promise((r) => window.setTimeout(r, delayMs));
+      await sleep(delayMs);
     }
   };
 
@@ -346,6 +379,16 @@ export function startCameraBroadcaster(
     stop: () => {
       if (stopped) return;
       stopped = true;
+      if (sleepTimer !== null) {
+        window.clearTimeout(sleepTimer);
+        sleepTimer = null;
+      }
+      if (sleepResolve) {
+        const resolve = sleepResolve;
+        sleepResolve = null;
+        resolve();
+      }
+      pollAbort.abort();
       for (const viewerId of Array.from(peers.keys())) {
         closePeer(viewerId);
       }
@@ -375,6 +418,10 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
   }
 
   let stopped = false;
+  const pollAbort = new AbortController();
+  let sleepTimer: number | null = null;
+  let sleepResolve: (() => void) | null = null;
+  let disconnectTimer: number | null = null;
   const viewerId = makeId('view');
   let pc: RTCPeerConnection | null = null;
   let activeSessionId: string | null = null;
@@ -382,8 +429,34 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
   let connected = false;
   let lastJoinAttemptAt = 0;
 
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      if (stopped) {
+        resolve();
+        return;
+      }
+      sleepResolve = resolve;
+      sleepTimer = window.setTimeout(() => {
+        sleepTimer = null;
+        sleepResolve = null;
+        resolve();
+      }, ms);
+    });
+
+  const clearDisconnectTimer = () => {
+    if (disconnectTimer !== null) {
+      window.clearTimeout(disconnectTimer);
+      disconnectTimer = null;
+    }
+  };
+
   const resetPeer = () => {
+    clearDisconnectTimer();
     if (pc) {
+      pc.ontrack = null;
+      pc.onicecandidate = null;
+      pc.onconnectionstatechange = null;
+      pc.oniceconnectionstatechange = null;
       try {
         pc.close();
       } catch {
@@ -400,11 +473,18 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
   };
 
   const requestJoin = async () => {
+    if (stopped) return;
     lastJoinAttemptAt = Date.now();
     const res = await postJson<{
       ok: boolean;
       broadcaster?: { sessionId: string; source: string } | null;
-    }>(`${apiBase}/viewer-join`, { viewerId, ...(slot ? { slot } : {}), ...(pin ? { pin } : {}) });
+    }>(
+      `${apiBase}/viewer-join`,
+      { viewerId, ...(slot ? { slot } : {}), ...(pin ? { pin } : {}) },
+      false,
+      pollAbort.signal
+    );
+    if (stopped) return;
     if (res?.broadcaster?.sessionId) {
       activeSessionId = res.broadcaster.sessionId;
     } else {
@@ -461,12 +541,40 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
     const handleState = () => {
       if (stopped || pc !== peer) return;
       if (
+        peer.connectionState === 'connected' ||
+        peer.iceConnectionState === 'connected' ||
+        peer.iceConnectionState === 'completed'
+      ) {
+        clearDisconnectTimer();
+        return;
+      }
+      if (
         peer.connectionState === 'failed' ||
-        peer.connectionState === 'disconnected' ||
         peer.connectionState === 'closed' ||
         peer.iceConnectionState === 'failed'
       ) {
         resetPeer();
+        return;
+      }
+      if (
+        peer.connectionState === 'disconnected' ||
+        peer.iceConnectionState === 'disconnected'
+      ) {
+        if (disconnectTimer === null) {
+          disconnectTimer = window.setTimeout(() => {
+            disconnectTimer = null;
+            if (stopped || pc !== peer) return;
+            if (
+              peer.connectionState === 'disconnected' ||
+              peer.connectionState === 'failed' ||
+              peer.connectionState === 'closed' ||
+              peer.iceConnectionState === 'disconnected' ||
+              peer.iceConnectionState === 'failed'
+            ) {
+              resetPeer();
+            }
+          }, 2200);
+        }
       }
     };
     peer.onconnectionstatechange = handleState;
@@ -477,15 +585,20 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
       const answer = await peer.createAnswer();
       if (stopped) return;
       await peer.setLocalDescription(answer);
-      await postJson(`${apiBase}/signal`, {
-        role: 'viewer',
-        sessionId,
-        viewerId,
-        type: 'answer',
-        ...(slot ? { slot } : {}),
-        payload: answer,
-        ...(pin ? { pin } : {}),
-      });
+      await postJson(
+        `${apiBase}/signal`,
+        {
+          role: 'viewer',
+          sessionId,
+          viewerId,
+          type: 'answer',
+          ...(slot ? { slot } : {}),
+          payload: answer,
+          ...(pin ? { pin } : {}),
+        },
+        false,
+        pollAbort.signal
+      );
 
       const queued = pendingIce;
       pendingIce = [];
@@ -506,13 +619,14 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
         const pinParam = pin ? `&pin=${encodeURIComponent(pin)}` : '';
         const res = await fetch(
           `${apiBase}/poll?role=viewer&viewerId=${encodeURIComponent(viewerId)}${slotQuery}${pinParam}`,
-          { cache: 'no-store' }
+          { cache: 'no-store', signal: pollAbort.signal }
         );
         if (res.ok) {
           const data = (await res.json()) as {
             messages?: Array<{ sessionId?: string; type: string; payload: unknown }>;
             broadcaster?: { sessionId: string; source: string } | null;
           };
+          if (stopped) break;
 
           const serverSessionId = data.broadcaster?.sessionId ?? null;
           if (!serverSessionId && connected) {
@@ -541,6 +655,7 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
                   await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
                 } else {
                   pendingIce.push(cand);
+                  if (pendingIce.length > MAX_PENDING_ICE) pendingIce.shift();
                 }
               }
             }
@@ -553,7 +668,7 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
       if (stopped) break;
       const delayMs = quickTicksRemaining > 0 || !connected ? 120 : 1000;
       if (quickTicksRemaining > 0) quickTicksRemaining -= 1;
-      await new Promise((r) => window.setTimeout(r, delayMs));
+      await sleep(delayMs);
     }
   };
 
@@ -563,6 +678,16 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
     stop: () => {
       if (stopped) return;
       stopped = true;
+      if (sleepTimer !== null) {
+        window.clearTimeout(sleepTimer);
+        sleepTimer = null;
+      }
+      if (sleepResolve) {
+        const resolve = sleepResolve;
+        sleepResolve = null;
+        resolve();
+      }
+      pollAbort.abort();
       resetPeer();
     },
   };

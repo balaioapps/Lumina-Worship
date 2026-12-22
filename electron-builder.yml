@@ -30,6 +30,9 @@ includeSubNodeModules: true
 asar: true
 asarUnpack:
   - node_modules/ffmpeg-static/**
+extraResources:
+  - from: electron/assets/emet-icon.ico
+    to: emet-icon.ico
 publish:
   - provider: github
     releaseType: release
@@ -39,9 +42,6 @@ win:
     - target: nsis
       arch:
         - x64
-    - target: portable
-      arch:
-        - x64
 nsis:
   oneClick: false
   perMachine: false
@@ -49,6 +49,7 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Lumina Worship
+  include: electron/installer.nsh
   installerIcon: electron/assets/icon.ico
   uninstallerIcon: electron/assets/icon.ico
   installerHeaderIcon: electron/assets/icon.ico
@@ -57,6 +58,4 @@ nsis:
     - en_US
   language: "1046"
   artifactName: Lumina-Worship-Setup-${version}.exe
-portable:
-  artifactName: Lumina-Worship-Portable-${version}.exe
 

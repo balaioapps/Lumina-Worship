@@ -71,6 +71,7 @@ type EmetSection =
 
 interface EmetPcAppProps {
   luminaOutlines?: EmetOutline[];
+  isLuminaConnected?: boolean;
   onBackToLumina: () => void;
   onProjectVerse: (
     bookId: number,
@@ -88,6 +89,7 @@ interface EmetPcAppProps {
 
 export function EmetPcApp({
   luminaOutlines = [],
+  isLuminaConnected = true,
   onBackToLumina,
   onProjectVerse,
   onSendOutlineToLumina,
@@ -178,11 +180,15 @@ export function EmetPcApp({
       text: string,
       translation: EmetTranslationId
     ) => {
+      if (!isLuminaConnected) {
+        showToast('O Lumina Worship está fechado. Abra o Lumina para projetar no telão.');
+        return;
+      }
       onProjectVerse(bookId, chapter, verse, text, translation);
       const book = getBibleBookById(bookId);
       showToast(`${book.abbrev} ${chapter}:${verse} (${translation}) enviado ao telão do Lumina`);
     },
-    [onProjectVerse, showToast]
+    [isLuminaConnected, onProjectVerse, showToast]
   );
 
   // Highlights, Personal Notes & Bookmarks CRUD
@@ -543,7 +549,9 @@ export function EmetPcApp({
           s.id === sermon.id ? { ...s, sentToLuminaAt: sentAt, updatedAt: sentAt } : s
         ),
       }));
-      if (!options.openInLumina) {
+      if (!isLuminaConnected) {
+        showToast(`"${outline.title}" salvo para o Lumina. O Lumina Worship está fechado no momento.`);
+      } else if (!options.openInLumina) {
         showToast(
           options.addToService
             ? `"${outline.title}" enviado ao Esboço Emet e adicionado ao culto`
@@ -551,7 +559,7 @@ export function EmetPcApp({
         );
       }
     },
-    [onSendOutlineToLumina, showToast]
+    [isLuminaConnected, onSendOutlineToLumina, showToast]
   );
 
   const handleImportLuminaOutline = useCallback(
@@ -607,9 +615,13 @@ export function EmetPcApp({
     (sermon: EmetPcSermon, blockIndex: number) => {
       const outline = convertSermonToLuminaOutline(sermon);
       onProjectOutlineBlock(outline, blockIndex);
+      if (!isLuminaConnected) {
+        showToast('Esboço salvo. O Lumina Worship está fechado — abra o Lumina para projetar no telão.');
+        return;
+      }
       showToast(`Bloco ${blockIndex + 1} projetado no telão do Lumina`);
     },
-    [onProjectOutlineBlock, showToast]
+    [isLuminaConnected, onProjectOutlineBlock, showToast]
   );
 
   const pulpitSermon = pulpitSermonId
@@ -706,7 +718,13 @@ export function EmetPcApp({
 
           <button
             type="button"
-            onClick={onBackToLumina}
+            onClick={() => {
+              if (!isLuminaConnected) {
+                showToast('O Lumina Worship está fechado. Abra pelo atalho do Lumina quando quiser projetar.');
+                return;
+              }
+              onBackToLumina();
+            }}
             className="flex h-8 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-800 transition-colors hover:border-blue-500/40 hover:bg-blue-50 hover:text-blue-700 whitespace-nowrap sm:px-3 dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-200 dark:hover:border-blue-400/40 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

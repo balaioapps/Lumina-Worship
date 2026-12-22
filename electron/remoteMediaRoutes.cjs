@@ -173,8 +173,19 @@ function registerRemoteMediaRoutes(app, deps) {
         assetRequestCooldown.delete(id);
       }
     }
+    for (const [key, rec] of fallbackPinFailures.entries()) {
+      if (rec.resetAt <= now) {
+        fallbackPinFailures.delete(key);
+      }
+    }
   }, 60 * 1000);
   if (typeof cleanupTimer.unref === 'function') cleanupTimer.unref();
+
+  process.once('exit', () => {
+    for (const id of Array.from(uploads.keys())) {
+      removeUpload(id);
+    }
+  });
 
   const isAuthorizedOperatorOrPin = (req) => {
     const pin = String(
@@ -373,7 +384,16 @@ function registerRemoteMediaRoutes(app, deps) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     const stream = fs.createReadStream(entry.filePath);
     stream.on('error', () => {
-      if (!res.headersSent) res.status(500).end();
+      if (!res.headersSent) {
+        res.status(500).end();
+      } else {
+        res.destroy();
+      }
+    });
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        stream.destroy();
+      }
     });
     stream.pipe(res);
   });
@@ -479,11 +499,19 @@ function registerRemoteMediaRoutes(app, deps) {
     const chunks = [];
     let totalLen = 0;
     let failed = false;
+    const abortUpload = () => {
+      if (failed) return;
+      failed = true;
+      chunks.length = 0;
+    };
+    req.on('aborted', abortUpload);
+    req.on('error', abortUpload);
     req.on('data', (chunk) => {
       if (failed) return;
       totalLen += chunk.length;
       if (totalLen > MAX_ASSET_BYTES) {
         failed = true;
+        chunks.length = 0;
         res.status(413).json({ error: 'Ativo excede o limite de 12 MB.' });
         req.destroy();
         return;
@@ -497,6 +525,7 @@ function registerRemoteMediaRoutes(app, deps) {
         return;
       }
       const buffer = Buffer.concat(chunks, totalLen);
+      chunks.length = 0;
       while (assets.size >= MAX_ASSETS_CACHED || (getTotalAssetBytes() + buffer.length > MAX_ASSET_CACHE_TOTAL && assets.size > 0)) {
         const oldestKey = assets.keys().next().value;
         if (!oldestKey) break;

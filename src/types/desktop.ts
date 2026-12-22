@@ -35,7 +35,6 @@ export interface DesktopUpdateState {
   errorMessage?: string;
   repo: string;
   hasToken: boolean;
-  isPortable: boolean;
   lastCheckedAt?: number;
 }
 
@@ -57,7 +56,9 @@ export interface LuminaDesktopAPI {
     options?: { artId?: string }
   ) => Promise<DesktopOpenModulesStatus>;
   closeModule?: (moduleId: DesktopModuleId) => Promise<DesktopOpenModulesStatus>;
-  focusMainWindow?: () => Promise<void>;
+  focusMainWindow?: () => Promise<boolean>;
+  isMainWindowOpen?: () => Promise<boolean>;
+  onMainWindowStateChanged?: (cb: (isOpen: boolean) => void) => () => void;
   onModulesChanged?: (cb: (status: DesktopOpenModulesStatus) => void) => () => void;
   getUpdateState: () => Promise<DesktopUpdateState>;
   saveUpdaterConfig: (payload: {

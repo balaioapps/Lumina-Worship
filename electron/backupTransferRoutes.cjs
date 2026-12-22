@@ -673,6 +673,13 @@ function registerBackupTransferRoutes(app, deps) {
     stream.on('error', () => {
       if (!res.headersSent) {
         res.status(500).json({ error: 'Falha ao ler arquivo temporário.' });
+      } else {
+        res.destroy();
+      }
+    });
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        stream.destroy();
       }
     });
     res.on('finish', () => {

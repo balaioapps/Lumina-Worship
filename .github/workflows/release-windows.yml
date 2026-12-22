@@ -65,19 +65,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Garantir ícone oficial do Lumina (.ico e .png)
+      - name: Garantir ícones oficiais do Lumina e do Emet (.ico e .png)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "electron/assets" | Out-Null
           if (-not (Test-Path "electron/assets/icon.png") -and (Test-Path "public/pwa-512x512.png")) {
             Copy-Item "public/pwa-512x512.png" "electron/assets/icon.png" -Force
           }
-          if (-not (Test-Path "electron/assets/icon.ico")) {
-            if (-not (Test-Path "electron/assets/icon.png")) {
-              throw "Nenhum ícone PNG encontrado (electron/assets/icon.png ou public/pwa-512x512.png)."
-            }
+
+          function Convert-PngToIco($pngPath, $icoPath) {
             Add-Type -AssemblyName System.Drawing
-            $src = [System.Drawing.Image]::FromFile((Resolve-Path "electron/assets/icon.png").Path)
+            $src = [System.Drawing.Image]::FromFile((Resolve-Path $pngPath).Path)
             $sizes = @(16, 24, 32, 48, 64, 128, 256)
             $pngBlobs = @()
             foreach ($s in $sizes) {
@@ -95,7 +93,7 @@ jobs:
               $bmp.Dispose()
             }
             $src.Dispose()
-            $fs = [System.IO.File]::Create("electron/assets/icon.ico")
+            $fs = [System.IO.File]::Create($icoPath)
             $bw = New-Object System.IO.BinaryWriter($fs)
             $bw.Write([uint16]0)
             $bw.Write([uint16]1)
@@ -120,10 +118,24 @@ jobs:
             $bw.Close()
             $fs.Close()
           }
+
+          if (-not (Test-Path "electron/assets/icon.ico")) {
+            if (-not (Test-Path "electron/assets/icon.png")) {
+              throw "Nenhum ícone PNG encontrado (electron/assets/icon.png ou public/pwa-512x512.png)."
+            }
+            Convert-PngToIco "electron/assets/icon.png" "electron/assets/icon.ico"
+          }
+          if (-not (Test-Path "electron/assets/emet-icon.ico")) {
+            if (Test-Path "electron/assets/emet-icon.png") {
+              Convert-PngToIco "electron/assets/emet-icon.png" "electron/assets/emet-icon.ico"
+            } else {
+              Copy-Item "electron/assets/icon.ico" "electron/assets/emet-icon.ico" -Force
+            }
+          }
           Write-Host "Ícones prontos:"
           Get-ChildItem "electron/assets" | Format-Table Name, Length
 
       - name: Gerar instalador .exe e publicar Release no GitHub
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --win nsis portable --publish always
+        run: npx electron-builder --win nsis --publish always

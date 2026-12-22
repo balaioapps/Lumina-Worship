@@ -3752,10 +3752,18 @@ function OperatorStudio() {
     });
 
     const es = new EventSource('/api/remote/events?role=operator');
+    const inFlightAssetUploads = new Set<string>();
+    let lastFullWorkspacePushAt = 0;
+    const pushAllWorkspaceSlicesCoalesced = () => {
+      const now = Date.now();
+      if (now - lastFullWorkspacePushAt < 1200) return;
+      lastFullWorkspacePushAt = now;
+      publishAllWorkspaceSlicesRef.current();
+    };
 
     es.onopen = () => {
       publishRemoteSnapshot(remoteSnapshotRef.current);
-      publishAllWorkspaceSlicesRef.current();
+      pushAllWorkspaceSlicesCoalesced();
       if (stagePayloadRef.current) {
         publishStagePayload(stagePayloadRef.current);
       }
@@ -3784,7 +3792,7 @@ function OperatorStudio() {
           setConnectedRemotes(data.connectedRemotes);
           if (data.connectedRemotes > 0) {
             publishRemoteSnapshot(remoteSnapshotRef.current);
-            publishAllWorkspaceSlicesRef.current();
+            pushAllWorkspaceSlicesCoalesced();
           }
         }
       } catch {
@@ -3796,17 +3804,22 @@ function OperatorStudio() {
       try {
         const data = JSON.parse((event as MessageEvent).data) as { id?: string };
         const assetId = typeof data?.id === 'string' ? data.id.trim() : '';
-        if (!assetId) return;
+        if (!assetId || inFlightAssetUploads.has(assetId)) return;
+        inFlightAssetUploads.add(assetId);
         void (async () => {
-          const blob = await loadMediaBlob(assetId);
-          if (!blob) return;
-          await fetch(`/api/remote/media-asset/${encodeURIComponent(assetId)}`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': blob.type || 'application/octet-stream',
-            },
-            body: blob,
-          });
+          try {
+            const blob = await loadMediaBlob(assetId);
+            if (!blob) return;
+            await fetch(`/api/remote/media-asset/${encodeURIComponent(assetId)}`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': blob.type || 'application/octet-stream',
+              },
+              body: blob,
+            });
+          } finally {
+            inFlightAssetUploads.delete(assetId);
+          }
         })().catch(() => {
           // ignore transient upload errors
         });

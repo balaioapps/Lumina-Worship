@@ -10,8 +10,7 @@ O projeto já está configurado com **Electron**, **electron-builder**, **electr
 2. No GitHub, abra a aba **Actions** → selecione o workflow **Gerar Release Windows (.exe)**.
 3. Clique em **Run workflow**, digite o número da nova versão (ex.: `1.1.0`) e confirme.
 4. Em poucos minutos, o GitHub gera automaticamente na aba **Releases**:
-   - `Lumina-Worship-Setup-1.1.0.exe` (instalador completo — suporta auto-atualização)
-   - `Lumina-Worship-Portable-1.1.0.exe` (versão portátil)
+   - `Lumina-Worship-Setup-1.1.0.exe` (instalador oficial — cria os atalhos **Lumina Worship** e **Emet** na Área de Trabalho e no Menu Iniciar, com auto-atualização)
    - `latest.yml` e `.blockmap` (usados pelo auto-updater para baixar só o que mudou)
 
 *(Você também pode publicar criando uma tag Git, como `git tag v1.1.0 && git push origin v1.1.0`.)*

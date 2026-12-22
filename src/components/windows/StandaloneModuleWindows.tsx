@@ -16,6 +16,7 @@ import {
   loadInstagramConfig,
   loadLiveState,
   loadPixConfig,
+  saveEmetOutlines,
   type SyncMessage,
 } from '../../lib/liveSync';
 import {
@@ -211,9 +212,31 @@ export function StudioModuleWindow() {
 export function EmetPcModuleWindow() {
   useUiPreferences();
   const [luminaOutlines, setLuminaOutlines] = useState<EmetOutline[]>(() => loadEmetOutlines());
+  const [isLuminaOpen, setIsLuminaOpen] = useState<boolean>(true);
 
   useEffect(() => {
-    document.title = 'Emet PC · Bíblia e Sermões — Lumina Worship';
+    document.title = 'Emet · Estudo Bíblico e Sermões';
+  }, []);
+
+  useEffect(() => {
+    const desktop = window.luminaDesktop;
+    if (!desktop) return;
+    let active = true;
+    if (desktop.isMainWindowOpen) {
+      void desktop
+        .isMainWindowOpen()
+        .then((open) => {
+          if (active) setIsLuminaOpen(Boolean(open));
+        })
+        .catch(() => {});
+    }
+    const unsubMain = desktop.onMainWindowStateChanged?.((open) => {
+      if (active) setIsLuminaOpen(Boolean(open));
+    });
+    return () => {
+      active = false;
+      unsubMain?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -234,6 +257,16 @@ export function EmetPcModuleWindow() {
     };
   }, []);
 
+  const upsertSharedLuminaOutline = useCallback((outline: EmetOutline) => {
+    const current = loadEmetOutlines();
+    const exists = current.some((item) => item.id === outline.id);
+    const next = exists
+      ? current.map((item) => (item.id === outline.id ? outline : item))
+      : [outline, ...current];
+    saveEmetOutlines(next);
+    setLuminaOutlines(next);
+  }, []);
+
   const handleProjectVerse = useCallback(
     (
       bookId: number,
@@ -242,6 +275,7 @@ export function EmetPcModuleWindow() {
       text: string,
       translation: EmetTranslationId
     ) => {
+      if (!isLuminaOpen) return;
       postModuleSync({
         type: 'emet:project-verse',
         bookId,
@@ -251,11 +285,15 @@ export function EmetPcModuleWindow() {
         translation,
       });
     },
-    []
+    [isLuminaOpen]
   );
 
   const handleSendOutlineToLumina = useCallback(
     (outline: EmetOutline, options: { addToService: boolean; openInLumina: boolean }) => {
+      if (!isLuminaOpen) {
+        upsertSharedLuminaOutline(outline);
+        return;
+      }
       postModuleSync({
         type: 'emet:send-outline',
         outline,
@@ -265,21 +303,34 @@ export function EmetPcModuleWindow() {
         focusMainLuminaWindow();
       }
     },
-    []
+    [isLuminaOpen, upsertSharedLuminaOutline]
   );
 
-  const handleProjectOutlineBlock = useCallback((outline: EmetOutline, blockIndex: number) => {
-    postModuleSync({
-      type: 'emet:project-outline-block',
-      outline,
-      blockIndex,
-    });
-  }, []);
+  const handleProjectOutlineBlock = useCallback(
+    (outline: EmetOutline, blockIndex: number) => {
+      if (!isLuminaOpen) {
+        upsertSharedLuminaOutline(outline);
+        return;
+      }
+      postModuleSync({
+        type: 'emet:project-outline-block',
+        outline,
+        blockIndex,
+      });
+    },
+    [isLuminaOpen, upsertSharedLuminaOutline]
+  );
+
+  const handleBackToLumina = useCallback(() => {
+    if (!isLuminaOpen) return;
+    focusMainLuminaWindow();
+  }, [isLuminaOpen]);
 
   return (
     <EmetPcApp
       luminaOutlines={luminaOutlines}
-      onBackToLumina={focusMainLuminaWindow}
+      isLuminaConnected={isLuminaOpen}
+      onBackToLumina={handleBackToLumina}
       onProjectVerse={handleProjectVerse}
       onSendOutlineToLumina={handleSendOutlineToLumina}
       onProjectOutlineBlock={handleProjectOutlineBlock}

@@ -11,8 +11,53 @@ const META_KEY = 'lumina_custom_media_meta_v1';
 const PRESENTATION_META_KEY = 'lumina_presentation_media_v1';
 const SERMON_DECKS_META_KEY = 'lumina_sermon_decks_v1';
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+let customMediaMetaCache: CustomMediaBg[] | null = null;
+let presentationMediaMetaCache: PresentationMediaItem[] | null = null;
+let sermonDecksMetaCache: SermonDeck[] | null = null;
+let mediaKindIndexCache: Map<string, 'image' | 'video'> | null = null;
+const mediaBlobChangeListeners = new Set<(id: string) => void>();
+
+function notifyMediaBlobChanged(id: string) {
+  for (const listener of mediaBlobChangeListeners) {
+    try {
+      listener(id);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function onMediaBlobChanged(listener: (id: string) => void): () => void {
+  mediaBlobChangeListeners.add(listener);
+  return () => {
+    mediaBlobChangeListeners.delete(listener);
+  };
+}
+
+function invalidateMediaKindIndex() {
+  mediaKindIndexCache = null;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === META_KEY || event.key === null) {
+      customMediaMetaCache = null;
+      invalidateMediaKindIndex();
+    }
+    if (event.key === PRESENTATION_META_KEY || event.key === null) {
+      presentationMediaMetaCache = null;
+      invalidateMediaKindIndex();
+    }
+    if (event.key === SERMON_DECKS_META_KEY || event.key === null) {
+      sermonDecksMetaCache = null;
+    }
+  });
+}
+
 function openMediaDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  const pending = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -20,9 +65,31 @@ function openMediaDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+        if (dbPromise === pending) dbPromise = null;
+      };
+      db.onclose = () => {
+        if (dbPromise === pending) dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      if (dbPromise === pending) dbPromise = null;
+      reject(req.error);
+    };
+    req.onblocked = () => {
+      if (dbPromise === pending) dbPromise = null;
+    };
   });
+  dbPromise = pending;
+  return pending;
 }
 
 export async function saveMediaBlob(id: string, blob: Blob): Promise<void> {
@@ -33,6 +100,7 @@ export async function saveMediaBlob(id: string, blob: Blob): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+  notifyMediaBlobChanged(id);
 }
 
 export async function deleteMediaBlob(id: string): Promise<void> {
@@ -46,21 +114,30 @@ export async function deleteMediaBlob(id: string): Promise<void> {
     });
   } catch {
     // ignore cleanup failures
+  } finally {
+    notifyMediaBlobChanged(id);
   }
 }
 
 export function loadCustomMediaMeta(): CustomMediaBg[] {
+  if (customMediaMetaCache) return customMediaMetaCache;
   try {
     const raw = localStorage.getItem(META_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      customMediaMetaCache = [];
+      return customMediaMetaCache;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    customMediaMetaCache = Array.isArray(parsed) ? parsed : [];
+    return customMediaMetaCache;
   } catch {
     return [];
   }
 }
 
 export function saveCustomMediaMeta(list: CustomMediaBg[]) {
+  customMediaMetaCache = list;
+  invalidateMediaKindIndex();
   try {
     localStorage.setItem(META_KEY, JSON.stringify(list));
   } catch {
@@ -152,22 +229,43 @@ export async function deleteCustomMediaFile(id: string): Promise<CustomMediaBg[]
 // ============================================================================
 
 export function loadPresentationMediaMeta(): PresentationMediaItem[] {
+  if (presentationMediaMetaCache) return presentationMediaMetaCache;
   try {
     const raw = localStorage.getItem(PRESENTATION_META_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      presentationMediaMetaCache = [];
+      return presentationMediaMetaCache;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    presentationMediaMetaCache = Array.isArray(parsed) ? parsed : [];
+    return presentationMediaMetaCache;
   } catch {
     return [];
   }
 }
 
 export function savePresentationMediaMeta(list: PresentationMediaItem[]) {
+  presentationMediaMetaCache = list;
+  invalidateMediaKindIndex();
   try {
     localStorage.setItem(PRESENTATION_META_KEY, JSON.stringify(list));
   } catch {
     // ignore quota errors
   }
+}
+
+export function getCachedMediaKindById(id: string): 'image' | 'video' | null {
+  if (!mediaKindIndexCache) {
+    const map = new Map<string, 'image' | 'video'>();
+    for (const item of loadCustomMediaMeta()) {
+      map.set(item.id, item.kind);
+    }
+    for (const item of loadPresentationMediaMeta()) {
+      if (!map.has(item.id)) map.set(item.id, item.kind);
+    }
+    mediaKindIndexCache = map;
+  }
+  return mediaKindIndexCache.get(id) ?? null;
 }
 
 export async function savePresentationMediaFile(file: File): Promise<PresentationMediaItem> {
@@ -230,17 +328,23 @@ export async function deleteChurchLogoFile(logoId: string): Promise<void> {
 // ============================================================================
 
 export function loadSermonDecks(): SermonDeck[] {
+  if (sermonDecksMetaCache) return sermonDecksMetaCache;
   try {
     const raw = localStorage.getItem(SERMON_DECKS_META_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      sermonDecksMetaCache = [];
+      return sermonDecksMetaCache;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SermonDeck[]) : [];
+    sermonDecksMetaCache = Array.isArray(parsed) ? (parsed as SermonDeck[]) : [];
+    return sermonDecksMetaCache;
   } catch {
     return [];
   }
 }
 
 export function saveSermonDecks(decks: SermonDeck[]) {
+  sermonDecksMetaCache = decks;
   try {
     localStorage.setItem(SERMON_DECKS_META_KEY, JSON.stringify(decks));
   } catch {

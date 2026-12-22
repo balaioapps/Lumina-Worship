@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Camera,
@@ -38,6 +38,21 @@ export function RemoteControlModal({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [rotating, setRotating] = useState(false);
+  const mountedRef = useRef(true);
+  const infoAbortRef = useRef<AbortController | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      infoAbortRef.current?.abort();
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -50,11 +65,15 @@ export function RemoteControlModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const loadInfo = async () => {
+  const loadInfo = useCallback(async () => {
+    infoAbortRef.current?.abort();
+    const controller = new AbortController();
+    infoAbortRef.current = controller;
     try {
-      const resp = await fetch('/api/remote/info');
-      if (!resp.ok) return;
+      const resp = await fetch('/api/remote/info', { signal: controller.signal });
+      if (!resp.ok || !mountedRef.current) return;
       const data = (await resp.json()) as RemoteInfoPayload;
+      if (!mountedRef.current) return;
       setInfo(data);
 
       const isLocalHost =
@@ -71,13 +90,13 @@ export function RemoteControlModal({
 
       setSelectedBaseUrl((prev) => prev || defaultBase);
     } catch {
-      // ignore
+      // ignore aborted or transient errors
     }
-  };
+  }, [defaultHttps]);
 
   useEffect(() => {
     void loadInfo();
-  }, []);
+  }, [loadInfo]);
 
   const hasHttpsLan = Boolean(info?.httpsLanUrls && info.httpsLanUrls.length > 0);
 
@@ -129,9 +148,13 @@ export function RemoteControlModal({
       width: 240,
       margin: 2,
       color: { dark: '#090C10', light: '#FFFFFF' },
-    }).then((url) => {
-      if (!cancelled) setQrDataUrl(url);
-    });
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
     return () => {
       cancelled = true;
     };
@@ -141,20 +164,29 @@ export function RemoteControlModal({
     setRotating(true);
     try {
       const resp = await fetch('/api/remote/pin/rotate', { method: 'POST' });
-      if (resp.ok) {
+      if (resp.ok && mountedRef.current) {
         await loadInfo();
       }
+    } catch {
+      // ignore
     } finally {
-      setRotating(false);
+      if (mountedRef.current) setRotating(false);
     }
   };
 
   const handleCopy = async () => {
-    if (!fullRemoteUrl) return;
+    if (!fullRemoteUrl || !navigator.clipboard?.writeText) return;
     try {
       await navigator.clipboard.writeText(fullRemoteUrl);
+      if (!mountedRef.current) return;
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        if (mountedRef.current) setCopied(false);
+      }, 2000);
     } catch {
       // ignore
     }

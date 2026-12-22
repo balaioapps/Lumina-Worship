@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   Clock,
@@ -75,6 +75,13 @@ const CATEGORIES: { id: NoticeCategory; label: string }[] = [
   { id: 'agenda', label: 'Agenda' },
 ];
 
+const CATEGORY_LABEL_MAP: Record<NoticeCategory, string> = {
+  geral: 'Geral',
+  estacionamento: 'Estacionamento',
+  oferta: 'Oferta / PIX',
+  agenda: 'Agenda',
+};
+
 const STAGE_ALERT_TARGETS: { id: StageAlertTarget; label: string }[] = [
   { id: 'all', label: 'Todas as telas' },
   { id: 'musicians', label: 'Músicos' },
@@ -137,6 +144,84 @@ function formatPreacherReadout(seconds: number): string {
   return `${isOver ? '+' : ''}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+const PreacherTimerLiveReadout = memo(function PreacherTimerLiveReadout({
+  running,
+  targetTimestamp,
+  remainingSeconds,
+  warningThresholdSeconds,
+}: {
+  running: boolean;
+  targetTimestamp: number | null;
+  remainingSeconds: number;
+  warningThresholdSeconds: number;
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!running || !targetTimestamp) return;
+    setNowMs(Date.now());
+    let timer: number | null = null;
+
+    const startTick = () => {
+      if (timer !== null) return;
+      timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    };
+    const stopTick = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stopTick();
+      } else {
+        setNowMs(Date.now());
+        startTick();
+      }
+    };
+
+    if (!document.hidden) {
+      startTick();
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stopTick();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [running, targetTimestamp]);
+
+  const currentSeconds =
+    running && targetTimestamp
+      ? Math.ceil((targetTimestamp - nowMs) / 1000)
+      : remainingSeconds;
+
+  return (
+    <div>
+      <div className="text-[11px] font-medium text-studio-muted">
+        {currentSeconds < 0
+          ? 'Tempo excedido'
+          : currentSeconds <= warningThresholdSeconds
+            ? 'Últimos minutos'
+            : running
+              ? 'Contando no palco'
+              : 'Pronto para iniciar'}
+      </div>
+      <div
+        className={`font-mono text-2xl font-bold tabular-nums ${
+          currentSeconds < 0
+            ? 'text-rose-400'
+            : currentSeconds <= warningThresholdSeconds
+              ? 'text-amber-700 dark:text-amber-300'
+              : 'text-studio-text'
+        }`}
+      >
+        {formatPreacherReadout(currentSeconds)}
+      </div>
+    </div>
+  );
+});
+
 const STAGE_THEMES: { id: StageTheme; label: string; desc: string }[] = [
   { id: 'obsidian', label: 'Obsidiana', desc: 'Fundo escuro com texto branco nítido' },
   { id: 'high-contrast', label: 'Alto Contraste', desc: 'Letras amarelas de máxima leitura' },
@@ -177,10 +262,10 @@ export function NoticesWorkspace({
   const [customPreacherMin, setCustomPreacherMin] = useState('40');
   const [stageMessage, setStageMessage] = useState('');
   const [stageTarget, setStageTarget] = useState<StageAlertTarget>('all');
-  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const { favorites, toggleNoticeFavorite } = useFavorites();
   const favoriteNoticeSet = useMemo(() => new Set(favorites.notices), [favorites.notices]);
+  const carouselNoticeIdSet = useMemo(() => new Set(carouselNoticeIds), [carouselNoticeIds]);
   const favoriteNoticeCount = useMemo(
     () => notices.filter((n) => favoriteNoticeSet.has(n.id)).length,
     [notices, favoriteNoticeSet]
@@ -197,17 +282,6 @@ export function NoticesWorkspace({
   }, [notices, onlyFavoriteNotices, favoriteNoticeSet]);
 
   const preacher = liveState.preacherTimer;
-
-  useEffect(() => {
-    if (!preacher.running) return;
-    const t = window.setInterval(() => setNowMs(Date.now()), 500);
-    return () => window.clearInterval(t);
-  }, [preacher.running]);
-
-  const currentPreacherSeconds =
-    preacher.running && preacher.targetTimestamp
-      ? Math.ceil((preacher.targetTimestamp - nowMs) / 1000)
-      : preacher.remainingSeconds;
 
   const handleCreateNotice = (e: React.FormEvent) => {
     e.preventDefault();
@@ -493,7 +567,7 @@ export function NoticesWorkspace({
                     liveState.content.noticeId === notice.id &&
                     !liveState.logoMode &&
                     !liveState.countdown.active;
-                  const inCarousel = carouselNoticeIds.includes(notice.id);
+                  const inCarousel = carouselNoticeIdSet.has(notice.id);
                   const isFav = favoriteNoticeSet.has(notice.id);
 
                   return (
@@ -503,7 +577,7 @@ export function NoticesWorkspace({
                           <div className="flex items-center gap-2 text-sm font-semibold text-studio-text">
                             <span className="truncate">{notice.title}</span>
                             <span className="text-xs font-normal text-studio-muted">
-                              · {CATEGORIES.find((c) => c.id === notice.category)?.label}
+                              · {CATEGORY_LABEL_MAP[notice.category]}
                             </span>
                           </div>
                           <p className="mt-1 text-xs leading-relaxed text-studio-muted">
@@ -620,28 +694,12 @@ export function NoticesWorkspace({
 
             {/* Live Stage Readout */}
             <div className="mt-3.5 flex items-center justify-between rounded-lg border border-studio-border bg-studio-bg px-4 py-3">
-              <div>
-                <div className="text-[11px] font-medium text-studio-muted">
-                  {currentPreacherSeconds < 0
-                    ? 'Tempo excedido'
-                    : currentPreacherSeconds <= preacher.warningThresholdSeconds
-                      ? 'Últimos minutos'
-                      : preacher.running
-                        ? 'Contando no palco'
-                        : 'Pronto para iniciar'}
-                </div>
-                <div
-                  className={`font-mono text-2xl font-bold tabular-nums ${
-                    currentPreacherSeconds < 0
-                      ? 'text-rose-400'
-                      : currentPreacherSeconds <= preacher.warningThresholdSeconds
-                        ? 'text-amber-700 dark:text-amber-300'
-                        : 'text-studio-text'
-                  }`}
-                >
-                  {formatPreacherReadout(currentPreacherSeconds)}
-                </div>
-              </div>
+              <PreacherTimerLiveReadout
+                running={preacher.running}
+                targetTimestamp={preacher.targetTimestamp}
+                remainingSeconds={preacher.remainingSeconds}
+                warningThresholdSeconds={preacher.warningThresholdSeconds}
+              />
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"

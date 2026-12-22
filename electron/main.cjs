@@ -2611,12 +2611,12 @@ const MODULE_WINDOW_SPECS = {
     bg: '#090C10',
   },
   'emet-pc': {
-    title: 'Emet PC · Bíblia e Sermões — Lumina Worship',
+    title: 'Emet · Estudo Bíblico e Sermões',
     width: 1320,
     height: 860,
     minWidth: 980,
     minHeight: 640,
-    bg: '#090C10',
+    bg: '#111214',
   },
   dmx: {
     title: 'Mesa DMX · Iluminação — Lumina Worship',
@@ -2662,6 +2662,47 @@ function notifyModulesChanged() {
   }
 }
 
+function resolveDefaultIconPath() {
+  return fs.existsSync(path.join(__dirname, 'assets', 'icon.png'))
+    ? path.join(__dirname, 'assets', 'icon.png')
+    : path.join(__dirname, '..', 'dist', 'pwa-512x512.png');
+}
+
+function resolveEmetIconPath() {
+  const candidates = [
+    path.join(__dirname, 'assets', 'emet-icon.png'),
+    path.join(process.resourcesPath || '', 'emet-icon.ico'),
+    path.join(__dirname, 'assets', 'emet-icon.ico'),
+  ];
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return resolveDefaultIconPath();
+}
+
+function isMainWindowOpen() {
+  return Boolean(mainWindow && !mainWindow.isDestroyed());
+}
+
+function notifyMainWindowStateChanged() {
+  const open = isMainWindowOpen();
+  for (const win of moduleWindows.values()) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('lumina:main-window-state-changed', open);
+    }
+  }
+}
+
+function hasEmetLaunchArg(argv) {
+  if (!Array.isArray(argv)) return false;
+  return argv.some((arg) => {
+    const normalized = String(arg || '').trim().toLowerCase();
+    return normalized === '--emet' || normalized === '/emet' || normalized === '--mode=emet-pc';
+  });
+}
+
 function openModuleWindow(moduleId, options = {}) {
   const key = typeof moduleId === 'string' ? moduleId.trim() : '';
   const spec = MODULE_WINDOW_SPECS[key];
@@ -2682,9 +2723,7 @@ function openModuleWindow(moduleId, options = {}) {
 
   const primary = screen.getPrimaryDisplay();
   const { width: workW, height: workH } = primary.workAreaSize;
-  const iconPath = fs.existsSync(path.join(__dirname, 'assets', 'icon.png'))
-    ? path.join(__dirname, 'assets', 'icon.png')
-    : path.join(__dirname, '..', 'dist', 'pwa-512x512.png');
+  const iconPath = key === 'emet-pc' ? resolveEmetIconPath() : resolveDefaultIconPath();
 
   const win = new BrowserWindow({
     width: Math.min(spec.width, workW - 36),
@@ -2751,15 +2790,19 @@ function focusMainWindow() {
     }
     mainWindow.show();
     mainWindow.focus();
+    return true;
   }
+  return false;
 }
 
 function createMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    focusMainWindow();
+    return;
+  }
   const primary = screen.getPrimaryDisplay();
   const { width, height } = primary.workAreaSize;
-  const iconPath = fs.existsSync(path.join(__dirname, 'assets', 'icon.png'))
-    ? path.join(__dirname, 'assets', 'icon.png')
-    : path.join(__dirname, '..', 'dist', 'pwa-512x512.png');
+  const iconPath = resolveDefaultIconPath();
 
   mainWindow = new BrowserWindow({
     width: Math.min(1480, width),
@@ -2836,18 +2879,23 @@ function createMainWindow() {
       stageWindow.__luminaClosing = true;
       stageWindow.close();
     }
-    for (const modWin of Array.from(moduleWindows.values())) {
+    // Keep Emet PC open independently when Lumina Worship is closed
+    for (const [modKey, modWin] of Array.from(moduleWindows.entries())) {
+      if (modKey === 'emet-pc') continue;
       if (modWin && !modWin.isDestroyed()) {
         modWin.close();
       }
+      moduleWindows.delete(modKey);
     }
-    moduleWindows.clear();
+    notifyModulesChanged();
+    notifyMainWindowStateChanged();
   });
+
+  notifyMainWindowStateChanged();
 }
 
 // --- GitHub Auto-Updater (Zero-config for public repos; optional encrypted token for private repos) ---
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const IS_PORTABLE = Boolean(process.env.PORTABLE_EXECUTABLE_FILE);
 
 function normalizeRepoSlug(raw) {
   let s = String(raw || '').trim();
@@ -2921,7 +2969,6 @@ let updaterState = {
   errorMessage: undefined,
   repo: '',
   hasToken: false,
-  isPortable: IS_PORTABLE,
   lastCheckedAt: undefined,
 };
 
@@ -2985,7 +3032,7 @@ function writeUpdaterConfig({ repo, token, clearToken }) {
 }
 
 function emitUpdaterState(patch) {
-  updaterState = { ...updaterState, ...patch, currentVersion: app.getVersion(), isPortable: IS_PORTABLE };
+  updaterState = { ...updaterState, ...patch, currentVersion: app.getVersion() };
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('lumina:updater-state-changed', updaterState);
   }
@@ -3152,75 +3199,97 @@ async function clearDesktopRenderCachesSafely() {
   }
 }
 
-app.whenReady().then(async () => {
-  if (!IS_DEV) {
-    await clearDesktopRenderCachesSafely();
-    appBaseUrl = await startEmbeddedServer();
+let desktopReady = false;
+let pendingSecondInstanceTarget = null;
+
+function openOrFocusTarget(target) {
+  if (target === 'emet-pc') {
+    openModuleWindow('emet-pc');
+    return;
   }
-
-  ipcMain.handle('lumina:get-displays', () => getSerializedDisplays());
-  ipcMain.handle('lumina:get-outputs', () => getOutputStatus());
-  ipcMain.handle('lumina:open-output', (_event, kind, displayId) =>
-    openOutputWindow(kind === 'stage' ? 'stage' : 'projector', displayId)
-  );
-  ipcMain.handle('lumina:close-output', (_event, kind) =>
-    closeOutputWindow(kind === 'stage' ? 'stage' : 'projector')
-  );
-  ipcMain.handle('lumina:get-open-modules', () => getOpenModulesStatus());
-  ipcMain.handle('lumina:open-module', (_event, moduleId, options) =>
-    openModuleWindow(moduleId, options)
-  );
-  ipcMain.handle('lumina:close-module', (_event, moduleId) => closeModuleWindow(moduleId));
-  ipcMain.handle('lumina:focus-main-window', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
     focusMainWindow();
+  } else {
+    createMainWindow();
+  }
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, commandLine) => {
+    const target = hasEmetLaunchArg(commandLine) ? 'emet-pc' : 'main';
+    if (desktopReady) {
+      openOrFocusTarget(target);
+    } else {
+      pendingSecondInstanceTarget = target;
+    }
   });
 
-  // Auto-updater IPC bridge
-  ipcMain.handle('lumina:updater-get-state', () => {
-    configureAutoUpdaterFeed();
-    return updaterState;
-  });
+  app.whenReady().then(async () => {
+    if (!IS_DEV) {
+      await clearDesktopRenderCachesSafely();
+      appBaseUrl = await startEmbeddedServer();
+    }
 
-  ipcMain.handle('lumina:updater-save-config', (_event, payload) => {
-    try {
-      const saved = writeUpdaterConfig(payload || {});
-      emitUpdaterState({
-        repo: saved.repo,
-        hasToken: saved.hasToken,
-        status: saved.repo ? 'idle' : 'unconfigured',
-        errorMessage: undefined,
-      });
+    ipcMain.handle('lumina:get-displays', () => getSerializedDisplays());
+    ipcMain.handle('lumina:get-outputs', () => getOutputStatus());
+    ipcMain.handle('lumina:open-output', (_event, kind, displayId) =>
+      openOutputWindow(kind === 'stage' ? 'stage' : 'projector', displayId)
+    );
+    ipcMain.handle('lumina:close-output', (_event, kind) =>
+      closeOutputWindow(kind === 'stage' ? 'stage' : 'projector')
+    );
+    ipcMain.handle('lumina:get-open-modules', () => getOpenModulesStatus());
+    ipcMain.handle('lumina:open-module', (_event, moduleId, options) =>
+      openModuleWindow(moduleId, options)
+    );
+    ipcMain.handle('lumina:close-module', (_event, moduleId) => closeModuleWindow(moduleId));
+    ipcMain.handle('lumina:focus-main-window', () => focusMainWindow());
+    ipcMain.handle('lumina:is-main-window-open', () => isMainWindowOpen());
+
+    // Auto-updater IPC bridge
+    ipcMain.handle('lumina:updater-get-state', () => {
       configureAutoUpdaterFeed();
       return updaterState;
-    } catch (err) {
-      return emitUpdaterState({
-        status: 'error',
-        errorMessage: err instanceof Error ? err.message : 'Erro ao salvar configuração.',
-      });
-    }
-  });
+    });
 
-  ipcMain.handle('lumina:updater-check', async () => runUpdateCheck());
+    ipcMain.handle('lumina:updater-save-config', (_event, payload) => {
+      try {
+        const saved = writeUpdaterConfig(payload || {});
+        emitUpdaterState({
+          repo: saved.repo,
+          hasToken: saved.hasToken,
+          status: saved.repo ? 'idle' : 'unconfigured',
+          errorMessage: undefined,
+        });
+        configureAutoUpdaterFeed();
+        return updaterState;
+      } catch (err) {
+        return emitUpdaterState({
+          status: 'error',
+          errorMessage: err instanceof Error ? err.message : 'Erro ao salvar configuração.',
+        });
+      }
+    });
 
-  ipcMain.handle('lumina:updater-download', async () => {
-    if (IS_PORTABLE) {
-      return emitUpdaterState({
-        status: 'error',
-        errorMessage: 'A versão portátil não substitui arquivos automaticamente. Use o instalador Setup.exe para auto-atualização.',
-      });
-    }
-    if (!autoUpdater) return updaterState;
-    try {
-      emitUpdaterState({ status: 'downloading', downloadPercent: 0, errorMessage: undefined });
-      await autoUpdater.downloadUpdate();
-    } catch (err) {
-      emitUpdaterState({
-        status: 'error',
-        errorMessage: err instanceof Error ? err.message.slice(0, 220) : 'Falha ao baixar atualização.',
-      });
-    }
-    return updaterState;
-  });
+    ipcMain.handle('lumina:updater-check', async () => runUpdateCheck());
+
+    ipcMain.handle('lumina:updater-download', async () => {
+      if (!autoUpdater) return updaterState;
+      try {
+        emitUpdaterState({ status: 'downloading', downloadPercent: 0, errorMessage: undefined });
+        await autoUpdater.downloadUpdate();
+      } catch (err) {
+        emitUpdaterState({
+          status: 'error',
+          errorMessage: err instanceof Error ? err.message.slice(0, 220) : 'Falha ao baixar atualização.',
+        });
+      }
+      return updaterState;
+    });
 
   ipcMain.handle('lumina:updater-install', () => {
     if (autoUpdater && updaterState.status === 'downloaded') {
@@ -3294,24 +3363,31 @@ app.whenReady().then(async () => {
   screen.on('display-removed', notifyDisplaysChanged);
   screen.on('display-metrics-changed', notifyDisplaysChanged);
 
-  createMainWindow();
-
-  // Quiet background check 5 seconds after launch if repo is configured (never downloads automatically)
-  if (!IS_DEV) {
-    setTimeout(() => {
-      const cfg = readUpdaterConfig();
-      if (cfg.repo) {
-        void runUpdateCheck();
-      }
-    }, 5000);
-  }
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+    desktopReady = true;
+    const initialTarget = hasEmetLaunchArg(process.argv) ? 'emet-pc' : 'main';
+    openOrFocusTarget(initialTarget);
+    if (pendingSecondInstanceTarget && pendingSecondInstanceTarget !== initialTarget) {
+      openOrFocusTarget(pendingSecondInstanceTarget);
     }
+    pendingSecondInstanceTarget = null;
+
+    // Quiet background check 5 seconds after launch if repo is configured (never downloads automatically)
+    if (!IS_DEV) {
+      setTimeout(() => {
+        const cfg = readUpdaterConfig();
+        if (cfg.repo) {
+          void runUpdateCheck();
+        }
+      }, 5000);
+    }
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        openOrFocusTarget(hasEmetLaunchArg(process.argv) ? 'emet-pc' : 'main');
+      }
+    });
   });
-});
+}
 
 app.on('before-quit', () => {
   if (global.__luminaIgLiveController) {

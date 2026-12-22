@@ -1006,8 +1006,7 @@ export function SystemStorageSettingsPanel({
                 <span className="font-mono font-semibold text-blue-600 tabular-nums dark:text-blue-400">
                   v{desktopUpdateState.currentVersion}
                 </span>
-                {' · Canal estável'}
-                {desktopUpdateState.isPortable ? ' · Modo Portátil' : ' · Instalador Windows'}
+                {' · Canal estável · Instalador Windows'}
               </p>
             ) : (
               <p className="mt-0.5 text-xs text-studio-muted">

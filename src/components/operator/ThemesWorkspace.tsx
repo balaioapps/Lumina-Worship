@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, Film, Image as ImageIcon, Music, Star, Trash2, Upload } from 'lucide-react';
 import {
   BACKGROUND_EFFECT_LABELS,
@@ -20,6 +20,7 @@ import type {
   CustomMediaBg,
   LyricVerticalPosition,
   ProjectionSettings,
+  ThemePreset,
   TransitionStyle,
   TypographyStyle,
 } from '../../types/worship';
@@ -102,6 +103,199 @@ const VERTICAL_POSITIONS: { id: LyricVerticalPosition; label: string }[] = [
   { id: 'bottom', label: 'Inferior' },
 ];
 
+const ThemesPresetCard = memo(function ThemesPresetCard({
+  preset,
+  active,
+  isBiblePreset,
+  isFav,
+  onHover,
+  onSelect,
+  onToggleFavorite,
+}: {
+  preset: ThemePreset;
+  active: boolean;
+  isBiblePreset: boolean;
+  isFav: boolean;
+  onHover: (presetId: string | null) => void;
+  onSelect: (presetId: string) => void;
+  onToggleFavorite: (presetId: string) => void;
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onMouseEnter={() => onHover(preset.id)}
+      onMouseLeave={() => onHover(null)}
+      onClick={() => onSelect(preset.id)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(preset.id);
+        }
+      }}
+      className={`group cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
+        active
+          ? 'border-blue-500 ring-1 ring-blue-500/45'
+          : 'border-studio-border hover:border-studio-muted/50'
+      }`}
+    >
+      <div
+        className="relative flex h-24 items-center justify-center overflow-hidden p-3"
+        style={{
+          background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
+        }}
+      >
+        <ThemePresetArtwork preset={preset} idSuffix="themes" />
+        {isBiblePreset ? (
+          <div className="relative z-10 px-1 text-center leading-snug">
+            <div className="font-editorial-serif text-xs font-medium text-white/95 drop-shadow">
+              “Lâmpada para os meus pés é a tua palavra.”
+            </div>
+            <div className="mt-0.5 font-display-sans text-[9px] font-bold uppercase tracking-[0.16em] text-amber-200/85">
+              SL 119:105
+            </div>
+          </div>
+        ) : (
+          <div className="relative z-10 text-center leading-tight">
+            <div className="font-display-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+              ELE ENTROU
+            </div>
+            <div className="font-editorial-serif text-xl italic font-bold text-white drop-shadow">
+              em casa
+            </div>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(preset.id);
+          }}
+          title={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
+          aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
+          aria-pressed={isFav}
+          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+            isFav
+              ? 'bg-black/75 text-amber-400 opacity-100'
+              : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+          }`}
+        >
+          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+        </button>
+        {active && (
+          <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white">
+            <Check className="h-3 w-3" />
+          </div>
+        )}
+      </div>
+      <div className="bg-studio-panel px-3 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-xs font-semibold text-studio-text">
+            {preset.name}
+          </span>
+          <span className="shrink-0 text-[10px] font-medium text-studio-muted">
+            {EFFECT_SHORT_NAME[preset.effect]}
+          </span>
+        </div>
+        <div className="mt-0.5 line-clamp-1 text-[11px] text-studio-muted">
+          {preset.description}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+const ThemesCustomMediaCard = memo(function ThemesCustomMediaCard({
+  item,
+  active,
+  isFav,
+  onHover,
+  onSelect,
+  onToggleFavorite,
+  onDelete,
+}: {
+  item: CustomMediaBg;
+  active: boolean;
+  isFav: boolean;
+  onHover: (mediaId: string | null) => void;
+  onSelect: (mediaId: string) => void;
+  onToggleFavorite: (mediaId: string) => void;
+  onDelete: (mediaId: string) => void;
+}) {
+  return (
+    <div
+      onMouseEnter={() => onHover(item.id)}
+      onMouseLeave={() => onHover(null)}
+      onClick={() => onSelect(item.id)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(item.id);
+        }
+      }}
+      className={`group cursor-pointer overflow-hidden rounded-lg border transition-all ${
+        active
+          ? 'border-blue-500 ring-1 ring-blue-500/45'
+          : 'border-studio-border bg-studio-panel hover:border-studio-muted/50'
+      }`}
+    >
+      <div className="relative">
+        <CustomMediaThumbnail item={item} className="aspect-video w-full" />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(item.id);
+          }}
+          title={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
+          aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
+          aria-pressed={isFav}
+          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+            isFav
+              ? 'bg-black/75 text-amber-400 opacity-100'
+              : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+          }`}
+        >
+          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+        </button>
+        {active && (
+          <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
+            <Check className="h-3 w-3" />
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(item.id);
+          }}
+          title="Remover mídia"
+          className="absolute bottom-2 right-2 z-10 flex h-7 w-7 items-center justify-center rounded-md bg-black/70 text-white/80 opacity-0 backdrop-blur-sm transition-opacity hover:bg-rose-600 hover:text-white group-hover:opacity-100"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <div className="flex items-center justify-between gap-2 bg-studio-panel px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          {item.kind === 'video' ? (
+            <Film className="h-3.5 w-3.5 shrink-0 text-blue-400" />
+          ) : (
+            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+          )}
+          <div className="min-w-0">
+            <div className="truncate text-xs font-semibold text-studio-text">{item.name}</div>
+            <div className="text-[10px] text-studio-muted">
+              {item.kind === 'video' ? 'Vídeo em loop' : 'Imagem de fundo'}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export function ThemesWorkspace({
   settings,
   customMedia,
@@ -113,6 +307,7 @@ export function ThemesWorkspace({
 }: ThemesWorkspaceProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
   const [editTarget, setEditTarget] = useState<'worship' | 'bible'>('worship');
   const [effectFilter, setEffectFilter] = useState<BackgroundFilterKey | 'favorites'>('all');
   const [onlyFavoriteTypography, setOnlyFavoriteTypography] = useState(false);
@@ -124,6 +319,13 @@ export function ThemesWorkspace({
 
   const [hoveredPresetId, setHoveredPresetId] = useState<string | null>(null);
   const [hoveredMediaId, setHoveredMediaId] = useState<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const {
     favorites,
@@ -151,23 +353,46 @@ export function ThemesWorkspace({
   const activeTargetMediaId =
     editTarget === 'bible' ? (settings.bibleCustomMediaId ?? null) : settings.customMediaId;
 
-  const applyTargetTheme = (presetId: string) => {
-    if (editTarget === 'bible') {
-      onUpdateSettings({ bibleThemeId: presetId, bibleCustomMediaId: null });
-    } else {
-      onUpdateSettings({ themeId: presetId, customMediaId: null });
-    }
-  };
+  const applyTargetTheme = useCallback(
+    (presetId: string) => {
+      if (editTarget === 'bible') {
+        onUpdateSettings({ bibleThemeId: presetId, bibleCustomMediaId: null });
+      } else {
+        onUpdateSettings({ themeId: presetId, customMediaId: null });
+      }
+    },
+    [editTarget, onUpdateSettings]
+  );
 
-  const applyTargetMedia = (mediaId: string) => {
-    if (editTarget === 'bible') {
-      onUpdateSettings({
-        bibleCustomMediaId: activeTargetMediaId === mediaId ? null : mediaId,
-      });
-    } else {
-      onUpdateSettings({ customMediaId: mediaId });
-    }
-  };
+  const applyTargetMedia = useCallback(
+    (mediaId: string) => {
+      if (editTarget === 'bible') {
+        onUpdateSettings({
+          bibleCustomMediaId: activeTargetMediaId === mediaId ? null : mediaId,
+        });
+      } else {
+        onUpdateSettings({ customMediaId: mediaId });
+      }
+    },
+    [editTarget, activeTargetMediaId, onUpdateSettings]
+  );
+
+  const handleHoverPreset = useCallback((presetId: string | null) => {
+    if (presetId !== null) setHoveredMediaId(null);
+    setHoveredPresetId(presetId);
+  }, []);
+
+  const handleHoverMedia = useCallback((mediaId: string | null) => {
+    if (mediaId !== null) setHoveredPresetId(null);
+    setHoveredMediaId(mediaId);
+  }, []);
+
+  const handleDeleteMediaItem = useCallback(
+    (mediaId: string) => {
+      void onDeleteMedia(mediaId);
+    },
+    [onDeleteMedia]
+  );
 
   const previewMediaId = hoveredMediaId ?? (hoveredPresetId ? null : activeTargetMediaId);
   const previewMediaResolved = useCustomMediaUrl(previewMediaId);
@@ -226,9 +451,11 @@ export function ThemesWorkspace({
     try {
       await onUploadMedia(file);
     } catch {
-      setUploadError('Não foi possível salvar a mídia localmente.');
+      if (mountedRef.current) {
+        setUploadError('Não foi possível salvar a mídia localmente.');
+      }
     } finally {
-      setUploading(false);
+      if (mountedRef.current) setUploading(false);
     }
   };
 
@@ -242,9 +469,11 @@ export function ThemesWorkspace({
     try {
       await onUploadChurchLogo(file);
     } catch {
-      setLogoError('Não foi possível salvar a logo da igreja localmente.');
+      if (mountedRef.current) {
+        setLogoError('Não foi possível salvar a logo da igreja localmente.');
+      }
     } finally {
-      setUploadingLogo(false);
+      if (mountedRef.current) setUploadingLogo(false);
     }
   };
 
@@ -420,98 +649,18 @@ export function ThemesWorkspace({
             </div>
           ) : (
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {visiblePresets.map((preset) => {
-                const active = activeTargetThemeId === preset.id && !activeTargetMediaId;
-                const isBiblePreset = editTarget === 'bible' || preset.collection === 'bible';
-                const isFav = favoriteThemeSet.has(preset.id);
-                return (
-                  <div
-                    key={preset.id}
-                    role="button"
-                    tabIndex={0}
-                    onMouseEnter={() => {
-                      setHoveredMediaId(null);
-                      setHoveredPresetId(preset.id);
-                    }}
-                    onMouseLeave={() => setHoveredPresetId(null)}
-                    onClick={() => applyTargetTheme(preset.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        applyTargetTheme(preset.id);
-                      }
-                    }}
-                    className={`group cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
-                      active
-                        ? 'border-blue-500 ring-1 ring-blue-500/45'
-                        : 'border-studio-border hover:border-studio-muted/50'
-                    }`}
-                  >
-                    <div
-                      className="relative flex h-24 items-center justify-center overflow-hidden p-3"
-                      style={{
-                        background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
-                      }}
-                    >
-                      <ThemePresetArtwork preset={preset} idSuffix="themes" />
-                      {isBiblePreset ? (
-                        <div className="relative z-10 px-1 text-center leading-snug">
-                          <div className="font-editorial-serif text-xs font-medium text-white/95 drop-shadow">
-                            “Lâmpada para os meus pés é a tua palavra.”
-                          </div>
-                          <div className="mt-0.5 font-display-sans text-[9px] font-bold uppercase tracking-[0.16em] text-amber-200/85">
-                            SL 119:105
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="relative z-10 text-center leading-tight">
-                          <div className="font-display-sans text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/90">
-                            ELE ENTROU
-                          </div>
-                          <div className="font-editorial-serif text-xl italic font-bold text-white drop-shadow">
-                            em casa
-                          </div>
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleThemeFavorite(preset.id);
-                        }}
-                        title={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
-                        aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
-                        aria-pressed={isFav}
-                        className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
-                          isFav
-                            ? 'bg-black/75 text-amber-400 opacity-100'
-                            : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
-                        }`}
-                      >
-                        <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
-                      </button>
-                      {active && (
-                        <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white">
-                          <Check className="h-3 w-3" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="bg-studio-panel px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-studio-text">
-                          {preset.name}
-                        </span>
-                        <span className="shrink-0 text-[10px] font-medium text-studio-muted">
-                          {EFFECT_SHORT_NAME[preset.effect]}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 line-clamp-1 text-[11px] text-studio-muted">
-                        {preset.description}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+              {visiblePresets.map((preset) => (
+                <ThemesPresetCard
+                  key={preset.id}
+                  preset={preset}
+                  active={activeTargetThemeId === preset.id && !activeTargetMediaId}
+                  isBiblePreset={editTarget === 'bible' || preset.collection === 'bible'}
+                  isFav={favoriteThemeSet.has(preset.id)}
+                  onHover={handleHoverPreset}
+                  onSelect={applyTargetTheme}
+                  onToggleFavorite={toggleThemeFavorite}
+                />
+              ))}
             </div>
           )}
         </section>
@@ -753,86 +902,18 @@ export function ThemesWorkspace({
             </div>
           ) : (
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {visibleCustomMedia.map((item) => {
-                const active = activeTargetMediaId === item.id;
-                const isFav = favoriteCustomBgSet.has(item.id);
-                return (
-                  <div
-                    key={item.id}
-                    onMouseEnter={() => {
-                      setHoveredPresetId(null);
-                      setHoveredMediaId(item.id);
-                    }}
-                    onMouseLeave={() => setHoveredMediaId(null)}
-                    onClick={() => applyTargetMedia(item.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        applyTargetMedia(item.id);
-                      }
-                    }}
-                    className={`group cursor-pointer overflow-hidden rounded-lg border transition-all ${
-                      active
-                        ? 'border-blue-500 ring-1 ring-blue-500/45'
-                        : 'border-studio-border bg-studio-panel hover:border-studio-muted/50'
-                    }`}
-                  >
-                    <div className="relative">
-                      <CustomMediaThumbnail item={item} className="aspect-video w-full" />
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleCustomMediaBgFavorite(item.id);
-                        }}
-                        title={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
-                        aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar este fundo'}
-                        aria-pressed={isFav}
-                        className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
-                          isFav
-                            ? 'bg-black/75 text-amber-400 opacity-100'
-                            : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
-                        }`}
-                      >
-                        <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
-                      </button>
-                      {active && (
-                        <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
-                          <Check className="h-3 w-3" />
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void onDeleteMedia(item.id);
-                        }}
-                        title="Remover mídia"
-                        className="absolute bottom-2 right-2 z-10 flex h-7 w-7 items-center justify-center rounded-md bg-black/70 text-white/80 opacity-0 backdrop-blur-sm transition-opacity hover:bg-rose-600 hover:text-white group-hover:opacity-100"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 bg-studio-panel px-3 py-2.5">
-                      <div className="flex min-w-0 items-center gap-2">
-                        {item.kind === 'video' ? (
-                          <Film className="h-3.5 w-3.5 shrink-0 text-blue-400" />
-                        ) : (
-                          <ImageIcon className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                        )}
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-semibold text-studio-text">{item.name}</div>
-                          <div className="text-[10px] text-studio-muted">
-                            {item.kind === 'video' ? 'Vídeo em loop' : 'Imagem de fundo'}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+              {visibleCustomMedia.map((item) => (
+                <ThemesCustomMediaCard
+                  key={item.id}
+                  item={item}
+                  active={activeTargetMediaId === item.id}
+                  isFav={favoriteCustomBgSet.has(item.id)}
+                  onHover={handleHoverMedia}
+                  onSelect={applyTargetMedia}
+                  onToggleFavorite={toggleCustomMediaBgFavorite}
+                  onDelete={handleDeleteMediaItem}
+                />
+              ))}
             </div>
           )}
         </section>

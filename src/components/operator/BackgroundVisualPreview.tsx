@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Film, Globe, Image as ImageIcon, Palette, Star, X } from 'lucide-react';
 import {
   BACKGROUND_EFFECT_LABELS,
@@ -29,7 +29,7 @@ export const EFFECT_SHORT_NAME: Record<BackgroundEffect, string> = {
   fog: 'Névoa',
 };
 
-export function ThemePresetArtwork({
+export const ThemePresetArtwork = memo(function ThemePresetArtwork({
   preset,
   idSuffix = '',
 }: {
@@ -113,9 +113,9 @@ export function ThemePresetArtwork({
       />
     </div>
   );
-}
+});
 
-export function CustomMediaThumbnail({
+export const CustomMediaThumbnail = memo(function CustomMediaThumbnail({
   item,
   className = 'h-24 w-full',
 }: {
@@ -169,7 +169,164 @@ export function CustomMediaThumbnail({
       )}
     </div>
   );
-}
+});
+
+const PickerPresetCard = memo(function PickerPresetCard({
+  preset,
+  active,
+  isFav,
+  onHoverValue,
+  onPickValue,
+  onToggleFavorite,
+}: {
+  preset: ThemePreset;
+  active: boolean;
+  isFav: boolean;
+  onHoverValue: (value: string | null) => void;
+  onPickValue: (value: string) => void;
+  onToggleFavorite: (id: string) => void;
+}) {
+  const value = `theme:${preset.id}`;
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onMouseEnter={() => onHoverValue(value)}
+      onMouseLeave={() => onHoverValue(null)}
+      onClick={() => onPickValue(value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onPickValue(value);
+        }
+      }}
+      className={`group cursor-pointer overflow-hidden rounded-xl border text-left transition-all ${
+        active
+          ? 'border-blue-500 ring-2 ring-blue-500/40'
+          : 'border-studio-border hover:border-studio-muted/50'
+      }`}
+    >
+      <div
+        className="relative flex aspect-video items-center justify-center overflow-hidden p-2"
+        style={{
+          background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
+        }}
+      >
+        <ThemePresetArtwork preset={preset} idSuffix="picker" />
+        <div className="relative z-10 text-center leading-tight">
+          <div className="font-display-sans text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+            ELE ENTROU
+          </div>
+          <div className="font-editorial-serif text-base italic font-bold text-white drop-shadow">
+            em casa
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(preset.id);
+          }}
+          title={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+          aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+          aria-pressed={isFav}
+          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+            isFav
+              ? 'bg-black/75 text-amber-400 opacity-100'
+              : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+          }`}
+        >
+          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+        </button>
+        {active && (
+          <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
+            <Check className="h-3 w-3" />
+          </div>
+        )}
+      </div>
+      <div className="bg-studio-surface px-2.5 py-2">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="truncate text-xs font-semibold text-studio-text">
+            {preset.name}
+          </span>
+          <span className="shrink-0 text-[10px] text-studio-muted">
+            {EFFECT_SHORT_NAME[preset.effect]}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+const PickerCustomMediaCard = memo(function PickerCustomMediaCard({
+  item,
+  active,
+  isFav,
+  onHoverValue,
+  onPickValue,
+  onToggleFavorite,
+}: {
+  item: CustomMediaBg;
+  active: boolean;
+  isFav: boolean;
+  onHoverValue: (value: string | null) => void;
+  onPickValue: (value: string) => void;
+  onToggleFavorite: (id: string) => void;
+}) {
+  const value = `media:${item.id}`;
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onMouseEnter={() => onHoverValue(value)}
+      onMouseLeave={() => onHoverValue(null)}
+      onClick={() => onPickValue(value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onPickValue(value);
+        }
+      }}
+      className={`group relative cursor-pointer overflow-hidden rounded-xl border text-left transition-all ${
+        active
+          ? 'border-blue-500 ring-2 ring-blue-500/40'
+          : 'border-studio-border hover:border-studio-muted/50'
+      }`}
+    >
+      <div className="relative">
+        <CustomMediaThumbnail item={item} className="aspect-video w-full" />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(item.id);
+          }}
+          title={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+          aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+          aria-pressed={isFav}
+          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+            isFav
+              ? 'bg-black/75 text-amber-400 opacity-100'
+              : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+          }`}
+        >
+          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+        </button>
+        {active && (
+          <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
+            <Check className="h-3 w-3" />
+          </div>
+        )}
+      </div>
+      <div className="bg-studio-surface px-2.5 py-2">
+        <div className="truncate text-xs font-semibold text-studio-text">{item.name}</div>
+        <div className="text-[10px] text-studio-muted">
+          {item.kind === 'video' ? 'Vídeo em loop' : 'Imagem de fundo'}
+        </div>
+      </div>
+    </div>
+  );
+});
 
 interface BackgroundPickerModalProps {
   open: boolean;
@@ -211,6 +368,18 @@ export function BackgroundPickerModal({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  const handleHoverValue = useCallback((value: string | null) => {
+    setHoveredBgValue(value);
+  }, []);
+
+  const handlePickValue = useCallback(
+    (value: string) => {
+      onSelect(value);
+      onClose();
+    },
+    [onSelect, onClose]
+  );
 
   const previewValue = hoveredBgValue ?? currentBgValue;
 
@@ -461,85 +630,17 @@ export function BackgroundPickerModal({
                 </h4>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {visiblePresets.map((preset) => {
-                  const value = `theme:${preset.id}`;
-                  const active = currentBgValue === value;
-                  const isFav = favoriteThemeSet.has(preset.id);
-                  return (
-                    <div
-                      key={preset.id}
-                      role="button"
-                      tabIndex={0}
-                      onMouseEnter={() => setHoveredBgValue(value)}
-                      onMouseLeave={() => setHoveredBgValue(null)}
-                      onClick={() => {
-                        onSelect(value);
-                        onClose();
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onSelect(value);
-                          onClose();
-                        }
-                      }}
-                      className={`group cursor-pointer overflow-hidden rounded-xl border text-left transition-all ${
-                        active
-                          ? 'border-blue-500 ring-2 ring-blue-500/40'
-                          : 'border-studio-border hover:border-studio-muted/50'
-                      }`}
-                    >
-                      <div
-                        className="relative flex aspect-video items-center justify-center overflow-hidden p-2"
-                        style={{
-                          background: `radial-gradient(circle at 32% 35%, ${preset.glowColor}88 0%, ${preset.midColor}cc 48%, ${preset.baseColor} 100%)`,
-                        }}
-                      >
-                        <ThemePresetArtwork preset={preset} idSuffix="picker" />
-                        <div className="relative z-10 text-center leading-tight">
-                          <div className="font-display-sans text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/90">
-                            ELE ENTROU
-                          </div>
-                          <div className="font-editorial-serif text-base italic font-bold text-white drop-shadow">
-                            em casa
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleThemeFavorite(preset.id);
-                          }}
-                          title={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
-                          aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
-                          aria-pressed={isFav}
-                          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
-                            isFav
-                              ? 'bg-black/75 text-amber-400 opacity-100'
-                              : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
-                          }`}
-                        >
-                          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
-                        </button>
-                        {active && (
-                          <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
-                            <Check className="h-3 w-3" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="bg-studio-surface px-2.5 py-2">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate text-xs font-semibold text-studio-text">
-                            {preset.name}
-                          </span>
-                          <span className="shrink-0 text-[10px] text-studio-muted">
-                            {EFFECT_SHORT_NAME[preset.effect]}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                {visiblePresets.map((preset) => (
+                  <PickerPresetCard
+                    key={preset.id}
+                    preset={preset}
+                    active={currentBgValue === `theme:${preset.id}`}
+                    isFav={favoriteThemeSet.has(preset.id)}
+                    onHoverValue={handleHoverValue}
+                    onPickValue={handlePickValue}
+                    onToggleFavorite={toggleThemeFavorite}
+                  />
+                ))}
               </div>
             </div>
           )}
@@ -551,68 +652,17 @@ export function BackgroundPickerModal({
                 Vídeos e Imagens Enviados ({visibleCustomMedia.length})
               </h4>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {visibleCustomMedia.map((item) => {
-                  const value = `media:${item.id}`;
-                  const active = currentBgValue === value;
-                  const isFav = favoriteCustomBgSet.has(item.id);
-                  return (
-                    <div
-                      key={item.id}
-                      role="button"
-                      tabIndex={0}
-                      onMouseEnter={() => setHoveredBgValue(value)}
-                      onMouseLeave={() => setHoveredBgValue(null)}
-                      onClick={() => {
-                        onSelect(value);
-                        onClose();
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onSelect(value);
-                          onClose();
-                        }
-                      }}
-                      className={`group relative cursor-pointer overflow-hidden rounded-xl border text-left transition-all ${
-                        active
-                          ? 'border-blue-500 ring-2 ring-blue-500/40'
-                          : 'border-studio-border hover:border-studio-muted/50'
-                      }`}
-                    >
-                      <div className="relative">
-                        <CustomMediaThumbnail item={item} className="aspect-video w-full" />
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleCustomMediaBgFavorite(item.id);
-                          }}
-                          title={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
-                          aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
-                          aria-pressed={isFav}
-                          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
-                            isFav
-                              ? 'bg-black/75 text-amber-400 opacity-100'
-                              : 'bg-black/55 text-white/75 opacity-0 hover:bg-black/80 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
-                          }`}
-                        >
-                          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
-                        </button>
-                        {active && (
-                          <div className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
-                            <Check className="h-3 w-3" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="bg-studio-surface px-2.5 py-2">
-                        <div className="truncate text-xs font-semibold text-studio-text">{item.name}</div>
-                        <div className="text-[10px] text-studio-muted">
-                          {item.kind === 'video' ? 'Vídeo em loop' : 'Imagem de fundo'}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                {visibleCustomMedia.map((item) => (
+                  <PickerCustomMediaCard
+                    key={item.id}
+                    item={item}
+                    active={currentBgValue === `media:${item.id}`}
+                    isFav={favoriteCustomBgSet.has(item.id)}
+                    onHoverValue={handleHoverValue}
+                    onPickValue={handlePickValue}
+                    onToggleFavorite={toggleCustomMediaBgFavorite}
+                  />
+                ))}
               </div>
             </div>
           )}

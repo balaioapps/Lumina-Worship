@@ -3,7 +3,7 @@ import { startCameraViewer } from '../../lib/liveCameraRtc';
 
 interface LiveCameraViewProps {
   sessionId?: number | string;
-  source?: 'remote' | 'local';
+  source?: 'remote' | 'remote-1' | 'remote-2' | 'local';
   fit?: 'cover' | 'contain';
   mirror?: boolean;
   localCameraStream?: MediaStream | null;
@@ -40,6 +40,7 @@ export function LiveCameraView({
       return;
     }
     const handle = startCameraViewer({
+      slot: source,
       onStream: (stream) => setRtcStream(stream),
     });
     return () => {
@@ -48,7 +49,7 @@ export function LiveCameraView({
     };
   }, [directLocalStream, sessionId, source]);
 
-  // Attach MediaStream to <video> whenever available
+  // Attach MediaStream to <video> whenever available and release on unmount
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
@@ -60,6 +61,9 @@ export function LiveCameraView({
     } else {
       el.srcObject = null;
     }
+    return () => {
+      el.srcObject = null;
+    };
   }, [activeStream]);
 
   const mediaClass = `h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'} ${
@@ -82,7 +86,7 @@ export function LiveCameraView({
   return (
     <img
       key={`live-cam-mjpeg-${source}-${sessionId}`}
-      src={`/api/camera/stream?s=${encodeURIComponent(String(sessionId))}`}
+      src={`/api/camera/stream?slot=${encodeURIComponent(source)}&s=${encodeURIComponent(String(sessionId))}`}
       alt={alt}
       className={mediaClass}
     />

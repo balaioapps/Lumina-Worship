@@ -93,6 +93,9 @@ export function LiveCameraModal({
     } else {
       el.srcObject = null;
     }
+    return () => {
+      el.srcObject = null;
+    };
   }, [localCameraStream, localCameraActive]);
 
   const phoneReady = feedStatus.active && feedStatus.source === 'remote';

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Check,
@@ -111,7 +111,7 @@ interface MediaPixWorkspaceProps {
   onEditInStudio?: (artId?: string) => void;
 }
 
-function SermonSlideThumb({
+const SermonSlideThumb = memo(function SermonSlideThumb({
   mediaId,
   index,
   total,
@@ -240,9 +240,9 @@ function SermonSlideThumb({
       </div>
     </div>
   );
-}
+});
 
-function SermonDeckThumbCard({
+const SermonDeckThumbCard = memo(function SermonDeckThumbCard({
   deck,
   selected,
   isLive,
@@ -335,7 +335,7 @@ function SermonDeckThumbCard({
       </div>
     </div>
   );
-}
+});
 
 function InlineTextSizeControl({
   label,
@@ -395,7 +395,7 @@ function InlineTextSizeControl({
   );
 }
 
-function QrScreenLivePreview({
+const QrScreenLivePreview = memo(function QrScreenLivePreview({
   mode,
   pixConfig,
   instagramConfig,
@@ -745,9 +745,9 @@ function QrScreenLivePreview({
   }
 
   return null;
-}
+});
 
-function MediaThumbnailCard({
+const MediaThumbnailCard = memo(function MediaThumbnailCard({
   item,
   isLive,
   isBackground,
@@ -924,9 +924,9 @@ function MediaThumbnailCard({
       </div>
     </div>
   );
-}
+});
 
-function QrBgMediaThumb({
+const QrBgMediaThumb = memo(function QrBgMediaThumb({
   item,
   selected,
   onSelect,
@@ -979,7 +979,7 @@ function QrBgMediaThumb({
       </div>
     </button>
   );
-}
+});
 
 function QrThemeAndBackgroundSection<TId extends string>({
   themes,
@@ -1005,7 +1005,15 @@ function QrThemeAndBackgroundSection<TId extends string>({
   previewLabel: string;
 }) {
   const bgInputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
   const [uploadingBg, setUploadingBg] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleUploadBg = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -1013,7 +1021,7 @@ function QrThemeAndBackgroundSection<TId extends string>({
     try {
       await onUploadBgFiles(files);
     } finally {
-      setUploadingBg(false);
+      if (mountedRef.current) setUploadingBg(false);
     }
   };
 
@@ -1232,7 +1240,17 @@ export function MediaPixWorkspace({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const sermonImagesInputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+  const hasPixQrRef = useRef(false);
+  const hasInstaQrRef = useRef(false);
   const [activeSubTab, setActiveSubTab] = useState<'media' | 'pix' | 'instagram' | 'studio'>('media');
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!studioModuleEnabled && activeSubTab === 'studio') {
@@ -1317,56 +1335,102 @@ export function MediaPixWorkspace({
   const activeDeck =
     sortedSermonDecks.find((d) => d.id === selectedDeckId) ?? sortedSermonDecks[0] ?? null;
 
-  const brCode = buildPixBrCode(pixConfig);
+  const brCode = useMemo(() => buildPixBrCode(pixConfig), [pixConfig]);
 
   useEffect(() => {
+    if (activeSubTab !== 'pix') return;
     if (!brCode) {
+      hasPixQrRef.current = false;
       setQrPreviewUrl(null);
       return;
     }
     let cancelled = false;
-    void QRCode.toDataURL(brCode, {
-      width: 240,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#090C10', light: '#FFFFFF' },
-    })
-      .then((url) => {
-        if (!cancelled) setQrPreviewUrl(url);
+    const generate = () => {
+      void QRCode.toDataURL(brCode, {
+        width: 240,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#090C10', light: '#FFFFFF' },
       })
-      .catch(() => {
-        if (!cancelled) setQrPreviewUrl(null);
-      });
+        .then((url) => {
+          if (!cancelled) {
+            hasPixQrRef.current = true;
+            setQrPreviewUrl(url);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            hasPixQrRef.current = false;
+            setQrPreviewUrl(null);
+          }
+        });
+    };
+
+    if (!hasPixQrRef.current) {
+      generate();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = window.setTimeout(generate, 180);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [brCode]);
+  }, [brCode, activeSubTab]);
 
-  const instagramUrl = buildInstagramUrl(instagramConfig.handle);
-  const instagramDisplayHandle = formatInstagramDisplay(instagramConfig.handle);
+  const instagramUrl = useMemo(
+    () => buildInstagramUrl(instagramConfig.handle),
+    [instagramConfig.handle]
+  );
+  const instagramDisplayHandle = useMemo(
+    () => formatInstagramDisplay(instagramConfig.handle),
+    [instagramConfig.handle]
+  );
 
   useEffect(() => {
+    if (activeSubTab !== 'instagram') return;
     if (!instagramUrl) {
+      hasInstaQrRef.current = false;
       setInstagramQrPreviewUrl(null);
       return;
     }
     let cancelled = false;
-    void QRCode.toDataURL(instagramUrl, {
-      width: 240,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#090C10', light: '#FFFFFF' },
-    })
-      .then((url) => {
-        if (!cancelled) setInstagramQrPreviewUrl(url);
+    const generate = () => {
+      void QRCode.toDataURL(instagramUrl, {
+        width: 240,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#090C10', light: '#FFFFFF' },
       })
-      .catch(() => {
-        if (!cancelled) setInstagramQrPreviewUrl(null);
-      });
+        .then((url) => {
+          if (!cancelled) {
+            hasInstaQrRef.current = true;
+            setInstagramQrPreviewUrl(url);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            hasInstaQrRef.current = false;
+            setInstagramQrPreviewUrl(null);
+          }
+        });
+    };
+
+    if (!hasInstaQrRef.current) {
+      generate();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = window.setTimeout(generate, 180);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [instagramUrl]);
+  }, [instagramUrl, activeSubTab]);
 
   const handleFiles = async (files: FileList | File[]) => {
     if (!files || files.length === 0) return;
@@ -1374,7 +1438,7 @@ export function MediaPixWorkspace({
     try {
       await onUploadPresentationMedia(files);
     } finally {
-      setUploading(false);
+      if (mountedRef.current) setUploading(false);
     }
   };
 
@@ -1382,12 +1446,16 @@ export function MediaPixWorkspace({
     setDeckError(null);
     setDeckImportProgress({ current: 0, total: 1, label: 'Abrindo PDF...' });
     try {
-      const deck = await importPdfSermonDeck(file, setDeckImportProgress);
+      const deck = await importPdfSermonDeck(file, (progress) => {
+        if (mountedRef.current) setDeckImportProgress(progress);
+      });
       onSermonDeckImported(deck);
     } catch (err) {
-      setDeckError(err instanceof Error ? err.message : 'Não foi possível importar este PDF.');
+      if (mountedRef.current) {
+        setDeckError(err instanceof Error ? err.message : 'Não foi possível importar este PDF.');
+      }
     } finally {
-      setDeckImportProgress(null);
+      if (mountedRef.current) setDeckImportProgress(null);
     }
   };
 
@@ -1397,12 +1465,16 @@ export function MediaPixWorkspace({
     setDeckError(null);
     setDeckImportProgress({ current: 0, total: list.length, label: 'Preparando imagens...' });
     try {
-      const deck = await importImageSermonDeck(list, undefined, setDeckImportProgress);
+      const deck = await importImageSermonDeck(list, undefined, (progress) => {
+        if (mountedRef.current) setDeckImportProgress(progress);
+      });
       onSermonDeckImported(deck);
     } catch (err) {
-      setDeckError(err instanceof Error ? err.message : 'Não foi possível importar as imagens.');
+      if (mountedRef.current) {
+        setDeckError(err instanceof Error ? err.message : 'Não foi possível importar as imagens.');
+      }
     } finally {
-      setDeckImportProgress(null);
+      if (mountedRef.current) setDeckImportProgress(null);
     }
   };
 
