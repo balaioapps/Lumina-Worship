@@ -87,7 +87,17 @@ export function useInstagramLiveEngine({
   const [previewTestActive, setPreviewTestActive] = useState(false);
   const [igPreviewViewers, setIgPreviewViewers] = useState(0);
   const [igPreviewRtcConnected, setIgPreviewRtcConnected] = useState(0);
+  const [slot1ReconnectNonce, setSlot1ReconnectNonce] = useState(0);
+  const [slot2ReconnectNonce, setSlot2ReconnectNonce] = useState(0);
+  const [phone1LastFrameAgeMs, setPhone1LastFrameAgeMs] = useState<number>(Infinity);
+  const [phone2LastFrameAgeMs, setPhone2LastFrameAgeMs] = useState<number>(Infinity);
+  const [failoverNotice, setFailoverNotice] = useState<string | null>(null);
   const lastNonSilentAtRef = useRef<number>(0);
+  const phone1LastFrameAtRef = useRef<number>(0);
+  const phone2LastFrameAtRef = useRef<number>(0);
+  const phone1PrevTimeRef = useRef<number>(-1);
+  const phone2PrevTimeRef = useRef<number>(-1);
+  const lastFailoverAtRef = useRef<number>(0);
   const liveStartedAtLocalRef = useRef<number>(0);
   const igPreviewViewersRef = useRef(0);
   const igPreviewRtcConnectedRef = useRef(0);
@@ -366,7 +376,7 @@ export function useInstagramLiveEngine({
       window.clearTimeout(fallbackTimer);
       viewer.stop();
     };
-  }, [enabled, slot1Active, config.videoSource, config.audioSource]);
+  }, [enabled, slot1Active, config.videoSource, config.audioSource, slot1ReconnectNonce]);
 
   // Subscribe simultaneously to Celular 2 (remote-2) WebRTC stream for zero-lag switching
   useEffect(() => {
@@ -413,7 +423,7 @@ export function useInstagramLiveEngine({
       window.clearTimeout(fallbackTimer);
       viewer.stop();
     };
-  }, [enabled, slot2Active, config.videoSource, config.audioSource]);
+  }, [enabled, slot2Active, config.videoSource, config.audioSource, slot2ReconnectNonce]);
 
   // Bind Celular 1 & Celular 2 WebRTC video streams to dedicated offscreen <video> elements
   useEffect(() => {
@@ -466,6 +476,122 @@ export function useInstagramLiveEngine({
     }
     phone2MjpegImgRef.current = null;
   }, [enabled, slot2Active, phone2Transport]);
+
+  // Track frame freshness for Celular 1 & Celular 2 so operators see real health and failover detects frozen feeds
+  useEffect(() => {
+    if (!enabled) {
+      setPhone1LastFrameAgeMs(Infinity);
+      setPhone2LastFrameAgeMs(Infinity);
+      phone1LastFrameAtRef.current = 0;
+      phone2LastFrameAtRef.current = 0;
+      return;
+    }
+
+    const tick = () => {
+      const now = Date.now();
+
+      // Slot 1 health
+      if (phone1Transport === 'webrtc') {
+        const v1 = phone1VideoElRef.current;
+        if (v1 && v1.readyState >= 2) {
+          if (v1.currentTime !== phone1PrevTimeRef.current) {
+            phone1PrevTimeRef.current = v1.currentTime;
+            phone1LastFrameAtRef.current = now;
+          } else if (phone1LastFrameAtRef.current === 0) {
+            phone1LastFrameAtRef.current = now;
+          }
+        }
+      } else if (phone1Transport === 'mjpeg' && slot1Active) {
+        const img1 = phone1MjpegImgRef.current;
+        if (img1 && img1.complete && img1.naturalWidth > 0) {
+          phone1LastFrameAtRef.current = now;
+        }
+      } else {
+        phone1LastFrameAtRef.current = 0;
+        phone1PrevTimeRef.current = -1;
+      }
+
+      // Slot 2 health
+      if (phone2Transport === 'webrtc') {
+        const v2 = phone2VideoElRef.current;
+        if (v2 && v2.readyState >= 2) {
+          if (v2.currentTime !== phone2PrevTimeRef.current) {
+            phone2PrevTimeRef.current = v2.currentTime;
+            phone2LastFrameAtRef.current = now;
+          } else if (phone2LastFrameAtRef.current === 0) {
+            phone2LastFrameAtRef.current = now;
+          }
+        }
+      } else if (phone2Transport === 'mjpeg' && slot2Active) {
+        const img2 = phone2MjpegImgRef.current;
+        if (img2 && img2.complete && img2.naturalWidth > 0) {
+          phone2LastFrameAtRef.current = now;
+        }
+      } else {
+        phone2LastFrameAtRef.current = 0;
+        phone2PrevTimeRef.current = -1;
+      }
+
+      setPhone1LastFrameAgeMs(
+        phone1LastFrameAtRef.current > 0 ? Math.max(0, now - phone1LastFrameAtRef.current) : Infinity
+      );
+      setPhone2LastFrameAgeMs(
+        phone2LastFrameAtRef.current > 0 ? Math.max(0, now - phone2LastFrameAtRef.current) : Infinity
+      );
+
+      // Optional auto-failover watchdog while live/starting
+      const curCfg = configRef.current;
+      const isBroadcasting = status.state === 'live' || status.state === 'starting';
+      if (
+        isBroadcasting &&
+        curCfg.autoFailover &&
+        now - lastFailoverAtRef.current > 4000 &&
+        isRemoteVideoSource(curCfg.videoSource)
+      ) {
+        const age1 = phone1LastFrameAtRef.current > 0 ? now - phone1LastFrameAtRef.current : Infinity;
+        const age2 = phone2LastFrameAtRef.current > 0 ? now - phone2LastFrameAtRef.current : Infinity;
+        const activeIs2 = curCfg.videoSource === 'remote-2' || (curCfg.videoSource === 'remote' && !phone1Ready && phone2Ready);
+
+        if (!activeIs2 && age1 > 3200 && phone2Ready && age2 < 2500) {
+          lastFailoverAtRef.current = now;
+          setConfig((prev) => {
+            const next = { ...prev, videoSource: 'remote-2' as const };
+            saveInstagramLiveConfig(next);
+            return next;
+          });
+          setFailoverNotice('Sinal do Celular 1 caiu · trocado para Celular 2');
+        } else if (activeIs2 && age2 > 3200 && phone1Ready && age1 < 2500) {
+          lastFailoverAtRef.current = now;
+          setConfig((prev) => {
+            const next = { ...prev, videoSource: 'remote-1' as const };
+            saveInstagramLiveConfig(next);
+            return next;
+          });
+          setFailoverNotice('Sinal do Celular 2 caiu · trocado para Celular 1');
+        }
+      }
+    };
+
+    tick();
+    const timer = window.setInterval(tick, 650);
+    return () => window.clearInterval(timer);
+  }, [enabled, phone1Ready, phone2Ready, phone1Transport, phone2Transport, slot1Active, slot2Active, status.state]);
+
+  const reconnectSlot = useCallback((slot: 'remote-1' | 'remote-2') => {
+    if (slot === 'remote-1') {
+      phone1LastFrameAtRef.current = 0;
+      phone1PrevTimeRef.current = -1;
+      setSlot1ReconnectNonce((n) => n + 1);
+    } else {
+      phone2LastFrameAtRef.current = 0;
+      phone2PrevTimeRef.current = -1;
+      setSlot2ReconnectNonce((n) => n + 1);
+    }
+  }, []);
+
+  const clearFailoverNotice = useCallback(() => {
+    setFailoverNotice(null);
+  }, []);
 
   const resolveActiveMediaRefs = useCallback(
     (source: InstagramLiveConfig['videoSource']) => {
@@ -834,6 +960,12 @@ export function useInstagramLiveEngine({
               : phone2Stream;
         if (preferredStream && preferredStream.getAudioTracks().length > 0) {
           try {
+            // Smooth 80ms crossfade ramp to avoid pops/clicks during dual-phone switches or failover
+            const targetGain = configRef.current.audioMuted ? 0 : configRef.current.audioGain;
+            const nowCtx = graph.ctx.currentTime;
+            graph.gain.gain.cancelScheduledValues(nowCtx);
+            graph.gain.gain.setValueAtTime(0, nowCtx);
+            graph.gain.gain.linearRampToValueAtTime(targetGain, nowCtx + 0.08);
             const src = graph.ctx.createMediaStreamSource(
               new MediaStream(preferredStream.getAudioTracks())
             );
@@ -1175,6 +1307,11 @@ export function useInstagramLiveEngine({
     phone2HasAudio: effectivePhone2HasAudio,
     phone1Transport,
     phone2Transport,
+    phone1LastFrameAgeMs,
+    phone2LastFrameAgeMs,
+    failoverNotice,
+    clearFailoverNotice,
+    reconnectSlot,
     igPreviewViewers,
     igPreviewRtcConnected,
     previewTestActive,

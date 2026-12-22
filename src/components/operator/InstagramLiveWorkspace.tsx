@@ -20,6 +20,7 @@ import {
   Music,
   QrCode,
   Radio,
+  RefreshCw,
   RotateCcw,
   Shield,
   Square,
@@ -27,6 +28,7 @@ import {
   VideoOff,
   Volume2,
   Wifi,
+  X,
 } from 'lucide-react';
 import {
   DEFAULT_INSTAGRAM_OVERLAY_LAYOUT,
@@ -60,8 +62,15 @@ interface InstagramLiveWorkspaceProps {
   phoneHasAudio: boolean;
   phone1Ready?: boolean;
   phone2Ready?: boolean;
+  phone1HasAudio?: boolean;
+  phone2HasAudio?: boolean;
   phone1Transport?: 'webrtc' | 'mjpeg' | 'none';
   phone2Transport?: 'webrtc' | 'mjpeg' | 'none';
+  phone1LastFrameAgeMs?: number;
+  phone2LastFrameAgeMs?: number;
+  failoverNotice?: string | null;
+  onClearFailoverNotice?: () => void;
+  onReconnectSlot?: (slot: 'remote-1' | 'remote-2') => void;
   localCameraActive: boolean;
   localCameraStarting: boolean;
   localCameraError: string | null;
@@ -104,8 +113,15 @@ export function InstagramLiveWorkspace({
   phoneHasAudio,
   phone1Ready: phone1ReadyProp,
   phone2Ready: phone2ReadyProp,
+  phone1HasAudio: phone1HasAudioProp,
+  phone2HasAudio: phone2HasAudioProp,
   phone1Transport: phone1TransportProp,
   phone2Transport: phone2TransportProp,
+  phone1LastFrameAgeMs = Infinity,
+  phone2LastFrameAgeMs = Infinity,
+  failoverNotice = null,
+  onClearFailoverNotice,
+  onReconnectSlot,
   localCameraActive,
   localCameraStarting,
   localCameraError,
@@ -1066,6 +1082,98 @@ export function InstagramLiveWorkspace({
                       </div>
                     </div>
                   )}
+
+                  {failoverNotice && (
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+                      <span>{failoverNotice}</span>
+                      {onClearFailoverNotice && (
+                        <button
+                          type="button"
+                          onClick={onClearFailoverNotice}
+                          aria-label="Fechar aviso"
+                          className="rounded p-0.5 hover:bg-amber-500/20"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Dual-Phone Health Monitor & Manual Slot Reconnect */}
+                  <div className="space-y-1 border-t border-studio-border/60 pt-2 text-[11px]">
+                    {(
+                      [
+                        {
+                          slot: 'remote-1' as const,
+                          label: 'Celular 1',
+                          ready: phone1Ready,
+                          transport: phone1TransportProp ?? (selectedIsRemote2 ? 'none' : phoneTransport),
+                          hasAudio: phone1HasAudioProp ?? (feedStatus.slots?.['remote-1']?.hasAudio ?? false),
+                          ageMs: phone1LastFrameAgeMs,
+                        },
+                        {
+                          slot: 'remote-2' as const,
+                          label: 'Celular 2',
+                          ready: phone2Ready,
+                          transport: phone2TransportProp ?? (selectedIsRemote2 ? phoneTransport : 'none'),
+                          hasAudio: phone2HasAudioProp ?? (feedStatus.slots?.['remote-2']?.hasAudio ?? false),
+                          ageMs: phone2LastFrameAgeMs,
+                        },
+                      ] as const
+                    ).map((item) => {
+                      const stale = item.ready && Number.isFinite(item.ageMs) && item.ageMs > 3200;
+                      const transportLabel =
+                        item.transport === 'webrtc'
+                          ? 'WebRTC'
+                          : item.transport === 'mjpeg'
+                            ? 'MJPEG'
+                            : 'Sem sinal';
+                      return (
+                        <div
+                          key={item.slot}
+                          className="flex items-center justify-between gap-2 text-studio-muted"
+                        >
+                          <div className="min-w-0 truncate tabular-nums">
+                            <span className="font-semibold text-studio-text">{item.label}</span>
+                            {' · '}
+                            {!item.ready ? (
+                              <span>Offline</span>
+                            ) : stale ? (
+                              <span className="text-amber-600 dark:text-amber-400">
+                                Sinal travado ({Math.round(item.ageMs / 1000)}s)
+                              </span>
+                            ) : (
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                {transportLabel}
+                                {item.hasAudio ? ' · Áudio ok' : ''}
+                              </span>
+                            )}
+                          </div>
+                          {onReconnectSlot && (item.ready || config.videoSource === item.slot) && (
+                            <button
+                              type="button"
+                              onClick={() => onReconnectSlot(item.slot)}
+                              title={`Reconectar ${item.label}`}
+                              aria-label={`Reconectar ${item.label}`}
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    <label className="flex cursor-pointer items-center justify-between gap-2 pt-1 text-[11px] text-studio-body">
+                      <span>Troca automática se o sinal cair</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(config.autoFailover)}
+                        onChange={(e) => onUpdateConfig({ autoFailover: e.target.checked })}
+                        className="h-4 w-4 accent-emerald-500"
+                      />
+                    </label>
+                  </div>
 
                   {isRemoteVideoSource(config.videoSource) && !phoneReady && (
                     <p className="pt-1 text-[11px] text-studio-muted">

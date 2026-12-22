@@ -374,7 +374,7 @@ export function EmetPulpitMode({
                   }`}
                 >
                   <div className="flex items-center justify-between text-[10px] opacity-75">
-                    <span>{b.label || BLOCK_KIND_META[b.kind].shortLabel}</span>
+                    <span>{b.dayLabel?.trim() || b.label || BLOCK_KIND_META[b.kind].shortLabel}</span>
                     <span className="font-mono tabular-nums">{idx + 1}</span>
                   </div>
                   <div className="truncate">{b.headline || '(Sem título)'}</div>
@@ -387,14 +387,29 @@ export function EmetPulpitMode({
         <main className="flex min-w-0 flex-1 flex-col items-center overflow-y-auto px-6 py-10 md:px-14">
           {current ? (
             <div className="my-auto w-full max-w-3xl">
-              <div className="mb-3 flex items-center gap-2">
+              <div className="mb-3 flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold uppercase tracking-[0.16em] text-amber-800 dark:text-amber-400">
-                  {current.label || BLOCK_KIND_META[current.kind].label}
+                  {current.dayLabel?.trim() || current.label || BLOCK_KIND_META[current.kind].label}
                 </span>
                 <span className="text-xs text-stone-400">·</span>
                 <span className="text-xs text-stone-500 dark:text-stone-400">
                   {BLOCK_KIND_META[current.kind].label}
                 </span>
+                {(current.scheduledDateLabel?.trim() || current.ministerName?.trim()) && (
+                  <>
+                    <span className="text-xs text-stone-400">·</span>
+                    <span className="text-xs font-medium text-stone-600 dark:text-stone-300">
+                      {[
+                        current.scheduledDateLabel?.trim() || '',
+                        current.ministerName?.trim()
+                          ? `Ministrante: ${current.ministerName.trim()}`
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </>
+                )}
               </div>
 
               <h1

@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { setRemoteAssetResolver } from '../../hooks/useCustomMediaUrl';
+import { useWakeLock } from '../../hooks/useWakeLock';
 import type {
   RemoteCommand,
   RemoteCommandPayload,
@@ -106,6 +107,13 @@ export function MobileAdvancedShell({
   const [workspace, setWorkspace] = useState<RemoteWorkspaceState>({});
   const [wsConnected, setWsConnected] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [queuedCount, setQueuedCount] = useState(0);
+
+  useWakeLock(true);
+
+  const pendingQueueRef = useRef<RemoteCommand[]>([]);
+  const flushingQueueRef = useRef(false);
+  const isOnlineRef = useRef(false);
 
   const versionsRef = useRef<Record<RemoteWorkspaceSlice, number>>({
     library: -1,
@@ -262,13 +270,62 @@ export function MobileAdvancedShell({
     };
   }, [pin, applySliceEntry]);
 
+  const isOnline = connected || wsConnected;
+  isOnlineRef.current = isOnline;
+
+  const enqueueCommand = useCallback((cmd: RemoteCommand) => {
+    const queue = pendingQueueRef.current;
+    // Cap queue to prevent unbounded memory growth if disconnected for a long time
+    if (queue.length >= 40) {
+      queue.shift();
+    }
+    queue.push(cmd);
+    setQueuedCount(queue.length);
+  }, []);
+
+  const flushPendingQueue = useCallback(async () => {
+    if (flushingQueueRef.current || !isOnlineRef.current) return;
+    if (pendingQueueRef.current.length === 0) return;
+    flushingQueueRef.current = true;
+    try {
+      while (isOnlineRef.current && pendingQueueRef.current.length > 0) {
+        const nextCmd = pendingQueueRef.current[0];
+        try {
+          await onSendCommand(nextCmd);
+          pendingQueueRef.current.shift();
+          setQueuedCount(pendingQueueRef.current.length);
+        } catch {
+          break;
+        }
+      }
+    } finally {
+      flushingQueueRef.current = false;
+    }
+  }, [onSendCommand]);
+
+  useEffect(() => {
+    if (isOnline && pendingQueueRef.current.length > 0) {
+      void flushPendingQueue();
+    }
+  }, [isOnline, flushPendingQueue]);
+
   const sendAdvancedCommand = useCallback(
-    (cmd: RemoteCommandPayload) =>
-      onSendCommand({
+    async (cmd: RemoteCommandPayload) => {
+      const fullCmd: RemoteCommand = {
         ...cmd,
         clientMsgId: makeClientMsgId(),
-      }),
-    [onSendCommand]
+      };
+      if (!isOnlineRef.current) {
+        enqueueCommand(fullCmd);
+        return;
+      }
+      try {
+        await onSendCommand(fullCmd);
+      } catch {
+        enqueueCommand(fullCmd);
+      }
+    },
+    [enqueueCommand, onSendCommand]
   );
 
   // Optimistic updaters per slice so touch interactions feel instant
@@ -347,8 +404,6 @@ export function MobileAdvancedShell({
   const stu = workspace.studio?.data;
   const ops = workspace.operations?.data;
   const set = workspace.settings?.data;
-
-  const isOnline = connected || wsConnected;
 
   const moreItems: Array<{
     id: AdvancedModule;
@@ -529,6 +584,14 @@ export function MobileAdvancedShell({
             </div>
             <div className="truncate text-[10px] text-studio-muted">
               Modo Avançado · Sync PC
+              {queuedCount > 0 ? (
+                <span className="text-amber-600 dark:text-amber-400">
+                  {' '}
+                  · {queuedCount} {queuedCount === 1 ? 'pendente' : 'pendentes'}
+                </span>
+              ) : !isOnline ? (
+                <span className="text-amber-600 dark:text-amber-400"> · Reconectando</span>
+              ) : null}
             </div>
           </div>
         </div>

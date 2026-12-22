@@ -1204,12 +1204,17 @@ export function MobileMediaModule({
   const handleUpload = async (file: File) => {
     setUploading(true);
     try {
-      const form = new FormData();
-      form.append('file', file);
-      form.append('name', file.name.replace(/\.[^.]+$/, '') || 'Mídia celular');
-      await fetch(`/api/remote/media/upload?pin=${encodeURIComponent(pin)}`, {
+      const params = new URLSearchParams({
+        pin,
+        fileName: file.name || 'midia-celular',
+        target: 'presentation',
+      });
+      await fetch(`/api/remote/media/upload?${params.toString()}`, {
         method: 'POST',
-        body: form,
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+        },
+        body: file,
       });
     } finally {
       setUploading(false);
@@ -1268,7 +1273,7 @@ export function MobileMediaModule({
                 className="block w-full text-left"
               >
                 <img
-                  src={`/api/remote/media/thumb/${encodeURIComponent(m.id)}?pin=${encodeURIComponent(pin)}`}
+                  src={`/api/remote/media-thumb/${encodeURIComponent(m.id)}?pin=${encodeURIComponent(pin)}`}
                   alt={m.name}
                   loading="lazy"
                   className="h-24 w-full bg-studio-elevated object-cover"

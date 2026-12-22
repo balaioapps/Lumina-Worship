@@ -156,6 +156,7 @@ import {
   type OptionalModulesPrefs,
 } from './lib/modulePrefs';
 import { dmxUsbEngine, type DmxDriverRuntimeState } from './lib/dmxUsbDriver';
+import { resolveDmxScopeZones } from './lib/dmxScopes';
 import { midiEngine, type MidiEngineRuntimeState } from './lib/midiEngine';
 import { extractBibleReferencesFromText, formatBibleRefLabel } from './lib/emetPdfParser';
 import {
@@ -2429,6 +2430,7 @@ function OperatorStudio() {
         audioDelayMs: igLive.config.audioDelayMs,
         mirror: igLive.config.mirror,
         fit: igLive.config.fit,
+        autoFailover: igLive.config.autoFailover,
         rtmpUrl: igLive.config.rtmpUrl,
         hasStreamKey: Boolean(trimmedKey),
         streamKeyLast4: trimmedKey ? trimmedKey.slice(-4) : '',
@@ -2445,6 +2447,13 @@ function OperatorStudio() {
       phone2HasAudio: igLive.phone2HasAudio,
       phone1Transport: igLive.phone1Transport,
       phone2Transport: igLive.phone2Transport,
+      phone1LastFrameAgeMs: Number.isFinite(igLive.phone1LastFrameAgeMs)
+        ? igLive.phone1LastFrameAgeMs
+        : undefined,
+      phone2LastFrameAgeMs: Number.isFinite(igLive.phone2LastFrameAgeMs)
+        ? igLive.phone2LastFrameAgeMs
+        : undefined,
+      failoverNotice: igLive.failoverNotice,
       audioSilenceWarning: igLive.audioSilenceWarning,
       hasAudioSignal: igLive.hasAudioSignal,
       localAudioLevel: 0,
@@ -2461,6 +2470,9 @@ function OperatorStudio() {
     igLive.phone2HasAudio,
     igLive.phone1Transport,
     igLive.phone2Transport,
+    igLive.phone1LastFrameAgeMs,
+    igLive.phone2LastFrameAgeMs,
+    igLive.failoverNotice,
     igLive.audioSilenceWarning,
     igLive.hasAudioSignal,
   ]);
@@ -3121,14 +3133,7 @@ function OperatorStudio() {
         if (features.director.dmxControls || features.tabs.dmx) {
           const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
           setDmxConfig((prev) => {
-            const targetZones = prev.zones.filter((z) => {
-              if (!z.enabled) return false;
-              if (cmd.scope === 'all') return true;
-              if (cmd.scope.startsWith('group:')) {
-                return (z.group || 'Geral') === cmd.scope.slice(6);
-              }
-              return z.id === cmd.scope;
-            });
+            const targetZones = resolveDmxScopeZones(prev.zones, cmd.scope, true);
             if (targetZones.length === 0) return prev;
             const nextLive: Record<string, DmxRgbwValues> = { ...prev.liveValues };
             for (const z of targetZones) {
@@ -3307,13 +3312,17 @@ function OperatorStudio() {
         );
         break;
       case 'DMX_UPDATE_CONFIG':
-        setDmxConfig((prev) => ({
-          ...prev,
-          ...cmd.patch,
-        }));
+        if (cmd.patch && typeof cmd.patch === 'object') {
+          setDmxConfig((prev) => ({
+            ...prev,
+            ...cmd.patch,
+          }));
+        }
         break;
       case 'UPDATE_FULL_SETTINGS':
-        handleUpdateSettings(cmd.patch);
+        if (cmd.patch && typeof cmd.patch === 'object') {
+          handleUpdateSettings(cmd.patch);
+        }
         break;
       case 'TOGGLE_BASIC_MODE': {
         const nextMode: OperatorMode =
@@ -3328,19 +3337,25 @@ function OperatorStudio() {
         break;
       }
       case 'UPSERT_SONG':
-        handleSaveSong(cmd.song);
+        if (cmd.song && typeof cmd.song.id === 'string' && cmd.song.id.trim()) {
+          handleSaveSong(cmd.song);
+        }
         break;
       case 'DELETE_SONG':
-        handleDeleteSong(cmd.songId);
+        if (typeof cmd.songId === 'string' && cmd.songId) {
+          handleDeleteSong(cmd.songId);
+        }
         break;
       case 'UPSERT_SERVICE':
-        setServices((prev) => {
-          const exists = prev.some((s) => s.id === cmd.service.id);
-          const updated = exists
-            ? prev.map((s) => (s.id === cmd.service.id ? cmd.service : s))
-            : [cmd.service, ...prev];
-          return updated;
-        });
+        if (cmd.service && typeof cmd.service.id === 'string' && cmd.service.id.trim()) {
+          setServices((prev) => {
+            const exists = prev.some((s) => s.id === cmd.service.id);
+            const updated = exists
+              ? prev.map((s) => (s.id === cmd.service.id ? cmd.service : s))
+              : [cmd.service, ...prev];
+            return updated;
+          });
+        }
         break;
       case 'DELETE_SERVICE':
         handleDeleteService(cmd.serviceId);
@@ -7126,6 +7141,17 @@ function OperatorStudio() {
               liveState={liveState}
               feedStatus={cameraFeedStatus}
               phoneHasAudio={igLive.phoneHasAudio}
+              phone1Ready={igLive.phone1Ready}
+              phone2Ready={igLive.phone2Ready}
+              phone1HasAudio={igLive.phone1HasAudio}
+              phone2HasAudio={igLive.phone2HasAudio}
+              phone1Transport={igLive.phone1Transport}
+              phone2Transport={igLive.phone2Transport}
+              phone1LastFrameAgeMs={igLive.phone1LastFrameAgeMs}
+              phone2LastFrameAgeMs={igLive.phone2LastFrameAgeMs}
+              failoverNotice={igLive.failoverNotice}
+              onClearFailoverNotice={igLive.clearFailoverNotice}
+              onReconnectSlot={igLive.reconnectSlot}
               localCameraActive={localCameraActive}
               localCameraStarting={localCameraStarting}
               localCameraError={localCameraError}
@@ -7925,8 +7951,15 @@ function OperatorStudio() {
                     phoneHasAudio={igLive.phoneHasAudio}
                     phone1Ready={igLive.phone1Ready}
                     phone2Ready={igLive.phone2Ready}
+                    phone1HasAudio={igLive.phone1HasAudio}
+                    phone2HasAudio={igLive.phone2HasAudio}
                     phone1Transport={igLive.phone1Transport}
                     phone2Transport={igLive.phone2Transport}
+                    phone1LastFrameAgeMs={igLive.phone1LastFrameAgeMs}
+                    phone2LastFrameAgeMs={igLive.phone2LastFrameAgeMs}
+                    failoverNotice={igLive.failoverNotice}
+                    onClearFailoverNotice={igLive.clearFailoverNotice}
+                    onReconnectSlot={igLive.reconnectSlot}
                     localCameraActive={localCameraActive}
                     localCameraStarting={localCameraStarting}
                     localCameraError={localCameraError}

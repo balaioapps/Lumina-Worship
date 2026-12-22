@@ -376,7 +376,7 @@ export async function ensureBibleLoaded(id: EmetTranslationId): Promise<void> {
   const spec = EMET_TRANSLATIONS.find((t) => t.id === id);
   if (!spec) throw new Error(`Tradução desconhecida: ${id}`);
   const p = (async () => {
-    const tsv = await fetchAndDecompressText(spec.path, `bible_${id}`);
+    const tsv = await fetchAndDecompressText(spec.path, `bible_v2_${id}`);
     const parsed = parseChapterMap(tsv);
     bibleCache.set(id, parsed.chapterMap);
     bibleFlatCache.set(id, parsed.flat);
@@ -477,7 +477,7 @@ export async function loadInterlinearChapter(
     if (!inflight) {
       inflight = fetchAndDecompressText(
         `/emet-data/interlinear_books/book_${bookId}.tsv.gz`,
-        `interlinear_book_${bookId}`
+        `interlinear_book_v2_${bookId}`
       )
         .then((tsv) => {
           const map = new Map<string, EmetInterlinearWord[]>();
@@ -540,7 +540,7 @@ export async function ensureStrongLexiconLoaded(): Promise<EmetStrongEntry[]> {
   if (!strongInflight) {
     strongInflight = fetchAndDecompressText(
       '/emet-data/strong_lexicon_ptbr.tsv.gz',
-      'strong_lexicon_v1'
+      'strong_lexicon_v2'
     ).then((tsv) => {
       const map = new Map<string, EmetStrongEntry>();
       const list: EmetStrongEntry[] = [];
@@ -622,7 +622,7 @@ export async function loadVerseNotesAndCommentaries(
     if (!notesInflight) {
       notesInflight = Promise.all([
         fetchAndDecompressText('/emet-data/aquifer_study_notes_ptbr.tsv.gz', 'aquifer_notes_v1'),
-        fetchAndDecompressText('/emet-data/commentaries_ptbr.tsv.gz', 'commentaries_v1'),
+        fetchAndDecompressText('/emet-data/commentaries_ptbr.tsv.gz', 'commentaries_v2'),
       ]).then(([aquiferTsv, commTsv]) => {
         const map = new Map<string, EmetCommentaryEntry[]>();
         const ingest = (tsv: string) => {
@@ -674,7 +674,7 @@ export async function loadVerseCrossRefs(
     if (!crossRefsInflight) {
       crossRefsInflight = fetchAndDecompressText(
         '/emet-data/tsk_crossrefs_ptbr.tsv.gz',
-        'tsk_crossrefs_v1'
+        'tsk_crossrefs_v2'
       ).then((tsv) => {
         const map = new Map<string, EmetCrossRef[]>();
         const lines = tsv.split(/\r?\n/);
@@ -753,7 +753,7 @@ export async function loadSpurgeonDevotionals(): Promise<EmetSpurgeonDevotional[
   if (!spurgeonInflight) {
     spurgeonInflight = fetchAndDecompressText(
       '/emet-data/spurgeon_morning_evening_ptbr.json.gz',
-      'spurgeon_ptbr_v1'
+      'spurgeon_ptbr_v2'
     ).then((jsonText) => {
       const parsed = JSON.parse(jsonText) as EmetSpurgeonDevotional[];
       spurgeonCache = Array.isArray(parsed) ? parsed : [];

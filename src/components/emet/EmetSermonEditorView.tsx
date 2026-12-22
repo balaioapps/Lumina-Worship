@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
+  CalendarDays,
   Check,
   Copy,
   Download,
@@ -23,6 +24,11 @@ import {
   normalizeSearchText,
   type EmetTranslationId,
 } from '../../lib/emetDataLoader';
+import {
+  CAMPAIGN_PRESETS,
+  isCampaignSermon,
+  type CampaignPreset,
+} from '../../lib/emetCampaignPresets';
 import { printSermonSheet } from '../../lib/emetPrint';
 import type { EmetOutline } from '../../types/worship';
 import {
@@ -47,6 +53,8 @@ interface EmetSermonEditorViewProps {
   defaultTranslation: EmetTranslationId;
   onSelectSermon: (id: string) => void;
   onCreateSermon: (templateId: SermonTemplateId) => void;
+  onCreateCampaign?: (preset: CampaignPreset) => void;
+  onDuplicateSermon?: (sermon: EmetPcSermon) => void;
   onUpdateSermon: (sermon: EmetPcSermon) => void;
   onDeleteSermon: (id: string) => void;
   onOpenPulpit: (sermon: EmetPcSermon) => void;
@@ -65,6 +73,8 @@ export function EmetSermonEditorView({
   activeSermonId,
   onSelectSermon,
   onCreateSermon,
+  onCreateCampaign,
+  onDuplicateSermon,
   onUpdateSermon,
   onDeleteSermon,
   onOpenPulpit,
@@ -254,6 +264,35 @@ export function EmetSermonEditorView({
                   </div>
                 </button>
               ))}
+              {onCreateCampaign && (
+                <>
+                  <div className="my-1.5 border-t border-stone-200 pt-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:border-stone-700 dark:text-amber-400">
+                    Campanhas / Escala (v8)
+                  </div>
+                  {CAMPAIGN_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        onCreateCampaign(preset);
+                        setShowTemplates(false);
+                      }}
+                      className="flex w-full items-start gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-amber-50 dark:hover:bg-amber-400/10"
+                    >
+                      <CalendarDays className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          {preset.title}
+                        </div>
+                        <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                          {preset.defaultDays} dias ·{' '}
+                          {preset.recurrence === 'weekly' ? 'semanal' : 'diário'}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </>
+              )}
             </div>
           )}
 
@@ -428,6 +467,16 @@ export function EmetSermonEditorView({
             </div>
 
             <div className="flex items-center gap-1.5">
+              {onDuplicateSermon && (
+                <button
+                  type="button"
+                  onClick={() => onDuplicateSermon(activeSermon)}
+                  title="Duplicar esboço"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-300 dark:hover:bg-stone-800"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -741,6 +790,19 @@ export function EmetSermonEditorView({
                       <option value="preached">Já pregado</option>
                     </select>
                   </div>
+                  <div className="flex items-end sm:col-span-2 lg:col-span-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-stone-700 dark:text-stone-300">
+                      <input
+                        type="checkbox"
+                        checked={isCampaignSermon(activeSermon)}
+                        onChange={(e) => patchSermon({ isCampaignRosterMode: e.target.checked })}
+                        className="h-3.5 w-3.5 accent-amber-700 dark:accent-amber-500"
+                      />
+                      <span className="font-medium">
+                        Modo Campanha / Escala (exibir dia, data e ministrante em cada bloco)
+                      </span>
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -815,6 +877,43 @@ export function EmetSermonEditorView({
                           </button>
                         </div>
                       </div>
+
+                      {(isCampaignSermon(activeSermon) ||
+                        blk.dayLabel ||
+                        blk.scheduledDateLabel ||
+                        blk.ministerName) &&
+                        blk.kind !== 'cover' && (
+                          <div className="mb-2.5 grid grid-cols-1 gap-2 rounded-lg border border-amber-600/20 bg-amber-500/[0.04] p-2 sm:grid-cols-3 dark:border-amber-400/20 dark:bg-amber-400/[0.04]">
+                            <input
+                              type="text"
+                              value={blk.dayLabel ?? ''}
+                              onChange={(e) =>
+                                patchBlock(blk.id, {
+                                  dayLabel: e.target.value,
+                                  label: e.target.value || blk.label,
+                                })
+                              }
+                              placeholder="Dia / Etapa (ex.: 1ª Sexta-feira)"
+                              className="h-7 rounded-md border border-stone-200 bg-white px-2 text-[11px] text-stone-900 placeholder:text-stone-400 focus:border-amber-600 focus:outline-none dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-100"
+                            />
+                            <input
+                              type="text"
+                              value={blk.scheduledDateLabel ?? ''}
+                              onChange={(e) =>
+                                patchBlock(blk.id, { scheduledDateLabel: e.target.value })
+                              }
+                              placeholder="Data (ex.: 14/02)"
+                              className="h-7 rounded-md border border-stone-200 bg-white px-2 text-[11px] text-stone-900 placeholder:text-stone-400 focus:border-amber-600 focus:outline-none dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-100"
+                            />
+                            <input
+                              type="text"
+                              value={blk.ministerName ?? ''}
+                              onChange={(e) => patchBlock(blk.id, { ministerName: e.target.value })}
+                              placeholder="Ministrante"
+                              className="h-7 rounded-md border border-stone-200 bg-white px-2 text-[11px] text-stone-900 placeholder:text-stone-400 focus:border-amber-600 focus:outline-none dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-100"
+                            />
+                          </div>
+                        )}
 
                       <input
                         type="text"

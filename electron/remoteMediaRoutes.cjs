@@ -168,6 +168,11 @@ function registerRemoteMediaRoutes(app, deps) {
         removeUpload(id);
       }
     }
+    for (const [id, ts] of assetRequestCooldown.entries()) {
+      if (now - ts > 30 * 1000) {
+        assetRequestCooldown.delete(id);
+      }
+    }
   }, 60 * 1000);
   if (typeof cleanupTimer.unref === 'function') cleanupTimer.unref();
 
@@ -519,6 +524,10 @@ function registerRemoteMediaRoutes(app, deps) {
       const now = Date.now();
       const lastAsked = assetRequestCooldown.get(id) || 0;
       if (now - lastAsked > 1500) {
+        if (assetRequestCooldown.size >= 500 && !assetRequestCooldown.has(id)) {
+          const oldest = assetRequestCooldown.keys().next().value;
+          if (oldest !== undefined) assetRequestCooldown.delete(oldest);
+        }
         assetRequestCooldown.set(id, now);
         for (const op of operatorStreams) {
           sendSse(op, 'asset_requested', { id });

@@ -531,6 +531,7 @@ export interface InstagramLiveConfig {
   mirror: boolean;
   fit: MediaFitMode;
   sceneMode?: 'camera' | 'camera-art' | 'standby';
+  autoFailover?: boolean;
   rtmpUrl: string;
   streamKey: string;
   overlays: InstagramLiveOverlays;
@@ -560,6 +561,7 @@ export interface RemoteInstagramLiveSummary {
     audioDelayMs: number;
     mirror: boolean;
     fit: MediaFitMode;
+    autoFailover?: boolean;
     rtmpUrl: string;
     hasStreamKey: boolean;
     streamKeyLast4: string;
@@ -576,6 +578,9 @@ export interface RemoteInstagramLiveSummary {
   phone2HasAudio?: boolean;
   phone1Transport?: 'webrtc' | 'mjpeg' | 'none';
   phone2Transport?: 'webrtc' | 'mjpeg' | 'none';
+  phone1LastFrameAgeMs?: number;
+  phone2LastFrameAgeMs?: number;
+  failoverNotice?: string | null;
   audioSilenceWarning?: boolean;
   hasAudioSignal?: boolean;
   localAudioLevel: number;

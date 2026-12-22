@@ -25,9 +25,14 @@ import {
   type EmetTranslationId,
 } from '../../lib/emetDataLoader';
 import {
+  buildCampaignBlocksFromPreset,
+  type CampaignPreset,
+} from '../../lib/emetCampaignPresets';
+import {
   convertSermonToLuminaOutline,
   createEmetId,
   createSermonFromTemplate,
+  duplicateEmetSermon,
   EMET_PC_STUDIO_SYNC_EVENT,
   importLuminaOutlineToSermon,
   loadEmetStudioState,
@@ -325,6 +330,52 @@ export function EmetPcApp({
       setSection('sermons');
     },
     [readerPrefs.translation]
+  );
+
+  const handleCreateCampaign = useCallback(
+    (preset: CampaignPreset) => {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const now = Date.now();
+      const blocks = buildCampaignBlocksFromPreset(preset, todayIso, createEmetId);
+      const next: EmetPcSermon = {
+        id: createEmetId('sermon'),
+        title: preset.suggestedTitle,
+        preacher: '',
+        baseScripture: preset.suggestedBaseScripture,
+        theme: preset.shortLabel,
+        tags: ['campanha'],
+        translation: readerPrefs.translation,
+        status: 'draft',
+        seriesId: null,
+        dateIso: todayIso,
+        durationMin: 40,
+        blocks,
+        isCampaignRosterMode: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setStudio((prev) => ({
+        ...prev,
+        sermons: [next, ...prev.sermons],
+        activeSermonId: next.id,
+      }));
+      setSection('sermons');
+      showToast(`Campanha "${preset.shortLabel}" criada com ${preset.defaultDays} dias`);
+    },
+    [readerPrefs.translation, showToast]
+  );
+
+  const handleDuplicateSermon = useCallback(
+    (source: EmetPcSermon) => {
+      const copy = duplicateEmetSermon(source);
+      setStudio((prev) => ({
+        ...prev,
+        sermons: [copy, ...prev.sermons],
+        activeSermonId: copy.id,
+      }));
+      showToast(`Esboço duplicado: "${copy.title}"`);
+    },
+    [showToast]
   );
 
   const handleUpdateSermon = useCallback((updated: EmetPcSermon) => {
@@ -692,6 +743,8 @@ export function EmetPcApp({
               defaultTranslation={readerPrefs.translation}
               onSelectSermon={(id) => setStudio((prev) => ({ ...prev, activeSermonId: id }))}
               onCreateSermon={(tpl) => handleCreateSermon(tpl, null)}
+              onCreateCampaign={handleCreateCampaign}
+              onDuplicateSermon={handleDuplicateSermon}
               onUpdateSermon={handleUpdateSermon}
               onDeleteSermon={handleDeleteSermon}
               onOpenPulpit={(sermon) => setPulpitSermonId(sermon.id)}

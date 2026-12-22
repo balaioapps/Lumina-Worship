@@ -56,6 +56,7 @@ import {
 } from 'lucide-react';
 import { useMobileCameraOptics } from '../../hooks/useMobileCameraOptics';
 import { useUiPreferences } from '../../hooks/useUiPreferences';
+import { useWakeLock } from '../../hooks/useWakeLock';
 import { formatLiveDuration } from '../../lib/instagramLiveCompositor';
 import { startCameraBroadcaster, startCameraViewer } from '../../lib/liveCameraRtc';
 import type {
@@ -270,6 +271,7 @@ export function MobileRemoteScreen() {
   const [selectedCameraId, setSelectedCameraId] = useState<string>('');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
+  const [pageHiddenWarning, setPageHiddenWarning] = useState(false);
   const [cameraIncludeAudio, setCameraIncludeAudio] = useState(true);
   const [cameraAudioMode, setCameraAudioMode] = useState<'music' | 'voice'>(() => {
     try {
@@ -345,6 +347,22 @@ export function MobileRemoteScreen() {
     window.location.hostname !== '127.0.0.1';
 
   const isCameraTabOpen = activeTab === 'camera';
+
+  useWakeLock(cameraActive || isCameraTabOpen);
+
+  useEffect(() => {
+    if (!cameraActive) {
+      setPageHiddenWarning(false);
+      return;
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        setPageHiddenWarning(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [cameraActive]);
 
   useEffect(() => {
     if (!isInsecureLanContext || !isCameraTabOpen || !pin) return;
@@ -1693,6 +1711,22 @@ export function MobileRemoteScreen() {
       {cameraNotice && (
         <div className="mb-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
           {cameraNotice}
+        </div>
+      )}
+
+      {pageHiddenWarning && cameraActive && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+          <span>
+            Mantenha esta tela aberta para o celular não interromper a câmera ou o áudio na Live.
+          </span>
+          <button
+            type="button"
+            onClick={() => setPageHiddenWarning(false)}
+            aria-label="Fechar aviso"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg hover:bg-amber-500/20"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 

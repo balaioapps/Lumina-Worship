@@ -21,6 +21,38 @@ export function printSermonSheet(
   metaParts.push(`Tradução ${escapeHtml(sermon.translation)}`);
   metaParts.push(`${sermon.durationMin || 35} min`);
 
+  const hasCampaignRoster =
+    Boolean(sermon.isCampaignRosterMode) ||
+    sermon.blocks.some(
+      (b) =>
+        Boolean(b.dayLabel?.trim()) ||
+        Boolean(b.ministerName?.trim()) ||
+        Boolean(b.scheduledDateLabel?.trim())
+    );
+  const nonCoverBlocks = sermon.blocks.filter((b) => b.kind !== 'cover');
+  const rosterHtml =
+    hasCampaignRoster && nonCoverBlocks.length > 0
+      ? `<section class="roster-box">
+          <div class="block-kicker">Escala da Campanha</div>
+          <ul>
+            ${nonCoverBlocks
+              .map((b, i) => {
+                const day = escapeHtml(b.dayLabel?.trim() || b.label?.trim() || `Dia ${i + 1}`);
+                const datePart = b.scheduledDateLabel?.trim()
+                  ? ` (${escapeHtml(b.scheduledDateLabel.trim())})`
+                  : '';
+                const minister = escapeHtml(b.ministerName?.trim() || 'A definir');
+                const topic =
+                  b.headline?.trim() && b.headline.trim().toLowerCase() !== (b.dayLabel?.trim() || '').toLowerCase()
+                    ? ` — ${escapeHtml(b.headline.trim())}`
+                    : '';
+                return `<li><strong>${day}${datePart}:</strong> ${minister}${topic}</li>`;
+              })
+              .join('')}
+          </ul>
+        </section>`
+      : '';
+
   const blocksHtml = sermon.blocks
     .map((blk) => {
       const kindMeta = BLOCK_KIND_META[blk.kind];
@@ -36,18 +68,27 @@ export function printSermonSheet(
             '<br/>'
           )}</div>`
         : '';
+      const rosterMetaParts: string[] = [];
+      if (blk.scheduledDateLabel?.trim()) rosterMetaParts.push(escapeHtml(blk.scheduledDateLabel.trim()));
+      if (blk.ministerName?.trim()) rosterMetaParts.push(`Ministrante: ${escapeHtml(blk.ministerName.trim())}`);
+      const rosterMetaHtml =
+        rosterMetaParts.length > 0
+          ? `<div class="roster-meta">${rosterMetaParts.join(' · ')}</div>`
+          : '';
       const notesHtml =
         options.includeStageNotes && blk.stageNotes?.trim()
           ? `<div class="stage-note"><strong>Nota de púlpito:</strong> ${escapeHtml(
               blk.stageNotes.trim()
             ).replace(/\n/g, '<br/>')}</div>`
           : '';
+      const kickerLabel = blk.dayLabel?.trim() || blk.label || kindMeta.label;
       return `
         <section class="block">
-          <div class="block-kicker">${escapeHtml(blk.label || kindMeta.label)} · ${escapeHtml(
+          <div class="block-kicker">${escapeHtml(kickerLabel)} · ${escapeHtml(
             kindMeta.label
           )}</div>
           <h2 class="block-title">${escapeHtml(blk.headline || kindMeta.label)}</h2>
+          ${rosterMetaHtml}
           ${bodyHtml}
           ${notesHtml}
         </section>
@@ -142,6 +183,23 @@ export function printSermonSheet(
       font-size: 9pt;
       color: #78350f;
     }
+    .roster-box {
+      margin-bottom: 18pt;
+      padding: 10pt 12pt;
+      background: #f5f5f4;
+      border: 1px solid #d6d3d1;
+      border-radius: 6pt;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 9.5pt;
+    }
+    .roster-box ul { margin: 6pt 0 0 0; padding-left: 16pt; }
+    .roster-box li { margin-bottom: 3pt; color: #292524; }
+    .roster-meta {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 9pt;
+      color: #57534e;
+      margin-bottom: 6pt;
+    }
     footer {
       margin-top: 24pt;
       padding-top: 8pt;
@@ -159,6 +217,7 @@ export function printSermonSheet(
     <h1>${title}</h1>
     <div class="meta">${metaParts.join(' · ')}</div>
   </header>
+  ${rosterHtml}
   ${blocksHtml}
   <footer>Preparado no Emet PC · Lumina Worship</footer>
 </body>

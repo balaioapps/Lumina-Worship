@@ -20,6 +20,10 @@ export interface EmetPcBlock {
   body: string;
   stageNotes?: string;
   bibleRefLabel?: string;
+  /** Emet v8 campaign / multi-day outline fields */
+  dayLabel?: string;
+  ministerName?: string;
+  scheduledDateLabel?: string;
 }
 
 export type EmetPcSermonStatus = 'draft' | 'ready' | 'preached';
@@ -37,6 +41,8 @@ export interface EmetPcSermon {
   dateIso?: string;
   durationMin: number;
   blocks: EmetPcBlock[];
+  /** Emet v8: enables multi-day campaign & preacher roster controls */
+  isCampaignRosterMode?: boolean;
   createdAt: number;
   updatedAt: number;
   sentToLuminaAt?: number | null;
@@ -577,6 +583,24 @@ export function formatIsoDatePtBr(dateIso?: string): string {
   return `${m[3]}/${m[2]}/${m[1]}`;
 }
 
+export function duplicateEmetSermon(source: EmetPcSermon): EmetPcSermon {
+  const now = Date.now();
+  return {
+    ...source,
+    id: createEmetId('sermon'),
+    title: `${source.title || 'Sem título'} (Cópia)`,
+    status: 'draft',
+    tags: [...source.tags],
+    blocks: source.blocks.map((blk) => ({
+      ...blk,
+      id: createEmetId('blk'),
+    })),
+    createdAt: now,
+    updatedAt: now,
+    sentToLuminaAt: null,
+  };
+}
+
 export function convertSermonToLuminaOutline(sermon: EmetPcSermon): EmetOutline {
   const luminaTranslation = mapEmetToLuminaTranslation(sermon.translation);
   const allRefsTextParts: string[] = [];
@@ -596,13 +620,22 @@ export function convertSermonToLuminaOutline(sermon: EmetPcSermon): EmetOutline 
     allRefsTextParts.push(refSource);
     const blockRefs = extractBibleReferencesFromText(refSource, false);
 
+    // Parity with Emet v57 LuminaOutlineMapper: use dayLabel as block label and prepend roster metadata to stageNotes
+    const dayLabel = blk.dayLabel?.trim() || '';
+    const rosterParts: string[] = [];
+    if (blk.scheduledDateLabel?.trim()) rosterParts.push(blk.scheduledDateLabel.trim());
+    if (blk.ministerName?.trim()) rosterParts.push(`Ministrante: ${blk.ministerName.trim()}`);
+    const combinedStageNotes = [rosterParts.join(' · '), blk.stageNotes?.trim() || '']
+      .filter(Boolean)
+      .join('\n');
+
     return {
       id: blk.id || `blk-${idx}`,
       kind: luminaKind,
-      label: blk.label || (luminaKind === 'cover' ? 'Capa' : `${idx + 1}`),
+      label: dayLabel || blk.label || (luminaKind === 'cover' ? 'Capa' : `${idx + 1}`),
       headline: blk.headline || sermon.title,
       body: blk.body,
-      stageNotes: blk.stageNotes?.trim() || undefined,
+      stageNotes: combinedStageNotes || undefined,
       bibleRef: blockRefs[0],
     };
   });
@@ -652,6 +685,30 @@ export function exportSermonToMarkdown(sermon: EmetPcSermon): string {
   lines.push(meta.join(' · '));
   lines.push('');
 
+  const hasCampaignRoster =
+    Boolean(sermon.isCampaignRosterMode) ||
+    sermon.blocks.some(
+      (b) =>
+        Boolean(b.dayLabel?.trim()) ||
+        Boolean(b.ministerName?.trim()) ||
+        Boolean(b.scheduledDateLabel?.trim())
+    );
+  const nonCoverBlocks = sermon.blocks.filter((b) => b.kind !== 'cover');
+  if (hasCampaignRoster && nonCoverBlocks.length > 0) {
+    lines.push('*Escala da Campanha*');
+    nonCoverBlocks.forEach((b, idx) => {
+      const dayTag = b.dayLabel?.trim() || b.label?.trim() || `Dia ${idx + 1}`;
+      const datePart = b.scheduledDateLabel?.trim() ? ` (${b.scheduledDateLabel.trim()})` : '';
+      const ministerPart = b.ministerName?.trim() || 'A definir';
+      const titlePart =
+        b.headline?.trim() && b.headline.trim().toLowerCase() !== dayTag.toLowerCase()
+          ? ` — ${b.headline.trim()}`
+          : '';
+      lines.push(`• *${dayTag}${datePart}:* ${ministerPart}${titlePart}`);
+    });
+    lines.push('');
+  }
+
   for (const blk of sermon.blocks) {
     const kindMeta = BLOCK_KIND_META[blk.kind];
     if (blk.kind === 'cover') {
@@ -661,7 +718,18 @@ export function exportSermonToMarkdown(sermon: EmetPcSermon): string {
       }
       continue;
     }
-    lines.push(`## ${blk.label ? `${blk.label} — ` : ''}${blk.headline || kindMeta.label}`);
+    const dayTag = blk.dayLabel?.trim();
+    const headingLabel = dayTag || blk.label;
+    lines.push(`## ${headingLabel ? `${headingLabel} — ` : ''}${blk.headline || kindMeta.label}`);
+    const rosterMeta = [
+      blk.scheduledDateLabel?.trim() || '',
+      blk.ministerName?.trim() ? `Ministrante: ${blk.ministerName.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    if (rosterMeta) {
+      lines.push(`_${rosterMeta}_`);
+    }
     if (blk.body) {
       lines.push('');
       lines.push(blk.kind === 'quote' || blk.kind === 'scripture' ? `> ${blk.body}` : blk.body);

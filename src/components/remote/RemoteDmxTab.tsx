@@ -9,6 +9,11 @@ import {
   Trash2,
   Waves,
 } from 'lucide-react';
+import {
+  buildDmxQuickScopes,
+  getDmxScopeDisplayName,
+  resolveDmxScopeZones,
+} from '../../lib/dmxScopes';
 import { resolveZoneCalibration } from '../../lib/dmxUsbDriver';
 import { computeUStagePositions, formatLedVisual } from '../operator/DmxMiniStageMonitor';
 import { DmxColorWheel } from '../shared/DmxColorWheel';
@@ -110,19 +115,19 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
     return Array.from(map.entries()).map(([name, grpZones]) => ({ name, zones: grpZones }));
   }, [zones]);
 
+  const quickScopes = useMemo(() => buildDmxQuickScopes(zones), [zones]);
+
+  const selectedZoneIdSet = useMemo(() => {
+    if (selectedScope === 'all') return new Set<string>();
+    return new Set(resolveDmxScopeZones(zones, selectedScope, false).map((z) => z.id));
+  }, [zones, selectedScope]);
+
   const positions = useMemo(() => computeUStagePositions(zones), [zones]);
 
   const displayedColor = useMemo(() => {
     if (optimisticColor) return optimisticColor;
-    let targetZone = zones[0];
-    if (selectedScope.startsWith('group:')) {
-      const grpLower = selectedScope.slice(6).toLowerCase();
-      targetZone =
-        zones.find((z) => z.enabled && (z.group?.trim() || 'Geral').toLowerCase() === grpLower) ??
-        zones[0];
-    } else if (selectedScope !== 'all') {
-      targetZone = zones.find((z) => z.id === selectedScope) ?? zones[0];
-    }
+    const matched = resolveDmxScopeZones(zones, selectedScope, true);
+    const targetZone = matched[0] ?? zones[0];
     const vals = targetZone ? dmx?.liveValues[targetZone.id] : undefined;
     return {
       r: vals?.r ?? 255,
@@ -149,7 +154,9 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
   const masterPct = Math.round((effectiveMaster / 255) * 100);
   const activeScene = dmx.scenes.find((s) => s.id === dmx.activeSceneId);
   const activeChase = dmx.chases.find((c) => c.id === dmx.activeChaseId);
-  const selectedGroupName = selectedScope.startsWith('group:') ? selectedScope.slice(6) : null;
+  const selectedGroupLabel = selectedScope.startsWith('group:')
+    ? getDmxScopeDisplayName(selectedScope)
+    : null;
   const selectedZone =
     selectedScope !== 'all' && !selectedScope.startsWith('group:')
       ? zones.find((z) => z.id === selectedScope) ?? null
@@ -295,10 +302,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                 const cal = resolveZoneCalibration(zone, dmx.rgbCalibration, dmx.groupCalibrations);
                 const visual = formatLedVisual(live, dmx.blackout || !zone.enabled, cal);
                 const isDirect = selectedScope === zone.id;
-                const isGrp =
-                  Boolean(selectedGroupName) &&
-                  (zone.group?.trim() || 'Geral').toLowerCase() === selectedGroupName?.toLowerCase();
-                const isSelected = isDirect || isGrp;
+                const isSelected = isDirect || selectedZoneIdSet.has(zone.id);
 
                 return (
                   <button
@@ -334,40 +338,28 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
               <div className="pointer-events-none absolute bottom-2 left-3 max-w-[140px] truncate text-[10px] font-medium text-blue-300">
                 {selectedZone
                   ? selectedZone.name
-                  : selectedGroupName
-                    ? `Grupo: ${selectedGroupName}`
+                  : selectedGroupLabel
+                    ? `Grupo: ${selectedGroupLabel}`
                     : 'Todo o palco'}
               </div>
             </div>
 
-            {/* Group Quick Select */}
+            {/* Group Quick Select (Altar, U Completo, Laterais, Fundo) */}
             <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedScope('all')}
-                className={`min-h-[40px] rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  selectedScope === 'all'
-                    ? 'border-blue-500 bg-blue-600 text-white'
-                    : 'border-studio-border bg-studio-surface text-studio-body'
-                }`}
-              >
-                Todos
-              </button>
-              {stageGroups.map(({ name }) => {
-                const key = `group:${name}`;
-                const active = selectedScope === key;
+              {quickScopes.map((item) => {
+                const active = selectedScope === item.key;
                 return (
                   <button
-                    key={key}
+                    key={item.key}
                     type="button"
-                    onClick={() => setSelectedScope(key)}
-                    className={`min-h-[40px] rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    onClick={() => setSelectedScope(item.key)}
+                    className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
                       active
                         ? 'border-blue-500 bg-blue-600 text-white'
                         : 'border-studio-border bg-studio-surface text-studio-body'
                     }`}
                   >
-                    {name}
+                    {item.label} ({item.count})
                   </button>
                 );
               })}
@@ -578,34 +570,20 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
               <div className="space-y-2">
                 <div className="text-xs font-semibold text-studio-text">Aplicar cor em</div>
                 <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedScope('all')}
-                    className={`min-h-[40px] rounded-xl border px-3 text-xs font-semibold ${
-                      selectedScope === 'all'
-                        ? 'border-blue-500 bg-blue-600 text-white'
-                        : 'border-studio-border bg-studio-bg text-studio-body'
-                    }`}
-                  >
-                    Todos
-                  </button>
-                  {stageGroups.map(({ name }) => {
-                    const key = `group:${name}`;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setSelectedScope(key)}
-                        className={`min-h-[40px] rounded-xl border px-3 text-xs font-semibold ${
-                          selectedScope === key
-                            ? 'border-blue-500 bg-blue-600 text-white'
-                            : 'border-studio-border bg-studio-bg text-studio-body'
-                        }`}
-                      >
-                        {name}
-                      </button>
-                    );
-                  })}
+                  {quickScopes.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setSelectedScope(item.key)}
+                      className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold whitespace-nowrap tabular-nums ${
+                        selectedScope === item.key
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-studio-border bg-studio-bg text-studio-body'
+                      }`}
+                    >
+                      {item.label} ({item.count})
+                    </button>
+                  ))}
                 </div>
               </div>
 

@@ -27,6 +27,12 @@ import {
   parseDmxMarkdownOrJson,
   printDmxPdfReport,
 } from '../../lib/dmxExporter';
+import {
+  buildDmxQuickScopes,
+  getDmxScopeDisplayName,
+  resolveDmxScopeZoneIds,
+  resolveDmxScopeZones,
+} from '../../lib/dmxScopes';
 import type { MidiEngineRuntimeState } from '../../lib/midiEngine';
 import {
   isWebSerialSupported,
@@ -182,27 +188,15 @@ export function DmxWorkspace({
     [config.customColorPads]
   );
 
-  const resolveScopeZoneIds = (zones: DmxZone[], scope: string): string[] => {
-    if (scope === 'all') {
-      return zones.filter((z) => z.enabled).map((z) => z.id);
-    }
-    if (scope.startsWith('group:')) {
-      const targetGroup = scope.slice(6).toLowerCase();
-      return zones
-        .filter((z) => z.enabled && (z.group?.trim() || 'Geral').toLowerCase() === targetGroup)
-        .map((z) => z.id);
-    }
-    return zones.some((z) => z.id === scope) ? [scope] : [];
-  };
+  const resolveScopeZoneIds = (zones: DmxZone[], scope: string): string[] =>
+    resolveDmxScopeZoneIds(zones, scope, true);
 
-  const effectiveTargetZones = useMemo(() => {
-    if (selectedScope === 'all') return config.zones;
-    if (selectedScope.startsWith('group:')) {
-      const targetGroup = selectedScope.slice(6).toLowerCase();
-      return config.zones.filter((z) => (z.group?.trim() || 'Geral').toLowerCase() === targetGroup);
-    }
-    return config.zones.filter((z) => z.id === selectedScope);
-  }, [config.zones, selectedScope]);
+  const quickScopes = useMemo(() => buildDmxQuickScopes(config.zones), [config.zones]);
+
+  const effectiveTargetZones = useMemo(
+    () => resolveDmxScopeZones(config.zones, selectedScope, false),
+    [config.zones, selectedScope]
+  );
 
   const displayedValues: DmxRgbwValues = useMemo(() => {
     const enabledInScope = effectiveTargetZones.filter((z) => z.enabled);
@@ -975,7 +969,7 @@ export function DmxWorkspace({
                       {selectedScope === 'all'
                         ? `todos os ${effectiveTargetZones.filter((z) => z.enabled).length} refletores ativos`
                         : selectedScope.startsWith('group:')
-                          ? `grupo ${selectedScope.slice(6)} (${effectiveTargetZones.length} PAR)`
+                          ? `grupo ${getDmxScopeDisplayName(selectedScope)} (${effectiveTargetZones.length} PAR)`
                           : effectiveTargetZones[0]?.name || 'refletor'}
                     </span>
                     . Clique em um LED no mapa à direita para isolar um refletor.
@@ -985,34 +979,20 @@ export function DmxWorkspace({
                 {/* Clean Group Tabs + Individual Fixture Selector */}
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedScope('all')}
-                      className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                        selectedScope === 'all'
-                          ? 'bg-blue-600 text-white'
-                          : 'text-studio-muted hover:text-studio-text'
-                      }`}
-                    >
-                      Todos
-                    </button>
-                    {stageGroups.map(({ name }) => {
-                      const key = `group:${name}`;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => setSelectedScope(key)}
-                          className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                            selectedScope === key
-                              ? 'bg-blue-600 text-white'
-                              : 'text-studio-muted hover:text-studio-text'
-                          }`}
-                        >
-                          {name}
-                        </button>
-                      );
-                    })}
+                    {quickScopes.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => setSelectedScope(item.key)}
+                        className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
+                          selectedScope === item.key
+                            ? 'bg-blue-600 text-white'
+                            : 'text-studio-muted hover:text-studio-text'
+                        }`}
+                      >
+                        {item.label} ({item.count})
+                      </button>
+                    ))}
                   </div>
 
                   <select

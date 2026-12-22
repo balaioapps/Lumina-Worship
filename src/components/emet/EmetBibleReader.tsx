@@ -1173,10 +1173,16 @@ export function EmetBibleReader({
 
                       {/* Inline Interlinear Word Cards */}
                       {prefs.mode === 'interlinear' && words.length > 0 && (
-                        <div
-                          dir={isHebrew ? 'rtl' : 'ltr'}
-                          className="mt-3 flex flex-wrap gap-1.5 border-t border-stone-200/80 pt-3 dark:border-stone-800/80"
-                        >
+                        <div className="mt-3 border-t border-stone-200/80 pt-3 dark:border-stone-800/80">
+                          {isHebrew && (
+                            <div className="mb-1.5 font-sans text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                              ← Leitura hebraica (dir. → esq.)
+                            </div>
+                          )}
+                          <div
+                            dir={isHebrew ? 'rtl' : 'ltr'}
+                            className="flex flex-wrap gap-1.5"
+                          >
                           {words.map((w) => {
                             const meta = getGrammarMeta(w.morphCode);
                             const isKey = isKeyLexicalMorph(w.morphCode);
@@ -1239,6 +1245,7 @@ export function EmetBibleReader({
                               </button>
                             );
                           })}
+                          </div>
                         </div>
                       )}
 
@@ -1562,11 +1569,11 @@ export function EmetBibleReader({
                 {loadingExegesis ? (
                   <div className="flex items-center gap-2 py-8 text-xs text-stone-500 dark:text-stone-400">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700 dark:text-amber-400" />
-                    <span>Carregando referências cruzadas...</span>
+                    <span>Carregando referências temáticas...</span>
                   </div>
                 ) : crossRefs.length === 0 ? (
                   <div className="rounded-xl border border-stone-200 bg-white/70 p-4 text-center text-xs text-stone-500 dark:border-stone-800 dark:bg-[#1B1D20] dark:text-stone-400">
-                    Nenhuma referência cruzada TSK registrada para {book.abbrev} {chapter}:
+                    Nenhuma referência temática registrada para {book.abbrev} {chapter}:
                     {selectedVerse}.
                   </div>
                 ) : (

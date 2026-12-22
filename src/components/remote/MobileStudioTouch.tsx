@@ -4,13 +4,17 @@ import {
   AlignLeft,
   AlignRight,
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
+  Bold,
   Check,
   Copy,
   Eye,
   EyeOff,
   FolderOpen,
   Image as ImageIcon,
+  Italic,
   Layers,
   Lock,
   Monitor,
@@ -19,6 +23,7 @@ import {
   Play,
   Plus,
   Radio,
+  Redo2,
   RotateCcw,
   Save,
   Search,
@@ -29,6 +34,7 @@ import {
   Square,
   Trash2,
   Type,
+  Undo2,
   Unlock,
   Upload,
   X,
@@ -51,6 +57,7 @@ import type {
   StudioArtRecord,
   StudioBackground,
   StudioCatalogState,
+  StudioEntranceAnim,
   StudioFontFamily,
   StudioFormat,
   StudioLayer,
@@ -413,9 +420,19 @@ export function MobileStudioTouch({
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [snapGuides, setSnapGuides] = useState<{ cx: boolean; cy: boolean }>({ cx: false, cy: false });
   const [savedFeedback, setSavedFeedback] = useState(false);
+  const [historyState, setHistoryState] = useState<{ canUndo: boolean; canRedo: boolean }>({
+    canUndo: false,
+    canRedo: false,
+  });
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pushTimerRef = useRef<number | null>(null);
+  const historyRef = useRef<{ artId: string | null; past: StudioArt[]; future: StudioArt[] }>({
+    artId: null,
+    past: [],
+    future: [],
+  });
+  const lastHistoryPushRef = useRef<number>(0);
   const dragRef = useRef<{
     mode: 'move' | 'resize';
     layerId: string;
@@ -450,6 +467,40 @@ export function MobileStudioTouch({
     [activeArt, selectedLayerId]
   );
 
+  const syncHistoryFlags = useCallback(() => {
+    const h = historyRef.current;
+    setHistoryState({ canUndo: h.past.length > 0, canRedo: h.future.length > 0 });
+  }, []);
+
+  // Reset Undo/Redo history when switching active art
+  useEffect(() => {
+    const id = activeRecord?.id ?? null;
+    if (historyRef.current.artId !== id) {
+      historyRef.current = { artId: id, past: [], future: [] };
+      lastHistoryPushRef.current = 0;
+      syncHistoryFlags();
+    }
+  }, [activeRecord?.id, syncHistoryFlags]);
+
+  const pushHistorySnapshot = useCallback(
+    (snapshotArt: StudioArt, force = false) => {
+      const h = historyRef.current;
+      const now = Date.now();
+      if (!force && now - lastHistoryPushRef.current < 450 && h.past.length > 0) {
+        return;
+      }
+      lastHistoryPushRef.current = now;
+      if (h.artId !== snapshotArt.id) {
+        h.artId = snapshotArt.id;
+        h.past = [];
+      }
+      h.past = [...h.past.slice(-24), snapshotArt];
+      h.future = [];
+      syncHistoryFlags();
+    },
+    [syncHistoryFlags]
+  );
+
   const commitArtRecord = useCallback(
     (nextRecord: StudioArtRecord, immediate = false) => {
       const synced: StudioArtRecord = {
@@ -481,22 +532,55 @@ export function MobileStudioTouch({
     [onOptimisticCatalog, onSendCommand]
   );
 
+  const handleUndo = useCallback(() => {
+    if (!activeRecord) return;
+    const h = historyRef.current;
+    if (h.past.length === 0) return;
+    const previous = h.past[h.past.length - 1];
+    h.past = h.past.slice(0, -1);
+    h.future = [activeRecord.draft, ...h.future.slice(0, 24)];
+    lastHistoryPushRef.current = 0;
+    syncHistoryFlags();
+    commitArtRecord({ ...activeRecord, draft: previous }, true);
+  }, [activeRecord, commitArtRecord, syncHistoryFlags]);
+
+  const handleRedo = useCallback(() => {
+    if (!activeRecord) return;
+    const h = historyRef.current;
+    if (h.future.length === 0) return;
+    const next = h.future[0];
+    h.future = h.future.slice(1);
+    h.past = [...h.past.slice(-24), activeRecord.draft];
+    lastHistoryPushRef.current = 0;
+    syncHistoryFlags();
+    commitArtRecord({ ...activeRecord, draft: next }, true);
+  }, [activeRecord, commitArtRecord, syncHistoryFlags]);
+
   const updateActiveArt = useCallback(
-    (updater: (art: StudioArt) => StudioArt, immediate = false) => {
+    (updater: (art: StudioArt) => StudioArt, immediate = false, skipHistory = false) => {
       if (!activeRecord) return;
+      if (!skipHistory) {
+        pushHistorySnapshot(activeRecord.draft, immediate);
+      }
       commitArtRecord({ ...activeRecord, draft: updater(activeRecord.draft) }, immediate);
     },
-    [activeRecord, commitArtRecord]
+    [activeRecord, commitArtRecord, pushHistorySnapshot]
   );
 
   const updateLayer = useCallback(
-    (layerId: string, updater: (layer: StudioLayer) => StudioLayer, immediate = false) => {
+    (
+      layerId: string,
+      updater: (layer: StudioLayer) => StudioLayer,
+      immediate = false,
+      skipHistory = false
+    ) => {
       updateActiveArt(
         (art) => ({
           ...art,
           layers: art.layers.map((l) => (l.id === layerId ? updater(l) : l)),
         }),
-        immediate
+        immediate,
+        skipHistory
       );
     },
     [updateActiveArt]
@@ -521,6 +605,9 @@ export function MobileStudioTouch({
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setSelectedLayerId(layer.id);
+    if (activeRecord) {
+      pushHistorySnapshot(activeRecord.draft, true);
+    }
     dragRef.current = {
       mode,
       layerId: layer.id,
@@ -551,19 +638,29 @@ export function MobileStudioTouch({
       if (cx) nextX = 50 - drag.origW / 2;
       if (cy) nextY = 50 - drag.origH / 2;
       setSnapGuides({ cx, cy });
-      updateLayer(drag.layerId, (l) => ({
-        ...l,
-        x: Math.round(nextX * 10) / 10,
-        y: Math.round(nextY * 10) / 10,
-      }));
+      updateLayer(
+        drag.layerId,
+        (l) => ({
+          ...l,
+          x: Math.round(nextX * 10) / 10,
+          y: Math.round(nextY * 10) / 10,
+        }),
+        false,
+        true
+      );
     } else {
       const nextW = Math.max(8, Math.min(120, drag.origW + dxPct));
       const nextH = Math.max(5, Math.min(120, drag.origH + dyPct));
-      updateLayer(drag.layerId, (l) => ({
-        ...l,
-        width: Math.round(nextW * 10) / 10,
-        height: Math.round(nextH * 10) / 10,
-      }));
+      updateLayer(
+        drag.layerId,
+        (l) => ({
+          ...l,
+          width: Math.round(nextW * 10) / 10,
+          height: Math.round(nextH * 10) / 10,
+        }),
+        false,
+        true
+      );
     }
   };
 
@@ -666,30 +763,38 @@ export function MobileStudioTouch({
     setUploading(true);
     setUploadError(null);
     try {
-      const form = new FormData();
-      form.append('file', file);
-      form.append('name', file.name.replace(/\.[^.]+$/, '') || 'Foto celular');
-      const res = await fetch(`/api/remote/media/upload?pin=${encodeURIComponent(pin)}`, {
+      const params = new URLSearchParams({
+        pin,
+        fileName: file.name || 'foto-celular',
+        target: mediaTarget === 'bg' ? 'background' : 'presentation',
+      });
+      const res = await fetch(`/api/remote/media/upload?${params.toString()}`, {
         method: 'POST',
-        body: form,
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+        },
+        body: file,
       });
       if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(text || `Falha no envio (${res.status})`);
-      }
-      const data = (await res.json()) as { id?: string; kind?: 'image' | 'video' };
-      if (data.id) {
-        if (mediaTarget === 'bg') {
-          updateBg({ kind: 'media', mediaId: data.id }, true);
-        } else if (selectedLayerId) {
-          updateLayer(
-            selectedLayerId,
-            (l) => ({ ...l, mediaId: data.id!, mediaKind: data.kind ?? 'image' }),
-            true
-          );
+        let message = `Falha no envio (${res.status})`;
+        try {
+          const err = (await res.json()) as { error?: string };
+          if (err.error) message = err.error;
+        } catch {
+          // ignore
         }
-        setSheet(null);
+        throw new Error(message);
       }
+      const data = (await res.json()) as {
+        ok?: boolean;
+        item?: { id?: string; kind?: 'image' | 'video' };
+      };
+      if (!data.ok || !data.item?.id) {
+        throw new Error('Resposta inválida ao enviar imagem.');
+      }
+      setUploadError(null);
+      setSavedFeedback(true);
+      window.setTimeout(() => setSavedFeedback(false), 2200);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Erro ao enviar imagem para o PC');
     } finally {
@@ -748,16 +853,40 @@ export function MobileStudioTouch({
           )}
         </button>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           {savedFeedback && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-              <Check className="h-3.5 w-3.5" /> PC
+            <span className="mr-0.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+              <Check className="h-3.5 w-3.5" />
             </span>
+          )}
+          {activeArt && (
+            <>
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!historyState.canUndo}
+                aria-label="Desfazer"
+                title="Desfazer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-studio-text disabled:opacity-35"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={!historyState.canRedo}
+                aria-label="Refazer"
+                title="Refazer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-studio-text disabled:opacity-35"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+              </button>
+            </>
           )}
           <button
             type="button"
             onClick={() => setSheet('templates')}
-            className="flex h-8 items-center gap-1 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+            className="flex h-9 items-center gap-1 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" /> Nova
           </button>
@@ -765,7 +894,7 @@ export function MobileStudioTouch({
             <button
               type="button"
               onClick={() => setSheet('output')}
-              className="flex h-8 items-center gap-1 rounded-lg border border-studio-border bg-studio-elevated px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap shrink-0"
+              className="flex h-9 items-center gap-1 rounded-lg border border-studio-border bg-studio-elevated px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap shrink-0"
             >
               <Monitor className="h-3.5 w-3.5" /> Projetar
             </button>
@@ -1549,6 +1678,253 @@ export function MobileStudioTouch({
                         </label>
                       </div>
 
+                      {/* Quick typography toggles */}
+                      {(selectedLayer.kind === 'text' ||
+                        selectedLayer.kind === 'badge' ||
+                        selectedLayer.kind === 'countdown' ||
+                        selectedLayer.kind === 'ticker') && (
+                        <div className="space-y-1">
+                          <span className="text-xs font-semibold text-studio-muted">
+                            Estilo do texto
+                          </span>
+                          <div className="grid grid-cols-4 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateLayer(
+                                  selectedLayer.id,
+                                  (l) => ({
+                                    ...l,
+                                    style: {
+                                      ...l.style,
+                                      fontWeight: (l.style.fontWeight ?? 400) >= 700 ? 400 : 700,
+                                    },
+                                  }),
+                                  true
+                                )
+                              }
+                              className={`flex h-10 items-center justify-center gap-1 rounded-lg border text-xs font-semibold ${
+                                (selectedLayer.style.fontWeight ?? 400) >= 700
+                                  ? 'border-blue-500 bg-blue-600 text-white'
+                                  : 'border-studio-border bg-studio-bg text-studio-body'
+                              }`}
+                            >
+                              <Bold className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateLayer(
+                                  selectedLayer.id,
+                                  (l) => ({
+                                    ...l,
+                                    style: { ...l.style, italic: !l.style.italic },
+                                  }),
+                                  true
+                                )
+                              }
+                              className={`flex h-10 items-center justify-center rounded-lg border text-xs font-semibold ${
+                                selectedLayer.style.italic
+                                  ? 'border-blue-500 bg-blue-600 text-white'
+                                  : 'border-studio-border bg-studio-bg text-studio-body'
+                              }`}
+                            >
+                              <Italic className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateLayer(
+                                  selectedLayer.id,
+                                  (l) => ({
+                                    ...l,
+                                    style: { ...l.style, uppercase: !l.style.uppercase },
+                                  }),
+                                  true
+                                )
+                              }
+                              className={`flex h-10 items-center justify-center rounded-lg border text-xs font-bold ${
+                                selectedLayer.style.uppercase
+                                  ? 'border-blue-500 bg-blue-600 text-white'
+                                  : 'border-studio-border bg-studio-bg text-studio-body'
+                              }`}
+                            >
+                              AA
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateLayer(
+                                  selectedLayer.id,
+                                  (l) => ({
+                                    ...l,
+                                    style: { ...l.style, textShadow: !l.style.textShadow },
+                                  }),
+                                  true
+                                )
+                              }
+                              className={`flex h-10 items-center justify-center rounded-lg border text-xs font-semibold ${
+                                selectedLayer.style.textShadow
+                                  ? 'border-blue-500 bg-blue-600 text-white'
+                                  : 'border-studio-border bg-studio-bg text-studio-body'
+                              }`}
+                            >
+                              Sombra
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Background opacity & border radius */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="block space-y-1">
+                          <span className="text-xs font-semibold text-studio-muted tabular-nums">
+                            Fundo ({Math.round((selectedLayer.style.bgOpacity ?? 0) * 100)}%)
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={selectedLayer.style.bgOpacity ?? 0}
+                            onChange={(e) =>
+                              updateLayer(selectedLayer.id, (l) => ({
+                                ...l,
+                                style: {
+                                  ...l.style,
+                                  bgColor: l.style.bgColor || '#0f172a',
+                                  bgOpacity: Number(e.target.value),
+                                },
+                              }))
+                            }
+                            className="w-full"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-xs font-semibold text-studio-muted tabular-nums">
+                            Borda ({selectedLayer.style.borderRadius ?? 0}px)
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={64}
+                            step={2}
+                            value={selectedLayer.style.borderRadius ?? 0}
+                            onChange={(e) =>
+                              updateLayer(selectedLayer.id, (l) => ({
+                                ...l,
+                                style: { ...l.style, borderRadius: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full"
+                          />
+                        </label>
+                      </div>
+
+                      {/* Entrance animation */}
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-studio-muted">
+                          Animação de entrada
+                        </span>
+                        <select
+                          value={selectedLayer.anim.entrance}
+                          onChange={(e) =>
+                            updateLayer(
+                              selectedLayer.id,
+                              (l) => ({
+                                ...l,
+                                anim: {
+                                  ...l.anim,
+                                  entrance: e.target.value as StudioEntranceAnim,
+                                },
+                              }),
+                              true
+                            )
+                          }
+                          className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-sm text-studio-text"
+                        >
+                          <option value="none">Sem animação</option>
+                          <option value="fade">Fade suave</option>
+                          <option value="rise">Subir</option>
+                          <option value="drop">Descer</option>
+                          <option value="slide-left">Entrar da esquerda</option>
+                          <option value="slide-right">Entrar da direita</option>
+                          <option value="zoom">Zoom suave</option>
+                          <option value="pop">Pop</option>
+                          <option value="blur-in">Desfocar entrando</option>
+                          <option value="bounce-in">Bounce</option>
+                          <option value="wipe-right">Cortina direita</option>
+                        </select>
+                      </label>
+
+                      {/* Nudge ±1% precision pad */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs text-studio-muted">
+                          <span className="font-semibold">Ajuste fino (±1%)</span>
+                          <span className="tabular-nums">
+                            X {selectedLayer.x.toFixed(1)}% · Y {selectedLayer.y.toFixed(1)}%
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          <button
+                            type="button"
+                            aria-label="Mover esquerda 1%"
+                            onClick={() =>
+                              updateLayer(
+                                selectedLayer.id,
+                                (l) => ({ ...l, x: Math.round((l.x - 1) * 10) / 10 }),
+                                true
+                              )
+                            }
+                            className="flex h-11 items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-studio-text active:bg-studio-elevated"
+                          >
+                            <ArrowLeft className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Mover cima 1%"
+                            onClick={() =>
+                              updateLayer(
+                                selectedLayer.id,
+                                (l) => ({ ...l, y: Math.round((l.y - 1) * 10) / 10 }),
+                                true
+                              )
+                            }
+                            className="flex h-11 items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-studio-text active:bg-studio-elevated"
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Mover baixo 1%"
+                            onClick={() =>
+                              updateLayer(
+                                selectedLayer.id,
+                                (l) => ({ ...l, y: Math.round((l.y + 1) * 10) / 10 }),
+                                true
+                              )
+                            }
+                            className="flex h-11 items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-studio-text active:bg-studio-elevated"
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Mover direita 1%"
+                            onClick={() =>
+                              updateLayer(
+                                selectedLayer.id,
+                                (l) => ({ ...l, x: Math.round((l.x + 1) * 10) / 10 }),
+                                true
+                              )
+                            }
+                            className="flex h-11 items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-studio-text active:bg-studio-elevated"
+                          >
+                            <ArrowRight className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+
                       {selectedLayer.kind === 'image' && (
                         <button
                           type="button"
@@ -1734,7 +2110,7 @@ export function MobileStudioTouch({
                           className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg text-left"
                         >
                           <img
-                            src={`/api/remote/media/thumb/${encodeURIComponent(m.id)}?pin=${encodeURIComponent(pin)}`}
+                            src={`/api/remote/media-thumb/${encodeURIComponent(m.id)}?pin=${encodeURIComponent(pin)}`}
                             alt={m.name}
                             loading="lazy"
                             className="h-16 w-full bg-studio-elevated object-cover"

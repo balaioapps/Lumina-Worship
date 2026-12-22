@@ -122,7 +122,7 @@ export function resolveGrammarCategory(morphCode: string): GrammarCategory {
       return 'VERB';
     case 'N': {
       const tail = parts[2] ?? '';
-      if (tail === 'P' || tail === 'L' || tail === 'PG' || parts[1] === 'PRI') {
+      if (tail === 'P' || tail === 'L' || tail === 'PG' || tail === 'LG' || parts[1] === 'PRI') {
         return 'PROPER_NOUN';
       }
       return 'NOUN';
