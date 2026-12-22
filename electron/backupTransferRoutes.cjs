@@ -509,8 +509,8 @@ function registerBackupTransferRoutes(app, deps) {
       res.status(404).json({ error: 'Sessão não encontrada ou expirada.' });
       return;
     }
-    const auth = verifyCodeOrHost(session, req);
-    if (!auth.ok || !auth.isHost) {
+    const hostToken = String(req.headers['x-host-token'] || req.query.hostToken || '').trim();
+    if (!hostToken || !safeEqualString(hostToken, session.hostToken)) {
       res.status(403).json({ error: 'Acesso negado.' });
       return;
     }
@@ -544,6 +544,10 @@ function registerBackupTransferRoutes(app, deps) {
     const auth = verifyCodeOrHost(session, req);
     if (!auth.ok) {
       res.status(403).json({ error: 'Código de transferência incorreto.' });
+      return;
+    }
+    if (session.mode !== 'receive' && !auth.isHost) {
+      res.status(403).json({ error: 'Esta sessão permite apenas download do backup.' });
       return;
     }
 

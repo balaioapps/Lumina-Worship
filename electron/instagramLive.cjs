@@ -75,6 +75,7 @@ function createInstagramLiveController({ onStatusChange }) {
   let reconnectTimer = null;
   let elapsedTimer = null;
   let watchdogTimer = null;
+  let livePromoteTimer = null;
   let killedManually = false;
   let spawnCounter = 0;
   let lastProgressAt = 0;
@@ -117,6 +118,10 @@ function createInstagramLiveController({ onStatusChange }) {
     if (watchdogTimer) {
       clearInterval(watchdogTimer);
       watchdogTimer = null;
+    }
+    if (livePromoteTimer) {
+      clearTimeout(livePromoteTimer);
+      livePromoteTimer = null;
     }
   };
 
@@ -179,9 +184,9 @@ function createInstagramLiveController({ onStatusChange }) {
       '-analyzeduration',
       '500000',
       '-fflags',
-      '+discardcorrupt',
+      '+nobuffer+discardcorrupt',
       '-thread_queue_size',
-      '512',
+      '1024',
       '-f',
       inputFormat,
       '-i',
@@ -189,7 +194,7 @@ function createInstagramLiveController({ onStatusChange }) {
       '-c:v',
       'libx264',
       '-preset',
-      'superfast',
+      'veryfast',
       '-tune',
       'zerolatency',
       '-profile:v',
@@ -211,11 +216,11 @@ function createInstagramLiveController({ onStatusChange }) {
       '-sc_threshold',
       '0',
       '-b:v',
-      '2600k',
+      '2200k',
       '-maxrate',
-      '3000k',
+      '2600k',
       '-bufsize',
-      '3000k',
+      '4400k',
       '-af',
       'aresample=async=1:first_pts=0',
       '-c:a',
@@ -228,6 +233,8 @@ function createInstagramLiveController({ onStatusChange }) {
       '128k',
       '-flvflags',
       'no_duration_filesize',
+      '-flush_packets',
+      '1',
       '-tcp_nodelay',
       '1',
       '-f',
@@ -262,11 +269,11 @@ function createInstagramLiveController({ onStatusChange }) {
       const patch = {};
       if (fpsMatch) {
         const parsedFps = Math.round(Number(fpsMatch[1]) || 0);
-        if (parsedFps > 0) patch.fps = parsedFps;
+        if (parsedFps >= 0) patch.fps = parsedFps;
       }
       if (bitrateMatch) {
         const parsedKbps = Math.round(Number(bitrateMatch[1]) || 0);
-        if (parsedKbps > 0) patch.bitrateKbps = parsedKbps;
+        if (parsedKbps >= 0) patch.bitrateKbps = parsedKbps;
       }
       if (fpsMatch || bitrateMatch) {
         lastProgressAt = Date.now();
@@ -351,7 +358,9 @@ function createInstagramLiveController({ onStatusChange }) {
     });
 
     // Promote to live after 2.2s if ffmpeg stays up cleanly without errors
-    setTimeout(() => {
+    if (livePromoteTimer) clearTimeout(livePromoteTimer);
+    livePromoteTimer = setTimeout(() => {
+      livePromoteTimer = null;
       if (proc === child && wantLive && (state.state === 'starting' || state.state === 'reconnecting')) {
         if (!state.startedAt) state.startedAt = Date.now();
         startElapsedTicker();

@@ -7,6 +7,7 @@ import {
   IG_LIVE_STORAGE_KEY,
   IG_LIVE_WIDTH,
   drawInstagramLiveFrame,
+  isRemoteVideoSource,
   loadInstagramLiveConfig,
   mergeInstagramLiveConfig,
   saveInstagramLiveConfig,
@@ -39,8 +40,8 @@ interface UseInstagramLiveEngineOptions {
 function pickRecorderMimeType(): string {
   if (typeof MediaRecorder === 'undefined') return 'video/webm';
   const candidates = [
-    'video/webm;codecs=h264,opus',
     'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=h264,opus',
     'video/webm;codecs=vp9,opus',
     'video/webm',
   ];
@@ -77,9 +78,12 @@ export function useInstagramLiveEngine({
   const [audioLevel, setAudioLevel] = useState(0);
   const [hasAudioSignal, setHasAudioSignal] = useState(false);
   const [audioSilenceWarning, setAudioSilenceWarning] = useState(false);
-  const [phoneStream, setPhoneStream] = useState<MediaStream | null>(null);
-  const [phoneTransport, setPhoneTransport] = useState<'webrtc' | 'mjpeg' | 'none'>('none');
-  const [phoneHasAudio, setPhoneHasAudio] = useState(false);
+  const [phone1Stream, setPhone1Stream] = useState<MediaStream | null>(null);
+  const [phone1Transport, setPhone1Transport] = useState<'webrtc' | 'mjpeg' | 'none'>('none');
+  const [phone1HasAudio, setPhone1HasAudio] = useState(false);
+  const [phone2Stream, setPhone2Stream] = useState<MediaStream | null>(null);
+  const [phone2Transport, setPhone2Transport] = useState<'webrtc' | 'mjpeg' | 'none'>('none');
+  const [phone2HasAudio, setPhone2HasAudio] = useState(false);
   const [previewTestActive, setPreviewTestActive] = useState(false);
   const [igPreviewViewers, setIgPreviewViewers] = useState(0);
   const [igPreviewRtcConnected, setIgPreviewRtcConnected] = useState(0);
@@ -106,8 +110,10 @@ export function useInstagramLiveEngine({
 
   // Offscreen DOM media elements shared with the 9:16 preview & broadcast canvas
   const localVideoElRef = useRef<HTMLVideoElement | null>(null);
-  const phoneVideoElRef = useRef<HTMLVideoElement | null>(null);
-  const phoneMjpegImgRef = useRef<HTMLImageElement | null>(null);
+  const phone1VideoElRef = useRef<HTMLVideoElement | null>(null);
+  const phone2VideoElRef = useRef<HTMLVideoElement | null>(null);
+  const phone1MjpegImgRef = useRef<HTMLImageElement | null>(null);
+  const phone2MjpegImgRef = useRef<HTMLImageElement | null>(null);
   const logoImgElRef = useRef<HTMLImageElement | null>(null);
   const broadcastCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewStreamCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -187,8 +193,10 @@ export function useInstagramLiveEngine({
         activeAudioNodeRef.current = null;
       }
       localVideoElRef.current = null;
-      phoneVideoElRef.current = null;
-      phoneMjpegImgRef.current = null;
+      phone1VideoElRef.current = null;
+      phone2VideoElRef.current = null;
+      phone1MjpegImgRef.current = null;
+      phone2MjpegImgRef.current = null;
       broadcastCanvasRef.current = null;
       previewStreamCanvasRef.current = null;
       setPreviewTestActive(false);
@@ -209,11 +217,17 @@ export function useInstagramLiveEngine({
     lv.muted = true;
     localVideoElRef.current = lv;
 
-    const pv = document.createElement('video');
-    pv.autoplay = true;
-    pv.playsInline = true;
-    pv.muted = true;
-    phoneVideoElRef.current = pv;
+    const pv1 = document.createElement('video');
+    pv1.autoplay = true;
+    pv1.playsInline = true;
+    pv1.muted = true;
+    phone1VideoElRef.current = pv1;
+
+    const pv2 = document.createElement('video');
+    pv2.autoplay = true;
+    pv2.playsInline = true;
+    pv2.muted = true;
+    phone2VideoElRef.current = pv2;
 
     const canvas = document.createElement('canvas');
     canvas.width = IG_LIVE_WIDTH;
@@ -255,9 +269,11 @@ export function useInstagramLiveEngine({
       }
       combinedStreamRef.current = null;
       lv.srcObject = null;
-      pv.srcObject = null;
+      pv1.srcObject = null;
+      pv2.srcObject = null;
       localVideoElRef.current = null;
-      phoneVideoElRef.current = null;
+      phone1VideoElRef.current = null;
+      phone2VideoElRef.current = null;
       broadcastCanvasRef.current = null;
       previewStreamCanvasRef.current = null;
       if (localMicStreamRef.current) {
@@ -288,45 +304,61 @@ export function useInstagramLiveEngine({
     }
   }, [enabled, localCameraStream, localCameraActive]);
 
-  // Subscribe to phone WebRTC stream (video + audio) whenever remote camera is active or selected
+  const slot1Active = feedStatus.slots
+    ? Boolean(feedStatus.slots['remote-1']?.active)
+    : feedStatus.active && feedStatus.source === 'remote';
+  const slot2Active = feedStatus.slots
+    ? Boolean(feedStatus.slots['remote-2']?.active)
+    : false;
+  const slot1HasAudioMeta = feedStatus.slots
+    ? Boolean(feedStatus.slots['remote-1']?.hasAudio)
+    : Boolean(feedStatus.hasAudio);
+  const slot2HasAudioMeta = feedStatus.slots
+    ? Boolean(feedStatus.slots['remote-2']?.hasAudio)
+    : false;
+
+  const phone1Ready = slot1Active || phone1Transport === 'webrtc';
+  const phone2Ready = slot2Active || phone2Transport === 'webrtc';
+
+  // Subscribe simultaneously to Celular 1 (remote-1) WebRTC stream for zero-lag switching
   useEffect(() => {
-    const shouldListenPhone =
+    const shouldListen =
       enabled &&
-      ((feedStatus.active && feedStatus.source === 'remote') ||
+      (slot1Active ||
+        config.videoSource === 'remote-1' ||
         config.videoSource === 'remote' ||
         config.audioSource === 'remote');
-    if (!shouldListenPhone) {
-      setPhoneStream(null);
-      setPhoneHasAudio(false);
-      setPhoneTransport('none');
+    if (!shouldListen) {
+      setPhone1Stream(null);
+      setPhone1HasAudio(false);
+      setPhone1Transport('none');
       return;
     }
 
     let gotWebRtc = false;
     const viewer = startCameraViewer({
+      slot: 'remote-1',
       onStream: (incoming) => {
-        setPhoneStream(incoming);
-        const hasAudioTracks = Boolean(incoming && incoming.getAudioTracks().length > 0);
-        setPhoneHasAudio(hasAudioTracks);
+        setPhone1Stream(incoming);
+        setPhone1HasAudio(Boolean(incoming && incoming.getAudioTracks().length > 0));
         if (incoming) {
           gotWebRtc = true;
-          setPhoneTransport('webrtc');
+          setPhone1Transport('webrtc');
         }
       },
       onTransportChange: (t) => {
         if (t === 'webrtc') {
           gotWebRtc = true;
-          setPhoneTransport('webrtc');
+          setPhone1Transport('webrtc');
         } else {
-          setPhoneTransport(feedStatus.active && feedStatus.source === 'remote' ? 'mjpeg' : 'none');
+          setPhone1Transport(slot1Active ? 'mjpeg' : 'none');
         }
       },
     });
 
-    // Give WebRTC a 2.2s head-start before falling back to MJPEG so the phone NEVER double-encodes H.264 + JPEG!
     const fallbackTimer = window.setTimeout(() => {
-      if (!gotWebRtc && feedStatus.active && feedStatus.source === 'remote') {
-        setPhoneTransport((prev) => (prev === 'webrtc' ? 'webrtc' : 'mjpeg'));
+      if (!gotWebRtc && slot1Active) {
+        setPhone1Transport((prev) => (prev === 'webrtc' ? 'webrtc' : 'mjpeg'));
       }
     }, 2200);
 
@@ -334,35 +366,127 @@ export function useInstagramLiveEngine({
       window.clearTimeout(fallbackTimer);
       viewer.stop();
     };
-  }, [enabled, feedStatus.active, feedStatus.source, config.videoSource, config.audioSource]);
+  }, [enabled, slot1Active, config.videoSource, config.audioSource]);
 
-  // Bind phone WebRTC video stream to offscreen <video>
+  // Subscribe simultaneously to Celular 2 (remote-2) WebRTC stream for zero-lag switching
   useEffect(() => {
-    const el = phoneVideoElRef.current;
+    const shouldListen =
+      enabled &&
+      (slot2Active ||
+        config.videoSource === 'remote-2' ||
+        config.audioSource === 'remote');
+    if (!shouldListen) {
+      setPhone2Stream(null);
+      setPhone2HasAudio(false);
+      setPhone2Transport('none');
+      return;
+    }
+
+    let gotWebRtc = false;
+    const viewer = startCameraViewer({
+      slot: 'remote-2',
+      onStream: (incoming) => {
+        setPhone2Stream(incoming);
+        setPhone2HasAudio(Boolean(incoming && incoming.getAudioTracks().length > 0));
+        if (incoming) {
+          gotWebRtc = true;
+          setPhone2Transport('webrtc');
+        }
+      },
+      onTransportChange: (t) => {
+        if (t === 'webrtc') {
+          gotWebRtc = true;
+          setPhone2Transport('webrtc');
+        } else {
+          setPhone2Transport(slot2Active ? 'mjpeg' : 'none');
+        }
+      },
+    });
+
+    const fallbackTimer = window.setTimeout(() => {
+      if (!gotWebRtc && slot2Active) {
+        setPhone2Transport((prev) => (prev === 'webrtc' ? 'webrtc' : 'mjpeg'));
+      }
+    }, 2200);
+
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      viewer.stop();
+    };
+  }, [enabled, slot2Active, config.videoSource, config.audioSource]);
+
+  // Bind Celular 1 & Celular 2 WebRTC video streams to dedicated offscreen <video> elements
+  useEffect(() => {
+    const el = phone1VideoElRef.current;
     if (!el) return;
-    if (enabled && phoneStream && phoneStream.getVideoTracks().length > 0) {
-      el.srcObject = phoneStream;
+    if (enabled && phone1Stream && phone1Stream.getVideoTracks().length > 0) {
+      el.srcObject = phone1Stream;
       void el.play().catch(() => {});
     } else {
       el.srcObject = null;
     }
-  }, [enabled, phoneStream]);
+  }, [enabled, phone1Stream]);
 
-  // Maintain lightweight MJPEG fallback image ONLY when WebRTC did not connect after the 2.2s head-start
   useEffect(() => {
-    const phoneReady = enabled && feedStatus.active && feedStatus.source === 'remote';
-    if (phoneReady && phoneTransport === 'mjpeg' && config.videoSource === 'remote') {
+    const el = phone2VideoElRef.current;
+    if (!el) return;
+    if (enabled && phone2Stream && phone2Stream.getVideoTracks().length > 0) {
+      el.srcObject = phone2Stream;
+      void el.play().catch(() => {});
+    } else {
+      el.srcObject = null;
+    }
+  }, [enabled, phone2Stream]);
+
+  // Maintain lightweight MJPEG fallback images ONLY when WebRTC did not connect after the 2.2s head-start
+  useEffect(() => {
+    if (enabled && slot1Active && phone1Transport === 'mjpeg') {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.src = `/api/camera/stream?t=${Date.now()}`;
-      phoneMjpegImgRef.current = img;
+      img.src = `/api/camera/stream?slot=remote-1&t=${Date.now()}`;
+      phone1MjpegImgRef.current = img;
       return () => {
         img.src = '';
-        if (phoneMjpegImgRef.current === img) phoneMjpegImgRef.current = null;
+        if (phone1MjpegImgRef.current === img) phone1MjpegImgRef.current = null;
       };
     }
-    phoneMjpegImgRef.current = null;
-  }, [enabled, feedStatus.active, feedStatus.source, phoneTransport, config.videoSource]);
+    phone1MjpegImgRef.current = null;
+  }, [enabled, slot1Active, phone1Transport]);
+
+  useEffect(() => {
+    if (enabled && slot2Active && phone2Transport === 'mjpeg') {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = `/api/camera/stream?slot=remote-2&t=${Date.now()}`;
+      phone2MjpegImgRef.current = img;
+      return () => {
+        img.src = '';
+        if (phone2MjpegImgRef.current === img) phone2MjpegImgRef.current = null;
+      };
+    }
+    phone2MjpegImgRef.current = null;
+  }, [enabled, slot2Active, phone2Transport]);
+
+  const resolveActiveMediaRefs = useCallback(
+    (source: InstagramLiveConfig['videoSource']) => {
+      if (source === 'local') {
+        return { videoEl: localVideoElRef.current, fallbackImgEl: null };
+      }
+      if (source === 'remote-2') {
+        return { videoEl: phone2VideoElRef.current, fallbackImgEl: phone2MjpegImgRef.current };
+      }
+      if (source === 'remote') {
+        // Legacy 'remote': prefer slot 1, gracefully fall back to slot 2 if only slot 2 is active
+        const useSlot2 = !phone1VideoElRef.current?.srcObject && !phone1MjpegImgRef.current &&
+          Boolean(phone2VideoElRef.current?.srcObject || phone2MjpegImgRef.current);
+        return useSlot2
+          ? { videoEl: phone2VideoElRef.current, fallbackImgEl: phone2MjpegImgRef.current }
+          : { videoEl: phone1VideoElRef.current, fallbackImgEl: phone1MjpegImgRef.current };
+      }
+      return { videoEl: phone1VideoElRef.current, fallbackImgEl: phone1MjpegImgRef.current };
+    },
+    []
+  );
 
   // Broadcast 360x640 video-only 9:16 Live Return Preview to connected phone remotes over /api/ig-preview/rtc
   useEffect(() => {
@@ -421,9 +545,9 @@ export function useInstagramLiveEngine({
         const bCtx = getOpaque2dContext(bCanvas);
         if (bCtx) {
           const curCfg = configRef.current;
-          const activeVideo =
-            curCfg.videoSource === 'remote' ? phoneVideoElRef.current : localVideoElRef.current;
-          const fallbackImg = curCfg.videoSource === 'remote' ? phoneMjpegImgRef.current : null;
+          const { videoEl: activeVideo, fallbackImgEl: fallbackImg } = resolveActiveMediaRefs(
+            curCfg.videoSource
+          );
           drawInstagramLiveFrame({
             ctx: bCtx,
             width: IG_LIVE_WIDTH,
@@ -485,7 +609,7 @@ export function useInstagramLiveEngine({
       }
       window.clearInterval(fallbackTick);
     };
-  }, [enabled, igPreviewViewers]);
+  }, [enabled, igPreviewViewers, resolveActiveMediaRefs]);
 
   // Subscribe to Electron FFmpeg status updates (and restart MediaRecorder with fresh WebM header on FFmpeg reconnect)
   useEffect(() => {
@@ -518,7 +642,7 @@ export function useInstagramLiveEngine({
         try {
           const freshRecorder = new MediaRecorder(combinedStreamRef.current, {
             mimeType: activeMimeTypeRef.current,
-            videoBitsPerSecond: 3_600_000,
+            videoBitsPerSecond: 3_000_000,
             audioBitsPerSecond: 128_000,
           });
           activeRecorderSpawnSeqRef.current = nextSeq;
@@ -700,10 +824,18 @@ export function useInstagramLiveEngine({
       disconnectPrev();
 
       if (config.audioSource === 'remote') {
-        if (phoneStream && phoneStream.getAudioTracks().length > 0) {
+        const preferredStream =
+          config.videoSource === 'remote-2'
+            ? phone2Stream && phone2Stream.getAudioTracks().length > 0
+              ? phone2Stream
+              : phone1Stream
+            : phone1Stream && phone1Stream.getAudioTracks().length > 0
+              ? phone1Stream
+              : phone2Stream;
+        if (preferredStream && preferredStream.getAudioTracks().length > 0) {
           try {
             const src = graph.ctx.createMediaStreamSource(
-              new MediaStream(phoneStream.getAudioTracks())
+              new MediaStream(preferredStream.getAudioTracks())
             );
             src.connect(graph.delay);
             activeAudioNodeRef.current = src;
@@ -753,8 +885,10 @@ export function useInstagramLiveEngine({
   }, [
     enabled,
     config.audioSource,
+    config.videoSource,
     config.localAudioDeviceId,
-    phoneStream,
+    phone1Stream,
+    phone2Stream,
     status.state,
     localCameraActive,
     previewTestActive,
@@ -928,9 +1062,9 @@ export function useInstagramLiveEngine({
       const ctx = getOpaque2dContext(canvas);
       if (!ctx) return;
       const curCfg = configRef.current;
-      const activeVideo =
-        curCfg.videoSource === 'remote' ? phoneVideoElRef.current : localVideoElRef.current;
-      const fallbackImg = curCfg.videoSource === 'remote' ? phoneMjpegImgRef.current : null;
+      const { videoEl: activeVideo, fallbackImgEl: fallbackImg } = resolveActiveMediaRefs(
+        curCfg.videoSource
+      );
       drawInstagramLiveFrame({
         ctx,
         width: IG_LIVE_WIDTH,
@@ -963,7 +1097,7 @@ export function useInstagramLiveEngine({
     try {
       const recorder = new MediaRecorder(combinedStream, {
         mimeType,
-        videoBitsPerSecond: 3_600_000,
+        videoBitsPerSecond: 3_000_000,
         audioBitsPerSecond: 128_000,
       });
       activeRecorderSpawnSeqRef.current = spawnSeq;
@@ -996,7 +1130,7 @@ export function useInstagramLiveEngine({
         error: `Falha ao iniciar captura de transmissão: ${err instanceof Error ? err.message : 'erro desconhecido'}`,
       }));
     }
-  }, [ensureAudioGraph, localCameraActive, onStartLocalCamera, refreshDevices, stopLive]);
+  }, [ensureAudioGraph, localCameraActive, onStartLocalCamera, refreshDevices, resolveActiveMediaRefs, stopLive]);
 
   const testSignal = useCallback(async () => {
     setPreviewTestActive(true);
@@ -1007,8 +1141,22 @@ export function useInstagramLiveEngine({
     }
   }, [ensureAudioGraph, localCameraActive, onStartLocalCamera, refreshDevices]);
 
-  const activeVideoEl =
-    config.videoSource === 'remote' ? phoneVideoElRef.current : localVideoElRef.current;
+  const activeMedia = resolveActiveMediaRefs(config.videoSource);
+  const effectivePhone1HasAudio = phone1HasAudio || slot1HasAudioMeta;
+  const effectivePhone2HasAudio = phone2HasAudio || slot2HasAudioMeta;
+  const selectedIsRemote2 =
+    config.videoSource === 'remote-2' || (config.videoSource === 'remote' && !phone1Ready && phone2Ready);
+  const activePhoneReady = selectedIsRemote2 ? phone2Ready : phone1Ready;
+  const activePhoneTransport = selectedIsRemote2
+    ? phone2Transport
+    : phone1Transport !== 'none'
+      ? phone1Transport
+      : isRemoteVideoSource(config.videoSource)
+        ? 'none'
+        : phone2Transport;
+  const activePhoneHasAudio = selectedIsRemote2
+    ? effectivePhone2HasAudio
+    : effectivePhone1HasAudio || (config.videoSource === 'local' && effectivePhone2HasAudio);
 
   return {
     config,
@@ -1018,14 +1166,21 @@ export function useInstagramLiveEngine({
     audioLevel,
     hasAudioSignal,
     audioSilenceWarning,
-    phoneHasAudio: phoneHasAudio || Boolean(feedStatus.hasAudio),
-    phoneTransport,
+    phoneReady: activePhoneReady,
+    phoneHasAudio: activePhoneHasAudio,
+    phoneTransport: activePhoneTransport,
+    phone1Ready,
+    phone2Ready,
+    phone1HasAudio: effectivePhone1HasAudio,
+    phone2HasAudio: effectivePhone2HasAudio,
+    phone1Transport,
+    phone2Transport,
     igPreviewViewers,
     igPreviewRtcConnected,
     previewTestActive,
-    activeVideoEl,
+    activeVideoEl: activeMedia.videoEl,
     broadcastCanvasEl: broadcastCanvasRef.current,
-    fallbackImgEl: config.videoSource === 'remote' ? phoneMjpegImgRef.current : null,
+    fallbackImgEl: activeMedia.fallbackImgEl,
     logoImgEl: logoImgElRef.current,
     updateConfig,
     startLive,

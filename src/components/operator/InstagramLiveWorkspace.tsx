@@ -22,7 +22,6 @@ import {
   Radio,
   RotateCcw,
   Shield,
-  Smartphone,
   Square,
   Video,
   VideoOff,
@@ -36,6 +35,7 @@ import {
   IG_LIVE_WIDTH,
   drawInstagramLiveFrame,
   formatLiveDuration,
+  isRemoteVideoSource,
   measureInstagramOverlayBoxes,
   sanitizeInstagramOverlayLayout,
 } from '../../lib/instagramLiveCompositor';
@@ -58,6 +58,10 @@ interface InstagramLiveWorkspaceProps {
   liveState: LiveOutputState;
   feedStatus: CameraFeedStatus;
   phoneHasAudio: boolean;
+  phone1Ready?: boolean;
+  phone2Ready?: boolean;
+  phone1Transport?: 'webrtc' | 'mjpeg' | 'none';
+  phone2Transport?: 'webrtc' | 'mjpeg' | 'none';
   localCameraActive: boolean;
   localCameraStarting: boolean;
   localCameraError: string | null;
@@ -98,6 +102,10 @@ export function InstagramLiveWorkspace({
   liveState,
   feedStatus,
   phoneHasAudio,
+  phone1Ready: phone1ReadyProp,
+  phone2Ready: phone2ReadyProp,
+  phone1Transport: phone1TransportProp,
+  phone2Transport: phone2TransportProp,
   localCameraActive,
   localCameraStarting,
   localCameraError,
@@ -323,7 +331,22 @@ export function InstagramLiveWorkspace({
 
   const isLive = status.state === 'live';
   const isStarting = status.state === 'starting' || status.state === 'reconnecting';
-  const phoneReady = feedStatus.active && feedStatus.source === 'remote';
+  const phone1Ready =
+    phone1ReadyProp ??
+    (feedStatus.slots
+      ? Boolean(feedStatus.slots['remote-1']?.active)
+      : feedStatus.active && feedStatus.source === 'remote');
+  const phone2Ready =
+    phone2ReadyProp ??
+    (feedStatus.slots ? Boolean(feedStatus.slots['remote-2']?.active) : false);
+  const selectedIsRemote2 =
+    config.videoSource === 'remote-2' ||
+    (config.videoSource === 'remote' && !phone1Ready && phone2Ready);
+  const selectedPhoneLabel = selectedIsRemote2 ? 'Celular 2' : 'Celular 1';
+  const phoneReady = selectedIsRemote2 ? phone2Ready : phone1Ready;
+  const activeSlotTransport = selectedIsRemote2
+    ? (phone2TransportProp ?? phoneTransport)
+    : (phone1TransportProp ?? phoneTransport);
   const currentSceneMode = config.sceneMode ?? 'camera';
   const canStart = Boolean(config.rtmpUrl.trim() && config.streamKey.trim());
 
@@ -613,12 +636,12 @@ export function InstagramLiveWorkspace({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {config.videoSource === 'remote'
+                  {isRemoteVideoSource(config.videoSource)
                     ? phoneReady
-                      ? phoneTransport === 'webrtc'
-                        ? 'Celular · Fluido'
-                        : 'Celular · Reserva'
-                      : 'Espera automática'
+                      ? activeSlotTransport === 'webrtc'
+                        ? `${selectedPhoneLabel} · Fluido`
+                        : `${selectedPhoneLabel} · Reserva`
+                      : `${selectedPhoneLabel} · Espera`
                     : localCameraActive
                       ? 'Câmera PC'
                       : 'Espera automática'}
@@ -683,7 +706,7 @@ export function InstagramLiveWorkspace({
                     FPS
                   </div>
                   <div className="font-mono text-xs font-bold text-studio-text tabular-nums">
-                    {status.fps > 0 ? status.fps : '30'}
+                    {status.fps > 0 ? status.fps : '—'}
                   </div>
                 </div>
               </div>
@@ -702,11 +725,11 @@ export function InstagramLiveWorkspace({
               </div>
             )}
 
-            {isLive && config.videoSource === 'remote' && !phoneReady && (
+            {isLive && isRemoteVideoSource(config.videoSource) && !phoneReady && (
               <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/50 bg-amber-500/15 p-3.5 text-xs text-amber-950 dark:text-amber-200">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                 <div>
-                  <strong>Câmera sem fio desconectada.</strong> A Live mudou automaticamente para a tela de espera da igreja para evitar tela preta e retomará o vídeo assim que o celular voltar.
+                  <strong>{selectedPhoneLabel} sem fio desconectado.</strong> A Live mudou automaticamente para a tela de espera da igreja para evitar tela preta e retomará o vídeo assim que o celular voltar.
                 </div>
               </div>
             )}
@@ -766,14 +789,14 @@ export function InstagramLiveWorkspace({
                   },
                   {
                     label: 'Vídeo',
-                    ok: config.videoSource === 'remote' ? phoneReady : localCameraActive,
+                    ok: isRemoteVideoSource(config.videoSource) ? phoneReady : localCameraActive,
                     detail:
-                      config.videoSource === 'remote'
+                      isRemoteVideoSource(config.videoSource)
                         ? phoneReady
-                          ? phoneTransport === 'webrtc'
-                            ? 'Celular · Fluido'
-                            : 'Celular · Reserva'
-                          : 'Aguardando'
+                          ? activeSlotTransport === 'webrtc'
+                            ? `${selectedPhoneLabel} · OK`
+                            : `${selectedPhoneLabel} · Res.`
+                          : `${selectedPhoneLabel} Off`
                         : localCameraActive
                           ? 'Câmera PC OK'
                           : 'Desligada',
@@ -921,7 +944,7 @@ export function InstagramLiveWorkspace({
                     </span>
                     <span
                       className={`text-[10px] font-semibold ${
-                        config.videoSource === 'remote'
+                        isRemoteVideoSource(config.videoSource)
                           ? phoneReady
                             ? 'text-emerald-600 dark:text-emerald-400'
                             : 'text-studio-muted'
@@ -930,40 +953,66 @@ export function InstagramLiveWorkspace({
                             : 'text-studio-muted'
                       }`}
                     >
-                      {config.videoSource === 'remote'
+                      {isRemoteVideoSource(config.videoSource)
                         ? phoneReady
-                          ? 'Celular ativo'
-                          : 'Aguardando celular'
+                          ? `${selectedPhoneLabel} ativo`
+                          : `Aguardando ${selectedPhoneLabel}`
                         : localCameraActive
                           ? 'Câmera PC ligada'
                           : 'Desligada'}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5">
                     <button
                       type="button"
                       onClick={() => onUpdateConfig({ videoSource: 'local' })}
-                      className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                      className={`flex h-9 items-center justify-center gap-1 rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
                         config.videoSource === 'local'
                           ? 'border-pink-500 bg-pink-500/15 text-pink-700 dark:text-pink-300'
                           : 'border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
                       }`}
                     >
-                      <Video className="h-3.5 w-3.5" />
-                      Notebook/PC
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          localCameraActive ? 'bg-blue-500' : 'bg-studio-subtle/50'
+                        }`}
+                      />
+                      <span className="truncate">PC</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => onUpdateConfig({ videoSource: 'remote' })}
-                      className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors ${
-                        config.videoSource === 'remote'
+                      onClick={() => onUpdateConfig({ videoSource: 'remote-1' })}
+                      className={`flex h-9 items-center justify-center gap-1 rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
+                        config.videoSource === 'remote-1' ||
+                        (config.videoSource === 'remote' && !selectedIsRemote2)
                           ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : 'border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
                       }`}
                     >
-                      <Smartphone className="h-3.5 w-3.5" />
-                      Celular Wi-Fi
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          phone1Ready ? 'bg-emerald-500' : 'bg-studio-subtle/50'
+                        }`}
+                      />
+                      <span className="truncate">Celular 1</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateConfig({ videoSource: 'remote-2' })}
+                      className={`flex h-9 items-center justify-center gap-1 rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
+                        config.videoSource === 'remote-2' ||
+                        (config.videoSource === 'remote' && selectedIsRemote2)
+                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          phone2Ready ? 'bg-emerald-500' : 'bg-studio-subtle/50'
+                        }`}
+                      />
+                      <span className="truncate">Celular 2</span>
                     </button>
                   </div>
 
@@ -1018,9 +1067,14 @@ export function InstagramLiveWorkspace({
                     </div>
                   )}
 
-                  {config.videoSource === 'remote' && !phoneReady && (
+                  {isRemoteVideoSource(config.videoSource) && !phoneReady && (
                     <p className="pt-1 text-[11px] text-studio-muted">
-                      No celular, abra a aba <strong>Live Instagram</strong> pelo link HTTPS e ligue a câmera.
+                      No celular, abra a aba <strong>Live Instagram</strong> pelo link HTTPS, selecione <strong>{selectedPhoneLabel}</strong> e ligue a câmera.
+                    </p>
+                  )}
+                  {phone1Ready && phone2Ready && (
+                    <p className="pt-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                      Os 2 celulares estão conectados — alterne instantaneamente sem reconectar.
                     </p>
                   )}
                 </div>

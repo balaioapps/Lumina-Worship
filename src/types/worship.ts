@@ -513,7 +513,7 @@ export type InstagramLiveConfigPatch = Partial<
 };
 
 export interface InstagramLiveConfig {
-  videoSource: 'local' | 'remote';
+  videoSource: 'local' | 'remote' | 'remote-1' | 'remote-2';
   audioSource: 'local' | 'remote';
   localVideoDeviceId: string;
   localAudioDeviceId: string;
@@ -545,7 +545,7 @@ export interface InstagramLiveStatus {
 
 export interface RemoteInstagramLiveSummary {
   config: {
-    videoSource: 'local' | 'remote';
+    videoSource: 'local' | 'remote' | 'remote-1' | 'remote-2';
     audioSource: 'local' | 'remote';
     audioMuted: boolean;
     audioGain: number;
@@ -562,6 +562,12 @@ export interface RemoteInstagramLiveSummary {
   phoneReady: boolean;
   phoneHasAudio: boolean;
   phoneTransport?: 'webrtc' | 'mjpeg' | 'none';
+  phone1Ready?: boolean;
+  phone2Ready?: boolean;
+  phone1HasAudio?: boolean;
+  phone2HasAudio?: boolean;
+  phone1Transport?: 'webrtc' | 'mjpeg' | 'none';
+  phone2Transport?: 'webrtc' | 'mjpeg' | 'none';
   audioSilenceWarning?: boolean;
   hasAudioSignal?: boolean;
   localAudioLevel: number;

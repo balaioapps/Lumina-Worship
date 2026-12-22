@@ -282,6 +282,24 @@ export function MobileRemoteScreen() {
       return 'fhd';
     }
   });
+  const [phoneSlot, setPhoneSlot] = useState<'remote-1' | 'remote-2'>(() => {
+    try {
+      return window.localStorage.getItem('lumina_remote_camera_slot_v1') === 'remote-2'
+        ? 'remote-2'
+        : 'remote-1';
+    } catch {
+      return 'remote-1';
+    }
+  });
+  const handleSelectPhoneSlot = useCallback((next: 'remote-1' | 'remote-2') => {
+    setPhoneSlot(next);
+    try {
+      window.localStorage.setItem('lumina_remote_camera_slot_v1', next);
+    } catch {
+      // ignore storage error
+    }
+  }, []);
+  const phoneSlotLabel = phoneSlot === 'remote-2' ? 'Celular 2' : 'Celular 1';
   const [remoteHttpsUrl, setRemoteHttpsUrl] = useState<string | null>(null);
   const [copiedHelper, setCopiedHelper] = useState<'flag' | 'origin' | null>(null);
   const [showRemoteIgKey, setShowRemoteIgKey] = useState(false);
@@ -376,12 +394,12 @@ export function MobileRemoteScreen() {
     setCameraActive(false);
     setCameraNotice(null);
     if (pin) {
-      void fetch(`/api/camera/stop?source=remote&pin=${encodeURIComponent(pin)}`, {
+      void fetch(`/api/camera/stop?source=${encodeURIComponent(phoneSlot)}&pin=${encodeURIComponent(pin)}`, {
         method: 'POST',
         keepalive: true,
       }).catch(() => {});
     }
-  }, [pin]);
+  }, [pin, phoneSlot]);
 
   const startCamera = useCallback(
     async (opts?: {
@@ -653,10 +671,11 @@ export function MobileRemoteScreen() {
     let rtcConnectedPeers = 0;
     const startedAt = Date.now();
 
+    const slotLabel = `${phoneSlotLabel} (Wi-Fi)`;
     const rtcHandle = startCameraBroadcaster({
       stream: cameraStream,
-      source: 'remote',
-      label: 'Celular (Wi-Fi)',
+      source: phoneSlot,
+      label: slotLabel,
       pin,
       maxBitrateBps:
         cameraQualityPreset === 'fhd'
@@ -673,7 +692,7 @@ export function MobileRemoteScreen() {
 
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
-    const frameUrl = `/api/camera/frame?source=remote&pin=${encodeURIComponent(pin)}&label=${encodeURIComponent('Celular (Wi-Fi)')}`;
+    const frameUrl = `/api/camera/frame?source=${encodeURIComponent(phoneSlot)}&pin=${encodeURIComponent(pin)}&label=${encodeURIComponent(slotLabel)}`;
     // Keep MJPEG fallback reasonably crisp while staying safe for local Wi-Fi
     const maxWidth = cameraQualityPreset === 'smooth' ? 540 : 720;
     const jpegQuality = cameraQualityPreset === 'smooth' ? 0.6 : 0.72;
@@ -746,12 +765,12 @@ export function MobileRemoteScreen() {
     return () => {
       cancelled = true;
       rtcHandle.stop();
-      void fetch(`/api/camera/stop?source=remote&pin=${encodeURIComponent(pin)}`, {
+      void fetch(`/api/camera/stop?source=${encodeURIComponent(phoneSlot)}&pin=${encodeURIComponent(pin)}`, {
         method: 'POST',
         keepalive: true,
       }).catch(() => {});
     };
-  }, [cameraActive, cameraStream, pin, cameraQualityPreset]);
+  }, [cameraActive, cameraStream, pin, cameraQualityPreset, phoneSlot, phoneSlotLabel]);
 
   // Subscribe to PC -> Phone 9:16 Live Return Preview over WebRTC (/api/ig-preview/rtc) when tab is open
   useEffect(() => {
@@ -1873,17 +1892,25 @@ export function MobileRemoteScreen() {
             {
               label: 'Vídeo',
               ok:
-                igLiveSnap.config.videoSource === 'remote'
-                  ? igLiveSnap.phoneReady
-                  : true,
+                igLiveSnap.config.videoSource === 'local'
+                  ? true
+                  : igLiveSnap.config.videoSource === 'remote-2'
+                    ? Boolean(igLiveSnap.phone2Ready)
+                    : igLiveSnap.phoneReady,
               val:
-                igLiveSnap.config.videoSource === 'remote'
-                  ? igLiveSnap.phoneReady
-                    ? igLiveSnap.phoneTransport === 'webrtc'
-                      ? 'Fluido'
-                      : 'Reserva'
-                    : 'Off'
-                  : 'PC',
+                igLiveSnap.config.videoSource === 'remote-2'
+                  ? igLiveSnap.phone2Ready
+                    ? igLiveSnap.phone2Transport === 'webrtc'
+                      ? 'C2 Fluido'
+                      : 'C2 Res.'
+                    : 'C2 Off'
+                  : igLiveSnap.config.videoSource !== 'local'
+                    ? igLiveSnap.phoneReady
+                      ? igLiveSnap.phoneTransport === 'webrtc'
+                        ? 'C1 Fluido'
+                        : 'C1 Res.'
+                      : 'C1 Off'
+                    : 'PC',
             },
             {
               label: 'Áudio',
@@ -2003,10 +2030,25 @@ export function MobileRemoteScreen() {
               className="h-[240px] w-full object-cover"
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
-            <div className="absolute left-3 top-3 flex items-center gap-2 rounded-lg bg-emerald-600/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-              ENVIANDO P/ PC · {cameraFacing === 'environment' ? 'Traseira' : 'Frontal'}
-            </div>
+            {(() => {
+              const curSrc = igLiveSnap?.config.videoSource;
+              const isThisPhoneOnAir =
+                curSrc === phoneSlot || (phoneSlot === 'remote-1' && curSrc === 'remote');
+              return (
+                <div
+                  className={`absolute left-3 top-3 flex items-center gap-2 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md ${
+                    isThisPhoneOnAir ? 'bg-emerald-600/95' : 'bg-amber-600/90'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full bg-white ${
+                      isThisPhoneOnAir ? 'animate-pulse' : 'opacity-80'
+                    }`}
+                  />
+                  {isThisPhoneOnAir ? `NO AR · ${phoneSlotLabel}` : `EM ESPERA · ${phoneSlotLabel}`}
+                </div>
+              );
+            })()}
 
             {cameraOptics.capabilities.zoom &&
               (zoomHudVisible || cameraOptics.values.zoom > cameraOptics.capabilities.zoom.min + 0.05) && (
@@ -2181,12 +2223,52 @@ export function MobileRemoteScreen() {
           )}
         </div>
 
-        {/* Video source */}
+        {/* Phone Slot Identity Selector */}
         <div className="space-y-1.5">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-studio-text">
-            <Video className="h-3.5 w-3.5 text-pink-500" /> Origem do Vídeo
-          </span>
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-studio-text">
+              <Smartphone className="h-3.5 w-3.5 text-emerald-500" /> Este celular transmite como
+            </span>
+            <span className="text-[10px] text-studio-muted">
+              {phoneSlotLabel}
+            </span>
+          </div>
           <div className="grid grid-cols-2 gap-2">
+            {(['remote-1', 'remote-2'] as const).map((slotId) => {
+              const selected = phoneSlot === slotId;
+              const isSlotOnline =
+                slotId === 'remote-1'
+                  ? Boolean(igLiveSnap?.phone1Ready)
+                  : Boolean(igLiveSnap?.phone2Ready);
+              return (
+                <button
+                  key={slotId}
+                  type="button"
+                  onClick={() => handleSelectPhoneSlot(slotId)}
+                  className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                    selected
+                      ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'border-studio-border bg-studio-bg text-studio-muted'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isSlotOnline ? 'bg-emerald-500' : 'bg-studio-subtle/50'
+                    }`}
+                  />
+                  {slotId === 'remote-1' ? 'Celular 1' : 'Celular 2'}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Video source instant cut */}
+        <div className="space-y-1.5 border-t border-studio-border-subtle pt-3">
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-studio-text">
+            <Video className="h-3.5 w-3.5 text-pink-500" /> Cortar Câmera na Live
+          </span>
+          <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={() =>
@@ -2195,29 +2277,56 @@ export function MobileRemoteScreen() {
                   patch: { videoSource: 'local' },
                 })
               }
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold ${
+              className={`flex h-9 items-center justify-center gap-1 rounded-xl border px-1.5 text-[11px] font-semibold ${
                 igLiveSnap?.config.videoSource === 'local'
                   ? 'border-pink-500 bg-pink-500/15 text-pink-700 dark:text-pink-300'
                   : 'border-studio-border bg-studio-bg text-studio-muted'
               }`}
             >
-              <Video className="h-3.5 w-3.5" /> Notebook/PC
+              PC
             </button>
             <button
               type="button"
               onClick={() =>
                 void sendCommand({
                   action: 'IG_LIVE_UPDATE_CONFIG',
-                  patch: { videoSource: 'remote' },
+                  patch: { videoSource: 'remote-1' },
                 })
               }
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold ${
+              className={`flex h-9 items-center justify-center gap-1 rounded-xl border px-1.5 text-[11px] font-semibold ${
+                igLiveSnap?.config.videoSource === 'remote-1' ||
                 igLiveSnap?.config.videoSource === 'remote'
                   ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : 'border-studio-border bg-studio-bg text-studio-muted'
               }`}
             >
-              <Smartphone className="h-3.5 w-3.5" /> Celular Wi-Fi
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  igLiveSnap?.phone1Ready ? 'bg-emerald-500' : 'bg-studio-subtle/50'
+                }`}
+              />
+              Celular 1
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void sendCommand({
+                  action: 'IG_LIVE_UPDATE_CONFIG',
+                  patch: { videoSource: 'remote-2' },
+                })
+              }
+              className={`flex h-9 items-center justify-center gap-1 rounded-xl border px-1.5 text-[11px] font-semibold ${
+                igLiveSnap?.config.videoSource === 'remote-2'
+                  ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-studio-border bg-studio-bg text-studio-muted'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  igLiveSnap?.phone2Ready ? 'bg-emerald-500' : 'bg-studio-subtle/50'
+                }`}
+              />
+              Celular 2
             </button>
           </div>
         </div>

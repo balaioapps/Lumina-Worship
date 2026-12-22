@@ -2408,9 +2408,15 @@ function OperatorStudio() {
         overlayLayout: igLive.config.overlayLayout,
       },
       status: igLive.status,
-      phoneReady: cameraFeedStatus.active && cameraFeedStatus.source === 'remote',
+      phoneReady: igLive.phoneReady,
       phoneHasAudio: igLive.phoneHasAudio,
       phoneTransport: igLive.phoneTransport,
+      phone1Ready: igLive.phone1Ready,
+      phone2Ready: igLive.phone2Ready,
+      phone1HasAudio: igLive.phone1HasAudio,
+      phone2HasAudio: igLive.phone2HasAudio,
+      phone1Transport: igLive.phone1Transport,
+      phone2Transport: igLive.phone2Transport,
       audioSilenceWarning: igLive.audioSilenceWarning,
       hasAudioSignal: igLive.hasAudioSignal,
       localAudioLevel: 0,
@@ -2418,12 +2424,17 @@ function OperatorStudio() {
   }, [
     igLive.config,
     igLive.status,
+    igLive.phoneReady,
     igLive.phoneHasAudio,
     igLive.phoneTransport,
+    igLive.phone1Ready,
+    igLive.phone2Ready,
+    igLive.phone1HasAudio,
+    igLive.phone2HasAudio,
+    igLive.phone1Transport,
+    igLive.phone2Transport,
     igLive.audioSilenceWarning,
     igLive.hasAudioSignal,
-    cameraFeedStatus.active,
-    cameraFeedStatus.source,
   ]);
 
   // Publish live snapshot to the Wi-Fi Remote SSE hub whenever state changes
@@ -7497,6 +7508,10 @@ function OperatorStudio() {
                     liveState={liveState}
                     feedStatus={cameraFeedStatus}
                     phoneHasAudio={igLive.phoneHasAudio}
+                    phone1Ready={igLive.phone1Ready}
+                    phone2Ready={igLive.phone2Ready}
+                    phone1Transport={igLive.phone1Transport}
+                    phone2Transport={igLive.phone2Transport}
                     localCameraActive={localCameraActive}
                     localCameraStarting={localCameraStarting}
                     localCameraError={localCameraError}

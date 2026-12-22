@@ -29,6 +29,7 @@ const { registerRemoteMediaRoutes } = require('./electron/remoteMediaRoutes.cjs'
       getRemotePin: () => string;
       operatorStreams: Set<Response>;
       sendSse: (res: Response, event: string, data: unknown) => void;
+      verifyRemotePin?: (req: Request, providedPin: string) => { ok: boolean; rateLimited: boolean };
     }
   ) => void;
 };
@@ -982,29 +983,139 @@ async function startServer() {
   });
 
   // ---------------------------------------------------------------------------
-  // Live Camera MJPEG Relay (Phone Wi-Fi Camera & Local PC Webcam -> Telão)
+  // Live Camera Multi-Slot Relay (PC Webcam + Celular 1 + Celular 2)
   // ---------------------------------------------------------------------------
-  let latestCameraFrame: Buffer | null = null;
-  let cameraFeedState: {
+  type CameraSlotId = 'local' | 'remote-1' | 'remote-2';
+  const CAMERA_SLOT_IDS: CameraSlotId[] = ['remote-1', 'remote-2', 'local'];
+
+  interface CameraSlotMeta {
     active: boolean;
-    source: 'remote' | 'local';
+    source: CameraSlotId;
     label: string;
+    hasAudio: boolean;
     updatedAt: number;
     frameSeq: number;
-  } = {
-    active: false,
-    source: 'remote',
-    label: '',
-    updatedAt: 0,
-    frameSeq: 0,
+  }
+  interface RtcBroadcasterInfo {
+    sessionId: string;
+    source: CameraSlotId;
+    label: string;
+    hasAudio: boolean;
+    updatedAt: number;
+  }
+  interface RtcSignalMessage {
+    from?: string;
+    sessionId?: string;
+    type: string;
+    payload: unknown;
+  }
+  interface CameraSlotState {
+    latestFrame: Buffer | null;
+    streamClients: Set<Response>;
+    meta: CameraSlotMeta;
+    rtcBroadcaster: RtcBroadcasterInfo | null;
+    rtcToBroadcaster: RtcSignalMessage[];
+    rtcToViewer: Map<string, RtcSignalMessage[]>;
+  }
+
+  const normalizeCameraSlot = (raw: unknown, fallback: CameraSlotId = 'remote-1'): CameraSlotId => {
+    if (raw === 'local') return 'local';
+    if (raw === 'remote-2') return 'remote-2';
+    if (raw === 'remote-1' || raw === 'remote') return 'remote-1';
+    return fallback;
   };
-  const cameraStreamClients = new Set<Response>();
+
+  const defaultLabelForSlot = (slot: CameraSlotId): string => {
+    if (slot === 'local') return 'Câmera do PC';
+    if (slot === 'remote-2') return 'Celular 2 (Wi-Fi)';
+    return 'Celular 1 (Wi-Fi)';
+  };
+
+  const makeSlotState = (slot: CameraSlotId): CameraSlotState => ({
+    latestFrame: null,
+    streamClients: new Set<Response>(),
+    meta: {
+      active: false,
+      source: slot,
+      label: '',
+      hasAudio: false,
+      updatedAt: 0,
+      frameSeq: 0,
+    },
+    rtcBroadcaster: null,
+    rtcToBroadcaster: [],
+    rtcToViewer: new Map<string, RtcSignalMessage[]>(),
+  });
+
+  const cameraSlots: Record<CameraSlotId, CameraSlotState> = {
+    'remote-1': makeSlotState('remote-1'),
+    'remote-2': makeSlotState('remote-2'),
+    local: makeSlotState('local'),
+  };
+  const legacyCameraStreamClients = new Set<Response>();
+
+  const clearSlotRtc = (slotState: CameraSlotState) => {
+    slotState.rtcBroadcaster = null;
+    slotState.rtcToBroadcaster = [];
+    slotState.rtcToViewer.clear();
+  };
+
+  const getActiveRtcBroadcasterForSlot = (slot: CameraSlotId): RtcBroadcasterInfo | null => {
+    const slotState = cameraSlots[slot];
+    if (slotState.rtcBroadcaster && Date.now() - slotState.rtcBroadcaster.updatedAt > 12000) {
+      clearSlotRtc(slotState);
+    }
+    return slotState.rtcBroadcaster;
+  };
+
+  const findSlotBySessionId = (sessionId: string): CameraSlotId | null => {
+    if (!sessionId) return null;
+    for (const id of CAMERA_SLOT_IDS) {
+      const b = getActiveRtcBroadcasterForSlot(id);
+      if (b && b.sessionId === sessionId) return id;
+    }
+    return null;
+  };
+
+  const refreshSlotStaleness = (slot: CameraSlotId): boolean => {
+    const slotState = cameraSlots[slot];
+    const rtc = getActiveRtcBroadcasterForSlot(slot);
+    if (slotState.meta.active && !rtc && Date.now() - slotState.meta.updatedAt > 6000) {
+      slotState.meta.active = false;
+      slotState.meta.hasAudio = false;
+      return true;
+    }
+    return false;
+  };
+
+  const pickPrimaryActiveSlot = (): CameraSlotId | null => {
+    for (const id of CAMERA_SLOT_IDS) {
+      refreshSlotStaleness(id);
+      if (cameraSlots[id].meta.active) return id;
+    }
+    return null;
+  };
 
   const getCameraStatusPayload = () => {
-    if (cameraFeedState.active && Date.now() - cameraFeedState.updatedAt > 6000) {
-      cameraFeedState.active = false;
+    for (const id of CAMERA_SLOT_IDS) {
+      refreshSlotStaleness(id);
     }
-    return { ...cameraFeedState };
+    const primaryId = pickPrimaryActiveSlot();
+    const primaryMeta = primaryId ? cameraSlots[primaryId].meta : cameraSlots['remote-1'].meta;
+    const legacySource: 'remote' | 'local' = primaryMeta.source === 'local' ? 'local' : 'remote';
+    return {
+      active: primaryId !== null,
+      source: legacySource,
+      label: primaryId ? primaryMeta.label : '',
+      hasAudio: primaryId ? Boolean(primaryMeta.hasAudio) : false,
+      updatedAt: primaryId ? primaryMeta.updatedAt : 0,
+      frameSeq: primaryId ? primaryMeta.frameSeq : 0,
+      slots: {
+        'remote-1': { ...cameraSlots['remote-1'].meta },
+        'remote-2': { ...cameraSlots['remote-2'].meta },
+        local: { ...cameraSlots.local.meta },
+      },
+    };
   };
 
   const broadcastCameraStatus = () => {
@@ -1015,8 +1126,11 @@ async function startServer() {
   };
 
   const cameraStaleTimer = setInterval(() => {
-    if (cameraFeedState.active && Date.now() - cameraFeedState.updatedAt > 6000) {
-      cameraFeedState.active = false;
+    let changed = false;
+    for (const id of CAMERA_SLOT_IDS) {
+      if (refreshSlotStaleness(id)) changed = true;
+    }
+    if (changed) {
       broadcastCameraStatus();
     }
   }, 3000);
@@ -1031,30 +1145,22 @@ async function startServer() {
     client.write(Buffer.concat([header, frame, MJPEG_CRLF]));
   };
 
-  // Lightweight local LAN WebRTC signaling for 30-60 FPS hardware-encoded Live Camera
-  interface RtcBroadcasterInfo {
-    sessionId: string;
-    source: 'remote' | 'local';
-    label: string;
-    updatedAt: number;
-  }
-  interface RtcSignalMessage {
-    from?: string;
-    sessionId?: string;
-    type: string;
-    payload: unknown;
-  }
-  let rtcBroadcaster: RtcBroadcasterInfo | null = null;
-  let rtcToBroadcaster: RtcSignalMessage[] = [];
-  const rtcToViewer = new Map<string, RtcSignalMessage[]>();
-
-  const getActiveRtcBroadcaster = (): RtcBroadcasterInfo | null => {
-    if (rtcBroadcaster && Date.now() - rtcBroadcaster.updatedAt > 12000) {
-      rtcBroadcaster = null;
-      rtcToBroadcaster = [];
-      rtcToViewer.clear();
+  const fanoutMjpegFrame = (clients: Set<Response>, frame: Buffer) => {
+    for (const client of clients) {
+      try {
+        if (client.writableEnded || client.destroyed) {
+          clients.delete(client);
+          continue;
+        }
+        // Drop frame for congested/slow clients so they always jump to the latest live frame
+        if (client.writableLength > 0) {
+          continue;
+        }
+        writeMjpegFrame(client, frame);
+      } catch {
+        clients.delete(client);
+      }
     }
-    return rtcBroadcaster;
   };
 
   app.post(
@@ -1064,8 +1170,8 @@ async function startServer() {
       limit: '2mb',
     }),
     (req: Request, res: Response) => {
-      const source = req.query.source === 'local' ? 'local' : 'remote';
-      if (source === 'local') {
+      const slot = normalizeCameraSlot(req.query.slot ?? req.query.source, 'remote-1');
+      if (slot === 'local') {
         if (!isOperatorCaller(req)) {
           res.status(403).json({ error: 'Apenas o operador pode enviar câmera local.' });
           return;
@@ -1082,50 +1188,43 @@ async function startServer() {
         return;
       }
 
-      const label = String(req.query.label ?? (source === 'remote' ? 'Celular (Wi-Fi)' : 'Câmera do PC')).slice(
-        0,
-        64
-      );
-      const wasActive = cameraFeedState.active;
-      const changedMeta =
-        !wasActive || cameraFeedState.source !== source || cameraFeedState.label !== label;
+      const slotState = cameraSlots[slot];
+      const label = String(req.query.label ?? defaultLabelForSlot(slot)).slice(0, 64);
+      const changedMeta = !slotState.meta.active || slotState.meta.label !== label;
 
-      latestCameraFrame = req.body;
-      cameraFeedState = {
+      slotState.latestFrame = req.body;
+      slotState.meta = {
         active: true,
-        source,
+        source: slot,
         label,
+        hasAudio: Boolean(slotState.meta.hasAudio),
         updatedAt: Date.now(),
-        frameSeq: cameraFeedState.frameSeq + 1,
+        frameSeq: slotState.meta.frameSeq + 1,
       };
 
-      for (const client of cameraStreamClients) {
-        try {
-          if (client.writableEnded || client.destroyed) {
-            cameraStreamClients.delete(client);
-            continue;
-          }
-          // Drop frame for congested/slow clients so they always jump to the latest live frame
-          if (client.writableLength > 0) {
-            continue;
-          }
-          writeMjpegFrame(client, req.body);
-        } catch {
-          cameraStreamClients.delete(client);
-        }
+      fanoutMjpegFrame(slotState.streamClients, req.body);
+      if (pickPrimaryActiveSlot() === slot) {
+        fanoutMjpegFrame(legacyCameraStreamClients, req.body);
       }
 
       if (changedMeta) {
         broadcastCameraStatus();
       }
 
-      res.json({ ok: true, mjpegListeners: cameraStreamClients.size });
+      const legacyListeners =
+        pickPrimaryActiveSlot() === slot ? legacyCameraStreamClients.size : 0;
+      res.json({ ok: true, slot, mjpegListeners: slotState.streamClients.size + legacyListeners });
     }
   );
 
   app.post('/api/camera/stop', (req: Request, res: Response) => {
-    const source = req.query.source === 'local' ? 'local' : req.query.source === 'remote' ? 'remote' : null;
-    if (source === 'remote') {
+    const rawSource = req.query.slot ?? req.query.source;
+    const explicitSlot =
+      rawSource === 'local' || rawSource === 'remote' || rawSource === 'remote-1' || rawSource === 'remote-2'
+        ? normalizeCameraSlot(rawSource)
+        : null;
+
+    if (explicitSlot === 'remote-1' || explicitSlot === 'remote-2') {
       const check = verifyRemotePin(req, String(req.query.pin ?? ''));
       if (!check.ok) {
         res.status(check.rateLimited ? 429 : 401).json({ error: 'PIN inválido.' });
@@ -1135,15 +1234,21 @@ async function startServer() {
       res.status(403).json({ error: 'Apenas o operador pode encerrar a câmera local.' });
       return;
     }
-    if (!source || cameraFeedState.source === source) {
-      cameraFeedState.active = false;
-      latestCameraFrame = null;
-      broadcastCameraStatus();
+
+    const targets = explicitSlot ? [explicitSlot] : CAMERA_SLOT_IDS;
+    let changed = false;
+    for (const id of targets) {
+      const slotState = cameraSlots[id];
+      if (slotState.meta.active || slotState.latestFrame || slotState.rtcBroadcaster) {
+        slotState.meta.active = false;
+        slotState.meta.hasAudio = false;
+        slotState.latestFrame = null;
+        clearSlotRtc(slotState);
+        changed = true;
+      }
     }
-    if (!source || rtcBroadcaster?.source === source) {
-      rtcBroadcaster = null;
-      rtcToBroadcaster = [];
-      rtcToViewer.clear();
+    if (changed) {
+      broadcastCameraStatus();
     }
     res.json({ ok: true });
   });
@@ -1152,14 +1257,24 @@ async function startServer() {
     res.json(getCameraStatusPayload());
   });
 
-  app.get('/api/camera/latest.jpg', (_req: Request, res: Response) => {
-    if (!latestCameraFrame || !getCameraStatusPayload().active) {
+  app.get('/api/camera/latest.jpg', (req: Request, res: Response) => {
+    const rawSlot = req.query.slot ?? req.query.source;
+    const targetSlot = rawSlot
+      ? normalizeCameraSlot(rawSlot)
+      : pickPrimaryActiveSlot();
+    if (!targetSlot) {
+      res.status(404).end();
+      return;
+    }
+    refreshSlotStaleness(targetSlot);
+    const slotState = cameraSlots[targetSlot];
+    if (!slotState.latestFrame || !slotState.meta.active) {
       res.status(404).end();
       return;
     }
     res.setHeader('Content-Type', 'image/jpeg');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.send(latestCameraFrame);
+    res.send(slotState.latestFrame);
   });
 
   app.get('/api/camera/stream', (req: Request, res: Response) => {
@@ -1171,25 +1286,45 @@ async function startServer() {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
-    cameraStreamClients.add(res);
-    if (latestCameraFrame && getCameraStatusPayload().active) {
+    const rawSlot = req.query.slot ?? req.query.source;
+    if (rawSlot) {
+      const slot = normalizeCameraSlot(rawSlot);
+      const slotState = cameraSlots[slot];
+      slotState.streamClients.add(res);
+      refreshSlotStaleness(slot);
+      if (slotState.latestFrame && slotState.meta.active) {
+        try {
+          writeMjpegFrame(res, slotState.latestFrame);
+        } catch {
+          slotState.streamClients.delete(res);
+          return;
+        }
+      }
+      req.on('close', () => {
+        slotState.streamClients.delete(res);
+      });
+      return;
+    }
+
+    legacyCameraStreamClients.add(res);
+    const primaryId = pickPrimaryActiveSlot();
+    if (primaryId && cameraSlots[primaryId].latestFrame) {
       try {
-        writeMjpegFrame(res, latestCameraFrame);
+        writeMjpegFrame(res, cameraSlots[primaryId].latestFrame!);
       } catch {
-        cameraStreamClients.delete(res);
+        legacyCameraStreamClients.delete(res);
         return;
       }
     }
-
     req.on('close', () => {
-      cameraStreamClients.delete(res);
+      legacyCameraStreamClients.delete(res);
     });
   });
 
   app.post('/api/camera/rtc/broadcaster', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const source: 'remote' | 'local' = body.source === 'local' ? 'local' : 'remote';
-    if (source === 'local') {
+    const slot = normalizeCameraSlot(body.slot ?? body.source, 'remote-1');
+    if (slot === 'local') {
       if (!isOperatorCaller(req)) {
         res.status(403).json({ error: 'Apenas o operador pode transmitir câmera local.' });
         return;
@@ -1206,47 +1341,71 @@ async function startServer() {
       res.status(400).json({ error: 'sessionId obrigatório.' });
       return;
     }
-    const label = String(body.label ?? (source === 'remote' ? 'Celular (Wi-Fi)' : 'Câmera do PC')).slice(
-      0,
-      64
-    );
+    const label = String(body.label ?? defaultLabelForSlot(slot)).slice(0, 64);
+    const hasAudio = Boolean(body.hasAudio);
+    const slotState = cameraSlots[slot];
 
-    if (rtcBroadcaster?.sessionId !== sessionId) {
-      rtcToBroadcaster = [];
-      rtcToViewer.clear();
+    if (slotState.rtcBroadcaster?.sessionId !== sessionId) {
+      slotState.rtcToBroadcaster = [];
+      slotState.rtcToViewer.clear();
     }
-    rtcBroadcaster = { sessionId, source, label, updatedAt: Date.now() };
+    slotState.rtcBroadcaster = { sessionId, source: slot, label, hasAudio, updatedAt: Date.now() };
 
-    const wasActive = cameraFeedState.active;
     const changedMeta =
-      !wasActive || cameraFeedState.source !== source || cameraFeedState.label !== label;
-    cameraFeedState = {
+      !slotState.meta.active ||
+      slotState.meta.label !== label ||
+      slotState.meta.hasAudio !== hasAudio;
+    slotState.meta = {
       active: true,
-      source,
+      source: slot,
       label,
+      hasAudio,
       updatedAt: Date.now(),
-      frameSeq: cameraFeedState.frameSeq + 1,
+      frameSeq: slotState.meta.frameSeq + 1,
     };
     if (changedMeta) {
       broadcastCameraStatus();
     }
 
-    res.json({ ok: true, mjpegListeners: cameraStreamClients.size });
+    const legacyListeners = pickPrimaryActiveSlot() === slot ? legacyCameraStreamClients.size : 0;
+    res.json({ ok: true, slot, mjpegListeners: slotState.streamClients.size + legacyListeners });
   });
 
   app.post('/api/camera/rtc/stop', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const sessionId = String(body.sessionId ?? '');
+    const rawSlot = body.slot ?? body.source;
+    const matchedBySession = findSlotBySessionId(sessionId);
+    const explicitSlot =
+      rawSlot === 'local' || rawSlot === 'remote' || rawSlot === 'remote-1' || rawSlot === 'remote-2'
+        ? normalizeCameraSlot(rawSlot)
+        : matchedBySession;
+
     const pinOk = body.pin ? safeEqualSecret(String(body.pin), remotePin) : false;
-    const matchesActiveSession = Boolean(sessionId && rtcBroadcaster?.sessionId === sessionId);
+    const matchesActiveSession = Boolean(matchedBySession);
     if (!isOperatorCaller(req) && !pinOk && !matchesActiveSession) {
       res.status(403).json({ error: 'Não autorizado.' });
       return;
     }
-    if (!sessionId || rtcBroadcaster?.sessionId === sessionId) {
-      rtcBroadcaster = null;
-      rtcToBroadcaster = [];
-      rtcToViewer.clear();
+
+    const targets = explicitSlot ? [explicitSlot] : CAMERA_SLOT_IDS;
+    let changed = false;
+    for (const id of targets) {
+      const slotState = cameraSlots[id];
+      if (!sessionId || slotState.rtcBroadcaster?.sessionId === sessionId) {
+        if (slotState.rtcBroadcaster) {
+          clearSlotRtc(slotState);
+          changed = true;
+        }
+        if (slotState.meta.active && !slotState.latestFrame) {
+          slotState.meta.active = false;
+          slotState.meta.hasAudio = false;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      broadcastCameraStatus();
     }
     res.json({ ok: true });
   });
@@ -1258,18 +1417,26 @@ async function startServer() {
       res.status(400).json({ error: 'viewerId obrigatório.' });
       return;
     }
-    const active = getActiveRtcBroadcaster();
+    const rawSlot = body.slot ?? body.source;
+    let targetSlot: CameraSlotId | null = null;
+    if (rawSlot) {
+      targetSlot = normalizeCameraSlot(rawSlot);
+    } else {
+      targetSlot = pickPrimaryActiveSlot() ?? 'remote-1';
+    }
+    const active = getActiveRtcBroadcasterForSlot(targetSlot);
     if (!active) {
       res.json({ ok: true, broadcaster: null });
       return;
     }
-    if (rtcToViewer.size >= 64 && !rtcToViewer.has(viewerId)) {
-      const oldest = rtcToViewer.keys().next().value;
-      if (oldest !== undefined) rtcToViewer.delete(oldest);
+    const slotState = cameraSlots[targetSlot];
+    if (slotState.rtcToViewer.size >= 64 && !slotState.rtcToViewer.has(viewerId)) {
+      const oldest = slotState.rtcToViewer.keys().next().value;
+      if (oldest !== undefined) slotState.rtcToViewer.delete(oldest);
     }
-    rtcToViewer.set(viewerId, []);
-    rtcToBroadcaster.push({ from: viewerId, type: 'viewer_join', payload: null });
-    if (rtcToBroadcaster.length > 200) rtcToBroadcaster.shift();
+    slotState.rtcToViewer.set(viewerId, []);
+    slotState.rtcToBroadcaster.push({ from: viewerId, type: 'viewer_join', payload: null });
+    if (slotState.rtcToBroadcaster.length > 200) slotState.rtcToBroadcaster.shift();
     res.json({
       ok: true,
       broadcaster: { sessionId: active.sessionId, source: active.source, label: active.label },
@@ -1288,59 +1455,75 @@ async function startServer() {
       return;
     }
 
+    const rawSlot = body.slot ?? body.source;
+    const slot: CameraSlotId =
+      findSlotBySessionId(sessionId) ??
+      (rawSlot ? normalizeCameraSlot(rawSlot) : 'remote-1');
+    const slotState = cameraSlots[slot];
+    const active = getActiveRtcBroadcasterForSlot(slot);
+
     if (role === 'broadcaster') {
-      const active = getActiveRtcBroadcaster();
       if (!active || active.sessionId !== sessionId) {
         res.status(403).json({ error: 'Sessão de transmissão inválida.' });
         return;
       }
-      if (rtcToViewer.size >= 64 && !rtcToViewer.has(viewerId)) {
-        const oldest = rtcToViewer.keys().next().value;
-        if (oldest !== undefined) rtcToViewer.delete(oldest);
+      if (slotState.rtcToViewer.size >= 64 && !slotState.rtcToViewer.has(viewerId)) {
+        const oldest = slotState.rtcToViewer.keys().next().value;
+        if (oldest !== undefined) slotState.rtcToViewer.delete(oldest);
       }
-      const queue = rtcToViewer.get(viewerId) ?? [];
+      const queue = slotState.rtcToViewer.get(viewerId) ?? [];
       queue.push({ sessionId, type, payload });
       if (queue.length > 120) queue.shift();
-      rtcToViewer.set(viewerId, queue);
-    } else {
-      const active = getActiveRtcBroadcaster();
-      if (active && (!sessionId || active.sessionId === sessionId)) {
-        rtcToBroadcaster.push({ from: viewerId, type, payload });
-        if (rtcToBroadcaster.length > 200) rtcToBroadcaster.shift();
-      }
+      slotState.rtcToViewer.set(viewerId, queue);
+    } else if (active && (!sessionId || active.sessionId === sessionId)) {
+      slotState.rtcToBroadcaster.push({ from: viewerId, type, payload });
+      if (slotState.rtcToBroadcaster.length > 200) slotState.rtcToBroadcaster.shift();
     }
     res.json({ ok: true });
   });
 
   app.get('/api/camera/rtc/poll', (req: Request, res: Response) => {
     const role = req.query.role === 'broadcaster' ? 'broadcaster' : 'viewer';
-    const active = getActiveRtcBroadcaster();
+    const rawSlot = req.query.slot ?? req.query.source;
 
     if (role === 'broadcaster') {
       const sessionId = String(req.query.sessionId ?? '');
+      const slot =
+        findSlotBySessionId(sessionId) ??
+        (rawSlot ? normalizeCameraSlot(rawSlot) : 'remote-1');
+      const slotState = cameraSlots[slot];
+      const active = getActiveRtcBroadcasterForSlot(slot);
       if (active && active.sessionId === sessionId) {
         active.updatedAt = Date.now();
-        // Keep camera feed active while WebRTC is broadcasting even if MJPEG upload is paused
-        const wasActive = cameraFeedState.active;
-        cameraFeedState.active = true;
-        cameraFeedState.source = active.source;
-        cameraFeedState.label = active.label;
-        cameraFeedState.updatedAt = Date.now();
-        if (!wasActive) broadcastCameraStatus();
+        const wasActive = slotState.meta.active;
+        const audioChanged = slotState.meta.hasAudio !== active.hasAudio;
+        slotState.meta.active = true;
+        slotState.meta.source = active.source;
+        slotState.meta.label = active.label;
+        slotState.meta.hasAudio = active.hasAudio;
+        slotState.meta.updatedAt = Date.now();
+        if (!wasActive || audioChanged) broadcastCameraStatus();
 
-        const messages = rtcToBroadcaster;
-        rtcToBroadcaster = [];
-        res.json({ messages, mjpegListeners: cameraStreamClients.size });
+        const messages = slotState.rtcToBroadcaster;
+        slotState.rtcToBroadcaster = [];
+        const legacyListeners =
+          pickPrimaryActiveSlot() === slot ? legacyCameraStreamClients.size : 0;
+        res.json({ messages, mjpegListeners: slotState.streamClients.size + legacyListeners });
         return;
       }
-      res.json({ messages: [], mjpegListeners: cameraStreamClients.size });
+      res.json({ messages: [], mjpegListeners: 0 });
       return;
     }
 
+    const targetSlot: CameraSlotId = rawSlot
+      ? normalizeCameraSlot(rawSlot)
+      : (pickPrimaryActiveSlot() ?? 'remote-1');
+    const slotState = cameraSlots[targetSlot];
+    const active = getActiveRtcBroadcasterForSlot(targetSlot);
     const viewerId = String(req.query.viewerId ?? '');
-    const messages = rtcToViewer.get(viewerId) ?? [];
+    const messages = slotState.rtcToViewer.get(viewerId) ?? [];
     if (messages.length > 0) {
-      rtcToViewer.set(viewerId, []);
+      slotState.rtcToViewer.set(viewerId, []);
     }
     res.json({
       messages,
@@ -1624,13 +1807,10 @@ async function startServer() {
   };
 
   const extractClientIp = (req: Request): string => {
-    const forwarded = req.headers['x-forwarded-for'];
-    const raw = Array.isArray(forwarded)
-      ? forwarded[0]
-      : typeof forwarded === 'string'
-        ? forwarded.split(',')[0]
-        : req.ip || req.socket.remoteAddress || '';
-    return String(raw).replace(/^::ffff:/, '').trim() || 'Rede Local';
+    const raw = IS_CLOUD_HOSTED
+      ? String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0]
+      : String(req.socket.remoteAddress ?? '');
+    return raw.replace(/^::ffff:/, '').trim() || 'Rede Local';
   };
 
   const extractEmetToken = (req: Request): string => {
@@ -1753,7 +1933,7 @@ async function startServer() {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Emet-Token, X-Lumina-Pin, Accept, Origin, X-Requested-With, Cache-Control, Range, User-Agent, *'
+      'Content-Type, Authorization, X-Emet-Token, X-Lumina-Pin, Accept, Origin, X-Requested-With, Cache-Control, Range'
     );
     res.setHeader('Access-Control-Allow-Private-Network', 'true');
     if (req.method === 'OPTIONS') {
@@ -1983,6 +2163,7 @@ async function startServer() {
     getRemotePin: () => remotePin,
     operatorStreams,
     sendSse,
+    verifyRemotePin,
   });
 
   // Start lightweight UDP broadcast discovery responder for instant auto-detection by Emet
@@ -2000,16 +2181,16 @@ async function startServer() {
     });
     udpSocket.on('message', (msg, rinfo) => {
       const text = msg.toString('utf8').trim().toLowerCase();
-      // Accept any discovery query, broadcast ping or json
+      // Require an explicit discovery keyword to avoid amplifying arbitrary/empty LAN UDP packets
       const isDiscovery =
-        text.length === 0 ||
-        text.includes('discover') ||
-        text.includes('lumina') ||
-        text.includes('emet') ||
-        text.includes('worship') ||
-        text.includes('bridge') ||
-        text.includes('ping') ||
-        text.startsWith('{');
+        text.length > 0 &&
+        text.length <= 256 &&
+        (text.includes('discover') ||
+          text.includes('lumina') ||
+          text.includes('emet') ||
+          text.includes('worship') ||
+          text.includes('bridge') ||
+          text === 'ping');
       if (!isDiscovery) return;
 
       const reply = Buffer.from(

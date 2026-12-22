@@ -25,6 +25,10 @@ export const DEFAULT_INSTAGRAM_OVERLAY_LAYOUT: InstagramOverlayLayoutMap = {
   logo: { x: 85, y: 10.5, scale: 1 },
 };
 
+export function isRemoteVideoSource(source: InstagramLiveConfig['videoSource'] | undefined): boolean {
+  return source === 'remote' || source === 'remote-1' || source === 'remote-2';
+}
+
 function clampNum(val: number, min: number, max: number): number {
   if (!Number.isFinite(val)) return min;
   return Math.max(min, Math.min(max, val));
@@ -680,7 +684,7 @@ export function drawInstagramLiveFrame({
       drawInstitutionalStandby(
         sceneMode === 'standby'
           ? 'Já voltamos ao vivo'
-          : config.videoSource === 'remote'
+          : isRemoteVideoSource(config.videoSource)
             ? 'Aguardando sinal da câmera sem fio...'
             : 'Aguardando câmera do computador...'
       );

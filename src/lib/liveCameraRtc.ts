@@ -10,7 +10,7 @@ export interface CameraBroadcasterStats {
 
 export interface CameraBroadcasterOptions {
   stream: MediaStream;
-  source: 'remote' | 'local';
+  source: 'remote' | 'remote-1' | 'remote-2' | 'local';
   label: string;
   pin?: string;
   maxBitrateBps?: number;
@@ -95,7 +95,8 @@ export function startCameraBroadcaster(
   }
 
   let stopped = false;
-  const sessionId = makeId(source === 'remote' ? 'phone' : 'pc');
+  const sessionId = makeId(source === 'local' ? 'pc' : source === 'remote-2' ? 'phone2' : 'phone1');
+  const slotParam = `&slot=${encodeURIComponent(source)}`;
   const peers = new Map<string, RTCPeerConnection>();
   const pendingIce = new Map<string, RTCIceCandidateInit[]>();
   let lastMjpegListeners = 0;
@@ -197,6 +198,7 @@ export function startCameraBroadcaster(
         sessionId,
         viewerId,
         type: 'ice',
+        slot: source,
         payload: event.candidate.toJSON(),
         ...(pin ? { pin } : {}),
       });
@@ -224,6 +226,7 @@ export function startCameraBroadcaster(
         sessionId,
         viewerId,
         type: 'offer',
+        slot: source,
         payload: offer,
         ...(pin ? { pin } : {}),
       });
@@ -291,7 +294,7 @@ export function startCameraBroadcaster(
       try {
         const pinParam = pin ? `&pin=${encodeURIComponent(pin)}` : '';
         const res = await fetch(
-          `${apiBase}/poll?role=broadcaster&sessionId=${encodeURIComponent(sessionId)}${pinParam}`,
+          `${apiBase}/poll?role=broadcaster&sessionId=${encodeURIComponent(sessionId)}${slotParam}${pinParam}`,
           { cache: 'no-store' }
         );
         if (res.ok) {
@@ -346,7 +349,7 @@ export function startCameraBroadcaster(
       for (const viewerId of Array.from(peers.keys())) {
         closePeer(viewerId);
       }
-      void postJson(`${apiBase}/stop`, { sessionId, ...(pin ? { pin } : {}) }, true);
+      void postJson(`${apiBase}/stop`, { sessionId, slot: source, ...(pin ? { pin } : {}) }, true);
     },
   };
 }
@@ -355,6 +358,7 @@ export interface CameraViewerOptions {
   onStream: (stream: MediaStream | null) => void;
   onTransportChange?: (transport: 'webrtc' | 'mjpeg') => void;
   apiBase?: string; // default '/api/camera/rtc'
+  slot?: 'remote' | 'remote-1' | 'remote-2' | 'local';
   pin?: string;
 }
 
@@ -363,7 +367,8 @@ export interface CameraViewerHandle {
 }
 
 export function startCameraViewer(options: CameraViewerOptions): CameraViewerHandle {
-  const { onStream, onTransportChange, apiBase = '/api/camera/rtc', pin } = options;
+  const { onStream, onTransportChange, apiBase = '/api/camera/rtc', slot, pin } = options;
+  const slotQuery = slot ? `&slot=${encodeURIComponent(slot)}` : '';
   if (typeof RTCPeerConnection === 'undefined') {
     onTransportChange?.('mjpeg');
     return { stop: () => {} };
@@ -399,7 +404,7 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
     const res = await postJson<{
       ok: boolean;
       broadcaster?: { sessionId: string; source: string } | null;
-    }>(`${apiBase}/viewer-join`, { viewerId, ...(pin ? { pin } : {}) });
+    }>(`${apiBase}/viewer-join`, { viewerId, ...(slot ? { slot } : {}), ...(pin ? { pin } : {}) });
     if (res?.broadcaster?.sessionId) {
       activeSessionId = res.broadcaster.sessionId;
     } else {
@@ -447,6 +452,7 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
         sessionId,
         viewerId,
         type: 'ice',
+        ...(slot ? { slot } : {}),
         payload: event.candidate.toJSON(),
         ...(pin ? { pin } : {}),
       });
@@ -476,6 +482,7 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
         sessionId,
         viewerId,
         type: 'answer',
+        ...(slot ? { slot } : {}),
         payload: answer,
         ...(pin ? { pin } : {}),
       });
@@ -498,7 +505,7 @@ export function startCameraViewer(options: CameraViewerOptions): CameraViewerHan
       try {
         const pinParam = pin ? `&pin=${encodeURIComponent(pin)}` : '';
         const res = await fetch(
-          `${apiBase}/poll?role=viewer&viewerId=${encodeURIComponent(viewerId)}${pinParam}`,
+          `${apiBase}/poll?role=viewer&viewerId=${encodeURIComponent(viewerId)}${slotQuery}${pinParam}`,
           { cache: 'no-store' }
         );
         if (res.ok) {

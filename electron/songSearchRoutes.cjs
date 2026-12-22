@@ -77,7 +77,7 @@ async function fetchAllowlisted(targetUrl, headers = {}, timeoutMs = 8000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(parsed.toString(), {
+    const resp = await fetch(parsed.toString(), {
       headers: {
         'User-Agent': defaultUserAgent,
         Accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
@@ -86,6 +86,13 @@ async function fetchAllowlisted(targetUrl, headers = {}, timeoutMs = 8000) {
       },
       signal: controller.signal,
     });
+    if (resp.url) {
+      const finalUrl = new URL(resp.url);
+      if (finalUrl.protocol !== 'https:' || !ALLOWED_UPSTREAM_HOSTS.has(finalUrl.hostname)) {
+        throw new Error('Redirecionamento externo não permitido.');
+      }
+    }
+    return resp;
   } finally {
     clearTimeout(timer);
   }

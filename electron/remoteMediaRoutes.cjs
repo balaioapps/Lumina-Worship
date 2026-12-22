@@ -6,7 +6,9 @@ const os = require('node:os');
 const path = require('node:path');
 
 const MEDIA_TTL_MS = 30 * 60 * 1000; // 30 minutes
-const MAX_MEDIA_BYTES = 250 * 1024 * 1024; // 250 MB
+const MAX_MEDIA_BYTES = 250 * 1024 * 1024; // 250 MB per file
+const MAX_TOTAL_MEDIA_BYTES = 1024 * 1024 * 1024; // 1 GB total temp quota
+const MAX_ACTIVE_UPLOADS = 20;
 const MAX_THUMB_BYTES = 250 * 1024; // 250 KB
 const MAX_THUMBS_CACHED = 250;
 
@@ -68,17 +70,20 @@ function sanitizeThumbId(raw) {
   return s;
 }
 
+const ALLOWED_MIMES = new Set([...Object.values(EXT_MIME_MAP), 'image/jpg']);
+
 function resolveAllowedMediaType(rawMime, rawName) {
-  const normalizedMime = String(rawMime || '')
+  let normalizedMime = String(rawMime || '')
     .split(';')[0]
     .trim()
     .toLowerCase();
+  if (normalizedMime === 'image/jpg') normalizedMime = 'image/jpeg';
   const ext = path.extname(String(rawName || '')).toLowerCase();
 
   if (BLOCKED_MIMES.has(normalizedMime)) return null;
 
   let mimeType = '';
-  if (normalizedMime.startsWith('image/') || normalizedMime.startsWith('video/')) {
+  if (ALLOWED_MIMES.has(normalizedMime)) {
     mimeType = normalizedMime;
   } else if (EXT_MIME_MAP[ext]) {
     mimeType = EXT_MIME_MAP[ext];
@@ -90,7 +95,7 @@ function resolveAllowedMediaType(rawMime, rawName) {
 }
 
 function registerRemoteMediaRoutes(app, deps) {
-  const { getRemotePin, operatorStreams, sendSse } = deps;
+  const { getRemotePin, operatorStreams, sendSse, verifyRemotePin } = deps;
   const tempRoot = path.join(os.tmpdir(), 'lumina-remote-media');
   try {
     fs.mkdirSync(tempRoot, { recursive: true });
@@ -101,6 +106,41 @@ function registerRemoteMediaRoutes(app, deps) {
   const uploads = new Map();
   // Lightweight in-memory JPEG thumbnails synced from PC IndexedDB so phones can browse the full gallery
   const thumbnails = new Map();
+  const fallbackPinFailures = new Map();
+  const FALLBACK_PIN_WINDOW_MS = 5 * 60 * 1000;
+  const FALLBACK_PIN_MAX_FAILURES = 15;
+
+  const checkPin = (req, providedPin) => {
+    if (typeof verifyRemotePin === 'function') {
+      return verifyRemotePin(req, providedPin);
+    }
+    const key = String((req.socket && req.socket.remoteAddress) || 'unknown').replace(/^::ffff:/, '');
+    const now = Date.now();
+    const rec = fallbackPinFailures.get(key);
+    if (rec && rec.resetAt > now && rec.count >= FALLBACK_PIN_MAX_FAILURES) {
+      return { ok: false, rateLimited: true };
+    }
+    if (safeEqualString(providedPin, String(getRemotePin() || ''))) {
+      fallbackPinFailures.delete(key);
+      return { ok: true, rateLimited: false };
+    }
+    if (!rec || rec.resetAt <= now) {
+      if (fallbackPinFailures.size >= 500) {
+        const oldest = fallbackPinFailures.keys().next().value;
+        if (oldest !== undefined) fallbackPinFailures.delete(oldest);
+      }
+      fallbackPinFailures.set(key, { count: 1, resetAt: now + FALLBACK_PIN_WINDOW_MS });
+    } else {
+      rec.count += 1;
+    }
+    return { ok: false, rateLimited: false };
+  };
+
+  const getTotalUploadBytes = () => {
+    let total = 0;
+    for (const entry of uploads.values()) total += entry.size || 0;
+    return total;
+  };
 
   const removeUpload = (id) => {
     const entry = uploads.get(id);
@@ -131,7 +171,7 @@ function registerRemoteMediaRoutes(app, deps) {
         (req.headers && req.headers['x-lumina-pin']) ||
         ''
     );
-    if (pin && safeEqualString(pin, String(getRemotePin() || ''))) {
+    if (pin && checkPin(req, pin).ok) {
       return true;
     }
     return isLoopbackAddress(req.socket && req.socket.remoteAddress);
@@ -144,8 +184,15 @@ function registerRemoteMediaRoutes(app, deps) {
         (req.headers && req.headers['x-lumina-pin']) ||
         ''
     );
-    if (!safeEqualString(providedPin, String(getRemotePin() || ''))) {
-      res.status(401).json({ error: 'PIN inválido. Reconecte o celular ao painel.' });
+    const pinCheck = checkPin(req, providedPin);
+    if (!pinCheck.ok) {
+      res
+        .status(pinCheck.rateLimited ? 429 : 401)
+        .json({
+          error: pinCheck.rateLimited
+            ? 'Muitas tentativas de PIN. Aguarde alguns minutos.'
+            : 'PIN inválido. Reconecte o celular ao painel.',
+        });
       return;
     }
 
@@ -165,6 +212,15 @@ function registerRemoteMediaRoutes(app, deps) {
     const contentLength = Number(req.headers['content-length'] || 0);
     if (contentLength > MAX_MEDIA_BYTES) {
       res.status(413).json({ error: 'Arquivo muito grande (limite de 250 MB).' });
+      return;
+    }
+    while (uploads.size >= MAX_ACTIVE_UPLOADS) {
+      const oldestId = uploads.keys().next().value;
+      if (!oldestId) break;
+      removeUpload(oldestId);
+    }
+    if (getTotalUploadBytes() + Math.max(0, contentLength) > MAX_TOTAL_MEDIA_BYTES) {
+      res.status(507).json({ error: 'Fila de mídias temporárias cheia. Importe ou limpe os envios no PC.' });
       return;
     }
 
@@ -303,6 +359,7 @@ function registerRemoteMediaRoutes(app, deps) {
     res.setHeader('Content-Type', entry.mimeType);
     res.setHeader('Content-Length', String(entry.size));
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     const stream = fs.createReadStream(entry.filePath);
     stream.on('error', () => {
       if (!res.headersSent) res.status(500).end();
@@ -371,6 +428,7 @@ function registerRemoteMediaRoutes(app, deps) {
     res.setHeader('Content-Type', entry.mimeType);
     res.setHeader('Content-Length', String(entry.buffer.length));
     res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.end(entry.buffer);
   });
 

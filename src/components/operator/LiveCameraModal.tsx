@@ -17,6 +17,15 @@ import {
 import type { LiveCameraState, MediaFitMode } from '../../types/worship';
 import { LiveCameraView } from '../projector/LiveCameraView';
 
+export interface CameraSlotStatus {
+  active: boolean;
+  source: 'remote-1' | 'remote-2' | 'local';
+  label: string;
+  hasAudio?: boolean;
+  updatedAt: number;
+  frameSeq: number;
+}
+
 export interface CameraFeedStatus {
   active: boolean;
   source: 'remote' | 'local';
@@ -24,6 +33,11 @@ export interface CameraFeedStatus {
   hasAudio?: boolean;
   updatedAt: number;
   frameSeq: number;
+  slots?: {
+    'remote-1': CameraSlotStatus;
+    'remote-2': CameraSlotStatus;
+    local: CameraSlotStatus;
+  };
 }
 
 interface LiveCameraModalProps {
