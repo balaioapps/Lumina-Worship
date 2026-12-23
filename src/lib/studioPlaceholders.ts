@@ -1,8 +1,8 @@
 /**
  * Procedural 100% self-contained SVG cutout placeholder for speaker / guest photo slots.
- * Renders a refined studio bust silhouette with subtle rim-light highlights so flyers
- * look polished even before the user swaps in a real PNG portrait cutout.
- * Zero external URLs or CDN dependencies.
+ * Cinema-scale shoulders (~68% framing width), dual-side rim light contour highlights,
+ * subtle atmospheric edge bounce, and a long smooth bottom fade so portraits dissolve
+ * seamlessly behind flyer headlines. Zero external URLs or CDN dependencies.
  */
 
 const placeholderCache = new Map<string, string>();
@@ -17,90 +17,119 @@ function sanitizeHexColor(raw: string | undefined, fallback: string): string {
 
 export function buildSpeakerSilhouetteSvgDataUri(
   rimColor = '#ffae00',
-  coreColor = '#121010'
+  coreColor = '#0c0808'
 ): string {
   const safeRim = sanitizeHexColor(rimColor, '#ffae00');
-  const safeCore = sanitizeHexColor(coreColor, '#121010');
-  const cacheKey = `${safeRim}|${safeCore}`;
+  const safeCore = sanitizeHexColor(coreColor, '#0c0808');
+  const cacheKey = `v2|${safeRim}|${safeCore}`;
   const cached = placeholderCache.get(cacheKey);
   if (cached) return cached;
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 760" width="600" height="760">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 820" width="680" height="820">
   <defs>
-    <radialGradient id="aura" cx="50%" cy="32%" r="48%">
-      <stop offset="0%" stop-color="${safeRim}" stop-opacity="0.34"/>
-      <stop offset="48%" stop-color="${safeRim}" stop-opacity="0.10"/>
+    <radialGradient id="ambientBack" cx="50%" cy="30%" r="54%">
+      <stop offset="0%" stop-color="${safeRim}" stop-opacity="0.28"/>
+      <stop offset="46%" stop-color="${safeRim}" stop-opacity="0.09"/>
       <stop offset="100%" stop-color="${safeRim}" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2a2422"/>
-      <stop offset="28%" stop-color="${safeCore}"/>
-      <stop offset="76%" stop-color="#070606"/>
-      <stop offset="100%" stop-color="#050404" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#221d1c"/>
+      <stop offset="22%" stop-color="${safeCore}"/>
+      <stop offset="68%" stop-color="#050404"/>
+      <stop offset="100%" stop-color="#030202" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="rimStroke" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#fff8e7" stop-opacity="0.92"/>
-      <stop offset="35%" stop-color="${safeRim}" stop-opacity="0.88"/>
-      <stop offset="70%" stop-color="${safeRim}" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="${safeRim}" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="rimRight" x1="1" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#fff8e7" stop-opacity="0.85"/>
-      <stop offset="45%" stop-color="${safeRim}" stop-opacity="0.72"/>
-      <stop offset="100%" stop-color="${safeRim}" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="lapelShade" x1="0.5" y1="0" x2="0.5" y2="1">
+    <radialGradient id="headLight" cx="50%" cy="18%" r="42%">
       <stop offset="0%" stop-color="${safeRim}" stop-opacity="0.18"/>
+      <stop offset="55%" stop-color="${safeCore}" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shoulderBounceL" x1="0" y1="0.2" x2="0.65" y2="0.7">
+      <stop offset="0%" stop-color="${safeRim}" stop-opacity="0.34"/>
+      <stop offset="35%" stop-color="${safeRim}" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="${safeRim}" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="shoulderBounceR" x1="1" y1="0.2" x2="0.35" y2="0.7">
+      <stop offset="0%" stop-color="${safeRim}" stop-opacity="0.30"/>
+      <stop offset="35%" stop-color="${safeRim}" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="${safeRim}" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rimL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fffdf4" stop-opacity="0.96"/>
+      <stop offset="32%" stop-color="${safeRim}" stop-opacity="0.92"/>
+      <stop offset="68%" stop-color="${safeRim}" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="${safeRim}" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rimR" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffdf4" stop-opacity="0.90"/>
+      <stop offset="36%" stop-color="${safeRim}" stop-opacity="0.82"/>
+      <stop offset="72%" stop-color="${safeRim}" stop-opacity="0.40"/>
+      <stop offset="100%" stop-color="${safeRim}" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="collarShade" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="${safeRim}" stop-opacity="0.20"/>
+      <stop offset="60%" stop-color="${safeRim}" stop-opacity="0.04"/>
       <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="fadeMaskGrad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
-      <stop offset="56%" stop-color="#ffffff" stop-opacity="1"/>
-      <stop offset="78%" stop-color="#ffffff" stop-opacity="0.48"/>
-      <stop offset="94%" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="42%" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="62%" stop-color="#ffffff" stop-opacity="0.62"/>
+      <stop offset="82%" stop-color="#ffffff" stop-opacity="0.20"/>
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
-    <mask id="softBottom">
-      <rect width="600" height="760" fill="url(#fadeMaskGrad)"/>
+    <mask id="cinemaFade">
+      <rect width="680" height="820" fill="url(#fadeMaskGrad)"/>
     </mask>
-    <filter id="rimGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="4.5" result="blur"/>
+    <filter id="rimSoft" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="5.5" result="blur"/>
       <feMerge>
         <feMergeNode in="blur"/>
         <feMergeNode in="SourceGraphic"/>
       </feMerge>
     </filter>
+    <filter id="rimWide" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
   </defs>
 
-  <!-- Backlit aura behind head & shoulders -->
-  <ellipse cx="300" cy="260" rx="220" ry="230" fill="url(#aura)"/>
+  <ellipse cx="340" cy="250" rx="280" ry="260" fill="url(#ambientBack)"/>
 
-  <g mask="url(#softBottom)">
-    <!-- Torso / jacket silhouette -->
-    <path d="M56 760 C62 630 82 518 118 468 C146 430 198 408 242 396 C252 374 252 346 244 328 C218 308 206 270 208 232 C204 228 198 214 202 198 C206 186 212 184 214 186 C214 134 248 92 300 92 C352 92 386 134 386 186 C388 184 394 186 398 198 C402 214 396 228 392 232 C394 270 382 308 356 328 C348 346 348 374 358 396 C402 408 454 430 482 468 C518 518 538 630 544 760 Z"
+  <g mask="url(#cinemaFade)">
+    <!-- Broad cinema-scale torso / shoulders silhouette -->
+    <path d="M18 820 C24 662 46 532 94 468 C134 416 206 392 268 378 C280 352 280 318 270 296 C240 274 226 232 228 188 C222 184 215 166 220 148 C225 134 232 132 236 134 C236 74 276 26 340 26 C404 26 444 74 444 134 C448 132 455 134 460 148 C465 166 458 184 452 188 C454 232 440 274 410 296 C400 318 400 352 412 378 C474 392 546 416 586 468 C634 532 656 662 662 820 Z"
           fill="url(#bodyGrad)"/>
 
-    <!-- Subtle editorial collar / jacket V highlight -->
-    <path d="M242 396 L300 562 L358 396 C340 404 320 408 300 408 C280 408 260 404 242 396 Z"
-          fill="url(#lapelShade)"/>
-    <path d="M242 396 L284 532 M358 396 L316 532"
+    <!-- Subtle internal atmospheric bounce from left and right rims -->
+    <path d="M18 820 C24 662 46 532 94 468 C134 416 206 392 268 378 L272 560 C172 590 88 670 42 820 Z"
+          fill="url(#shoulderBounceL)"/>
+    <path d="M662 820 C656 662 634 532 586 468 C546 416 474 392 412 378 L408 560 C508 590 592 670 638 820 Z"
+          fill="url(#shoulderBounceR)"/>
+    <ellipse cx="340" cy="180" rx="116" ry="145" fill="url(#headLight)"/>
+
+    <!-- Tailored jacket lapel & subtle collar line -->
+    <path d="M268 378 L340 582 L412 378 C390 388 366 392 340 392 C314 392 290 388 268 378 Z"
+          fill="url(#collarShade)"/>
+    <path d="M268 378 L322 542 M412 378 L358 542"
           fill="none" stroke="${safeRim}" stroke-opacity="0.22" stroke-width="2" stroke-linecap="round"/>
 
-    <!-- Dramatic dual-side backlit rim highlights -->
-    <path d="M298 94 C248 96 216 136 216 188 C212 186 205 190 203 200 C200 214 206 226 210 230 C208 268 220 306 246 326"
-          fill="none" stroke="url(#rimStroke)" stroke-width="3.2" stroke-linecap="round" filter="url(#rimGlow)"/>
-    <path d="M302 94 C352 96 384 136 384 188 C388 186 395 190 397 200 C400 214 394 226 390 230 C392 268 380 306 354 326"
-          fill="none" stroke="url(#rimRight)" stroke-width="2.8" stroke-linecap="round" filter="url(#rimGlow)"/>
-    <path d="M240 398 C196 410 146 432 120 470 C88 518 68 618 60 726"
-          fill="none" stroke="url(#rimStroke)" stroke-width="3.0" stroke-linecap="round" filter="url(#rimGlow)"/>
-    <path d="M360 398 C404 410 454 432 480 470 C512 518 532 618 540 726"
-          fill="none" stroke="url(#rimRight)" stroke-width="2.6" stroke-linecap="round" filter="url(#rimGlow)"/>
+    <!-- Wide diffused rim glow layer -->
+    <path d="M336 28 C276 30 238 78 238 136 M266 380 C206 394 134 418 96 470 C54 528 32 648 24 790"
+          fill="none" stroke="${safeRim}" stroke-opacity="0.52" stroke-width="11" stroke-linecap="round" filter="url(#rimWide)"/>
+    <path d="M344 28 C404 30 442 78 442 136 M414 380 C474 394 546 418 584 470 C626 528 648 648 656 790"
+          fill="none" stroke="${safeRim}" stroke-opacity="0.46" stroke-width="10" stroke-linecap="round" filter="url(#rimWide)"/>
 
-    <!-- Faint temple-light facial contour arc for depth -->
-    <path d="M242 150 C258 118 308 106 346 130"
-          fill="none" stroke="#fff8e7" stroke-opacity="0.28" stroke-width="1.8" stroke-linecap="round"/>
-    <ellipse cx="268" cy="204" rx="22" ry="12" fill="${safeRim}" opacity="0.06"/>
-    <ellipse cx="332" cy="204" rx="22" ry="12" fill="${safeRim}" opacity="0.05"/>
+    <!-- Crisp studio backlit rim strokes -->
+    <path d="M338 28 C276 30 238 78 238 136 C234 134 224 138 222 150 C218 166 225 182 230 186 C228 230 242 272 272 294"
+          fill="none" stroke="url(#rimL)" stroke-width="3.6" stroke-linecap="round" filter="url(#rimSoft)"/>
+    <path d="M342 28 C404 30 442 78 442 136 C446 134 456 138 458 150 C462 166 455 182 450 186 C452 230 438 272 408 294"
+          fill="none" stroke="url(#rimR)" stroke-width="3.1" stroke-linecap="round" filter="url(#rimSoft)"/>
+    <path d="M266 380 C206 394 136 418 96 470 C54 528 32 648 24 786"
+          fill="none" stroke="url(#rimL)" stroke-width="3.4" stroke-linecap="round" filter="url(#rimSoft)"/>
+    <path d="M414 380 C474 394 544 418 584 470 C626 528 648 648 656 786"
+          fill="none" stroke="url(#rimR)" stroke-width="3.0" stroke-linecap="round" filter="url(#rimSoft)"/>
+
+    <!-- Delicate crown hairline arc -->
+    <path d="M270 86 C294 52 358 38 408 68"
+          fill="none" stroke="#fffdf4" stroke-opacity="0.34" stroke-width="2" stroke-linecap="round"/>
   </g>
 </svg>`;
 

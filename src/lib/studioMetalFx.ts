@@ -70,6 +70,17 @@ export function getStudioMetalSpec(preset: StudioMetalPreset | undefined): Studi
 }
 
 /** deterministic PRNG for offline procedural stars/embers */
+function seedRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export const FX_PARTICLE_SEEDS = [
   { x: 0.08, y: 0.22, r: 2.2, alpha: 0.85 },
   { x: 0.16, y: 0.68, r: 3.1, alpha: 0.72 },
@@ -90,3 +101,37 @@ export const FX_PARTICLE_SEEDS = [
   { x: 0.62, y: 0.12, r: 2.3, alpha: 0.85 },
   { x: 0.86, y: 0.14, r: 2.8, alpha: 0.74 },
 ];
+
+/** Plane 1: 22 sharp background micro-dots (1px–2px) */
+export const CINEMA_MICRO_DOTS = (() => {
+  const rng = seedRng(90210);
+  return Array.from({ length: 22 }, () => ({
+    x: Number((0.03 + rng() * 0.94).toFixed(3)),
+    y: Number((0.04 + rng() * 0.92).toFixed(3)),
+    size: Number((1 + rng() * 1.15).toFixed(2)),
+    alpha: Number((0.28 + rng() * 0.55).toFixed(2)),
+  }));
+})();
+
+/** Plane 2: 20 medium glowing oval/tilted sparks (3px–5px) */
+export const CINEMA_SPARKS = (() => {
+  const rng = seedRng(42077);
+  return Array.from({ length: 20 }, (_, i) => ({
+    x: Number((0.04 + rng() * 0.92).toFixed(3)),
+    y: Number((0.08 + rng() * 0.86).toFixed(3)),
+    w: Number((2.8 + rng() * 2.4).toFixed(2)),
+    h: Number((1.4 + rng() * 1.3).toFixed(2)),
+    rot: Math.round((rng() - 0.5) * 78 + (i % 2 === 0 ? -18 : 18)),
+    alpha: Number((0.48 + rng() * 0.46).toFixed(2)),
+    blur: Number((1 + rng() * 2.8).toFixed(1)),
+  }));
+})();
+
+/** Plane 3: 4 ultra-blurred foreground edge/corner flares in screen mode */
+export const CINEMA_EDGE_FLARES = [
+  { x: -0.06, y: 0.86, rPct: 48, alpha: 0.42 },
+  { x: 1.06, y: 0.84, rPct: 46, alpha: 0.38 },
+  { x: 0.14, y: 0.72, rPct: 30, alpha: 0.22 },
+  { x: 0.88, y: 0.68, rPct: 32, alpha: 0.20 },
+];
+

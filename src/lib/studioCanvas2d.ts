@@ -5,8 +5,16 @@ import { getStudioGraphicById } from '../data/studioGraphics';
 import { getThemeById } from '../data/themes';
 import { buildInstagramUrl, formatInstagramDisplay } from './instagramLink';
 import { buildPixBrCode } from './pixBrCode';
+import { computeBlockJustifiedSizesPx } from './studioBlockText';
 import { buildCutoutCacheKey, ensureCutoutCanvas } from './studioCutout';
-import { FX_PARTICLE_SEEDS, getStudioMetalSpec } from './studioMetalFx';
+import { getFilmGrainCanvas } from './studioFilmGrain';
+import {
+  CINEMA_EDGE_FLARES,
+  CINEMA_MICRO_DOTS,
+  CINEMA_SPARKS,
+  FX_PARTICLE_SEEDS,
+  getStudioMetalSpec,
+} from './studioMetalFx';
 import { resolveImageTint } from './studioPhotoEffects';
 import { buildSpeakerSilhouetteSvgDataUri } from './studioPlaceholders';
 import {
@@ -423,13 +431,36 @@ export function drawStudioArtOnLiveCanvas(
       const shift = bg.gradientAnimated ? Math.sin(elapsedSec * 0.4) * width * 0.12 : 0;
       const grad =
         bg.gradientStyle === 'radial'
-          ? ctx.createRadialGradient(width * 0.35, height * 0.3, 10, width * 0.5, height * 0.5, Math.max(width, height) * 0.85)
+          ? ctx.createRadialGradient(width * 0.5, height * 0.42, 10, width * 0.5, height * 0.48, Math.max(width, height) * 0.92)
           : ctx.createLinearGradient(shift, 0, width - shift, height);
-      grad.addColorStop(0, c1);
-      grad.addColorStop(0.55, c2);
-      grad.addColorStop(1, c3 ?? c2);
+      grad.addColorStop(0, c2);
+      grad.addColorStop(0.55, c3 ?? c2);
+      grad.addColorStop(1, c3 ?? c1);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
+
+      // Asymmetric procedural smoke/cloud lobes to eliminate flat plastic gradient banding
+      const smokeLobes: Array<[number, number, number, string, number]> = [
+        [0.24, 0.34, 0.68, c1, 0.72],
+        [0.78, 0.26, 0.62, c2, 0.66],
+        [0.58, 0.62, 0.74, c1, 0.48],
+        [0.14, 0.78, 0.54, c2, 0.44],
+        [0.88, 0.72, 0.52, c3 ?? c2, 0.55],
+      ];
+      for (const [lx, ly, lr, lcol, la] of smokeLobes) {
+        const lg = ctx.createRadialGradient(
+          width * lx,
+          height * ly,
+          4,
+          width * lx,
+          height * ly,
+          Math.max(width, height) * lr
+        );
+        lg.addColorStop(0, hexToRgba2d(lcol, la));
+        lg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = lg;
+        ctx.fillRect(0, 0, width, height);
+      }
     } else if (bg.kind === 'media' && bgMediaImg && bgMediaImg.naturalWidth > 0) {
       const bgAsset = getStudioAssetById(bg.mediaId);
       const fit = bg.mediaFit ?? 'cover';
@@ -744,9 +775,27 @@ export function drawStudioArtOnLiveCanvas(
       ctx.textBaseline = 'top';
 
       const raw = layer.style.uppercase ? (layer.text ?? '').toUpperCase() : layer.text ?? '';
-      const lines = wrapLines2d(ctx, raw, w);
+      const isBlockJustify = Boolean(layer.style.textBlockJustify && raw.includes('\n'));
+      const lines = isBlockJustify
+        ? raw.split('\n').filter((l) => l.trim().length > 0)
+        : wrapLines2d(ctx, raw, w);
+      const blockSizesPx = isBlockJustify
+        ? computeBlockJustifiedSizesPx({
+            lines,
+            targetWidthPx: w,
+            fontCss: fontFamily,
+            fontWeight: weight,
+            italic: layer.style.italic,
+            letterSpacingEm: layer.style.letterSpacingEm ?? 0.01,
+            minPx: Math.max(12, width * 0.02),
+            maxPx: width * 0.28,
+          })
+        : lines.map(() => fs);
+      const lineHeightsPx = blockSizesPx.map((sz) => sz * (layer.style.lineHeight ?? (isBlockJustify ? 0.86 : 1.18)));
       const lh = fs * (layer.style.lineHeight ?? 1.18);
-      const totalH = lines.length * lh;
+      const totalH = isBlockJustify
+        ? lineHeightsPx.reduce((acc, v) => acc + v, 0)
+        : lines.length * lh;
       const startY = (h - totalH) / 2;
       const tx = align === 'left' ? 0 : align === 'right' ? w : w / 2;
 
@@ -911,8 +960,15 @@ export function drawStudioArtOnLiveCanvas(
           textEffect === 'hollow' || textEffect === 'splice' ? 'transparent' : resolvedFill
         );
       } else {
+        let runningY = startY;
         lines.forEach((line, i) => {
-          const ly = startY + i * lh;
+          const lineFs = blockSizesPx[i] ?? fs;
+          const lineH = lineHeightsPx[i] ?? lh;
+          const ly = isBlockJustify ? runningY : startY + i * lh;
+          if (isBlockJustify) {
+            ctx.font = `${italic}${weight} ${lineFs}px ${fontFamily}`;
+            runningY += lineH;
+          }
 
           // Back 3D metallic extrusion pass when metal or gradient + 3D shadow
           if (
@@ -1198,10 +1254,10 @@ export function drawStudioArtOnLiveCanvas(
             if (mask === 'fade-bottom') {
               const g = sctx.createLinearGradient(0, 0, 0, sh);
               g.addColorStop(0, 'rgba(0,0,0,1)');
-              g.addColorStop(0.48, 'rgba(0,0,0,1)');
-              g.addColorStop(0.62, 'rgba(0,0,0,0.78)');
-              g.addColorStop(0.76, 'rgba(0,0,0,0.42)');
-              g.addColorStop(0.90, 'rgba(0,0,0,0.14)');
+              g.addColorStop(0.38, 'rgba(0,0,0,1)');
+              g.addColorStop(0.54, 'rgba(0,0,0,0.74)');
+              g.addColorStop(0.72, 'rgba(0,0,0,0.36)');
+              g.addColorStop(0.88, 'rgba(0,0,0,0.08)');
               g.addColorStop(1, 'rgba(0,0,0,0)');
               sctx.fillStyle = g;
               sctx.fillRect(0, 0, sw, sh);
@@ -1445,41 +1501,57 @@ export function drawStudioArtOnLiveCanvas(
       } else if (variant === 'embers-front' || variant === 'stars-front') {
         const isStars = variant === 'stars-front';
         const scalePx = width / 1080;
-        for (const p of FX_PARTICLE_SEEDS) {
+        // Plane 1: 22 sharp micro-dots
+        for (const p of CINEMA_MICRO_DOTS) {
           ctx.save();
-          ctx.globalAlpha *= p.alpha;
-          ctx.shadowColor = fxCol;
-          ctx.shadowBlur = p.r * 5.5 * scalePx;
-          const pr = Math.max(1.6, p.r * scalePx * (isStars ? 1.15 : 1.55));
-          if (isStars) {
-            ctx.fillStyle = '#ffffff';
-          } else {
-            const eg = ctx.createRadialGradient(p.x * w, p.y * h, 0, p.x * w, p.y * h, pr);
-            eg.addColorStop(0, '#fff8d6');
-            eg.addColorStop(0.55, fxCol);
-            eg.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = eg;
-          }
+          ctx.globalAlpha *= p.alpha * 0.72;
+          ctx.fillStyle = isStars ? '#e0f7ff' : '#ffd599';
           ctx.beginPath();
-          ctx.arc(p.x * w, p.y * h, pr, 0, Math.PI * 2);
+          ctx.arc(p.x * w, p.y * h, Math.max(0.8, p.size * 0.55 * scalePx), 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
+        // Plane 2: 20 oval/tilted glowing sparks
+        for (const s of CINEMA_SPARKS) {
+          ctx.save();
+          ctx.translate(s.x * w, s.y * h);
+          ctx.rotate((s.rot * Math.PI) / 180);
+          ctx.globalAlpha *= s.alpha;
+          ctx.shadowColor = fxCol;
+          ctx.shadowBlur = s.blur * 3.5 * scalePx;
+          ctx.fillStyle = isStars ? '#ffffff' : '#fff8d6';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, Math.max(1.4, s.w * 0.65 * scalePx), Math.max(0.9, s.h * 0.65 * scalePx), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        // Plane 3: 4 ultra-blurred foreground corner/edge flares
+        if (!isStars) {
+          for (const f of CINEMA_EDGE_FLARES) {
+            const fr = Math.max(w, h) * (f.rPct / 100) * 0.5;
+            const fg = ctx.createRadialGradient(f.x * w, f.y * h, 2, f.x * w, f.y * h, fr);
+            fg.addColorStop(0, `rgba(255,226,170,${f.alpha})`);
+            fg.addColorStop(0.35, hexToRgba2d(fxCol, f.alpha * 0.7));
+            fg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = fg;
+            ctx.fillRect(0, 0, w, h);
+          }
+        }
       } else if (variant === 'radial-glow') {
-        const r = Math.min(w, h) * 0.5;
+        const r = Math.min(w, h) * 0.58;
         const rg = ctx.createRadialGradient(w * 0.5, h * 0.48, 2, w * 0.5, h * 0.48, r);
-        rg.addColorStop(0, 'rgba(255,244,218,0.52)');
-        rg.addColorStop(0.28, hexToRgba2d(fxCol, 0.88));
-        rg.addColorStop(0.58, hexToRgba2d(fxCol, 0.34));
+        rg.addColorStop(0, 'rgba(255,238,200,0.44)');
+        rg.addColorStop(0.28, hexToRgba2d(fxCol, 0.82));
+        rg.addColorStop(0.60, hexToRgba2d(fxCol, 0.34));
         rg.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = rg;
         ctx.fillRect(0, 0, w, h);
       } else if (variant === 'corner-flare') {
-        const r = Math.min(w, h) * 0.52;
+        const r = Math.min(w, h) * 0.54;
         const rg = ctx.createRadialGradient(w * 0.5, h * 0.5, 2, w * 0.5, h * 0.5, r);
-        rg.addColorStop(0, 'rgba(255,242,214,0.62)');
-        rg.addColorStop(0.26, hexToRgba2d(fxCol, 0.72));
-        rg.addColorStop(0.56, hexToRgba2d(fxCol, 0.22));
+        rg.addColorStop(0, 'rgba(255,244,216,0.70)');
+        rg.addColorStop(0.26, hexToRgba2d(fxCol, 0.82));
+        rg.addColorStop(0.56, hexToRgba2d(fxCol, 0.28));
         rg.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = rg;
         ctx.fillRect(0, 0, w, h);
@@ -1493,18 +1565,33 @@ export function drawStudioArtOnLiveCanvas(
         ctx.fillStyle = vg;
         ctx.fillRect(0, 0, w, h);
       } else if (variant === 'diagonal-spotlight') {
+        // Wide atmospheric cone
         ctx.beginPath();
-        ctx.moveTo(w * 0.39, 0);
-        ctx.lineTo(w * 0.61, 0);
+        ctx.moveTo(w * 0.40, 0);
+        ctx.lineTo(w * 0.60, 0);
         ctx.lineTo(w, h);
         ctx.lineTo(0, h);
         ctx.closePath();
         const cg = ctx.createLinearGradient(0, 0, 0, h);
-        cg.addColorStop(0, 'rgba(255,255,255,0.58)');
-        cg.addColorStop(0.28, hexToRgba2d(fxCol, 0.42));
-        cg.addColorStop(0.64, hexToRgba2d(fxCol, 0.14));
+        cg.addColorStop(0, 'rgba(255,255,255,0.68)');
+        cg.addColorStop(0.30, hexToRgba2d(fxCol, 0.50));
+        cg.addColorStop(0.68, hexToRgba2d(fxCol, 0.16));
         cg.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = cg;
+        ctx.fill();
+        // Crisp inner beam core
+        ctx.beginPath();
+        ctx.moveTo(w * 0.46, 0);
+        ctx.lineTo(w * 0.54, 0);
+        ctx.lineTo(w * 0.74, h);
+        ctx.lineTo(w * 0.26, h);
+        ctx.closePath();
+        const icg = ctx.createLinearGradient(0, 0, 0, h);
+        icg.addColorStop(0, 'rgba(255,255,255,0.92)');
+        icg.addColorStop(0.24, hexToRgba2d(fxCol, 0.76));
+        icg.addColorStop(0.62, hexToRgba2d(fxCol, 0.22));
+        icg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = icg;
         ctx.fill();
       } else if (variant === 'bokeh-gold') {
         const scalePx = width / 1080;
@@ -1619,6 +1706,26 @@ export function drawStudioArtOnLiveCanvas(
       ctx.fillRect(0, 0, width, height);
     }
     ctx.restore();
+  }
+
+  // Full-Art Unifying Cinematic Film Grain Pass (128x128 offscreen canvas tile)
+  if (
+    !transparentBackground &&
+    !asOverlay &&
+    (art.background.textureId === 'film-grain' || art.background.textureId === 'analog-noise')
+  ) {
+    const grainCanvas = getFilmGrainCanvas();
+    if (grainCanvas) {
+      const pattern = ctx.createPattern(grainCanvas, 'repeat');
+      if (pattern) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'overlay';
+        ctx.globalAlpha = art.background.textureId === 'film-grain' ? 0.075 : 0.065;
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      }
+    }
   }
 
   ctx.restore();

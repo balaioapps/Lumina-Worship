@@ -13,8 +13,15 @@ import {
   getCachedCutoutDataUrl,
   requestCutoutDataUrl,
 } from '../../lib/studioCutout';
+import { computeNormalizedBlockCqw } from '../../lib/studioBlockText';
+import { buildAsymmetricSmokeCss, getFilmGrainTileDataUrl } from '../../lib/studioFilmGrain';
 import { getImageMaskClipCss } from '../../lib/studioFormats';
-import { FX_PARTICLE_SEEDS, getStudioMetalSpec } from '../../lib/studioMetalFx';
+import {
+  CINEMA_EDGE_FLARES,
+  CINEMA_MICRO_DOTS,
+  CINEMA_SPARKS,
+  getStudioMetalSpec,
+} from '../../lib/studioMetalFx';
 import { resolveImageTint } from '../../lib/studioPhotoEffects';
 import { buildSpeakerSilhouetteSvgDataUri } from '../../lib/studioPlaceholders';
 import {
@@ -703,6 +710,73 @@ function StudioRichTextSpan({
   );
 }
 
+/**
+ * Renders multi-line headlines so every line scales independently to share the exact
+ * same visual width ("bloco justificado"), preserving tight line-height (0.84–0.88)
+ * and generous vertical headroom so Portuguese accents (Ã, Ç, Õ) never clip.
+ */
+function StudioBlockJustifiedText({
+  layer,
+  isVertical,
+}: {
+  layer: StudioLayer;
+  isVertical: boolean;
+}) {
+  const [fontsTick, setFontsTick] = useState(0);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !('fonts' in document)) return;
+    let active = true;
+    void document.fonts.ready.then(() => {
+      if (active) setFontsTick((t) => t + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const rawText = layer.style.uppercase ? (layer.text ?? '').toUpperCase() : layer.text ?? '';
+  const lines = useMemo(() => rawText.split('\n').filter((l) => l.trim().length > 0), [rawText]);
+  const fontCss = resolveStudioFontCss(layer.style.fontFamily ?? 'anton');
+  const fontWeight = layer.style.fontWeight ?? 400;
+  const letterSpacingEm = layer.style.letterSpacingEm ?? 0.01;
+  const baseLineHeight = Math.max(0.82, Math.min(1.18, layer.style.lineHeight ?? 0.86));
+
+  const fittedLines = useMemo(() => {
+    void fontsTick;
+    return computeNormalizedBlockCqw({
+      lines,
+      containerWidthRatio: Math.max(0.18, Math.min(0.98, layer.width / 100)),
+      fontCss,
+      fontWeight,
+      italic: layer.style.italic,
+      letterSpacingEm,
+      maxLineCqw: isVertical ? 28 : 20,
+    });
+  }, [fontsTick, lines, layer.width, fontCss, fontWeight, layer.style.italic, letterSpacingEm, isVertical]);
+
+  return (
+    <div className="flex w-full flex-col items-center justify-center overflow-visible">
+      {fittedLines.map((item, idx) => (
+        <span
+          key={`${idx}-${item.line}`}
+          className="block w-full overflow-visible whitespace-nowrap text-center"
+          style={{
+            fontSize: `${item.fontSizeCqw}cqw`,
+            lineHeight: baseLineHeight,
+            // Preserve crisp ascender room for Portuguese diacritics (~, ´, ^) on top line
+            paddingTop: idx === 0 ? '0.16em' : '0.09em',
+            paddingBottom: idx === fittedLines.length - 1 ? '0.08em' : '0.02em',
+            marginTop: idx > 0 ? '-0.02em' : 0,
+          }}
+        >
+          <StudioRichTextSpan text={item.line} style={layer.style} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 // ─── Procedural Offline Texture Overlay ──────────────────────────────────────
 
 function StudioTextureLayer({
@@ -720,13 +794,24 @@ function StudioTextureLayer({
   switch (textureId) {
     case 'film-grain':
     case 'analog-noise': {
-      const freq = textureId === 'film-grain' ? '0.85' : '1.4';
-      const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.75'/></svg>`;
-      style = {
-        ...style,
-        backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
-        mixBlendMode: 'overlay',
-      };
+      const grainUrl = getFilmGrainTileDataUrl();
+      if (grainUrl) {
+        style = {
+          opacity: Math.min(0.16, alpha * 0.45),
+          backgroundImage: `url("${grainUrl}")`,
+          backgroundRepeat: 'repeat',
+          backgroundSize: '128px 128px',
+          mixBlendMode: textureId === 'film-grain' ? 'soft-light' : 'overlay',
+        };
+      } else {
+        const freq = textureId === 'film-grain' ? '0.85' : '1.4';
+        const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.7'/></svg>`;
+        style = {
+          opacity: Math.min(0.12, alpha * 0.35),
+          backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+          mixBlendMode: 'overlay',
+        };
+      }
       break;
     }
     case 'editorial-paper': {
@@ -1178,27 +1263,57 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
     const isStars = variant === 'stars-front';
     return (
       <div className="pointer-events-none relative h-full w-full overflow-hidden" style={{ opacity: Math.min(1, intensity) }}>
-        {FX_PARTICLE_SEEDS.map((p, idx) => {
-          const size = Math.max(1.8, p.r * (isStars ? 1.1 : 1.75));
-          return (
+        {/* Plane 1: 22 sharp background micro-dots (1px–2px) */}
+        {CINEMA_MICRO_DOTS.map((p, idx) => (
+          <span
+            key={`m-${idx}`}
+            className="absolute rounded-full"
+            style={{
+              left: `${p.x * 100}%`,
+              top: `${p.y * 100}%`,
+              width: `${p.size}px`,
+              height: `${p.size}px`,
+              backgroundColor: isStars ? '#e0f7ff' : '#ffd599',
+              opacity: p.alpha * 0.72,
+            }}
+          />
+        ))}
+        {/* Plane 2: 20 medium oval/tilted glowing sparks (3px–5px) */}
+        {CINEMA_SPARKS.map((s, idx) => (
+          <span
+            key={`s-${idx}`}
+            className="absolute rounded-full"
+            style={{
+              left: `${s.x * 100}%`,
+              top: `${s.y * 100}%`,
+              width: `${s.w}px`,
+              height: `${isStars ? s.w * 0.8 : s.h}px`,
+              transform: `translate(-50%, -50%) rotate(${s.rot}deg)`,
+              background: isStars
+                ? `radial-gradient(circle, #ffffff 0%, ${color} 60%, transparent 100%)`
+                : `radial-gradient(ellipse, #fff8d6 0%, ${color} 52%, transparent 100%)`,
+              opacity: Math.min(1, s.alpha),
+              boxShadow: `0 0 ${Math.round(s.blur * 2.2)}px ${color}, 0 0 ${Math.round(s.blur * 5.2)}px ${hexToRgba(color, 0.7)}`,
+            }}
+          />
+        ))}
+        {/* Plane 3: 4 ultra-blurred foreground edge/corner flares (screen) */}
+        {!isStars &&
+          CINEMA_EDGE_FLARES.map((f, idx) => (
             <span
-              key={idx}
+              key={`f-${idx}`}
               className="absolute rounded-full"
               style={{
-                left: `${p.x * 100}%`,
-                top: `${p.y * 100}%`,
-                width: `${size}px`,
-                height: `${isStars ? size : size * (idx % 3 === 0 ? 1.45 : 1)}px`,
-                background: isStars
-                  ? '#ffffff'
-                  : `radial-gradient(circle, #fff8d6 0%, ${color} 55%, transparent 100%)`,
-                opacity: Math.min(1, p.alpha * (idx % 4 === 0 ? 1.15 : 0.92)),
-                transform: !isStars && idx % 3 === 0 ? 'rotate(18deg)' : undefined,
-                boxShadow: `0 0 ${Math.round(p.r * 4.5)}px ${color}, 0 0 ${Math.round(p.r * 11)}px ${hexToRgba(color, 0.72)}`,
+                left: `${f.x * 100}%`,
+                top: `${f.y * 100}%`,
+                width: `${f.rPct}%`,
+                height: `${f.rPct}%`,
+                transform: 'translate(-50%, -50%)',
+                background: `radial-gradient(circle, rgba(255,226,170,${f.alpha}) 0%, ${hexToRgba(color, f.alpha * 0.72)} 34%, transparent 72%)`,
+                filter: 'blur(26px)',
               }}
             />
-          );
-        })}
+          ))}
       </div>
     );
   }
@@ -1209,8 +1324,8 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
         className="pointer-events-none h-full w-full"
         style={{
           opacity: Math.min(1, intensity),
-          background: `radial-gradient(ellipse 52% 52% at 50% 48%, rgba(255,244,218,0.52) 0%, ${hexToRgba(color, 0.88)} 26%, ${hexToRgba(color, 0.36)} 56%, transparent 78%)`,
-          filter: 'blur(18px)',
+          background: `radial-gradient(ellipse 68% 62% at 50% 48%, rgba(255,238,200,0.44) 0%, ${hexToRgba(color, 0.82)} 28%, ${hexToRgba(color, 0.34)} 58%, transparent 82%)`,
+          filter: 'blur(34px)',
         }}
       />
     );
@@ -1222,8 +1337,8 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
         className="pointer-events-none h-full w-full"
         style={{
           opacity: Math.min(1, intensity),
-          background: `radial-gradient(circle at 50% 50%, rgba(255,242,214,0.68) 0%, ${hexToRgba(color, 0.78)} 24%, ${hexToRgba(color, 0.24)} 54%, transparent 76%)`,
-          filter: 'blur(24px)',
+          background: `radial-gradient(circle at 50% 50%, rgba(255,244,216,0.72) 0%, ${hexToRgba(color, 0.82)} 26%, ${hexToRgba(color, 0.28)} 56%, transparent 78%)`,
+          filter: 'blur(32px)',
         }}
       />
     );
@@ -1243,15 +1358,26 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
 
   if (variant === 'diagonal-spotlight') {
     return (
-      <div
-        className="pointer-events-none h-full w-full"
-        style={{
-          opacity: Math.min(1, 0.85 * intensity),
-          background: `linear-gradient(180deg, rgba(255,255,255,0.62) 0%, ${hexToRgba(color, 0.42)} 28%, ${hexToRgba(color, 0.14)} 64%, transparent 98%)`,
-          clipPath: 'polygon(39% 0%, 61% 0%, 100% 100%, 0% 100%)',
-          filter: 'blur(16px)',
-        }}
-      />
+      <div className="pointer-events-none relative h-full w-full" style={{ opacity: Math.min(1, 0.96 * intensity) }}>
+        {/* Wide atmospheric cone */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(180deg, rgba(255,255,255,0.68) 0%, ${hexToRgba(color, 0.50)} 30%, ${hexToRgba(color, 0.16)} 68%, transparent 98%)`,
+            clipPath: 'polygon(40% 0%, 60% 0%, 100% 100%, 0% 100%)',
+            filter: 'blur(12px)',
+          }}
+        />
+        {/* Crisp intense inner stage beam core */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(180deg, rgba(255,255,255,0.92) 0%, ${hexToRgba(color, 0.76)} 24%, ${hexToRgba(color, 0.22)} 62%, transparent 92%)`,
+            clipPath: 'polygon(46% 0%, 54% 0%, 74% 100%, 26% 100%)',
+            filter: 'blur(4px)',
+          }}
+        />
+      </div>
     );
   }
 
@@ -1958,14 +2084,7 @@ export function StudioArtCanvas({
 
   const gradientCss = useMemo(() => {
     const [c1, c2, c3] = bg.gradientColors;
-    const stops = c3 ? `${c1} 0%, ${c2} 52%, ${c3} 100%` : `${c1} 0%, ${c2} 100%`;
-    if (bg.gradientStyle === 'radial') {
-      return `radial-gradient(circle at 35% 30%, ${stops})`;
-    }
-    if (bg.gradientStyle === 'conic') {
-      return `conic-gradient(from ${bg.gradientAngle}deg at 50% 50%, ${c1}, ${c2}, ${c3 ?? c1}, ${c1})`;
-    }
-    return `linear-gradient(${bg.gradientAngle}deg, ${stops})`;
+    return buildAsymmetricSmokeCss([c1, c2, c3], bg.gradientStyle, bg.gradientAngle);
   }, [bg.gradientAngle, bg.gradientColors, bg.gradientStyle]);
 
   const meshCss = useMemo(() => {
@@ -2410,8 +2529,10 @@ export function StudioArtCanvas({
                       />
                     ) : isCurved ? (
                       <StudioCurvedText layer={layer} isVertical={isVertical} />
+                    ) : layer.style.textBlockJustify && (layer.text ?? '').includes('\n') ? (
+                      <StudioBlockJustifiedText layer={layer} isVertical={isVertical} />
                     ) : (
-                      <div>
+                      <div className="overflow-visible" style={{ paddingTop: '0.08em' }}>
                         <StudioRichTextSpan text={layer.text ?? ''} style={layer.style} />
                       </div>
                     )}
@@ -2631,6 +2752,25 @@ export function StudioArtCanvas({
           )}
         </div>
       )}
+
+      {/* Full-Art Unifying Cinematic Film Grain Pass (128x128 offscreen canvas tile) */}
+      {(bg.textureId === 'film-grain' || bg.textureId === 'analog-noise') && (() => {
+        const grainUrl = getFilmGrainTileDataUrl();
+        if (!grainUrl) return null;
+        return (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[16]"
+            style={{
+              backgroundImage: `url("${grainUrl}")`,
+              backgroundRepeat: 'repeat',
+              backgroundSize: '128px 128px',
+              opacity: bg.textureId === 'film-grain' ? 0.075 : 0.065,
+              mixBlendMode: 'overlay',
+            }}
+          />
+        );
+      })()}
 
       {stageOverlay ? (
         <div className="pointer-events-none absolute inset-0 z-20">{stageOverlay}</div>

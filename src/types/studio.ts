@@ -384,8 +384,10 @@ export interface StudioLayerStyle {
   clipMask?: StudioClipMaskType;
   clipMaskRadius?: number;
   /** Rich text effects */
-  textGradient?: [string, string, string?] | null;
+  textGradient?: [string, string, ...string[]] | null;
   textGradientAngle?: number;
+  /** Scales each line separately so multi-line headlines share the exact same visual width */
+  textBlockJustify?: boolean;
   textStrokeWidth?: number; // 0..6 (scaled relative to font)
   textStrokeColor?: string;
   textGlowColor?: string;
