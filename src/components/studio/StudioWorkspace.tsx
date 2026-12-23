@@ -88,7 +88,6 @@ import {
 import {
   DRAG_DEADZONE_PX,
   extractArtQuickPalette,
-  resolveStackTapSelection,
   type TapCycleState,
 } from '../../lib/studioHitTest';
 import {
@@ -1035,27 +1034,9 @@ export function StudioWorkspace({
       } else if (drag.hasMoved) {
         setHistoryPast((p) => [...p.slice(-29), drag.snapshot]);
         setHistoryFuture([]);
-      } else if (drag.mode === 'move' && 'clientX' in e && 'clientY' in e) {
-        const pe = e as PointerEvent;
-        const stage = stageRef.current;
-        if (stage && !pe.shiftKey && !pe.altKey) {
-          const rect = stage.getBoundingClientRect();
-          if (rect.width >= 10 && rect.height >= 10) {
-            const res = resolveStackTapSelection({
-              layers: drag.snapshot.layers,
-              stageRect: rect,
-              clientX: pe.clientX,
-              clientY: pe.clientY,
-              prevCycle: null,
-              currentSelectedId: null,
-              stageElement: stage,
-            });
-            if (res.selectedLayer) {
-              setSelection([res.selectedLayer.id]);
-            }
-            setTapCycle(null);
-          }
-        }
+      } else if (drag.mode === 'move') {
+        // Keep the layer selected directly on pointerdown — do not re-run alpha hit testing
+        setTapCycle(null);
       }
       if (drag.mode === 'rotate') {
         setRotatingAngle(null);
@@ -3595,7 +3576,7 @@ export function StudioWorkspace({
                                     setEditingLayerId(layer.id);
                                   }}
                                   onContextMenu={(e) => handleLayerContextMenu(e, layer)}
-                                  className={`absolute inset-0 ${
+                                  className={`absolute inset-0 z-10 ${
                                     editMode === 'free'
                                       ? layer.locked
                                         ? 'cursor-not-allowed'

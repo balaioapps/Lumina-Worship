@@ -46,19 +46,9 @@ function MediaThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
       style={CHECKER_STYLE}
     >
       {isVideo ? (
-        <video
-          src={media.url}
-          muted
-          playsInline
-          className="h-full w-full object-cover"
-        />
+        <video src={media.url} muted playsInline className="h-full w-full object-cover" />
       ) : (
-        <img
-          src={media.url}
-          alt=""
-          loading="lazy"
-          className="h-full w-full object-contain"
-        />
+        <img src={media.url} alt="" loading="lazy" className="h-full w-full object-contain" />
       )}
       {tint.hasDuotone && (
         <div
@@ -93,7 +83,8 @@ function ShapeThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
   else if (variant === 'arch') shapeClass = 'rounded-t-full rounded-b-[2px]';
   else if (variant === 'diamond') clipPath = 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)';
   else if (variant === 'triangle') clipPath = 'polygon(50% 6%, 96% 94%, 4% 94%)';
-  else if (variant === 'hexagon') clipPath = 'polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%)';
+  else if (variant === 'hexagon')
+    clipPath = 'polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%)';
   else if (variant === 'star')
     clipPath =
       'polygon(50% 4%, 62% 36%, 96% 38%, 69% 59%, 79% 94%, 50% 73%, 21% 94%, 31% 59%, 4% 38%, 38% 36%)';
@@ -104,7 +95,9 @@ function ShapeThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
       className={`${dimCls} flex shrink-0 items-center justify-center rounded-md border border-white/15 bg-zinc-900/90`}
     >
       <div
-        className={variant === 'pill-frame' || variant === 'line' ? shapeClass : `h-5 w-5 ${shapeClass}`}
+        className={
+          variant === 'pill-frame' || variant === 'line' ? shapeClass : `h-5 w-5 ${shapeClass}`
+        }
         style={{
           backgroundColor: isOutline && variant !== 'line' ? 'transparent' : fill,
           border:
@@ -130,19 +123,14 @@ export function StudioLayerThumbnail({ layer, size = 'md' }: StudioLayerThumbnai
   if (layer.kind === 'text' || layer.kind === 'badge') {
     const fg = layer.style.textGradient?.[0] ?? layer.style.color ?? '#ffffff';
     const bg =
-      layer.kind === 'badge'
-        ? layer.style.bgColor ?? 'rgba(59,130,246,0.28)'
-        : '#18181b';
+      layer.kind === 'badge' ? layer.style.bgColor ?? 'rgba(59,130,246,0.28)' : '#18181b';
     const snippet = (layer.text || layer.name || 'T').trim().slice(0, 8);
     return (
       <div
         className={`${dimCls} flex shrink-0 flex-col items-center justify-center overflow-hidden rounded-md border border-white/15 px-0.5 text-center`}
         style={{ backgroundColor: bg }}
       >
-        <span
-          className="text-[11px] font-black leading-none"
-          style={{ color: fg }}
-        >
+        <span className="text-[11px] font-black leading-none" style={{ color: fg }}>
           Aa
         </span>
         <span

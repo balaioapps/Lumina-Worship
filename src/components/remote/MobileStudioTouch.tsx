@@ -89,7 +89,6 @@ import {
   TAP_CYCLE_DOUBLE_MS,
   extractArtQuickPalette,
   getClampedLayerBoxPct,
-  resolveStackTapSelection,
   type TapCycleState,
 } from '../../lib/studioHitTest';
 import { magicResizeArt } from '../../lib/studioMagicResize';
@@ -903,30 +902,10 @@ export function MobileStudioTouch({
       beginPinchIfTwoPointers(selectedLayer);
       return;
     }
-    // Tap directly on empty stage surface: test pixel-accurate hit first (handles thin text edges)
-    if (e.target === e.currentTarget && activeArt) {
-      const rect = stageRef.current?.getBoundingClientRect();
-      if (rect && rect.width >= 10 && rect.height >= 10) {
-        const hit = resolveStackTapSelection({
-          layers: activeArt.layers,
-          stageRect: rect,
-          clientX: e.clientX,
-          clientY: e.clientY,
-          prevCycle: null,
-          currentSelectedId: null,
-          stageElement: stageRef.current,
-        });
-        if (hit.selectedLayer) {
-          setSelectedLayerId(hit.selectedLayer.id);
-          setTapCycle(null);
-          lastTapRef.current = { layerId: hit.selectedLayer.id, ts: Date.now() };
-          return;
-        }
-      }
-      setSelectedLayerId(null);
-      setTapCycle(null);
-      lastTapRef.current = null;
-    }
+    // Tap reached the stage background (not intercepted by an unlocked layer overlay) → deselect cleanly
+    setSelectedLayerId(null);
+    setTapCycle(null);
+    lastTapRef.current = null;
   };
 
   const startLayerDrag = (
@@ -951,29 +930,14 @@ export function MobileStudioTouch({
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
 
-    // Pixel-accurate hit test so transparent areas of flares/smoke/cutouts never steal grabs
-    let targetLayer = layer;
-    if (mode === 'move' && activeArt) {
-      const hit = resolveStackTapSelection({
-        layers: activeArt.layers,
-        stageRect: rect,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        prevCycle: null,
-        currentSelectedId: selectedLayerId,
-        stageElement: stageRef.current,
-      });
-      if (hit.selectedLayer) {
-        // 1-tap always grabs the topmost visible unlocked layer under the finger
-        targetLayer = hit.selectedLayer;
-        if (selectedLayerId !== hit.selectedLayer.id) {
-          setSelectedLayerId(hit.selectedLayer.id);
-          setTapCycle(null);
-        }
-      }
-    }
-
+    // Direct visible bounding-box selection: 1 tap immediately selects the touched layer and prepares drag
+    const targetLayer = layer;
     if (targetLayer.locked) return;
+
+    if (selectedLayerId !== targetLayer.id) {
+      setSelectedLayerId(targetLayer.id);
+      setTapCycle(null);
+    }
 
     // Only capture immediately for resize/rotate handles; move captures after crossing deadzone
     // so clean mobile taps always fire pointerup reliably!
@@ -1215,48 +1179,29 @@ export function MobileStudioTouch({
       pointersRef.current.clear();
     }
 
-    // Clean tap (no drag beyond 6px, not canceled): handle fast double-tap inline edit OR pixel-accurate stack selection
+    // Clean tap (no drag beyond deadzone): keep the touched layer selected; only check fast double-tap to edit text
     if (hadDrag && drag && !drag.hasMoved && drag.mode === 'move' && e && !isCancel && activeArt) {
-      const rect = stageRef.current?.getBoundingClientRect();
-      if (rect && rect.width >= 10 && rect.height >= 10) {
-        const now = Date.now();
-        const curSel = activeArt.layers.find((l) => l.id === selectedLayerId) ?? null;
-        const isPsdTextImg = Boolean(curSel && curSel.kind === 'image' && curSel.psdTextData);
-        const isFastDoubleTap =
-          lastTapRef.current !== null &&
-          curSel !== null &&
-          !curSel.locked &&
-          (curSel.kind === 'text' || curSel.kind === 'badge' || isPsdTextImg) &&
-          lastTapRef.current.layerId === curSel.id &&
-          now - lastTapRef.current.ts < TAP_CYCLE_DOUBLE_MS;
+      const now = Date.now();
+      const tapped = activeArt.layers.find((l) => l.id === drag.layerId) ?? null;
+      const isPsdTextImg = Boolean(tapped && tapped.kind === 'image' && tapped.psdTextData);
+      const isFastDoubleTap =
+        lastTapRef.current !== null &&
+        tapped !== null &&
+        !tapped.locked &&
+        (tapped.kind === 'text' || tapped.kind === 'badge' || isPsdTextImg) &&
+        lastTapRef.current.layerId === tapped.id &&
+        now - lastTapRef.current.ts < TAP_CYCLE_DOUBLE_MS;
 
-        if (isFastDoubleTap && curSel) {
-          lastTapRef.current = null;
-          if (isPsdTextImg) {
-            updateLayer(curSel.id, (l) => convertPsdImageLayerToTextLayer(l), true);
-          }
-          setEditingLayerId(curSel.id);
-          triggerStudioHaptic('light');
-        } else {
-          const result = resolveStackTapSelection({
-            layers: activeArt.layers,
-            stageRect: rect,
-            clientX: e.clientX,
-            clientY: e.clientY,
-            prevCycle: null,
-            currentSelectedId: null,
-            stageElement: stageRef.current,
-          });
-          if (result.selectedLayer) {
-            setSelectedLayerId(result.selectedLayer.id);
-            setTapCycle(null);
-            lastTapRef.current = { layerId: result.selectedLayer.id, ts: now };
-          } else {
-            setSelectedLayerId(null);
-            setTapCycle(null);
-            lastTapRef.current = null;
-          }
+      if (isFastDoubleTap && tapped) {
+        lastTapRef.current = null;
+        if (isPsdTextImg) {
+          updateLayer(tapped.id, (l) => convertPsdImageLayerToTextLayer(l), true);
         }
+        setEditingLayerId(tapped.id);
+        triggerStudioHaptic('light');
+      } else if (tapped) {
+        setSelectedLayerId(tapped.id);
+        lastTapRef.current = { layerId: tapped.id, ts: now };
       }
     }
 
@@ -1269,18 +1214,6 @@ export function MobileStudioTouch({
         commitArtRecord(activeRecord, true);
       }
     }
-  };
-
-  const handleCycleNextLayer = () => {
-    if (!tapCycle || tapCycle.stackIds.length <= 1 || !activeArt) return;
-    const curIdx = selectedLayerId ? tapCycle.stackIds.indexOf(selectedLayerId) : tapCycle.index;
-    const nextIdx = curIdx >= 0 ? (curIdx + 1) % tapCycle.stackIds.length : 0;
-    const nextId = tapCycle.stackIds[nextIdx];
-    const exists = activeArt.layers.some((l) => l.id === nextId && l.visible && !l.locked);
-    if (!exists) return;
-    setSelectedLayerId(nextId);
-    setTapCycle({ ...tapCycle, index: nextIdx, ts: Date.now() });
-    triggerStudioHaptic('light');
   };
 
   const handleCreateBlank = (format: StudioFormat) => {
@@ -2128,7 +2061,7 @@ export function MobileStudioTouch({
                     onPointerDown={(e) => startLayerDrag(e, layer, 'move')}
                     onPointerUp={endLayerDrag}
                     onPointerCancel={endLayerDrag}
-                    className={`absolute inset-0 ${
+                    className={`absolute inset-0 z-10 ${
                       isSelected ? '' : 'active:ring-1 active:ring-white/60'
                     }`}
                     style={{ touchAction: 'none' }}
