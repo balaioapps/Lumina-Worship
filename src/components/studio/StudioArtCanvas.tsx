@@ -1558,7 +1558,7 @@ export function StudioArtCanvas({
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover object-center"
                 style={
-                  bgTheme.effect === 'cross'
+                  bgTheme.effect === 'cross' || bgTheme.preserveColor
                     ? undefined
                     : {
                         filter: bgTheme.minimal
@@ -1568,7 +1568,7 @@ export function StudioArtCanvas({
                       }
                 }
               />
-              {bgTheme.effect !== 'cross' && (
+              {bgTheme.effect !== 'cross' && !bgTheme.preserveColor && (
                 <>
                   <div
                     className="pointer-events-none absolute inset-0"

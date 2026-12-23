@@ -1,12 +1,33 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, Film, Image as ImageIcon, Music, Star, Trash2, Upload } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Film,
+  Image as ImageIcon,
+  Music,
+  Search,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  STUDIO_ASSET_CATEGORY_LABELS,
+  STUDIO_BACKGROUND_ASSETS,
+  getStudioAssetById,
+  type StudioAssetCategory,
+  type StudioAssetKind,
+  type StudioAssetRatio,
+} from '../../data/studioAssetPack';
 import {
   BACKGROUND_EFFECT_LABELS,
   DEFAULT_BIBLE_THEME_ID,
   THEME_PRESETS,
+  THEME_TOPIC_LABELS,
   getThemeById,
-  matchesBackgroundFilter,
+  matchesThemeFilterAndSearch,
   type BackgroundFilterKey,
+  type ThemeTopicFilterKey,
 } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { useFavorites } from '../../hooks/useFavorites';
@@ -310,6 +331,14 @@ export function ThemesWorkspace({
   const mountedRef = useRef(true);
   const [editTarget, setEditTarget] = useState<'worship' | 'bible'>('worship');
   const [effectFilter, setEffectFilter] = useState<BackgroundFilterKey | 'favorites'>('all');
+  const [themeTopic, setThemeTopic] = useState<ThemeTopicFilterKey>('all');
+  const [themeQuery, setThemeQuery] = useState('');
+  const [assetQuery, setAssetQuery] = useState('');
+  const [assetCat, setAssetCat] = useState<'all' | StudioAssetCategory>('all');
+  const [assetRatio, setAssetRatio] = useState<'all' | StudioAssetRatio>('all');
+  const [assetKind, setAssetKind] = useState<'all' | StudioAssetKind>('photo');
+  const [onlyFavoriteBuiltInAssets, setOnlyFavoriteBuiltInAssets] = useState(false);
+  const [assetVisibleCount, setAssetVisibleCount] = useState(24);
   const [onlyFavoriteTypography, setOnlyFavoriteTypography] = useState(false);
   const [onlyFavoriteCustomBg, setOnlyFavoriteCustomBg] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -404,6 +433,8 @@ export function ThemesWorkspace({
     if (previewMediaId) {
       const media = customMedia.find((m) => m.id === previewMediaId);
       if (media) return `${media.kind === 'video' ? 'Vídeo' : 'Imagem'} · ${media.name}`;
+      const builtIn = getStudioAssetById(previewMediaId);
+      if (builtIn) return `Biblioteca · ${builtIn.name}`;
     }
     return `${previewTheme.name} · ${EFFECT_SHORT_NAME[previewTheme.effect]}`;
   }, [previewMediaId, customMedia, previewTheme]);
@@ -414,11 +445,37 @@ export function ThemesWorkspace({
   );
 
   const visiblePresets = useMemo(() => {
-    if (effectFilter === 'favorites') {
-      return THEME_PRESETS.filter((preset) => favoriteThemeSet.has(preset.id));
-    }
-    return THEME_PRESETS.filter((preset) => matchesBackgroundFilter(preset, effectFilter));
-  }, [effectFilter, favoriteThemeSet]);
+    return THEME_PRESETS.filter((preset) => {
+      if (effectFilter === 'favorites' && !favoriteThemeSet.has(preset.id)) return false;
+      return matchesThemeFilterAndSearch(preset, {
+        filter: effectFilter === 'favorites' ? 'all' : effectFilter,
+        topic: themeTopic,
+        query: themeQuery,
+      });
+    });
+  }, [effectFilter, favoriteThemeSet, themeQuery, themeTopic]);
+
+  const filteredBuiltInAssets = useMemo(() => {
+    const q = assetQuery
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    return STUDIO_BACKGROUND_ASSETS.filter((asset) => {
+      if (assetKind !== 'all' && asset.kind !== assetKind) return false;
+      if (assetCat !== 'all' && asset.category !== assetCat) return false;
+      if (assetRatio !== 'all' && asset.ratio !== assetRatio) return false;
+      if (onlyFavoriteBuiltInAssets && !favoriteCustomBgSet.has(asset.mediaId)) return false;
+      if (q) {
+        const hay = `${asset.name} ${asset.tags.join(' ')} ${STUDIO_ASSET_CATEGORY_LABELS[asset.category]} ${asset.ratio}`
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [assetCat, assetKind, assetQuery, assetRatio, favoriteCustomBgSet, onlyFavoriteBuiltInAssets]);
 
   const visibleTypography = useMemo(() => {
     if (!onlyFavoriteTypography) return TYPOGRAPHY_STYLES;
@@ -531,9 +588,52 @@ export function ThemesWorkspace({
             </div>
           </div>
 
+          {/* Theme Search + Topic Row + Effect Filter Control */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[220px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-studio-subtle" />
+              <input
+                type="text"
+                value={themeQuery}
+                onChange={(e) => setThemeQuery(e.target.value)}
+                placeholder="Buscar loop por tema (ex: violão, cachoeira, bíblia, ceia)..."
+                className="h-8 w-full rounded-lg border border-studio-border bg-studio-bg pl-8 pr-8 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
+              />
+              {themeQuery && (
+                <button
+                  type="button"
+                  onClick={() => setThemeQuery('')}
+                  aria-label="Limpar busca de loops"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-studio-muted hover:text-studio-text"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-studio-bg p-1">
+              {THEME_TOPIC_LABELS.map((topic) => {
+                const active = themeTopic === topic.id;
+                return (
+                  <button
+                    key={topic.id}
+                    type="button"
+                    onClick={() => setThemeTopic(topic.id)}
+                    className={`h-7 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-blue-600/15 border border-blue-500/60 text-blue-600 dark:text-blue-300'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    {topic.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Interactive Effect Filter Control */}
           <div
-            className="mt-3 flex flex-wrap items-center gap-1 rounded-lg bg-studio-bg p-1"
+            className="mt-2 flex flex-wrap items-center gap-1 rounded-lg bg-studio-bg p-1"
             role="group"
             aria-label="Filtrar fundos por estilo de animação"
           >
@@ -634,14 +734,22 @@ export function ThemesWorkspace({
             <div className="mt-4 rounded-xl border border-dashed border-studio-border bg-studio-bg px-5 py-8 text-center">
               <Star className="mx-auto h-6 w-6 text-amber-400/70" />
               <p className="mt-2 text-xs font-semibold text-studio-text">
-                Nenhum fundo animado favoritado ainda
+                {effectFilter === 'favorites'
+                  ? 'Nenhum fundo animado favoritado ainda'
+                  : 'Nenhum fundo encontrado para esse filtro'}
               </p>
               <p className="mt-1 text-[11px] text-studio-muted">
-                Clique na estrela (★) no canto de qualquer fundo para encontrá-lo rapidamente durante o culto.
+                {effectFilter === 'favorites'
+                  ? 'Clique na estrela (★) no canto de qualquer fundo para encontrá-lo rapidamente durante o culto.'
+                  : 'Limpe a busca ou troque o filtro de tema para visualizar todos os loops.'}
               </p>
               <button
                 type="button"
-                onClick={() => setEffectFilter('all')}
+                onClick={() => {
+                  setEffectFilter('all');
+                  setThemeTopic('all');
+                  setThemeQuery('');
+                }}
                 className="mt-3 rounded-lg border border-studio-border bg-studio-elevated px-3 py-1.5 text-xs font-medium text-studio-text hover:bg-studio-hover"
               >
                 Ver todos os fundos
@@ -662,6 +770,223 @@ export function ThemesWorkspace({
                 />
               ))}
             </div>
+          )}
+        </section>
+
+        {/* Built-in Offline HD Photo & Artwork Library for Backgrounds */}
+        <section className="rounded-xl border border-studio-border bg-studio-surface p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-studio-text">
+                Biblioteca Pronta Offline ({STUDIO_BACKGROUND_ASSETS.length} Fotos HD &amp; Cenários)
+              </h2>
+              <p className="mt-0.5 text-xs text-studio-muted">
+                Fotos de culto, natureza, Bíblia e ilustrações prontas 100% offline. Passe o mouse para testar ao vivo no palco acima ou clique para aplicar como fundo.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+              {(
+                [
+                  { id: 'photo', label: `Fotos HD (${STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'photo').length})` },
+                  { id: 'illustration', label: `Ilustrações (${STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'illustration').length})` },
+                  { id: 'all', label: 'Tudo' },
+                ] as const
+              ).map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  onClick={() => {
+                    setAssetKind(k.id);
+                    setAssetVisibleCount(24);
+                  }}
+                  className={`h-7 rounded-md px-2.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors ${
+                    assetKind === k.id
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-studio-subtle" />
+              <input
+                type="text"
+                value={assetQuery}
+                onChange={(e) => {
+                  setAssetQuery(e.target.value);
+                  setAssetVisibleCount(24);
+                }}
+                placeholder="Buscar por tema (ex: palco, bíblia, trigo, cachoeira)..."
+                className="h-8 w-full rounded-lg border border-studio-border bg-studio-bg pl-8 pr-8 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
+              />
+              {assetQuery && (
+                <button
+                  type="button"
+                  onClick={() => setAssetQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-studio-muted hover:text-studio-text"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setOnlyFavoriteBuiltInAssets((v) => !v)}
+              className={`flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors ${
+                onlyFavoriteBuiltInAssets
+                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                  : 'border-studio-border bg-studio-bg text-studio-body hover:text-studio-text'
+              }`}
+            >
+              <Star
+                className={`h-3.5 w-3.5 ${
+                  onlyFavoriteBuiltInAssets ? 'fill-amber-400 text-amber-400' : 'text-studio-muted'
+                }`}
+              />
+              Favoritos
+            </button>
+            <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+              {(['all', '16:9', '4:5', '9:16', '1:1'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => {
+                    setAssetRatio(r);
+                    setAssetVisibleCount(24);
+                  }}
+                  className={`h-7 rounded-md px-2 text-[11px] font-medium tabular-nums whitespace-nowrap ${
+                    assetRatio === r
+                      ? 'bg-studio-elevated text-studio-text'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {r === 'all' ? 'Todos' : r}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                { id: 'all', label: 'Todas' },
+                { id: 'adoracao', label: 'Culto & Palco' },
+                { id: 'natureza', label: 'Natureza' },
+                { id: 'biblia', label: 'Bíblia' },
+                { id: 'sacro', label: 'Santa Ceia' },
+                { id: 'eventos', label: 'Eventos' },
+                { id: 'editorial', label: 'Editorial' },
+                { id: 'texturas', label: 'Texturas' },
+                { id: 'arquitetura', label: 'Arcos' },
+                { id: 'avisos', label: 'Avisos' },
+              ] as Array<{ id: 'all' | StudioAssetCategory; label: string }>
+            ).map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setAssetCat(cat.id);
+                  setAssetVisibleCount(24);
+                }}
+                className={`h-7 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  assetCat === cat.id
+                    ? 'bg-blue-600 text-white'
+                    : 'border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredBuiltInAssets.length === 0 ? (
+            <div className="mt-4 rounded-xl border border-dashed border-studio-border bg-studio-bg px-5 py-8 text-center text-xs text-studio-muted">
+              Nenhuma imagem encontrada para esse filtro.
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {filteredBuiltInAssets.slice(0, assetVisibleCount).map((asset) => {
+                  const active = activeTargetMediaId === asset.mediaId;
+                  const isFav = favoriteCustomBgSet.has(asset.mediaId);
+                  return (
+                    <div
+                      key={asset.id}
+                      role="button"
+                      tabIndex={0}
+                      onMouseEnter={() => handleHoverMedia(asset.mediaId)}
+                      onMouseLeave={() => handleHoverMedia(null)}
+                      onClick={() => applyTargetMedia(asset.mediaId)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          applyTargetMedia(asset.mediaId);
+                        }
+                      }}
+                      className={`group relative cursor-pointer overflow-hidden rounded-lg border text-left transition-all ${
+                        active
+                          ? 'border-blue-500 ring-2 ring-blue-500/40'
+                          : 'border-studio-border bg-studio-panel hover:border-studio-muted/50'
+                      }`}
+                    >
+                      <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
+                        <img
+                          src={asset.url}
+                          alt={asset.name}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15" />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleCustomMediaBgFavorite(asset.mediaId);
+                          }}
+                          title={isFav ? 'Remover dos favoritos' : 'Favoritar fundo'}
+                          className={`absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+                            isFav
+                              ? 'bg-black/75 text-amber-400 opacity-100'
+                              : 'bg-black/55 text-white/75 opacity-0 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                          }`}
+                        >
+                          <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                        </button>
+                        {active && (
+                          <span className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
+                            <Check className="h-3 w-3" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="px-2.5 py-2">
+                        <div className="truncate text-xs font-semibold text-studio-text">
+                          {asset.name}
+                        </div>
+                        <div className="mt-0.5 truncate text-[10px] text-studio-muted tabular-nums">
+                          {asset.ratio} · {STUDIO_ASSET_CATEGORY_LABELS[asset.category]}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {filteredBuiltInAssets.length > assetVisibleCount && (
+                <button
+                  type="button"
+                  onClick={() => setAssetVisibleCount((c) => c + 24)}
+                  className="mt-4 flex h-9 w-full items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-xs font-medium text-studio-text tabular-nums hover:border-blue-500 hover:text-blue-500"
+                >
+                  Carregar mais (+{Math.min(24, filteredBuiltInAssets.length - assetVisibleCount)} de{' '}
+                  {filteredBuiltInAssets.length - assetVisibleCount})
+                </button>
+              )}
+            </>
           )}
         </section>
 

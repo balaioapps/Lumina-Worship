@@ -30,7 +30,16 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
+import {
+  STUDIO_ASSET_CATEGORY_LABELS,
+  STUDIO_BACKGROUND_ASSETS,
+  studioAssetToPresentationItem,
+  type StudioAssetCategory,
+  type StudioAssetKind,
+  type StudioAssetRatio,
+} from '../../data/studioAssetPack';
 import { StudioArtCanvas } from '../studio/StudioArtCanvas';
 import type { StudioArt, StudioLiveLoopState, StudioPlaylist } from '../../types/studio';
 import {
@@ -981,6 +990,107 @@ const QrBgMediaThumb = memo(function QrBgMediaThumb({
   );
 });
 
+function QrBgSourcePicker({
+  mediaItems,
+  customBgMediaId,
+  onSelectBgMedia,
+}: {
+  mediaItems: PresentationMediaItem[];
+  customBgMediaId: string | null;
+  onSelectBgMedia: (mediaId: string | null) => void;
+}) {
+  const [sourceTab, setSourceTab] = useState<'builtin' | 'mine'>(
+    customBgMediaId?.startsWith('asset:') || mediaItems.length === 0 ? 'builtin' : 'mine'
+  );
+  const builtInPhotos = useMemo(
+    () => STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'photo'),
+    []
+  );
+  return (
+    <div className="space-y-2.5">
+      <div className="inline-flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+        <button
+          type="button"
+          onClick={() => setSourceTab('mine')}
+          className={`h-7 rounded-md px-2.5 text-[11px] font-medium whitespace-nowrap ${
+            sourceTab === 'mine'
+              ? 'bg-studio-elevated text-studio-text'
+              : 'text-studio-muted hover:text-studio-text'
+          }`}
+        >
+          Meus Envios ({mediaItems.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSourceTab('builtin')}
+          className={`h-7 rounded-md px-2.5 text-[11px] font-medium whitespace-nowrap ${
+            sourceTab === 'builtin'
+              ? 'bg-blue-600 text-white'
+              : 'text-studio-muted hover:text-studio-text'
+          }`}
+        >
+          Fotos Prontas ({builtInPhotos.length})
+        </button>
+      </div>
+
+      {sourceTab === 'mine' ? (
+        mediaItems.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-studio-border bg-studio-bg px-4 py-5 text-center text-xs text-studio-subtle">
+            Nenhuma mídia na biblioteca ainda. Clique em “Enviar Fundo” acima ou use “Fotos Prontas”.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {mediaItems.slice(0, 16).map((item) => (
+              <QrBgMediaThumb
+                key={item.id}
+                item={item}
+                selected={customBgMediaId === item.id}
+                onSelect={() => onSelectBgMedia(customBgMediaId === item.id ? null : item.id)}
+              />
+            ))}
+          </div>
+        )
+      ) : (
+        <div className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
+          {builtInPhotos.map((asset) => {
+            const selected = customBgMediaId === asset.mediaId;
+            return (
+              <button
+                key={asset.id}
+                type="button"
+                onClick={() => onSelectBgMedia(selected ? null : asset.mediaId)}
+                className={`group relative overflow-hidden rounded-lg border text-left transition-all ${
+                  selected
+                    ? 'border-blue-500 ring-2 ring-blue-500/40'
+                    : 'border-studio-border bg-studio-bg hover:border-studio-muted/60'
+                }`}
+              >
+                <div className="relative aspect-video w-full overflow-hidden bg-black">
+                  <img
+                    src={asset.url}
+                    alt={asset.name}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                  {selected && (
+                    <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-white shadow">
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+                </div>
+                <div className="truncate bg-studio-panel px-2 py-1.5 text-[10px] font-medium text-studio-text">
+                  {asset.name}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function QrThemeAndBackgroundSection<TId extends string>({
   themes,
   selectedThemeId,
@@ -1157,22 +1267,11 @@ function QrThemeAndBackgroundSection<TId extends string>({
           </div>
         </div>
 
-        {mediaItems.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-studio-border bg-studio-bg px-4 py-5 text-center text-xs text-studio-subtle">
-            Nenhuma mídia na biblioteca ainda. Clique em “Enviar Fundo” acima para adicionar.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {mediaItems.slice(0, 16).map((item) => (
-              <QrBgMediaThumb
-                key={item.id}
-                item={item}
-                selected={customBgMediaId === item.id}
-                onSelect={() => onSelectBgMedia(customBgMediaId === item.id ? null : item.id)}
-              />
-            ))}
-          </div>
-        )}
+        <QrBgSourcePicker
+          mediaItems={mediaItems}
+          customBgMediaId={customBgMediaId}
+          onSelectBgMedia={onSelectBgMedia}
+        />
 
         {customBgMediaId && (
           <div className="mt-3 rounded-lg border border-studio-border bg-studio-bg px-3.5 py-2.5">
@@ -1262,6 +1361,13 @@ export function MediaPixWorkspace({
   const [draggingDeck, setDraggingDeck] = useState(false);
   const [mediaSearch, setMediaSearch] = useState('');
   const [mediaFilter, setMediaFilter] = useState<'all' | 'favorites' | 'image' | 'video' | 'carousel'>('all');
+  const [mediaLibrarySource, setMediaLibrarySource] = useState<'mine' | 'builtin'>('mine');
+  const [builtinSearch, setBuiltinSearch] = useState('');
+  const [builtinKind, setBuiltinKind] = useState<'all' | StudioAssetKind>('photo');
+  const [builtinCat, setBuiltinCat] = useState<'all' | StudioAssetCategory>('all');
+  const [builtinRatio, setBuiltinRatio] = useState<'all' | StudioAssetRatio>('all');
+  const [builtinOnlyFavs, setBuiltinOnlyFavs] = useState(false);
+  const [builtinVisibleCount, setBuiltinVisibleCount] = useState(24);
   const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
   const [instagramQrPreviewUrl, setInstagramQrPreviewUrl] = useState<string | null>(null);
   const [deckImportProgress, setDeckImportProgress] = useState<ImportProgress | null>(null);
@@ -1331,6 +1437,28 @@ export function MediaPixWorkspace({
       return bFav - aFav;
     });
   }, [mediaItems, mediaSearch, mediaFilter, favoriteMediaSet]);
+
+  const filteredBuiltInMedia = useMemo(() => {
+    const q = builtinSearch
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    return STUDIO_BACKGROUND_ASSETS.filter((asset) => {
+      if (builtinKind !== 'all' && asset.kind !== builtinKind) return false;
+      if (builtinCat !== 'all' && asset.category !== builtinCat) return false;
+      if (builtinRatio !== 'all' && asset.ratio !== builtinRatio) return false;
+      if (builtinOnlyFavs && !favoriteMediaSet.has(asset.mediaId)) return false;
+      if (q) {
+        const hay = `${asset.name} ${asset.tags.join(' ')} ${STUDIO_ASSET_CATEGORY_LABELS[asset.category]} ${asset.ratio}`
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [builtinCat, builtinKind, builtinOnlyFavs, builtinRatio, builtinSearch, favoriteMediaSet]);
 
   const activeDeck =
     sortedSermonDecks.find((d) => d.id === selectedDeckId) ?? sortedSermonDecks[0] ?? null;
@@ -1677,7 +1805,41 @@ export function MediaPixWorkspace({
             </div>
           )}
 
-          {mediaItems.length === 0 ? (
+          {/* Source Switcher: Meus Arquivos vs Biblioteca Pronta Offline */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-b border-studio-border pb-3">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+              <button
+                type="button"
+                onClick={() => setMediaLibrarySource('mine')}
+                className={`h-8 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  mediaLibrarySource === 'mine'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                Meus Arquivos ({mediaItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMediaLibrarySource('builtin')}
+                className={`h-8 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  mediaLibrarySource === 'builtin'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                Biblioteca Pronta Offline ({STUDIO_BACKGROUND_ASSETS.length})
+              </button>
+            </div>
+            <span className="text-[11px] text-studio-muted">
+              {mediaLibrarySource === 'builtin'
+                ? 'Clique na foto para projetar ou defina como fundo com 1 clique'
+                : 'Arraste imagens ou vídeos de avisos para adicionar'}
+            </span>
+          </div>
+
+          {mediaLibrarySource === 'mine' ? (
+            mediaItems.length === 0 ? (
             <div className="mt-5 flex flex-col items-center justify-center rounded-xl border border-dashed border-studio-border bg-studio-bg px-6 py-12 text-center">
               <ImageIcon className="h-8 w-8 text-studio-subtle" />
               <p className="mt-3 text-sm font-medium text-studio-text">
@@ -1686,14 +1848,23 @@ export function MediaPixWorkspace({
               <p className="mt-1 max-w-md text-xs text-studio-muted">
                 Ideal para banners de conferência, retiros, avisos visuais do culto e vídeos de testemunho em MP4 ou WebM.
               </p>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="mt-4 flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-elevated px-4 text-xs font-medium text-studio-text hover:bg-studio-hover"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                Selecionar arquivos do computador
-              </button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-elevated px-4 text-xs font-medium text-studio-text hover:bg-studio-hover"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Selecionar arquivos do computador
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMediaLibrarySource('builtin')}
+                  className="flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
+                >
+                  Explorar Biblioteca Pronta Offline
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -1796,6 +1967,252 @@ export function MediaPixWorkspace({
                 </div>
               )}
             </>
+          )
+          ) : (
+            <div className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[200px] flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-studio-subtle" />
+                  <input
+                    type="text"
+                    value={builtinSearch}
+                    onChange={(e) => {
+                      setBuiltinSearch(e.target.value);
+                      setBuiltinVisibleCount(24);
+                    }}
+                    placeholder="Buscar fotos prontas (palco, violão, cachoeira, bíblia...)"
+                    className="h-8 w-full rounded-lg border border-studio-border bg-studio-bg pl-8 pr-8 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
+                  />
+                  {builtinSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setBuiltinSearch('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-studio-muted hover:text-studio-text"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+                  {(
+                    [
+                      { id: 'photo', label: `Fotos HD (${STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'photo').length})` },
+                      { id: 'illustration', label: `Ilustrações (${STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'illustration').length})` },
+                      { id: 'all', label: 'Tudo' },
+                    ] as const
+                  ).map((k) => (
+                    <button
+                      key={k.id}
+                      type="button"
+                      onClick={() => {
+                        setBuiltinKind(k.id);
+                        setBuiltinVisibleCount(24);
+                      }}
+                      className={`h-7 rounded-md px-2.5 text-[11px] font-medium tabular-nums whitespace-nowrap ${
+                        builtinKind === k.id
+                          ? 'bg-studio-elevated text-studio-text'
+                          : 'text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBuiltinOnlyFavs((v) => !v)}
+                  className={`flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap ${
+                    builtinOnlyFavs
+                      ? 'border-amber-500/60 bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                      : 'border-studio-border bg-studio-bg text-studio-body hover:text-studio-text'
+                  }`}
+                >
+                  <Star
+                    className={`h-3 w-3 ${
+                      builtinOnlyFavs ? 'fill-amber-400 text-amber-400' : ''
+                    }`}
+                  />
+                  Favoritos
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      { id: 'all', label: 'Todas' },
+                      { id: 'adoracao', label: 'Culto & Palco' },
+                      { id: 'natureza', label: 'Natureza' },
+                      { id: 'biblia', label: 'Bíblia' },
+                      { id: 'sacro', label: 'Santa Ceia' },
+                      { id: 'eventos', label: 'Eventos' },
+                      { id: 'editorial', label: 'Editorial' },
+                      { id: 'texturas', label: 'Texturas' },
+                      { id: 'arquitetura', label: 'Arcos' },
+                      { id: 'avisos', label: 'Avisos' },
+                    ] as Array<{ id: 'all' | StudioAssetCategory; label: string }>
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        setBuiltinCat(cat.id);
+                        setBuiltinVisibleCount(24);
+                      }}
+                      className={`h-7 rounded-md px-2 text-[11px] font-medium whitespace-nowrap ${
+                        builtinCat === cat.id
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+                  {(['all', '16:9', '4:5', '9:16', '1:1'] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => {
+                        setBuiltinRatio(r);
+                        setBuiltinVisibleCount(24);
+                      }}
+                      className={`h-6 rounded px-2 text-[10px] font-medium tabular-nums whitespace-nowrap ${
+                        builtinRatio === r
+                          ? 'bg-studio-elevated text-studio-text'
+                          : 'text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {r === 'all' ? 'Todos' : r}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredBuiltInMedia.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-studio-border bg-studio-bg px-4 py-8 text-center text-xs text-studio-muted">
+                  Nenhuma mídia encontrada para este filtro.
+                </div>
+              ) : (
+                <>
+                  <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(176px,1fr))]">
+                    {filteredBuiltInMedia.slice(0, builtinVisibleCount).map((asset) => {
+                      const item = studioAssetToPresentationItem(asset);
+                      const isLive =
+                        liveState.content.kind === 'media' &&
+                        liveState.content.mediaId === asset.mediaId &&
+                        !liveState.logoMode &&
+                        !liveState.countdown.active;
+                      const isBackground = liveState.settings.customMediaId === asset.mediaId;
+                      const isFav = favoriteMediaSet.has(asset.mediaId);
+                      return (
+                        <div
+                          key={asset.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => onProjectMedia(item)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onProjectMedia(item);
+                            }
+                          }}
+                          className={`group cursor-pointer overflow-hidden rounded-lg border bg-studio-panel transition-all ${
+                            isLive || isBackground
+                              ? 'border-blue-500 ring-1 ring-blue-500/45'
+                              : 'border-studio-border hover:border-blue-500/60'
+                          }`}
+                        >
+                          <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
+                            <img
+                              src={asset.url}
+                              alt={asset.name}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                            />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleMediaItemFavorite(asset.mediaId);
+                              }}
+                              title={isFav ? 'Remover dos favoritos' : 'Favoritar'}
+                              className={`absolute left-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-all ${
+                                isFav
+                                  ? 'bg-black/75 text-amber-400 opacity-100'
+                                  : 'bg-black/55 text-white/85 opacity-0 hover:text-amber-300 group-hover:opacity-100 focus:opacity-100'
+                              }`}
+                            >
+                              <Star className={`h-3 w-3 ${isFav ? 'fill-amber-400' : ''}`} />
+                            </button>
+                            {(isLive || isBackground) && (
+                              <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white shadow">
+                                <Check className="h-2.5 w-2.5" />
+                                {isLive ? 'No Ar' : 'Fundo'}
+                              </div>
+                            )}
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-1 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-1.5 pb-1.5 pt-5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+                            >
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => onProjectMedia(item)}
+                                  className="flex h-6 items-center rounded bg-blue-600 px-2 text-[10px] font-semibold text-white hover:bg-blue-500"
+                                >
+                                  Projetar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onUseMediaAsBackground(item)}
+                                  className={`flex h-6 items-center rounded px-1.5 text-[10px] font-semibold backdrop-blur-sm ${
+                                    isBackground
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-white/20 text-white hover:bg-blue-600'
+                                  }`}
+                                >
+                                  {isBackground ? 'Tirar' : 'Fundo'}
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => onAddMediaToService(item)}
+                                title="Adicionar ao roteiro"
+                                className="flex h-6 w-6 items-center justify-center rounded bg-white/15 text-white backdrop-blur-sm hover:bg-blue-600"
+                              >
+                                <ListPlus className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-1.5 bg-studio-panel px-2.5 py-1.5">
+                            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-studio-text">
+                              {asset.name}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-studio-muted tabular-nums">
+                              {asset.ratio}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {filteredBuiltInMedia.length > builtinVisibleCount && (
+                    <button
+                      type="button"
+                      onClick={() => setBuiltinVisibleCount((c) => c + 24)}
+                      className="flex h-9 w-full items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-xs font-medium text-studio-text tabular-nums hover:border-blue-500 hover:text-blue-500"
+                    >
+                      Carregar mais (+
+                      {Math.min(24, filteredBuiltInMedia.length - builtinVisibleCount)} de{' '}
+                      {filteredBuiltInMedia.length - builtinVisibleCount})
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           )}
         </section>
 

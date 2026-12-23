@@ -49,7 +49,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { STUDIO_BACKGROUND_ASSETS } from '../../data/studioAssetPack';
+import { MobileMediaLibrarySheet } from './MobileMediaLibrarySheet';
 import { applyDesignStyleToArt, type StudioDesignStyle } from '../../data/studioDesignStyles';
 import { STUDIO_FONTS } from '../../data/studioFonts';
 import type { StudioGraphicItem } from '../../data/studioGraphics';
@@ -3170,212 +3170,44 @@ export function MobileStudioTouch({
 
               {/* MEDIA / BACKGROUND SHEET */}
               {sheet === 'media' && activeArt && (
-                <div className="space-y-4">
-                  <label className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white">
-                    <Upload className="h-4 w-4" />
-                    {standaloneMode
-                      ? uploading
-                        ? 'Salvando neste celular...'
-                        : 'Escolher foto da galeria'
-                      : uploading
-                        ? 'Enviando para o PC...'
-                        : 'Enviar foto deste celular'}
-                    <input
-                      type="file"
-                      accept="image/*,video/*"
-                      className="sr-only"
-                      disabled={uploading}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleUploadFromPhone(f);
-                        e.currentTarget.value = '';
-                      }}
-                    />
-                  </label>
-                  {uploadError && <p className="text-xs text-rose-500">{uploadError}</p>}
-
-                  {mediaTarget === 'bg' && (
-                    <div className="space-y-3 rounded-xl border border-studio-border bg-studio-bg p-3">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-studio-muted">
-                        <Palette className="h-3.5 w-3.5" /> Cor / Gradiente do fundo
-                      </span>
-                      <div className="grid grid-cols-3 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => updateBg({ kind: 'solid' }, true)}
-                          className={`h-9 rounded-lg border text-xs font-semibold ${
-                            activeArt.background.kind === 'solid'
-                              ? 'border-blue-500 bg-blue-600 text-white'
-                              : 'border-studio-border bg-studio-surface'
-                          }`}
-                        >
-                          Sólido
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateBg({ kind: 'gradient' }, true)}
-                          className={`h-9 rounded-lg border text-xs font-semibold ${
-                            activeArt.background.kind === 'gradient'
-                              ? 'border-blue-500 bg-blue-600 text-white'
-                              : 'border-studio-border bg-studio-surface'
-                          }`}
-                        >
-                          Gradiente
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateBg({ kind: 'theme' }, true)}
-                          className={`h-9 rounded-lg border text-xs font-semibold ${
-                            activeArt.background.kind === 'theme'
-                              ? 'border-blue-500 bg-blue-600 text-white'
-                              : 'border-studio-border bg-studio-surface'
-                          }`}
-                        >
-                          Tema
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="color"
-                          value={
-                            activeArt.background.kind === 'solid'
-                              ? activeArt.background.solidColor
-                              : activeArt.background.gradientColors[0]
-                          }
-                          onChange={(e) => {
-                            if (activeArt.background.kind === 'solid') {
-                              updateBg({ solidColor: e.target.value });
-                            } else {
-                              updateBg({
-                                gradientColors: [
-                                  e.target.value,
-                                  activeArt.background.gradientColors[1],
-                                  activeArt.background.gradientColors[2],
-                                ],
-                              });
-                            }
-                          }}
-                          className="h-10 w-full cursor-pointer rounded-lg border border-studio-border bg-studio-surface p-1"
-                        />
-                        {activeArt.background.kind === 'gradient' && (
-                          <input
-                            type="color"
-                            value={activeArt.background.gradientColors[1]}
-                            onChange={(e) =>
-                              updateBg({
-                                gradientColors: [
-                                  activeArt.background.gradientColors[0],
-                                  e.target.value,
-                                  activeArt.background.gradientColors[2],
-                                ],
-                              })
-                            }
-                            className="h-10 w-full cursor-pointer rounded-lg border border-studio-border bg-studio-surface p-1"
-                          />
-                        )}
-                      </div>
-                      <label className="block space-y-1">
-                        <span className="text-xs text-studio-muted">
-                          Escurecer fundo ({Math.round(activeArt.background.scrimOpacity * 100)}%)
-                        </span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={0.85}
-                          step={0.05}
-                          value={activeArt.background.scrimOpacity}
-                          onChange={(e) => updateBg({ scrimOpacity: Number(e.target.value) })}
-                          className="w-full"
-                        />
-                      </label>
-                    </div>
-                  )}
-
-                  <div className="space-y-2">
-                    <span className="text-xs font-semibold text-studio-muted">
-                      {standaloneMode
-                        ? `Suas Fotos Salvas (${allMediaItems.length})`
-                        : `Biblioteca do PC (${allMediaItems.length})`}
-                    </span>
-                    <div className="grid grid-cols-3 gap-2">
-                      {allMediaItems.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => {
-                            if (mediaTarget === 'bg') {
-                              updateBg({ kind: 'media', mediaId: m.id }, true);
-                            } else if (selectedLayerId) {
-                              updateLayer(
-                                selectedLayerId,
-                                (l) => ({ ...l, mediaId: m.id, mediaKind: m.kind }),
-                                true
-                              );
-                            }
-                            setSheet(null);
-                          }}
-                          className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg text-left"
-                        >
-                          {standaloneMode ? (
-                            <LocalMediaThumbnail
-                              mediaId={m.id}
-                              alt={m.name}
-                              className="h-16 w-full bg-studio-elevated object-cover"
-                            />
-                          ) : (
-                            <img
-                              src={`/api/remote/media-thumb/${encodeURIComponent(m.id)}?pin=${encodeURIComponent(pin)}`}
-                              alt={m.name}
-                              loading="lazy"
-                              className="h-16 w-full bg-studio-elevated object-cover"
-                            />
-                          )}
-                          <span className="truncate px-1.5 py-1 text-[10px] font-medium text-studio-text">
-                            {m.name}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {standaloneMode && (
-                    <div className="space-y-2">
-                      <span className="text-xs font-semibold text-studio-muted">
-                        Fundos Prontos Offline ({Math.min(24, STUDIO_BACKGROUND_ASSETS.length)})
-                      </span>
-                      <div className="grid grid-cols-3 gap-2">
-                        {STUDIO_BACKGROUND_ASSETS.slice(0, 24).map((asset) => (
-                          <button
-                            key={asset.id}
-                            type="button"
-                            onClick={() => {
-                              if (mediaTarget === 'bg') {
-                                updateBg({ kind: 'media', mediaId: asset.mediaId }, true);
-                              } else if (selectedLayerId) {
-                                updateLayer(
-                                  selectedLayerId,
-                                  (l) => ({ ...l, mediaId: asset.mediaId, mediaKind: 'image' }),
-                                  true
-                                );
-                              }
-                              setSheet(null);
-                            }}
-                            className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg text-left"
-                          >
-                            <LocalMediaThumbnail
-                              mediaId={asset.mediaId}
-                              alt={asset.name}
-                              className="h-16 w-full bg-studio-elevated object-cover"
-                            />
-                            <span className="truncate px-1.5 py-1 text-[10px] font-medium text-studio-text">
-                              {asset.name}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <MobileMediaLibrarySheet
+                  activeArt={activeArt}
+                  mediaTarget={mediaTarget}
+                  standaloneMode={standaloneMode}
+                  pin={pin}
+                  uploading={uploading}
+                  uploadError={uploadError}
+                  allMediaItems={allMediaItems}
+                  onUploadFromPhone={handleUploadFromPhone}
+                  onUpdateBg={updateBg}
+                  onSelectMediaForTarget={(mediaId, kind, recommendedScrim) => {
+                    if (mediaTarget === 'bg') {
+                      updateBg(
+                        {
+                          kind: 'media',
+                          mediaId,
+                          mediaKind: kind,
+                          ...(typeof recommendedScrim === 'number'
+                            ? { scrimOpacity: recommendedScrim }
+                            : {}),
+                        },
+                        true
+                      );
+                    } else if (selectedLayerId) {
+                      updateLayer(
+                        selectedLayerId,
+                        (l) => ({ ...l, mediaId, mediaKind: kind }),
+                        true
+                      );
+                    }
+                    setSheet(null);
+                  }}
+                  onSelectThemeBg={(themeId) => {
+                    updateBg({ kind: 'theme', themeId }, true);
+                    setSheet(null);
+                  }}
+                  LocalMediaThumbnail={LocalMediaThumbnail}
+                />
               )}
 
               {/* BRAND SHEET (STANDALONE) */}

@@ -123,6 +123,7 @@ import { postModuleSync, subscribeModuleSync } from './lib/moduleWindowSync';
 import { getBibleBookById, parseBibleReference } from './data/bibleBooks';
 import { normalizeBibleTranslation } from './data/bibleTranslations';
 import { fetchBibleChapter } from './data/offlineBible';
+import { getStudioAssetById, studioAssetToPresentationItem } from './data/studioAssetPack';
 import { DEFAULT_BIBLE_THEME_ID, resolveActiveProjectionCustomMediaId } from './data/themes';
 import { useCustomMediaUrl } from './hooks/useCustomMediaUrl';
 import { useFavorites } from './hooks/useFavorites';
@@ -3006,7 +3007,12 @@ function OperatorStudio() {
         break;
       }
       case 'PROJECT_MEDIA': {
-        const item = unifiedMediaItems.find((m) => m.id === cmd.mediaId);
+        const item =
+          unifiedMediaItems.find((m) => m.id === cmd.mediaId) ??
+          (() => {
+            const builtIn = getStudioAssetById(cmd.mediaId);
+            return builtIn ? studioAssetToPresentationItem(builtIn) : undefined;
+          })();
         if (item) handleProjectMedia(item);
         break;
       }
@@ -5549,7 +5555,13 @@ function OperatorStudio() {
       }
       setActiveTab('media');
     } else if (item.type === 'media') {
-      const target = presentationMedia.find((m) => m.id === (item.mediaId ?? item.refId));
+      const targetId = item.mediaId ?? item.refId;
+      const target =
+        presentationMedia.find((m) => m.id === targetId) ??
+        (() => {
+          const builtIn = getStudioAssetById(targetId);
+          return builtIn ? studioAssetToPresentationItem(builtIn) : undefined;
+        })();
       if (target) {
         handleProjectMedia(target);
       }

@@ -22,6 +22,27 @@ import bgBatismoAgua from '../assets/images/bg_batismo_agua_luz_1797865307107.jp
 import bgMarmoreOuro from '../assets/images/bg_marmore_ouro_editorial_1797865307237.jpg';
 import bgNoiteEstrelada from '../assets/images/bg_noite_estrelada_monte_1797865307551.jpg';
 import bgEsmeraldaSeda from '../assets/images/bg_abstrato_esmeralda_seda_1797865306214.jpg';
+import crossGloriaDouradaImg from '../assets/images/cross_gloria_dourada_1797799955847.jpg';
+import crossCalvarioImg from '../assets/images/cross_calvario_1797799956594.jpg';
+import crossAzulCelestialImg from '../assets/images/cross_azul_celestial_1797799959239.jpg';
+import crossMinimalLedImg from '../assets/images/cross_minimal_led_clean.jpg';
+import bgCloudsGloryImg from '../assets/images/bg_clouds_glory_1797861481034.jpg';
+import bgFireEmbersImg from '../assets/images/bg_fire_embers_1797861482107.jpg';
+import bgStageRaysImg from '../assets/images/bg_stage_rays_1797861484668.jpg';
+import bgLiquidWavesImg from '../assets/images/bg_liquid_waves_1797861482581.jpg';
+import bgAuroraMistImg from '../assets/images/bg_aurora_mist_1797861484251.jpg';
+import bgStarsBokehImg from '../assets/images/bg_stars_bokeh_1797861482664.jpg';
+import bibliaPergaminhoImg from '../assets/images/biblia_pergaminho_editorial_1797881428010.jpg';
+import bibliaLuzSantuarioImg from '../assets/images/biblia_luz_santuario_1797881428212.jpg';
+import bibliaVitralImg from '../assets/images/biblia_vitral_palavra_1797881428780.jpg';
+import bibliaCarvalhoImg from '../assets/images/biblia_carvalho_ouro_1797881430391.jpg';
+import palcoViolaoImg from '../assets/images/palco_violao_culto_1797986755124.jpg';
+import naturezaCachoeiraImg from '../assets/images/natureza_cachoeira_luz_1797986755865.jpg';
+import oceanoPorSolImg from '../assets/images/oceano_por_sol_1797986756029.jpg';
+import bibliaVelasImg from '../assets/images/biblia_velas_leitura_1797986756156.jpg';
+import trigoColheitaImg from '../assets/images/trigo_colheita_ouro_1797986757175.jpg';
+import cruzNuvensVerticalImg from '../assets/images/cruz_nuvens_vertical_1797986768394.jpg';
+import type { PresentationMediaItem } from '../types/worship';
 import { buildGiantProceduralAssets } from './studioAssetPackGiant';
 
 export const STUDIO_ASSET_PREFIX = 'asset:';
@@ -29,6 +50,7 @@ export const STUDIO_ASSET_PREFIX = 'asset:';
 export type StudioAssetCategory =
   | 'adoracao'
   | 'natureza'
+  | 'biblia'
   | 'editorial'
   | 'eventos'
   | 'sacro'
@@ -43,6 +65,7 @@ export type StudioAssetKind = 'photo' | 'illustration';
 export const STUDIO_ASSET_CATEGORY_LABELS: Record<StudioAssetCategory, string> = {
   adoracao: 'Adoração & Palco',
   natureza: 'Natureza & Céu',
+  biblia: 'Bíblia & Palavra',
   editorial: 'Editorial & Papel',
   eventos: 'Eventos & Jovens',
   sacro: 'Santa Ceia & Fé',
@@ -164,7 +187,7 @@ const PHOTO_ASSETS: StudioBackgroundAsset[] = [
     id: 'photo-biblia-luz-cafe',
     mediaId: `${STUDIO_ASSET_PREFIX}photo-biblia-luz-cafe`,
     name: 'Bíblia & Luz da Manhã',
-    category: 'editorial',
+    category: 'biblia',
     kind: 'photo',
     ratio: '4:5',
     tags: ['biblia', 'linho', 'luz', 'devocional', 'versiculo', 'manha', 'feed'],
@@ -214,6 +237,228 @@ const PHOTO_ASSETS: StudioBackgroundAsset[] = [
     tags: ['seda', 'esmeralda', 'verde', 'tecido', 'textura', 'elegante', 'story', 'conferencia'],
     recommendedScrim: 0.18,
     url: bgEsmeraldaSeda,
+  },
+  // ── 6 Novas Fotografias Geradas (Culto, Palco, Natureza, Bíblia & Cruz) ──
+  {
+    id: 'photo-palco-violao-culto',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-palco-violao-culto`,
+    name: 'Palco Acústico & Violão',
+    category: 'adoracao',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['palco', 'violao', 'culto', 'acustico', 'louvor', 'adoracao', 'ambar', 'telao'],
+    recommendedScrim: 0.24,
+    url: palcoViolaoImg,
+  },
+  {
+    id: 'photo-natureza-cachoeira-luz',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-natureza-cachoeira-luz`,
+    name: 'Cachoeira & Luz da Manhã',
+    category: 'natureza',
+    kind: 'photo',
+    ratio: '9:16',
+    tags: ['cachoeira', 'agua', 'floresta', 'natureza', 'criacao', 'story', 'salmos'],
+    recommendedScrim: 0.22,
+    url: naturezaCachoeiraImg,
+  },
+  {
+    id: 'photo-oceano-por-sol',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-oceano-por-sol`,
+    name: 'Oceano & Pôr do Sol',
+    category: 'natureza',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['oceano', 'mar', 'por do sol', 'criacao', 'paz', 'telao', 'culto'],
+    recommendedScrim: 0.22,
+    url: oceanoPorSolImg,
+  },
+  {
+    id: 'photo-biblia-velas-leitura',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-biblia-velas-leitura`,
+    name: 'Bíblia Aberta & Vela',
+    category: 'biblia',
+    kind: 'photo',
+    ratio: '4:5',
+    tags: ['biblia', 'vela', 'devocional', 'estudo', 'palavra', 'leitura', 'oracao'],
+    recommendedScrim: 0.24,
+    url: bibliaVelasImg,
+  },
+  {
+    id: 'photo-trigo-colheita-ouro',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-trigo-colheita-ouro`,
+    name: 'Campos de Trigo & Colheita',
+    category: 'natureza',
+    kind: 'photo',
+    ratio: '4:5',
+    tags: ['trigo', 'colheita', 'gratidao', 'campo', 'dourado', 'dizimos', 'feed'],
+    recommendedScrim: 0.2,
+    url: trigoColheitaImg,
+  },
+  {
+    id: 'photo-cruz-nuvens-vertical',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-cruz-nuvens-vertical`,
+    name: 'Cruz & Nuvens Luminosas',
+    category: 'sacro',
+    kind: 'photo',
+    ratio: '9:16',
+    tags: ['cruz', 'nuvens', 'pascoa', 'santa ceia', 'fe', 'story', 'reels'],
+    recommendedScrim: 0.22,
+    url: cruzNuvensVerticalImg,
+  },
+  // ── 14 Fotografias de Cenários Sacros, Bíblia e Atmosferas do Telão ───────
+  {
+    id: 'photo-cruz-gloria-dourada',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-cruz-gloria-dourada`,
+    name: 'Cruz de Glória Dourada',
+    category: 'sacro',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['cruz', 'gloria', 'dourado', 'pascoa', 'adoracao', 'telao'],
+    recommendedScrim: 0.24,
+    url: crossGloriaDouradaImg,
+  },
+  {
+    id: 'photo-cruz-calvario',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-cruz-calvario`,
+    name: 'Cruz no Calvário',
+    category: 'sacro',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['cruz', 'calvario', 'santa ceia', 'vinho', 'sacrificio', 'telao'],
+    recommendedScrim: 0.26,
+    url: crossCalvarioImg,
+  },
+  {
+    id: 'photo-cruz-azul-celestial',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-cruz-azul-celestial`,
+    name: 'Cruz Azul Celestial',
+    category: 'sacro',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['cruz', 'azul', 'ceu', 'culto', 'domingo', 'telao'],
+    recommendedScrim: 0.24,
+    url: crossAzulCelestialImg,
+  },
+  {
+    id: 'photo-cruz-minimal-led',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-cruz-minimal-led`,
+    name: 'Cruz Minimalista LED',
+    category: 'sacro',
+    kind: 'photo',
+    ratio: '1:1',
+    tags: ['cruz', 'minimal', 'led', 'escuro', 'quadrado', 'pregacao'],
+    recommendedScrim: 0.18,
+    url: crossMinimalLedImg,
+  },
+  {
+    id: 'photo-biblia-luz-santuario',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-biblia-luz-santuario`,
+    name: 'Bíblia · Luz no Santuário',
+    category: 'biblia',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['biblia', 'santuario', 'pedra', 'feixe', 'sermao', 'telao'],
+    recommendedScrim: 0.26,
+    url: bibliaLuzSantuarioImg,
+  },
+  {
+    id: 'photo-biblia-pergaminho',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-biblia-pergaminho`,
+    name: 'Bíblia · Pergaminho Editorial',
+    category: 'biblia',
+    kind: 'photo',
+    ratio: '1:1',
+    tags: ['biblia', 'pergaminho', 'sepia', 'textura', 'editorial', 'versiculo'],
+    recommendedScrim: 0.22,
+    url: bibliaPergaminhoImg,
+  },
+  {
+    id: 'photo-biblia-vitral',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-biblia-vitral`,
+    name: 'Bíblia · Vitral da Palavra',
+    category: 'biblia',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['biblia', 'vitral', 'catedral', 'palavra', 'sermao', 'telao'],
+    recommendedScrim: 0.24,
+    url: bibliaVitralImg,
+  },
+  {
+    id: 'photo-biblia-carvalho',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-biblia-carvalho`,
+    name: 'Bíblia · Carvalho & Bronze',
+    category: 'biblia',
+    kind: 'photo',
+    ratio: '1:1',
+    tags: ['biblia', 'carvalho', 'madeira', 'pulpito', 'bronze', 'versiculo'],
+    recommendedScrim: 0.26,
+    url: bibliaCarvalhoImg,
+  },
+  {
+    id: 'photo-nuvens-gloria',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-nuvens-gloria`,
+    name: 'Nuvens de Glória & Céu',
+    category: 'natureza',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['nuvens', 'ceu', 'gloria', 'natureza', 'culto', 'telao'],
+    recommendedScrim: 0.2,
+    url: bgCloudsGloryImg,
+  },
+  {
+    id: 'photo-fogo-brasas',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-fogo-brasas`,
+    name: 'Fogo & Brasas do Altar',
+    category: 'adoracao',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['fogo', 'brasas', 'avivamento', 'pentecostes', 'vigilia', 'telao'],
+    recommendedScrim: 0.22,
+    url: bgFireEmbersImg,
+  },
+  {
+    id: 'photo-feixes-palco-led',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-feixes-palco-led`,
+    name: 'Feixes de Palco & Fumaça',
+    category: 'adoracao',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['palco', 'feixes', 'luz', 'culto', 'louvor', 'telao'],
+    recommendedScrim: 0.22,
+    url: bgStageRaysImg,
+  },
+  {
+    id: 'photo-ondas-liquidas',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-ondas-liquidas`,
+    name: 'Seda & Ondas Líquidas',
+    category: 'texturas',
+    kind: 'photo',
+    ratio: '1:1',
+    tags: ['seda', 'ondas', 'liquido', 'abstrato', 'textura', 'quadrado'],
+    recommendedScrim: 0.2,
+    url: bgLiquidWavesImg,
+  },
+  {
+    id: 'photo-aurora-neblina',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-aurora-neblina`,
+    name: 'Aurora & Névoa Celestial',
+    category: 'natureza',
+    kind: 'photo',
+    ratio: '16:9',
+    tags: ['aurora', 'neblina', 'ceu', 'louvor', 'adoracao', 'telao'],
+    recommendedScrim: 0.18,
+    url: bgAuroraMistImg,
+  },
+  {
+    id: 'photo-estrelas-bokeh',
+    mediaId: `${STUDIO_ASSET_PREFIX}photo-estrelas-bokeh`,
+    name: 'Noite Estrelada & Bokeh',
+    category: 'natureza',
+    kind: 'photo',
+    ratio: '1:1',
+    tags: ['estrelas', 'bokeh', 'noite', 'vigilia', 'natal', 'quadrado'],
+    recommendedScrim: 0.22,
+    url: bgStarsBokehImg,
   },
 ];
 
@@ -891,3 +1136,18 @@ export function resolveStudioAssetUrl(mediaId: string | null | undefined): strin
   const asset = getStudioAssetById(mediaId);
   return asset ? asset.url : null;
 }
+
+export function studioAssetToPresentationItem(
+  asset: StudioBackgroundAsset
+): PresentationMediaItem {
+  return {
+    id: asset.mediaId,
+    name: asset.name,
+    kind: 'image',
+    mimeType: asset.kind === 'photo' ? 'image/jpeg' : 'image/svg+xml',
+    fit: 'cover',
+    includeInCarousel: false,
+    createdAt: 0,
+  };
+}
+

@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Film, Globe, Image as ImageIcon, Palette, Star, X } from 'lucide-react';
+import { getStudioAssetById } from '../../data/studioAssetPack';
 import {
   BACKGROUND_EFFECT_LABELS,
   THEME_PRESETS,
@@ -38,7 +39,7 @@ export const ThemePresetArtwork = memo(function ThemePresetArtwork({
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const src = preset.backdropImageUrl;
-  const isCross = preset.effect === 'cross';
+  const preserveColor = preset.effect === 'cross' || Boolean(preset.preserveColor);
   const showImage = Boolean(src && src !== failedSrc);
 
   // Clean atmospheric gradient fallback if an image ever fails to load
@@ -69,7 +70,7 @@ export const ThemePresetArtwork = memo(function ThemePresetArtwork({
         onError={() => setFailedSrc(src ?? null)}
         className="h-full w-full scale-[1.06] object-cover object-center transition-transform duration-500 group-hover:scale-[1.12]"
         style={
-          isCross
+          preserveColor
             ? undefined
             : {
                 filter: preset.minimal
@@ -81,7 +82,7 @@ export const ThemePresetArtwork = memo(function ThemePresetArtwork({
       />
 
       {/* Palette color grading preserves 100% of photographic grain, highlights and shadows */}
-      {!isCross && (
+      {!preserveColor && (
         <>
           <div
             className="absolute inset-0"
@@ -106,7 +107,7 @@ export const ThemePresetArtwork = memo(function ThemePresetArtwork({
       <div
         className="absolute inset-0"
         style={{
-          background: isCross
+          background: preserveColor
             ? `radial-gradient(ellipse 72% 72% at 50% 40%, transparent 32%, ${preset.baseColor}b8 100%), linear-gradient(to top, rgba(0,0,0,0.48) 0%, transparent 45%)`
             : `radial-gradient(ellipse 74% 72% at 50% 42%, transparent 26%, ${preset.baseColor}c8 100%), linear-gradient(to top, rgba(0,0,0,0.52) 0%, transparent 50%)`,
         }}
@@ -388,21 +389,31 @@ export function BackgroundPickerModal({
       const globalMedia = globalCustomMediaId
         ? customMedia.find((m) => m.id === globalCustomMediaId) ?? null
         : null;
+      const globalBuiltIn = !globalMedia && globalCustomMediaId
+        ? getStudioAssetById(globalCustomMediaId)
+        : undefined;
       return {
         theme: getThemeById(globalThemeId),
-        mediaId: globalMedia?.id ?? null,
+        mediaId: globalMedia?.id ?? globalBuiltIn?.mediaId ?? null,
         label: globalMedia
           ? `Fundo Global · ${globalMedia.name}`
-          : `Fundo Global · ${getThemeById(globalThemeId).name}`,
+          : globalBuiltIn
+            ? `Fundo Global · ${globalBuiltIn.name}`
+            : `Fundo Global · ${getThemeById(globalThemeId).name}`,
       };
     }
     if (previewValue.startsWith('media:')) {
       const mediaId = previewValue.slice('media:'.length);
       const item = customMedia.find((m) => m.id === mediaId);
+      const builtIn = !item ? getStudioAssetById(mediaId) : undefined;
       return {
         theme: getThemeById(globalThemeId),
-        mediaId: item?.id ?? null,
-        label: item ? `${item.kind === 'video' ? 'Vídeo' : 'Imagem'} · ${item.name}` : 'Mídia local',
+        mediaId: item?.id ?? builtIn?.mediaId ?? null,
+        label: item
+          ? `${item.kind === 'video' ? 'Vídeo' : 'Imagem'} · ${item.name}`
+          : builtIn
+            ? `Biblioteca · ${builtIn.name}`
+            : 'Mídia local',
       };
     }
     if (previewValue.startsWith('theme:')) {
@@ -447,6 +458,8 @@ export function BackgroundPickerModal({
   const globalMediaItem = globalCustomMediaId
     ? customMedia.find((m) => m.id === globalCustomMediaId) ?? null
     : null;
+  const globalBuiltInAsset =
+    !globalMediaItem && globalCustomMediaId ? getStudioAssetById(globalCustomMediaId) : undefined;
 
   return (
     <div
@@ -525,7 +538,7 @@ export function BackgroundPickerModal({
                 <div
                   className="relative h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-white/15"
                   style={
-                    globalMediaItem
+                    globalMediaItem || globalBuiltInAsset
                       ? undefined
                       : {
                           background: `radial-gradient(circle at 32% 35%, ${globalTheme.glowColor}88 0%, ${globalTheme.midColor}cc 52%, ${globalTheme.baseColor} 100%)`,
@@ -534,6 +547,13 @@ export function BackgroundPickerModal({
                 >
                   {globalMediaItem ? (
                     <CustomMediaThumbnail item={globalMediaItem} className="h-full w-full" />
+                  ) : globalBuiltInAsset ? (
+                    <img
+                      src={globalBuiltInAsset.url}
+                      alt={globalBuiltInAsset.name}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
                     <ThemePresetArtwork preset={globalTheme} idSuffix="global-opt" />
                   )}
@@ -544,7 +564,12 @@ export function BackgroundPickerModal({
                     Usar fundo global do projetor
                   </div>
                   <div className="mt-0.5 truncate text-[11px] text-studio-muted">
-                    Atual: {globalMediaItem ? globalMediaItem.name : globalTheme.name}
+                    Atual:{' '}
+                    {globalMediaItem
+                      ? globalMediaItem.name
+                      : globalBuiltInAsset
+                        ? globalBuiltInAsset.name
+                        : globalTheme.name}
                   </div>
                 </div>
                 {currentBgValue === '__global__' && (

@@ -127,6 +127,15 @@ export interface NoticeItem {
   updatedAt: number;
 }
 
+export type ThemeTopicCategory =
+  | 'culto'
+  | 'natureza'
+  | 'biblia'
+  | 'sacro'
+  | 'fogo'
+  | 'aurora'
+  | 'jovens';
+
 export interface ThemePreset {
   id: string;
   name: string;
@@ -140,6 +149,9 @@ export interface ThemePreset {
   vignetteStrength: number;
   minimal?: boolean;
   collection?: 'cmg' | 'bible';
+  topic?: ThemeTopicCategory;
+  tags?: string[];
+  preserveColor?: boolean;
   /** Optional bundled 16:9 photographic artwork blended with live atmospheric FX */
   backdropImageUrl?: string;
 }

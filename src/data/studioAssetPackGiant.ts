@@ -138,6 +138,16 @@ const CATEGORY_PALETTES: Record<StudioAssetCategory, PaletteSpec[]> = {
     { name: 'Oliva & Pedra', bg1: '#f0efe8', bg2: '#c9cab8', bg3: '#555d47', accent: '#2f3526', accent2: '#e6e5d8', scrim: 0, tags: ['oliva', 'pedra', 'editorial'] },
     { name: 'Âmbar & Bronze', bg1: '#1a110a', bg2: '#382213', bg3: '#6b4226', accent: '#f0c987', accent2: '#b8834d', scrim: 0.08, tags: ['ambar', 'bronze', 'santuario'] },
   ],
+  biblia: [
+    { name: 'Pergaminho & Bronze', bg1: '#140f0a', bg2: '#2c1f14', bg3: '#4a3420', accent: '#e5c99b', accent2: '#c29b61', scrim: 0.1, tags: ['biblia', 'pergaminho', 'leitura'] },
+    { name: 'Santuário Carvalho', bg1: '#0d0906', bg2: '#261a10', bg3: '#3f2c1b', accent: '#f5deb3', accent2: '#a67b46', scrim: 0.12, tags: ['biblia', 'carvalho', 'sermao'] },
+    { name: 'Ardósia da Palavra', bg1: '#070a0f', bg2: '#111827', bg3: '#1e293b', accent: '#e2e8f0', accent2: '#94a3b8', scrim: 0.1, tags: ['biblia', 'ardosia', 'pregação'] },
+    { name: 'Vitral Noturno', bg1: '#060c18', bg2: '#13243f', bg3: '#213f6b', accent: '#fcd34d', accent2: '#93c5fd', scrim: 0.12, tags: ['biblia', 'vitral', 'palavra'] },
+    { name: 'Linho Devocional', bg1: '#f5efe6', bg2: '#e5d9c8', bg3: '#7a5f42', accent: '#4a3824', accent2: '#c4a67c', scrim: 0, tags: ['biblia', 'devocional', 'linho'] },
+    { name: 'Candelabro Âmbar', bg1: '#110a04', bg2: '#331e09', bg3: '#613911', accent: '#fde68a', accent2: '#f59e0b', scrim: 0.12, tags: ['biblia', 'vela', 'oracao'] },
+    { name: 'Verde Salmos', bg1: '#07120e', bg2: '#122e24', bg3: '#1e4a3a', accent: '#d9f99d', accent2: '#86efac', scrim: 0.1, tags: ['biblia', 'salmos', 'estudo'] },
+    { name: 'Papiro Antigo', bg1: '#efe4d0', bg2: '#d9c5a3', bg3: '#876840', accent: '#3e2d18', accent2: '#b38f59', scrim: 0, tags: ['biblia', 'papiro', 'antigo'] },
+  ],
 };
 
 function renderArchetype(
@@ -318,6 +328,7 @@ const CATEGORY_ARCHETYPES: Record<StudioAssetCategory, number[]> = {
   avisos: [11, 8, 10],
   texturas: [9, 5, 8],
   arquitetura: [2, 11, 9],
+  biblia: [5, 6, 11],
 };
 
 const RATIOS_CYCLE: StudioAssetRatio[] = ['4:5', '9:16', '16:9', '1:1'];

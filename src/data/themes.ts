@@ -1,4 +1,10 @@
-import type { BackgroundEffect, LiveContent, ProjectionSettings, ThemePreset } from '../types/worship';
+import type {
+  BackgroundEffect,
+  LiveContent,
+  ProjectionSettings,
+  ThemePreset,
+  ThemeTopicCategory,
+} from '../types/worship';
 import crossGloriaDouradaImg from '../assets/images/cross_gloria_dourada_1797799955847.jpg';
 import crossCalvarioImg from '../assets/images/cross_calvario_1797799956594.jpg';
 import crossAzulCelestialImg from '../assets/images/cross_azul_celestial_1797799959239.jpg';
@@ -9,14 +15,38 @@ import bgStageRaysImg from '../assets/images/bg_stage_rays_1797861484668.jpg';
 import bgLiquidWavesImg from '../assets/images/bg_liquid_waves_1797861482581.jpg';
 import bgAuroraMistImg from '../assets/images/bg_aurora_mist_1797861484251.jpg';
 import bgStarsBokehImg from '../assets/images/bg_stars_bokeh_1797861482664.jpg';
+import bgAdoracaoPalcoImg from '../assets/images/bg_adoracao_palco_1797864749109.jpg';
+import bgLouvorAzulImg from '../assets/images/bg_louvor_azul_telao_1797865305565.jpg';
+import bgNaturezaCeuImg from '../assets/images/bg_natureza_ceu_1797864750692.jpg';
+import bgBatismoAguaImg from '../assets/images/bg_batismo_agua_luz_1797865307107.jpg';
+import bgNoiteEstreladaImg from '../assets/images/bg_noite_estrelada_monte_1797865307551.jpg';
+import bgSantaCeiaImg from '../assets/images/bg_santa_ceia_1797864751968.jpg';
 import bibliaPergaminhoImg from '../assets/images/biblia_pergaminho_editorial_1797881428010.jpg';
 import bibliaLuzSantuarioImg from '../assets/images/biblia_luz_santuario_1797881428212.jpg';
 import bibliaVitralImg from '../assets/images/biblia_vitral_palavra_1797881428780.jpg';
 import bibliaCarvalhoImg from '../assets/images/biblia_carvalho_ouro_1797881430391.jpg';
+import palcoViolaoImg from '../assets/images/palco_violao_culto_1797986755124.jpg';
+import naturezaCachoeiraImg from '../assets/images/natureza_cachoeira_luz_1797986755865.jpg';
+import oceanoPorSolImg from '../assets/images/oceano_por_sol_1797986756029.jpg';
+import bibliaVelasImg from '../assets/images/biblia_velas_leitura_1797986756156.jpg';
+import trigoColheitaImg from '../assets/images/trigo_colheita_ouro_1797986757175.jpg';
+import cruzNuvensVerticalImg from '../assets/images/cruz_nuvens_vertical_1797986768394.jpg';
 
 export type BackgroundFilterKey = 'all' | 'cmg' | 'bible' | BackgroundEffect;
+export type ThemeTopicFilterKey = 'all' | ThemeTopicCategory;
 
 export const DEFAULT_BIBLE_THEME_ID = 'biblia-luz-santuario';
+
+export const THEME_TOPIC_LABELS: { id: ThemeTopicFilterKey; label: string }[] = [
+  { id: 'all', label: 'Todos os temas' },
+  { id: 'culto', label: 'Culto & Palco' },
+  { id: 'natureza', label: 'Natureza & Criação' },
+  { id: 'biblia', label: 'Bíblia & Palavra' },
+  { id: 'sacro', label: 'Cruz & Ceia' },
+  { id: 'fogo', label: 'Fogo & Avivamento' },
+  { id: 'aurora', label: 'Aurora & Céus' },
+  { id: 'jovens', label: 'Jovens & Conferência' },
+];
 
 export const BACKGROUND_EFFECT_LABELS: { id: BackgroundFilterKey; label: string }[] = [
   { id: 'all', label: 'Todos' },
@@ -826,6 +856,214 @@ export const THEME_PRESETS: ThemePreset[] = [
     vignetteStrength: 0.76,
     backdropImageUrl: bibliaVitralImg,
   },
+
+  // =========================================================================
+  // COLEÇÃO LOOPS CINEMATOGRÁFICOS 60fps — Palco, Natureza, Bíblia & Solene
+  // =========================================================================
+  {
+    id: 'loop-palco-violao-ambar',
+    name: 'Palco Acústico & Violão',
+    description: 'Loop atmosférico em palco intimista com violão e feixes âmbar 100% offline.',
+    effect: 'rays',
+    collection: 'cmg',
+    topic: 'culto',
+    tags: ['palco', 'violao', 'acustico', 'culto', 'louvor', 'intimista', 'ambar'],
+    preserveColor: true,
+    baseColor: '#120904',
+    midColor: '#4c260a',
+    glowColor: '#d97706',
+    accentColor: '#fde68a',
+    cloudOpacity: 0.42,
+    vignetteStrength: 0.72,
+    backdropImageUrl: palcoViolaoImg,
+  },
+  {
+    id: 'loop-louvor-azul-led',
+    name: 'Louvor Azul & LED',
+    description: 'Loop de palco com iluminação azul royal e feixes de ciano para abertura e louvor.',
+    effect: 'rays',
+    collection: 'cmg',
+    topic: 'culto',
+    tags: ['palco', 'azul', 'led', 'louvor', 'culto', 'telao', 'abertura'],
+    preserveColor: true,
+    baseColor: '#030816',
+    midColor: '#0c275e',
+    glowColor: '#0ea5e9',
+    accentColor: '#bae6fd',
+    cloudOpacity: 0.44,
+    vignetteStrength: 0.68,
+    backdropImageUrl: bgLouvorAzulImg,
+  },
+  {
+    id: 'loop-adoracao-palco-dourado',
+    name: 'Palco Dourado ao Vivo',
+    description: 'Feixes quentes de palco e névoa suave dourada respirando em 60fps.',
+    effect: 'halo',
+    collection: 'cmg',
+    topic: 'culto',
+    tags: ['palco', 'adoracao', 'dourado', 'fumaca', 'culto', 'oracao'],
+    preserveColor: true,
+    baseColor: '#110a04',
+    midColor: '#422509',
+    glowColor: '#f59e0b',
+    accentColor: '#fef3c7',
+    cloudOpacity: 0.46,
+    vignetteStrength: 0.7,
+    backdropImageUrl: bgAdoracaoPalcoImg,
+  },
+  {
+    id: 'loop-oceano-crepusculo',
+    name: 'Oceano ao Crepúsculo',
+    description: 'Ondas serenas ao entardecer em dourado e coral para momentos de paz e adoração.',
+    effect: 'liquid',
+    collection: 'cmg',
+    topic: 'natureza',
+    tags: ['oceano', 'mar', 'por do sol', 'natureza', 'paz', 'aguas', 'louvor'],
+    preserveColor: true,
+    baseColor: '#12080d',
+    midColor: '#4d222e',
+    glowColor: '#fb923c',
+    accentColor: '#fde68a',
+    cloudOpacity: 0.4,
+    vignetteStrength: 0.66,
+    backdropImageUrl: oceanoPorSolImg,
+  },
+  {
+    id: 'loop-aguas-batismo',
+    name: 'Águas Cristalinas',
+    description: 'Reflexos solares em águas turquesas para batismos, renovo e louvor suave.',
+    effect: 'liquid',
+    collection: 'cmg',
+    topic: 'natureza',
+    tags: ['agua', 'batismo', 'turquesa', 'rio', 'natureza', 'espirito'],
+    preserveColor: true,
+    baseColor: '#031318',
+    midColor: '#0b4452',
+    glowColor: '#06b6d4',
+    accentColor: '#a5f3fc',
+    cloudOpacity: 0.42,
+    vignetteStrength: 0.64,
+    backdropImageUrl: bgBatismoAguaImg,
+  },
+  {
+    id: 'loop-cachoeira-manha',
+    name: 'Cachoeira & Raios da Manhã',
+    description: 'Cachoeira na floresta banhada por raios matinais e névoa orgânica em movimento.',
+    effect: 'fog',
+    collection: 'cmg',
+    topic: 'natureza',
+    tags: ['cachoeira', 'floresta', 'manha', 'natureza', 'criacao', 'paz'],
+    preserveColor: true,
+    baseColor: '#04120c',
+    midColor: '#103c2a',
+    glowColor: '#10b981',
+    accentColor: '#fde68a',
+    cloudOpacity: 0.42,
+    vignetteStrength: 0.68,
+    backdropImageUrl: naturezaCachoeiraImg,
+  },
+  {
+    id: 'loop-colheita-dourada',
+    name: 'Colheita Dourada',
+    description: 'Campo de trigo ao pôr do sol em tons de âmbar para missões, primícias e gratidão.',
+    effect: 'halo',
+    collection: 'cmg',
+    topic: 'natureza',
+    tags: ['trigo', 'colheita', 'missoes', 'gratidao', 'campo', 'dourado'],
+    preserveColor: true,
+    baseColor: '#150d04',
+    midColor: '#52340a',
+    glowColor: '#f59e0b',
+    accentColor: '#fef08a',
+    cloudOpacity: 0.4,
+    vignetteStrength: 0.68,
+    backdropImageUrl: trigoColheitaImg,
+  },
+  {
+    id: 'loop-aurora-montanhas',
+    name: 'Amanhecer nas Montanhas',
+    description: 'Montanhas sob céu dourado e névoa matinal em movimento contínuo para meditação.',
+    effect: 'clouds',
+    collection: 'cmg',
+    topic: 'aurora',
+    tags: ['montanha', 'amanhecer', 'ceu', 'natureza', 'nuvens', 'alvorada'],
+    preserveColor: true,
+    baseColor: '#08101c',
+    midColor: '#1e3454',
+    glowColor: '#f59e0b',
+    accentColor: '#fde68a',
+    cloudOpacity: 0.44,
+    vignetteStrength: 0.66,
+    backdropImageUrl: bgNaturezaCeuImg,
+  },
+  {
+    id: 'loop-noite-vigilia',
+    name: 'Noite Estrelada no Monte',
+    description: 'Céu estrelado com aurora esmeralda sobre silhueta de montanhas para vigílias.',
+    effect: 'starfield',
+    collection: 'cmg',
+    topic: 'aurora',
+    tags: ['noite', 'estrelas', 'aurora', 'vigilia', 'oracao', 'monte'],
+    preserveColor: true,
+    baseColor: '#020812',
+    midColor: '#0a253b',
+    glowColor: '#10b981',
+    accentColor: '#99f6e4',
+    cloudOpacity: 0.42,
+    vignetteStrength: 0.72,
+    backdropImageUrl: bgNoiteEstreladaImg,
+  },
+  {
+    id: 'biblia-velas-leitura',
+    name: 'Palavra & Luz de Velas',
+    description: 'Bíblia aberta sobre carvalho à luz suave de velas para leituras e pregação.',
+    effect: 'halo',
+    collection: 'bible',
+    topic: 'biblia',
+    tags: ['biblia', 'velas', 'leitura', 'pregacao', 'carvalho', 'palavra'],
+    preserveColor: true,
+    baseColor: '#110a05',
+    midColor: '#3a2210',
+    glowColor: '#d97706',
+    accentColor: '#fde68a',
+    cloudOpacity: 0.3,
+    vignetteStrength: 0.8,
+    backdropImageUrl: bibliaVelasImg,
+  },
+  {
+    id: 'loop-cruz-nuvens-gloria',
+    name: 'Cruz & Céu em Glória',
+    description: 'Silhueta da cruz no monte com nuvens dramáticas iluminadas para Páscoa e adoração.',
+    effect: 'cross',
+    collection: 'cmg',
+    topic: 'sacro',
+    tags: ['cruz', 'nuvens', 'pascoa', 'calvario', 'gloria', 'sacro'],
+    preserveColor: true,
+    baseColor: '#0d0914',
+    midColor: '#33223d',
+    glowColor: '#f59e0b',
+    accentColor: '#fde68a',
+    cloudOpacity: 0.46,
+    vignetteStrength: 0.74,
+    backdropImageUrl: cruzNuvensVerticalImg,
+  },
+  {
+    id: 'loop-ceia-velas-solene',
+    name: 'Santa Ceia & Velas',
+    description: 'Atmosfera cálida com bokeh e velas solenes para Santa Ceia, oração e comunhão.',
+    effect: 'fog',
+    collection: 'cmg',
+    topic: 'sacro',
+    tags: ['santa ceia', 'velas', 'comunhao', 'vinho', 'bokeh', 'solene'],
+    preserveColor: true,
+    baseColor: '#140606',
+    midColor: '#4a1b12',
+    glowColor: '#f59e0b',
+    accentColor: '#fed7aa',
+    cloudOpacity: 0.44,
+    vignetteStrength: 0.74,
+    backdropImageUrl: bgSantaCeiaImg,
+  },
 ];
 
 // Legacy preset aliases for full backward compatibility with saved songs
@@ -874,6 +1112,51 @@ export function matchesBackgroundFilter(
   if (filter === 'cmg') return preset.collection === 'cmg';
   if (filter === 'bible') return preset.collection === 'bible';
   return preset.effect === filter;
+}
+
+export function getThemeTopic(preset: ThemePreset): ThemeTopicCategory {
+  if (preset.topic) return preset.topic;
+  if (preset.collection === 'bible') return 'biblia';
+  if (preset.effect === 'cross') return 'sacro';
+  if (preset.effect === 'fire') return 'fogo';
+  if (preset.effect === 'geometric' || preset.effect === 'topo') return 'jovens';
+  if (preset.effect === 'aurora' || preset.effect === 'clouds' || preset.effect === 'starfield') {
+    return 'aurora';
+  }
+  if (preset.effect === 'liquid') return 'natureza';
+  if (preset.id.includes('ceia') || preset.id.includes('vinho') || preset.id.includes('catedral')) {
+    return 'sacro';
+  }
+  return 'culto';
+}
+
+function normalizeThemeQuery(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function matchesThemeFilterAndSearch(
+  preset: ThemePreset,
+  options: {
+    filter?: BackgroundFilterKey;
+    topic?: ThemeTopicFilterKey;
+    query?: string;
+  }
+): boolean {
+  if (options.filter && !matchesBackgroundFilter(preset, options.filter)) {
+    return false;
+  }
+  if (options.topic && options.topic !== 'all' && getThemeTopic(preset) !== options.topic) {
+    return false;
+  }
+  const q = normalizeThemeQuery((options.query ?? '').trim());
+  if (!q) return true;
+  const hay = normalizeThemeQuery(
+    `${preset.name} ${preset.description} ${preset.effect} ${getThemeTopic(preset)} ${(preset.tags ?? []).join(' ')}`
+  );
+  return hay.includes(q);
 }
 
 export function resolveActiveProjectionThemeId(

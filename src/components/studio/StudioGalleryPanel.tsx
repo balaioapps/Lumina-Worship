@@ -61,7 +61,13 @@ import {
   type StudioTextComboCategory,
 } from '../../data/studioTextCombos';
 import { STUDIO_TEMPLATES } from '../../data/studioTemplates';
-import { THEME_PRESETS } from '../../data/themes';
+import {
+  THEME_PRESETS,
+  THEME_TOPIC_LABELS,
+  getThemeTopic,
+  matchesThemeFilterAndSearch,
+  type ThemeTopicFilterKey,
+} from '../../data/themes';
 import { useStudioFavorites } from '../../lib/studioFavorites';
 import { getStudioFormatMeta } from '../../lib/studioFormats';
 import type { StudioUserTemplate } from '../../lib/studioLibrary';
@@ -242,6 +248,7 @@ export function StudioGalleryPanel({
   const [assetKind, setAssetKind] = useState<'all' | StudioAssetKind>('all');
   const [assetVisibleCount, setAssetVisibleCount] = useState(30);
   const [bgCat, setBgCat] = useState<'all' | StudioBgCategory>('all');
+  const [themeTopic, setThemeTopic] = useState<ThemeTopicFilterKey>('all');
   const [patCat, setPatCat] = useState<'all' | 'geometrico' | 'sacro' | 'editorial' | 'palco'>('all');
   const [palCat, setPalCat] = useState<'all' | StudioBgCategory>('all');
   const [textSub, setTextSub] = useState<TextSubTab>('combos');
@@ -306,13 +313,9 @@ export function StudioGalleryPanel({
   const filteredThemes = useMemo(() => {
     return THEME_PRESETS.filter((t) => {
       if (onlyFavs && !favorites.backgrounds.includes(t.id)) return false;
-      if (q) {
-        const hay = norm(`${t.name} ${t.description ?? ''} ${t.effect}`);
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+      return matchesThemeFilterAndSearch(t, { topic: themeTopic, query });
     });
-  }, [favorites.backgrounds, onlyFavs, q]);
+  }, [favorites.backgrounds, onlyFavs, query, themeTopic]);
 
   const filteredPatterns = useMemo(() => {
     return STUDIO_PATTERNS.filter((p) => {
@@ -559,6 +562,7 @@ export function StudioGalleryPanel({
       { id: 'all', label: 'Todas' },
       { id: 'adoracao', label: 'Adoração' },
       { id: 'natureza', label: 'Natureza' },
+      { id: 'biblia', label: 'Bíblia' },
       { id: 'editorial', label: 'Editorial' },
       { id: 'eventos', label: 'Eventos' },
       { id: 'sacro', label: 'Santa Ceia' },
@@ -899,51 +903,101 @@ export function StudioGalleryPanel({
               </>
             )}
 
-            {/* Temas 60fps */}
+            {/* Temas & Loops 60fps */}
             {bgSub === 'themes' && (
-              <div className="grid grid-cols-2 gap-1.5">
-                {filteredThemes.map((t) => {
-                  const active = activeBg?.kind === 'theme' && activeBg.themeId === t.id;
-                  const fav = isFavorite('backgrounds', t.id);
-                  return (
-                    <div
-                      key={t.id}
-                      className={`group relative overflow-hidden rounded-md border transition-colors ${
-                        active
-                          ? 'border-blue-500 bg-blue-600/10'
-                          : 'border-studio-border bg-studio-surface hover:border-blue-500/60'
+              <>
+                <div className="flex flex-wrap gap-1">
+                  {THEME_TOPIC_LABELS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setThemeTopic(c.id)}
+                      className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                        themeTopic === c.id
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => onUpdateBackground({ kind: 'theme', themeId: t.id })}
-                        className="w-full text-left"
-                      >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                {filteredThemes.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-studio-muted">
+                    Nenhum loop encontrado para esse tema.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {filteredThemes.map((t) => {
+                      const active = activeBg?.kind === 'theme' && activeBg.themeId === t.id;
+                      const fav = isFavorite('backgrounds', t.id);
+                      const topicLabel =
+                        THEME_TOPIC_LABELS.find((x) => x.id === getThemeTopic(t))?.label ?? t.effect;
+                      return (
                         <div
-                          className="h-11 w-full"
-                          style={{
-                            background: `radial-gradient(circle at 50% 45%, ${t.glowColor}, ${t.midColor} 58%, ${t.baseColor})`,
-                          }}
-                        />
-                        <div className="px-2 py-1.5">
-                          <div className="truncate text-[11px] font-medium text-studio-text">
-                            {t.name}
-                          </div>
+                          key={t.id}
+                          className={`group relative overflow-hidden rounded-md border transition-colors ${
+                            active
+                              ? 'border-blue-500 bg-blue-600/10'
+                              : 'border-studio-border bg-studio-surface hover:border-blue-500/60'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onUpdateBackground({ kind: 'theme', themeId: t.id })}
+                            className="w-full text-left"
+                          >
+                            <div
+                              className="relative h-14 w-full overflow-hidden bg-slate-950"
+                              style={{
+                                background: `radial-gradient(circle at 50% 45%, ${t.glowColor}, ${t.midColor} 58%, ${t.baseColor})`,
+                              }}
+                            >
+                              {t.backdropImageUrl && (
+                                <img
+                                  src={t.backdropImageUrl}
+                                  alt={t.name}
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                  style={
+                                    t.effect === 'cross' || t.preserveColor
+                                      ? undefined
+                                      : {
+                                          filter: 'grayscale(0.45) contrast(1.08) brightness(0.88)',
+                                        }
+                                  }
+                                />
+                              )}
+                              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
+                              <span className="absolute bottom-1 left-1 text-[9px] font-semibold text-white/90 drop-shadow">
+                                60fps
+                              </span>
+                            </div>
+                            <div className="px-2 py-1.5">
+                              <div className="truncate text-[11px] font-medium text-studio-text">
+                                {t.name}
+                              </div>
+                              <div className="truncate text-[10px] text-studio-muted">
+                                {topicLabel}
+                              </div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleFav('backgrounds', t.id)}
+                            className={`absolute right-1 top-1 rounded bg-black/45 p-0.5 ${
+                              fav ? 'text-amber-400' : 'text-white/70 opacity-0 group-hover:opacity-100'
+                            }`}
+                          >
+                            <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                          </button>
                         </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleFav('backgrounds', t.id)}
-                        className={`absolute right-1 top-1 rounded bg-black/45 p-0.5 ${
-                          fav ? 'text-amber-400' : 'text-white/70 opacity-0 group-hover:opacity-100'
-                        }`}
-                      >
-                        <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
 
             {/* Padrões SVG (36) */}

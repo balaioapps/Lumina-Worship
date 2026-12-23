@@ -1442,7 +1442,7 @@ export function AtmosphericCanvas({
             onError={() => setFailedBackdropUrl(activeBackdropUrl)}
             className="h-full w-full object-cover object-center"
             style={
-              theme.effect === 'cross'
+              theme.effect === 'cross' || theme.preserveColor
                 ? undefined
                 : {
                     filter: theme.minimal
@@ -1454,7 +1454,7 @@ export function AtmosphericCanvas({
           />
         )}
         {/* Palette color grading preserves realistic grain, highlights, haze, and depth */}
-        {activeBackdropUrl && theme.effect !== 'cross' && (
+        {activeBackdropUrl && theme.effect !== 'cross' && !theme.preserveColor && (
           <>
             <div
               className="pointer-events-none absolute inset-0"
