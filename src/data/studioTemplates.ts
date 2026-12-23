@@ -10,8 +10,7 @@ import {
 } from '../types/studio';
 import { getStudioGraphicById } from './studioGraphics';
 import { STUDIO_TEMPLATES_EXTRA } from './studioTemplatesExtra';
-import { STUDIO_TEMPLATES_FLYER_PRO } from './studioTemplatesFlyerPro';
-import { STUDIO_TEMPLATES_PHOTO_PACK } from './studioTemplatesPhotoPack';
+import { STUDIO_TEMPLATES_AGENCY } from './studioTemplatesAgency';
 
 export interface StudioTemplateDef {
   id: string;
@@ -115,8 +114,7 @@ function baseArt(
 }
 
 export const STUDIO_TEMPLATES: StudioTemplateDef[] = [
-  ...STUDIO_TEMPLATES_FLYER_PRO,
-  ...STUDIO_TEMPLATES_PHOTO_PACK,
+  ...STUDIO_TEMPLATES_AGENCY,
   {
     id: 'tpl-aviso-geral',
     name: 'Aviso Geral',

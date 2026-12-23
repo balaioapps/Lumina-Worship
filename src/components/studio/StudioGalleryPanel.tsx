@@ -582,7 +582,6 @@ export function StudioGalleryPanel({
 
     const assetCats: Array<{ id: 'all' | StudioAssetCategory; label: string }> = [
       { id: 'all', label: 'Todas' },
-      { id: 'retratos', label: 'Retratos' },
       { id: 'adoracao', label: 'Adoração' },
       { id: 'natureza', label: 'Natureza' },
       { id: 'biblia', label: 'Bíblia' },
