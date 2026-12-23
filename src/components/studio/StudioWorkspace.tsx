@@ -162,8 +162,10 @@ import { StudioGalleryPanel } from './StudioGalleryPanel';
 import type { StudioBackgroundAsset } from '../../data/studioAssetPack';
 import { StudioInspector } from './StudioInspector';
 import { StudioMagicResizeModal } from './StudioMagicResizeModal';
+import { StudioPsdBlueprintModal } from './StudioPsdBlueprintModal';
 import { StudioRulersOverlay } from './StudioRulersOverlay';
 import { StudioStylesPanel } from './StudioStylesPanel';
+import { useLongPressAction } from '../../hooks/useLongPressAction';
 
 interface StudioWorkspaceProps {
   catalog: StudioCatalogState;
@@ -222,7 +224,13 @@ export function StudioWorkspace({
   const [replayKey, setReplayKey] = useState(0);
   const [fullscreenPreview, setFullscreenPreview] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [psdBlueprintOpen, setPsdBlueprintOpen] = useState(false);
   const [canvasZoom, setCanvasZoom] = useState<'fit' | 0.75 | 1 | 1.5 | 2>('fit');
+  const newBtnLongPress = useLongPressAction({
+    durationMs: 4000,
+    revealDelayMs: 450,
+    onTrigger: () => setPsdBlueprintOpen(true),
+  });
 
   // Round 2: Custom User Templates & Folders / Series organizer
   const [userTemplates, setUserTemplates] = useState<StudioUserTemplate[]>(() => loadUserTemplates());
@@ -2767,10 +2775,21 @@ export function StudioWorkspace({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setLeftTab('templates')}
-                        className="text-[11px] font-medium text-blue-500 hover:underline"
+                        {...newBtnLongPress.handlers}
+                        onClick={() => {
+                          if (newBtnLongPress.shouldSuppressClick()) return;
+                          setLeftTab('templates');
+                        }}
+                        className="relative overflow-hidden text-[11px] font-medium text-blue-500 hover:underline select-none"
                       >
                         + Nova
+                        {newBtnLongPress.holdProgress > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-0 bottom-0 h-[2px] bg-blue-500"
+                            style={{ width: `${Math.round(newBtnLongPress.holdProgress * 100)}%` }}
+                          />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -4647,6 +4666,10 @@ export function StudioWorkspace({
         onClose={() => setMagicResizeOpen(false)}
         onConvertInPlace={handleMagicConvertInPlace}
         onCreateMagicCopies={handleMagicCreateCopies}
+      />
+      <StudioPsdBlueprintModal
+        open={psdBlueprintOpen}
+        onClose={() => setPsdBlueprintOpen(false)}
       />
     </div>
   );

@@ -332,6 +332,14 @@ export interface StudioBackground {
   frontEffect?: 'none' | 'stage-smoke' | 'embers' | 'gold-dust' | 'twinkling-stars' | 'lens-flares';
   frontEffectColor?: string;
   frontEffectIntensity?: number; // 0..1
+  /** Unified cinematic post-processing intensity (front smoke, light leaks, DoF sparks, color grading) 0..1 */
+  atmosphereIntensity?: number;
+  /** Soft two-stop unified color grading wash rendered above all layers (soft-light) */
+  colorGradingColors?: [string, string];
+  /** Tint for foreground organic fBm smoke licking the headline */
+  smokeFrontColor?: string;
+  /** Tint for foreground lateral light leak flares */
+  frontFlareColor?: string;
   /** Overlay scrim darkness 0..0.9 */
   scrimOpacity: number;
   /** Optional blur 0..24 px */

@@ -14,7 +14,11 @@ import {
   requestCutoutDataUrl,
 } from '../../lib/studioCutout';
 import { computeNormalizedBlockCqw } from '../../lib/studioBlockText';
-import { buildAsymmetricSmokeCss, getFilmGrainTileDataUrl } from '../../lib/studioFilmGrain';
+import {
+  buildAsymmetricSmokeCss,
+  getFilmGrainTileDataUrl,
+  getOrganicSmokeDataUrl,
+} from '../../lib/studioFilmGrain';
 import { getImageMaskClipCss } from '../../lib/studioFormats';
 import {
   CINEMA_EDGE_FLARES,
@@ -470,9 +474,12 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
         const col = hexToRgba(style.textShadowColor ?? '#000000', style.textShadowOpacity ?? 0.88);
         dsParts.push(`drop-shadow(${ox}px ${oy}px ${blur}px ${col})`);
       } else if (style.textShadowStyle === 'deep') {
-        dsParts.push('drop-shadow(0 8px 22px rgba(0,0,0,0.94))');
-        dsParts.push('drop-shadow(0 3px 8px rgba(0,0,0,0.90))');
-        dsParts.push('drop-shadow(0 1px 2px rgba(0,0,0,0.85))');
+        // 2-stage cinematic shadow: tight contact + wide ambient depth
+        dsParts.push('drop-shadow(0 6px 10px rgba(0,0,0,0.85))');
+        dsParts.push('drop-shadow(0 12px 45px rgba(0,0,0,0.75))');
+        // Subtle colored ambient bloom so letters feel lit by the scene
+        const bloomCol = style.textGlowColor ?? gradColors[1] ?? gradColors[0];
+        dsParts.push(`drop-shadow(0 0 28px ${hexToRgba(bloomCol, 0.36)})`);
       } else if (style.textShadowStyle === 'neon') {
         const gc = style.textGlowColor ?? gradColors[0];
         const gs = Math.max(6, style.textGlowSize ?? 16);
@@ -481,7 +488,7 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
       } else {
         dsParts.push('drop-shadow(0 5px 16px rgba(0,0,0,0.72))');
       }
-      if (style.textGlowSize && style.textGlowSize > 0 && style.textShadowStyle !== 'neon') {
+      if (style.textGlowSize && style.textGlowSize > 0 && style.textShadowStyle !== 'neon' && style.textShadowStyle !== 'deep') {
         const gc = style.textGlowColor ?? gradColors[0];
         dsParts.push(`drop-shadow(0 0 ${Math.round(style.textGlowSize * 0.65)}px ${gc})`);
       }
@@ -765,7 +772,7 @@ function StudioBlockJustifiedText({
             fontSize: `${item.fontSizeCqw}cqw`,
             lineHeight: baseLineHeight,
             // Preserve crisp ascender room for Portuguese diacritics (~, ´, ^) on top line
-            paddingTop: idx === 0 ? '0.16em' : '0.09em',
+            paddingTop: idx === 0 ? '0.18em' : '0.09em',
             paddingBottom: idx === fittedLines.length - 1 ? '0.08em' : '0.02em',
             marginTop: idx > 0 ? '-0.02em' : 0,
           }}
@@ -1237,21 +1244,40 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
   const intensity = Math.max(0.2, Math.min(1.5, layer.style.fxIntensity ?? 1));
 
   if (variant === 'smoke-bottom' || variant === 'smoke-wisps') {
+    const smokeUrlA = getOrganicSmokeDataUrl(color, 101);
+    const smokeUrlB = getOrganicSmokeDataUrl(color, 211);
     return (
-      <div className="pointer-events-none relative h-full w-full overflow-visible" style={{ opacity: Math.min(1, 0.92 * intensity) }}>
-        <div
-          className="absolute inset-x-[-10%] bottom-[-8%] h-[78%] rounded-full"
-          style={{
-            background: `radial-gradient(ellipse 58% 48% at 32% 68%, ${hexToRgba(color, 0.56)} 0%, transparent 72%), radial-gradient(ellipse 54% 46% at 68% 72%, ${hexToRgba(color, 0.5)} 0%, transparent 74%), radial-gradient(ellipse 80% 52% at 50% 88%, ${hexToRgba(color, 0.65)} 0%, transparent 80%)`,
-            filter: variant === 'smoke-bottom' ? 'blur(18px)' : 'blur(26px)',
-          }}
-        />
-        {variant === 'smoke-wisps' && (
+      <div className="pointer-events-none relative h-full w-full overflow-visible" style={{ opacity: Math.min(1, 0.94 * intensity) }}>
+        {smokeUrlA && smokeUrlB ? (
+          <>
+            <div
+              className="absolute inset-x-[-14%] bottom-[-10%] h-[96%]"
+              style={{
+                backgroundImage: `url("${smokeUrlA}")`,
+                backgroundRepeat: 'no-repeat',
+                backgroundSize: '112% 108%',
+                backgroundPosition: '28% 82%',
+                opacity: variant === 'smoke-bottom' ? 0.88 : 0.64,
+              }}
+            />
+            <div
+              className="absolute inset-x-[-12%] bottom-[-8%] h-[92%]"
+              style={{
+                backgroundImage: `url("${smokeUrlB}")`,
+                backgroundRepeat: 'no-repeat',
+                backgroundSize: '106% 104%',
+                backgroundPosition: '74% 86%',
+                opacity: variant === 'smoke-bottom' ? 0.82 : 0.58,
+                transform: 'scaleX(-1)',
+              }}
+            />
+          </>
+        ) : (
           <div
-            className="absolute inset-0"
+            className="absolute inset-x-[-10%] bottom-[-8%] h-[78%] rounded-full"
             style={{
-              background: `linear-gradient(115deg, transparent 10%, ${hexToRgba(color, 0.28)} 48%, transparent 88%)`,
-              filter: 'blur(20px)',
+              background: `radial-gradient(ellipse 58% 48% at 32% 68%, ${hexToRgba(color, 0.56)} 0%, transparent 72%), radial-gradient(ellipse 54% 46% at 68% 72%, ${hexToRgba(color, 0.5)} 0%, transparent 74%)`,
+              filter: 'blur(22px)',
             }}
           />
         )}
@@ -2714,7 +2740,10 @@ export function StudioArtCanvas({
                 zIndex: isEditingThis ? 999 : layer.zIndex,
                 mixBlendMode: layer.style.blendMode ?? 'normal',
                 filter: layerFilter,
-                pointerEvents: isPreview && !renderLayerOverlay ? 'none' : undefined,
+                pointerEvents:
+                  (isPreview && !renderLayerOverlay) || (layer.kind === 'effect' && layer.locked)
+                    ? 'none'
+                    : undefined,
               }}
             >
               <div className="studio-respect-reduced h-full w-full" style={entranceStyle}>
@@ -2722,7 +2751,9 @@ export function StudioArtCanvas({
                   {renderContent()}
                 </div>
               </div>
-              {renderLayerOverlay && !isEditingThis ? renderLayerOverlay(layer) : null}
+              {renderLayerOverlay && !isEditingThis && !(layer.kind === 'effect' && layer.locked)
+                ? renderLayerOverlay(layer)
+                : null}
             </div>
           );
         })}
@@ -2753,19 +2784,121 @@ export function StudioArtCanvas({
         </div>
       )}
 
-      {/* Full-Art Unifying Cinematic Film Grain Pass (128x128 offscreen canvas tile) */}
+      {/* Global Cinematic Post-Processing Sandwich (ABOVE ALL TEXT, pointer-events: none) */}
+      {(() => {
+        const hasCinemaPost = Boolean(
+          bg.colorGradingColors || bg.smokeFrontColor || bg.frontFlareColor || typeof bg.atmosphereIntensity === 'number'
+        );
+        const atmo = Math.max(0, Math.min(1, bg.atmosphereIntensity ?? (hasCinemaPost ? 0.78 : 0)));
+        if (!hasCinemaPost || atmo <= 0.005) return null;
+        const smokeColor = bg.smokeFrontColor ?? bg.colorGradingColors?.[0] ?? '#e2e8f0';
+        const flareColor = bg.frontFlareColor ?? bg.colorGradingColors?.[0] ?? '#ffb700';
+        const gradeA = bg.colorGradingColors?.[0] ?? flareColor;
+        const gradeB = bg.colorGradingColors?.[1] ?? '#0a0a0c';
+        const smokeUrlFrontL = getOrganicSmokeDataUrl(smokeColor, 307);
+        const smokeUrlFrontR = getOrganicSmokeDataUrl(smokeColor, 409);
+        const dofSparks = CINEMA_SPARKS.filter((_, idx) => idx % 3 === 0);
+
+        return (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[16] overflow-hidden">
+            {/* 1. Subtle organic fBm smoke hugging bottom & side edges of the headline */}
+            {smokeUrlFrontL && (
+              <div
+                className="pointer-events-none absolute inset-x-[-18%] bottom-[-8%] h-[58%]"
+                style={{
+                  backgroundImage: `url("${smokeUrlFrontL}")`,
+                  backgroundRepeat: 'no-repeat',
+                  backgroundSize: '92% 108%',
+                  backgroundPosition: '6% 96%',
+                  opacity: Number((0.24 * atmo).toFixed(3)),
+                  mixBlendMode: 'screen',
+                }}
+              />
+            )}
+            {smokeUrlFrontR && (
+              <div
+                className="pointer-events-none absolute inset-x-[-18%] bottom-[-6%] h-[54%]"
+                style={{
+                  backgroundImage: `url("${smokeUrlFrontR}")`,
+                  backgroundRepeat: 'no-repeat',
+                  backgroundSize: '88% 106%',
+                  backgroundPosition: '94% 94%',
+                  opacity: Number((0.21 * atmo).toFixed(3)),
+                  mixBlendMode: 'screen',
+                  transform: 'scaleX(-1)',
+                }}
+              />
+            )}
+
+            {/* 2. Lateral Light Leaks invading corners above text */}
+            <div
+              className="pointer-events-none absolute -left-[22%] bottom-[4%] h-[54%] w-[56%] rounded-full"
+              style={{
+                background: `radial-gradient(circle at 50% 50%, rgba(255,238,200,0.42) 0%, ${hexToRgba(flareColor, 0.72)} 30%, transparent 72%)`,
+                filter: 'blur(38px)',
+                opacity: Number((0.36 * atmo).toFixed(3)),
+                mixBlendMode: 'screen',
+              }}
+            />
+            <div
+              className="pointer-events-none absolute -right-[24%] top-[18%] h-[56%] w-[54%] rounded-full"
+              style={{
+                background: `radial-gradient(circle at 50% 50%, rgba(255,244,224,0.34) 0%, ${hexToRgba(flareColor, 0.60)} 32%, transparent 74%)`,
+                filter: 'blur(42px)',
+                opacity: Number((0.28 * atmo).toFixed(3)),
+                mixBlendMode: 'screen',
+              }}
+            />
+
+            {/* 3. ~30% Foreground Out-of-Focus Sparks (DoF) */}
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{ opacity: Number((0.66 * atmo).toFixed(3)), mixBlendMode: 'screen' }}
+            >
+              {dofSparks.map((s, idx) => (
+                <span
+                  key={`dof-${idx}`}
+                  className="pointer-events-none absolute rounded-full"
+                  style={{
+                    left: `${s.x * 100}%`,
+                    top: `${s.y * 100}%`,
+                    width: `${Math.round(s.w * 1.95)}px`,
+                    height: `${Math.round(s.h * 1.95)}px`,
+                    transform: `translate(-50%, -50%) rotate(${s.rot}deg)`,
+                    background: `radial-gradient(ellipse, #fff9e6 0%, ${flareColor} 58%, transparent 100%)`,
+                    filter: 'blur(2.2px)',
+                    opacity: Math.min(1, s.alpha * 0.92),
+                  }}
+                />
+              ))}
+            </div>
+
+            {/* 4. Unified Soft-Light Color Grading tying photo, bg & type together */}
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: `linear-gradient(155deg, ${gradeA} 0%, transparent 48%, ${gradeB} 100%)`,
+                opacity: Number((0.14 * atmo).toFixed(3)),
+                mixBlendMode: 'soft-light',
+              }}
+            />
+          </div>
+        );
+      })()}
+
+      {/* Full-Art Unifying Cinematic Film Grain Pass (128x128 offscreen canvas tile, ABOVE text) */}
       {(bg.textureId === 'film-grain' || bg.textureId === 'analog-noise') && (() => {
         const grainUrl = getFilmGrainTileDataUrl();
         if (!grainUrl) return null;
         return (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-[16]"
+            className="pointer-events-none absolute inset-0 z-[18]"
             style={{
               backgroundImage: `url("${grainUrl}")`,
               backgroundRepeat: 'repeat',
               backgroundSize: '128px 128px',
-              opacity: bg.textureId === 'film-grain' ? 0.075 : 0.065,
+              opacity: bg.textureId === 'film-grain' ? 0.08 : 0.068,
               mixBlendMode: 'overlay',
             }}
           />

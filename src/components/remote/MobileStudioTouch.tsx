@@ -123,6 +123,8 @@ import type {
 } from '../../types/worship';
 import { StudioArtCanvas } from '../studio/StudioArtCanvas';
 import { StudioMagicResizeModal } from '../studio/StudioMagicResizeModal';
+import { StudioPsdBlueprintModal } from '../studio/StudioPsdBlueprintModal';
+import { useLongPressAction } from '../../hooks/useLongPressAction';
 import { StudioStylesPanel } from '../studio/StudioStylesPanel';
 import { StudioTemplateThumbnail } from '../studio/StudioTemplateThumbnail';
 import {
@@ -592,6 +594,12 @@ export function MobileStudioTouch({
   const [stageZoom, setStageZoom] = useState<1 | 1.35 | 1.75>(1);
   const [showSafeZone, setShowSafeZone] = useState(false);
   const [magicResizeOpen, setMagicResizeOpen] = useState(false);
+  const [psdBlueprintOpen, setPsdBlueprintOpen] = useState(false);
+  const newBtnLongPress = useLongPressAction({
+    durationMs: 4000,
+    revealDelayMs: 450,
+    onTrigger: () => setPsdBlueprintOpen(true),
+  });
   const [colorTarget, setColorTarget] = useState<MobileColorTarget>('text');
   const [gestureHud, setGestureHud] = useState<string | null>(null);
   const [historyState, setHistoryState] = useState<{ canUndo: boolean; canRedo: boolean }>({
@@ -1676,10 +1684,21 @@ export function MobileStudioTouch({
           )}
           <button
             type="button"
-            onClick={() => setSheet('templates')}
-            className="flex h-9 items-center gap-1 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+            {...newBtnLongPress.handlers}
+            onClick={() => {
+              if (newBtnLongPress.shouldSuppressClick()) return;
+              setSheet('templates');
+            }}
+            className="relative flex h-9 items-center gap-1 overflow-hidden rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 select-none"
           >
             <Plus className="h-3.5 w-3.5" /> Nova
+            {newBtnLongPress.holdProgress > 0 && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 bottom-0 h-[3px] bg-white/80"
+                style={{ width: `${Math.round(newBtnLongPress.holdProgress * 100)}%` }}
+              />
+            )}
           </button>
           {activeArt && (
             <button
@@ -2554,10 +2573,21 @@ export function MobileStudioTouch({
                     )}
                     <button
                       type="button"
-                      onClick={() => setSheet('templates')}
-                      className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white"
+                      {...newBtnLongPress.handlers}
+                      onClick={() => {
+                        if (newBtnLongPress.shouldSuppressClick()) return;
+                        setSheet('templates');
+                      }}
+                      className="relative flex h-11 shrink-0 items-center gap-1.5 overflow-hidden rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white select-none"
                     >
                       <Plus className="h-4 w-4" /> Nova
+                      {newBtnLongPress.holdProgress > 0 && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute left-0 bottom-0 h-[3px] bg-white/80"
+                          style={{ width: `${Math.round(newBtnLongPress.holdProgress * 100)}%` }}
+                        />
+                      )}
                     </button>
                   </div>
                   <div className="flex gap-1.5 overflow-x-auto">
@@ -2703,10 +2733,21 @@ export function MobileStudioTouch({
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleCreateBlank(newArtFormat)}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-blue-500/50 bg-blue-600/10 text-sm font-semibold text-blue-600 dark:text-blue-400"
+                    {...newBtnLongPress.handlers}
+                    onClick={() => {
+                      if (newBtnLongPress.shouldSuppressClick()) return;
+                      handleCreateBlank(newArtFormat);
+                    }}
+                    className="relative flex h-11 w-full items-center justify-center gap-2 overflow-hidden rounded-xl border border-blue-500/50 bg-blue-600/10 text-sm font-semibold text-blue-600 dark:text-blue-400 select-none"
                   >
                     <Plus className="h-4 w-4" /> Criar arte em branco ({newArtFormat})
+                    {newBtnLongPress.holdProgress > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-0 bottom-0 h-[3px] bg-blue-500"
+                        style={{ width: `${Math.round(newBtnLongPress.holdProgress * 100)}%` }}
+                      />
+                    )}
                   </button>
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-muted" />
@@ -4280,6 +4321,10 @@ export function MobileStudioTouch({
           </div>
         </div>
       )}
+      <StudioPsdBlueprintModal
+        open={psdBlueprintOpen}
+        onClose={() => setPsdBlueprintOpen(false)}
+      />
     </div>
   );
 }

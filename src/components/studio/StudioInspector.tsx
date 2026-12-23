@@ -602,6 +602,18 @@ export function StudioInspector({
               </div>
             </div>
           )}
+          <div className="pt-1">
+            <Label>{`Atmosfera (Fumaça & Luz) ${Math.round((bg.atmosphereIntensity ?? 0.78) * 100)}%`}</Label>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              value={bg.atmosphereIntensity ?? 0.78}
+              onChange={(e) => updateBg({ atmosphereIntensity: Number(e.target.value) })}
+              className="mt-1 w-full accent-blue-500"
+            />
+          </div>
         </div>
 
         {/* Surface Texture (10) */}

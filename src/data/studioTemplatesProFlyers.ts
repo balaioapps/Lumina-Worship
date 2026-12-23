@@ -41,6 +41,10 @@ function richBg(opts: {
   textureOpacity?: number;
   vignetteStrength?: number;
   scrimOpacity?: number;
+  atmosphereIntensity?: number;
+  colorGradingColors?: [string, string];
+  smokeFrontColor?: string;
+  frontFlareColor?: string;
 }): StudioBackground {
   return {
     kind: opts.kind ?? 'gradient',
@@ -56,6 +60,10 @@ function richBg(opts: {
     textureOpacity: opts.textureOpacity ?? 0.24,
     vignetteStrength: opts.vignetteStrength ?? 0.72,
     scrimOpacity: opts.scrimOpacity ?? 0.06,
+    atmosphereIntensity: opts.atmosphereIntensity ?? 0.78,
+    colorGradingColors: opts.colorGradingColors,
+    smokeFrontColor: opts.smokeFrontColor,
+    frontFlareColor: opts.frontFlareColor,
     mediaId: null,
     blurPx: 0,
     motionSpeed: 0.75,
@@ -109,6 +117,7 @@ function fxLy(opts: {
   rotation?: number;
   blendMode?: StudioLayerStyle['blendMode'];
   loop?: StudioLayerAnim['loop'];
+  locked?: boolean;
 }): StudioLayer {
   return {
     id: uid('pf-fx'),
@@ -122,7 +131,7 @@ function fxLy(opts: {
     opacity: opts.opacity ?? 1,
     zIndex: 1,
     visible: true,
-    locked: false,
+    locked: opts.locked ?? false,
     style: {
       fxVariant: opts.variant,
       fxColor: opts.color,
@@ -286,6 +295,10 @@ function buildFogoImpacto(format: StudioFormat): StudioArt {
     textureOpacity: 0.24,
     vignetteStrength: 0.72,
     scrimOpacity: 0.05,
+    atmosphereIntensity: 0.78,
+    colorGradingColors: ['#FF5500', '#180303'],
+    smokeFrontColor: '#FF6A2B',
+    frontFlareColor: '#FF6A00',
   });
 
   const layers: StudioLayer[] = [
@@ -354,6 +367,21 @@ function buildFogoImpacto(format: StudioFormat): StudioArt {
       coreColor: '#120505',
     }),
 
+    // 4b. Back organic fBm smoke dissolving the silhouette base behind the title
+    fxLy({
+      name: 'Fumaça Orgânica (Fundo)',
+      variant: 'smoke-bottom',
+      x: -14,
+      y: 38,
+      w: 128,
+      h: 48,
+      color: '#B81B08',
+      intensity: 1.05,
+      opacity: 0.72,
+      blendMode: 'screen',
+      locked: true,
+    }),
+
     // 5. Dark bottom vignette rising behind lower headline & footer
     fxLy({
       name: 'Vinheta Inferior',
@@ -366,6 +394,7 @@ function buildFogoImpacto(format: StudioFormat): StudioArt {
       intensity: 1,
       opacity: 0.96,
       blendMode: 'normal',
+      locked: true,
     }),
 
     // 6. Top safe-margin date/time (max 68% width, never clips behind gallery eye icon)
@@ -390,19 +419,19 @@ function buildFogoImpacto(format: StudioFormat): StudioArt {
       anim: makeAnim('fade', 60),
     }),
 
-    // 7. Speaker label ("PRELETOR")
+    // 7. Speaker label ("PRELETOR") with comfortable shoulder breathing room
     textLy({
       name: 'Rótulo Preletor',
-      x: isWide ? 68 : 67,
+      x: isWide ? 72 : 71,
       y: isWide ? 28 : isTall ? 29 : 25.5,
-      w: isWide ? 26 : 28,
+      w: isWide ? 23 : 24,
       h: 3.6,
       text: 'PRELETOR',
       style: {
         fontFamily: 'montserrat',
-        fontSizeCqw: Number((1.65 * fScale).toFixed(2)),
+        fontSizeCqw: Number((1.55 * fScale).toFixed(2)),
         fontWeight: 700,
-        letterSpacingEm: 0.34,
+        letterSpacingEm: 0.32,
         textAlign: 'left',
         uppercase: true,
         color: '#FFB700',
@@ -411,19 +440,19 @@ function buildFogoImpacto(format: StudioFormat): StudioArt {
       anim: makeAnim('slide-right', 140),
     }),
 
-    // 8. Right side (shoulder height): Speaker/guest name in condensed white Anton
+    // 8. Right side (shoulder height): Speaker/guest name clear of silhouette edge
     textLy({
       name: 'Nome do Preletor',
-      x: isWide ? 68 : 67,
+      x: isWide ? 72 : 71,
       y: isWide ? 32 : isTall ? 32.5 : 29,
-      w: isWide ? 27 : 29,
+      w: isWide ? 23 : 25,
       h: isWide ? 18 : 13,
       text: 'PR. CARLOS\nMENDONÇA',
       style: {
         fontFamily: 'anton',
-        fontSizeCqw: Number((4.5 * fScale).toFixed(2)),
+        fontSizeCqw: Number((4.05 * fScale).toFixed(2)),
         fontWeight: 400,
-        lineHeight: 0.90,
+        lineHeight: 0.92,
         letterSpacingEm: 0.02,
         textAlign: 'left',
         uppercase: true,
@@ -476,23 +505,25 @@ function buildFogoImpacto(format: StudioFormat): StudioArt {
         textBlockJustify: true,
         textGradient: ['#FFE27A', '#FFB700', '#FF6A00', '#FF3800'],
         textGradientAngle: 180,
+        textGlowColor: '#FF5500',
         textShadowStyle: 'deep',
       },
       anim: makeAnim('zoom', 240, 'none', 5, 760),
     }),
 
-    // 11. Foreground corner flares passing OVER base of photo & edges of headline (screen)
+    // 11. Foreground corner flares passing OVER base of photo & edges of headline (locked for hit-test safety)
     fxLy({
-      name: 'Flare Canto Esquerdo',
+      name: 'Flare Laranja (Borda NO)',
       variant: 'corner-flare',
-      x: -28,
-      y: 56,
-      w: 68,
-      h: 60,
-      color: '#FF4800',
+      x: -10,
+      y: 60,
+      w: 46,
+      h: 38,
+      color: '#FF5E00',
       intensity: 1.0,
-      opacity: 0.62,
+      opacity: 0.56,
       blendMode: 'screen',
+      locked: true,
     }),
     fxLy({
       name: 'Flare Canto Direito',
@@ -503,11 +534,12 @@ function buildFogoImpacto(format: StudioFormat): StudioArt {
       h: 60,
       color: '#FF7300',
       intensity: 0.95,
-      opacity: 0.56,
+      opacity: 0.52,
       blendMode: 'screen',
+      locked: true,
     }),
 
-    // 12. 3-Depth realistic ember particles (22 micro-dots + 20 tilted oval sparks + 4 edge flares)
+    // 12. 3-Depth realistic ember particles (locked so text remains fully editable beneath)
     fxLy({
       name: 'Brasas 3D e Flares',
       variant: 'embers-front',
@@ -516,10 +548,11 @@ function buildFogoImpacto(format: StudioFormat): StudioArt {
       w: 100,
       h: 100,
       color: '#FF7700',
-      intensity: 1.15,
-      opacity: 0.96,
+      intensity: 1.12,
+      opacity: 0.94,
       blendMode: 'screen',
       loop: 'drift',
+      locked: true,
     }),
 
     // 13. Hero subtitle ("EZEQUIEL 37")
@@ -606,6 +639,10 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
     textureOpacity: 0.22,
     vignetteStrength: 0.74,
     scrimOpacity: 0.08,
+    atmosphereIntensity: 0.78,
+    colorGradingColors: ['#00E5FF', '#050b1f'],
+    smokeFrontColor: '#40C4FF',
+    frontFlareColor: '#00D4FF',
   });
 
   const layers: StudioLayer[] = [
@@ -693,18 +730,19 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
       coreColor: '#051024',
     }),
 
-    // 6. Bluish stage smoke / mist at base
+    // 6. Organic bluish stage smoke / mist at base (behind headline)
     fxLy({
       name: 'Névoa Azulada na Base',
       variant: 'smoke-bottom',
-      x: -12,
-      y: 44,
-      w: 124,
-      h: 48,
-      color: '#0077FF',
-      intensity: 1.05,
-      opacity: 0.62,
+      x: -14,
+      y: 40,
+      w: 128,
+      h: 50,
+      color: '#0088FF',
+      intensity: 1.12,
+      opacity: 0.72,
       blendMode: 'screen',
+      locked: true,
     }),
 
     // 7. Dark bottom vignette for crisp title & footer contrast
@@ -712,13 +750,14 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
       name: 'Vinheta Inferior',
       variant: 'bottom-vignette',
       x: -2,
-      y: 48,
+      y: 46,
       w: 104,
-      h: 54,
+      h: 56,
       color: '#040814',
       intensity: 1,
       opacity: 0.94,
       blendMode: 'normal',
+      locked: true,
     }),
 
     // 8. Minimalist thin-line top rules inside safe 70% header margin
@@ -763,12 +802,12 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
       anim: makeAnim('fade', 80),
     }),
 
-    // 10. Hero overtitle
+    // 10. Hero overtitle (lifted up to open generous gap below NIGHT)
     textLy({
       name: 'Sobretítulo',
       guidedRole: 'subtitle',
       x: 12,
-      y: isWide ? 43 : isTall ? 46.5 : 44,
+      y: isWide ? 39.5 : isTall ? 43 : 40.5,
       w: 76,
       h: 4.5,
       text: 'CONFERÊNCIA',
@@ -785,20 +824,20 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
       anim: makeAnim('rise', 180),
     }),
 
-    // 11. Hero 2-line BLOCK-JUSTIFIED title ("ADORAÇÃO\nNIGHT", safe diacritic padding)
+    // 11. Hero 2-line BLOCK-JUSTIFIED title ("ADORAÇÃO\nNIGHT", Anton with crisp Ç/Ã)
     textLy({
       name: 'Título Principal (Bloco)',
       guidedRole: 'headline',
-      x: 8,
-      y: isWide ? 48 : isTall ? 51 : 49,
-      w: 84,
-      h: isWide ? 30 : isTall ? 26 : 30,
+      x: 9,
+      y: isWide ? 44 : isTall ? 47.2 : 45,
+      w: 82,
+      h: isWide ? 28.5 : isTall ? 25.5 : 28.5,
       text: 'ADORAÇÃO\nNIGHT',
       style: {
         fontFamily: 'anton',
-        fontSizeCqw: Number((isWide ? 11.5 : 14.5).toFixed(2)),
+        fontSizeCqw: Number((isWide ? 11.2 : 14).toFixed(2)),
         fontWeight: 400,
-        lineHeight: 0.85,
+        lineHeight: 0.86,
         letterSpacingEm: 0.02,
         textAlign: 'center',
         uppercase: true,
@@ -806,12 +845,13 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
         textBlockJustify: true,
         textGradient: ['#FFFFFF', '#D2F8FF', '#4CEBFF', '#00B8FF'],
         textGradientAngle: 180,
+        textGlowColor: '#00E5FF',
         textShadowStyle: 'deep',
       },
       anim: makeAnim('zoom', 240, 'none', 5, 760),
     }),
 
-    // 12. Subtle cyan corner flares grazing lower edges
+    // 12. Subtle cyan corner flares grazing lower edges (locked for hit-test safety)
     fxLy({
       name: 'Flare Ciano Esquerdo',
       variant: 'corner-flare',
@@ -821,8 +861,9 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
       h: 56,
       color: '#0066FF',
       intensity: 0.85,
-      opacity: 0.48,
+      opacity: 0.46,
       blendMode: 'screen',
+      locked: true,
     }),
     fxLy({
       name: 'Flare Ciano Direito',
@@ -833,11 +874,12 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
       h: 56,
       color: '#00E5FF',
       intensity: 0.82,
-      opacity: 0.44,
+      opacity: 0.42,
       blendMode: 'screen',
+      locked: true,
     }),
 
-    // 13. 3-Depth lit dust particles (22 micro-dots + 20 tilted oval motes)
+    // 13. 3-Depth lit dust particles (locked so headline stays clickable)
     fxLy({
       name: 'Poeira Iluminada 3D',
       variant: 'stars-front',
@@ -850,15 +892,16 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
       opacity: 0.9,
       blendMode: 'screen',
       loop: 'drift',
+      locked: true,
     }),
 
-    // 14. Subtitle / verse
+    // 14. Subtitle / verse (generous breathing room below NIGHT)
     textLy({
       name: 'Subtítulo',
       guidedRole: 'verse',
-      x: 10,
-      y: isWide ? 77.5 : isTall ? 77.2 : 79,
-      w: 80,
+      x: 8,
+      y: isWide ? 79.5 : isTall ? 79.2 : 80.8,
+      w: 84,
       h: 4.2,
       text: 'EM ESPÍRITO E EM VERDADE  ·  JO 4:24',
       style: {
@@ -879,7 +922,7 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
       name: 'Local (Rodapé)',
       guidedRole: 'location',
       x: 5,
-      y: isWide ? 84.5 : isTall ? 84 : 86,
+      y: isWide ? 85.6 : isTall ? 85 : 86.6,
       w: 90,
       h: 4.8,
       text: 'ARENA DA GRAÇA',
@@ -899,7 +942,7 @@ function buildAdoracaoNight(format: StudioFormat): StudioArt {
     textLy({
       name: 'Endereço (Rodapé)',
       x: 5,
-      y: isWide ? 90.2 : isTall ? 88.6 : 91.2,
+      y: isWide ? 91.0 : isTall ? 89.6 : 91.6,
       w: 90,
       h: 4,
       opacity: 0.88,
@@ -935,6 +978,10 @@ function buildGalaSolene(format: StudioFormat): StudioArt {
     textureOpacity: 0.24,
     vignetteStrength: 0.76,
     scrimOpacity: 0.06,
+    atmosphereIntensity: 0.72,
+    colorGradingColors: ['#F5D78E', '#14110b'],
+    smokeFrontColor: '#D4AF37',
+    frontFlareColor: '#F5D78E',
   });
 
   const layers: StudioLayer[] = [
@@ -987,6 +1034,21 @@ function buildGalaSolene(format: StudioFormat): StudioArt {
       coreColor: '#121012',
     }),
 
+    // 3b. Subtle golden organic smoke dissolving silhouette base behind title
+    fxLy({
+      name: 'Fumaça Dourada (Fundo)',
+      variant: 'smoke-bottom',
+      x: -14,
+      y: 38,
+      w: 128,
+      h: 48,
+      color: '#C49A3A',
+      intensity: 0.85,
+      opacity: 0.52,
+      blendMode: 'screen',
+      locked: true,
+    }),
+
     // 4. Cinematic bottom vignette
     fxLy({
       name: 'Vinheta Cinematográfica',
@@ -999,9 +1061,10 @@ function buildGalaSolene(format: StudioFormat): StudioArt {
       intensity: 1,
       opacity: 0.96,
       blendMode: 'normal',
+      locked: true,
     }),
 
-    // 5. Subtle blurred gold bokeh particles at edges
+    // 5. Subtle blurred gold bokeh particles at edges (locked so text remains editable)
     fxLy({
       name: 'Bokeh Dourado',
       variant: 'bokeh-gold',
@@ -1014,6 +1077,7 @@ function buildGalaSolene(format: StudioFormat): StudioArt {
       opacity: 0.88,
       blendMode: 'screen',
       loop: 'drift',
+      locked: true,
     }),
 
     // 6. Ultra-thin 1px gold geometric frame with open corners
@@ -1071,12 +1135,13 @@ function buildGalaSolene(format: StudioFormat): StudioArt {
         textBlockJustify: true,
         textGradient: ['#FFF9E2', '#F7D884', '#C48E1F', '#FDE5A0', '#9E6F0A'],
         textGradientAngle: 175,
+        textGlowColor: '#E5BE5C',
         textShadowStyle: 'deep',
       },
       anim: makeAnim('zoom', 200, 'none', 5, 820),
     }),
 
-    // 9. Soft gold corner glints over bottom frame edge
+    // 9. Soft gold corner glints over bottom frame edge (locked for hit-test safety)
     fxLy({
       name: 'Flare Ouro Esquerdo',
       variant: 'corner-flare',
@@ -1088,6 +1153,7 @@ function buildGalaSolene(format: StudioFormat): StudioArt {
       intensity: 0.58,
       opacity: 0.34,
       blendMode: 'screen',
+      locked: true,
     }),
     fxLy({
       name: 'Flare Ouro Direito',
@@ -1100,6 +1166,7 @@ function buildGalaSolene(format: StudioFormat): StudioArt {
       intensity: 0.54,
       opacity: 0.32,
       blendMode: 'screen',
+      locked: true,
     }),
 
     // 10. Ultra-thin horizontal gold divider

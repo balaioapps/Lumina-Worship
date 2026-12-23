@@ -7,7 +7,7 @@ import { buildInstagramUrl, formatInstagramDisplay } from './instagramLink';
 import { buildPixBrCode } from './pixBrCode';
 import { computeBlockJustifiedSizesPx } from './studioBlockText';
 import { buildCutoutCacheKey, ensureCutoutCanvas } from './studioCutout';
-import { getFilmGrainCanvas } from './studioFilmGrain';
+import { getFilmGrainCanvas, getOrganicSmokeCanvas } from './studioFilmGrain';
 import {
   CINEMA_EDGE_FLARES,
   CINEMA_MICRO_DOTS,
@@ -1046,15 +1046,53 @@ export function drawStudioArtOnLiveCanvas(
               ctx.restore();
             }
             if (layer.style.color !== 'transparent' || (gradColors && gradColors.length >= 2)) {
-              ctx.save();
-              if (metal) {
-                ctx.shadowBlur = 0;
+              const isDeepCinema =
+                textEffect === 'none' &&
+                !metal &&
+                !hasCustomShadow &&
+                layer.style.textShadowStyle === 'deep' &&
+                Boolean(gradColors && gradColors.length >= 2);
+              if (isDeepCinema && gradColors) {
+                const sc = width / 1080;
+                const bloomCol = layer.style.textGlowColor ?? gradColors[1] ?? gradColors[0];
+                // Stage 1: Wide ambient shadow
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.75)';
+                ctx.shadowBlur = 45 * sc;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 12 * sc;
+                ctx.fillStyle = resolvedFill;
+                ctx.fillText(line, tx, ly, w);
+                ctx.restore();
+                // Stage 2: Tight contact shadow
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.85)';
+                ctx.shadowBlur = 10 * sc;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 6 * sc;
+                ctx.fillStyle = resolvedFill;
+                ctx.fillText(line, tx, ly, w);
+                ctx.restore();
+                // Stage 3: Soft colored ambient bloom / emission
+                ctx.save();
+                ctx.shadowColor = hexToRgba2d(bloomCol, 0.36);
+                ctx.shadowBlur = 28 * sc;
                 ctx.shadowOffsetX = 0;
                 ctx.shadowOffsetY = 0;
+                ctx.fillStyle = resolvedFill;
+                ctx.fillText(line, tx, ly, w);
+                ctx.restore();
+              } else {
+                ctx.save();
+                if (metal) {
+                  ctx.shadowBlur = 0;
+                  ctx.shadowOffsetX = 0;
+                  ctx.shadowOffsetY = 0;
+                }
+                ctx.fillStyle = resolvedFill;
+                ctx.fillText(line, tx, ly, w);
+                ctx.restore();
               }
-              ctx.fillStyle = resolvedFill;
-              ctx.fillText(line, tx, ly, w);
-              ctx.restore();
             }
           }
 
@@ -1488,16 +1526,26 @@ export function drawStudioArtOnLiveCanvas(
       ctx.globalAlpha *= Math.min(1, inten);
 
       if (variant === 'smoke-bottom' || variant === 'smoke-wisps') {
-        const g1 = ctx.createRadialGradient(w * 0.34, h * 0.72, 2, w * 0.34, h * 0.72, Math.max(w, h) * 0.48);
-        g1.addColorStop(0, hexToRgba2d(fxCol, 0.56));
-        g1.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g1;
-        ctx.fillRect(0, 0, w, h);
-        const g2 = ctx.createRadialGradient(w * 0.68, h * 0.74, 2, w * 0.68, h * 0.74, Math.max(w, h) * 0.5);
-        g2.addColorStop(0, hexToRgba2d(fxCol, 0.5));
-        g2.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g2;
-        ctx.fillRect(0, 0, w, h);
+        const sA = getOrganicSmokeCanvas(fxCol, 101);
+        const sB = getOrganicSmokeCanvas(fxCol, 211);
+        if (sA && sB) {
+          ctx.save();
+          ctx.globalAlpha *= variant === 'smoke-bottom' ? 0.88 : 0.64;
+          ctx.drawImage(sA, -w * 0.14, h * 0.04, w * 1.12, h * 1.04);
+          ctx.restore();
+          ctx.save();
+          ctx.globalAlpha *= variant === 'smoke-bottom' ? 0.82 : 0.58;
+          ctx.translate(w, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(sB, -w * 0.12, h * 0.08, w * 1.08, h * 1.0);
+          ctx.restore();
+        } else {
+          const g1 = ctx.createRadialGradient(w * 0.34, h * 0.72, 2, w * 0.34, h * 0.72, Math.max(w, h) * 0.48);
+          g1.addColorStop(0, hexToRgba2d(fxCol, 0.56));
+          g1.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g1;
+          ctx.fillRect(0, 0, w, h);
+        }
       } else if (variant === 'embers-front' || variant === 'stars-front') {
         const isStars = variant === 'stars-front';
         const scalePx = width / 1080;
@@ -1708,6 +1756,85 @@ export function drawStudioArtOnLiveCanvas(
     ctx.restore();
   }
 
+  // Global Cinematic Post-Processing Sandwich (above ALL layers including text)
+  if (!transparentBackground && !asOverlay) {
+    const bg = art.background;
+    const hasCinemaPost = Boolean(
+      bg.colorGradingColors || bg.smokeFrontColor || bg.frontFlareColor || typeof bg.atmosphereIntensity === 'number'
+    );
+    const atmo = Math.max(0, Math.min(1, bg.atmosphereIntensity ?? (hasCinemaPost ? 0.78 : 0)));
+    if (hasCinemaPost && atmo > 0.005) {
+      const scalePx = width / 1080;
+      const smokeCol = bg.smokeFrontColor ?? bg.colorGradingColors?.[0] ?? '#e2e8f0';
+      const flareCol = bg.frontFlareColor ?? bg.colorGradingColors?.[0] ?? '#ffb700';
+      const gradeA = bg.colorGradingColors?.[0] ?? flareCol;
+      const gradeB = bg.colorGradingColors?.[1] ?? '#0a0a0c';
+
+      // 1. Subtle organic fBm smoke hugging bottom & edges of headline
+      const fL = getOrganicSmokeCanvas(smokeCol, 307);
+      const fR = getOrganicSmokeCanvas(smokeCol, 409);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      if (fL) {
+        ctx.globalAlpha = 0.24 * atmo;
+        ctx.drawImage(fL, -width * 0.16, height * 0.44, width * 0.92, height * 0.64);
+      }
+      if (fR) {
+        ctx.save();
+        ctx.globalAlpha = 0.21 * atmo;
+        ctx.translate(width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(fR, -width * 0.14, height * 0.48, width * 0.88, height * 0.6);
+        ctx.restore();
+      }
+      // 2. Lateral light leaks
+      ctx.globalAlpha = 0.36 * atmo;
+      const fl1 = ctx.createRadialGradient(width * 0.04, height * 0.72, 2, width * 0.04, height * 0.72, width * 0.44);
+      fl1.addColorStop(0, 'rgba(255,238,200,0.42)');
+      fl1.addColorStop(0.32, hexToRgba2d(flareCol, 0.72));
+      fl1.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fl1;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.globalAlpha = 0.28 * atmo;
+      const fl2 = ctx.createRadialGradient(width * 0.98, height * 0.46, 2, width * 0.98, height * 0.46, width * 0.42);
+      fl2.addColorStop(0, 'rgba(255,244,224,0.34)');
+      fl2.addColorStop(0.34, hexToRgba2d(flareCol, 0.6));
+      fl2.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fl2;
+      ctx.fillRect(0, 0, width, height);
+
+      // 3. ~30% DoF foreground sparks
+      const dofSparks = CINEMA_SPARKS.filter((_, idx) => idx % 3 === 0);
+      for (const s of dofSparks) {
+        ctx.save();
+        ctx.translate(s.x * width, s.y * height);
+        ctx.rotate((s.rot * Math.PI) / 180);
+        ctx.globalAlpha = Math.min(1, s.alpha * 0.62 * atmo);
+        ctx.shadowColor = flareCol;
+        ctx.shadowBlur = 14 * scalePx;
+        ctx.fillStyle = '#fff9e6';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, Math.max(2.6, s.w * 1.15 * scalePx), Math.max(1.8, s.h * 1.15 * scalePx), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 4. Unified soft-light color grading
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = 0.14 * atmo;
+      const cg = ctx.createLinearGradient(0, 0, width * 0.72, height);
+      cg.addColorStop(0, gradeA);
+      cg.addColorStop(0.48, 'rgba(0,0,0,0)');
+      cg.addColorStop(1, gradeB);
+      ctx.fillStyle = cg;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+  }
+
   // Full-Art Unifying Cinematic Film Grain Pass (128x128 offscreen canvas tile)
   if (
     !transparentBackground &&
@@ -1720,7 +1847,7 @@ export function drawStudioArtOnLiveCanvas(
       if (pattern) {
         ctx.save();
         ctx.globalCompositeOperation = 'overlay';
-        ctx.globalAlpha = art.background.textureId === 'film-grain' ? 0.075 : 0.065;
+        ctx.globalAlpha = art.background.textureId === 'film-grain' ? 0.08 : 0.068;
         ctx.fillStyle = pattern;
         ctx.fillRect(0, 0, width, height);
         ctx.restore();

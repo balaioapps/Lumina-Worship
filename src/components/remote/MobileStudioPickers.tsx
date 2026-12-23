@@ -1932,6 +1932,22 @@ export function MobileBackgroundFxSheet({
                 </label>
               </div>
             )}
+            <div className="rounded-xl border border-studio-border bg-studio-bg p-3">
+              <label className="space-y-1">
+                <span className="text-[11px] text-studio-muted tabular-nums">
+                  Atmosfera · Fumaça &amp; Luz ({Math.round((background.atmosphereIntensity ?? 0.78) * 100)}%)
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={background.atmosphereIntensity ?? 0.78}
+                  onChange={(e) => onUpdateBg({ atmosphereIntensity: Number(e.target.value) })}
+                  className="mt-1 w-full"
+                />
+              </label>
+            </div>
           </div>
 
           <div className="space-y-2 border-t border-studio-border pt-3">
