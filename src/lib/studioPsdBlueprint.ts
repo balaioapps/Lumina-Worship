@@ -847,12 +847,13 @@ function buildBlueprintPdf(documents: PsdDocumentBlueprint[]): Blob {
       pdf.rect(bx, ly - 1, contentW - indent, blockH - 1.2, 'FD');
 
       // Kind badge
+      const badgeLabel = layer.kind === 'adjustment' ? 'ADJUST' : layer.kind.toUpperCase();
       pdf.setFillColor(br, bgc, bb);
-      pdf.rect(bx + 1.5, ly + 0.3, 12.5, 3.6, 'F');
+      pdf.rect(bx + 1.5, ly + 0.3, 13.5, 3.6, 'F');
       pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(5.8);
+      pdf.setFontSize(5.7);
       pdf.setTextColor(255, 255, 255);
-      pdf.text(layer.kind.toUpperCase(), bx + 7.75, ly + 2.9, { align: 'center' });
+      pdf.text(badgeLabel, bx + 8.25, ly + 2.9, { align: 'center' });
 
       // Header line: Z-index + Name + Group
       pdf.setFont('helvetica', 'bold');

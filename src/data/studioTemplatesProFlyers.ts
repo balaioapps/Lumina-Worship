@@ -1290,7 +1290,344 @@ function buildGalaSolene(format: StudioFormat): StudioArt {
   return buildArt('Congresso / Gala Solene', 'solene', format, '#F5D78E', bg, layers);
 }
 
+// ─── Template 4: Culto das Rosas (Lilás & Violeta Real — Recriado do PSD) ─────
+function buildCultoDasRosas(format: StudioFormat): StudioArt {
+  const isWide = format === '16:9';
+  const isTall = format === '9:16';
+  const isSq = format === '1:1';
+  const fScale = isWide ? 0.64 : isTall ? 1.04 : isSq ? 0.92 : 1;
+
+  // Palette extracted directly from PSD Blueprint: #290053, #36004F, #B923FF, #E1A2FF, #E8B3FE, #F7CBFE
+  const bg = richBg({
+    kind: 'gradient',
+    gradientStyle: 'radial',
+    gradientColors: ['#E8B3FE', '#B923FF', '#36004F'],
+    textureId: 'film-grain',
+    textureOpacity: 0.18,
+    vignetteStrength: 0.62,
+    scrimOpacity: 0.04,
+    atmosphereIntensity: 0.68,
+    colorGradingColors: ['#E1A2FF', '#290053'],
+    smokeFrontColor: '#D694FF',
+    frontFlareColor: '#E1A2FF',
+  });
+
+  const layers: StudioLayer[] = [
+    // 1. Soft atmospheric luminous halo behind portrait & top (PSD Z8: LUZ)
+    fxLy({
+      name: 'Luz Lilás Central (Fundo)',
+      variant: 'radial-glow',
+      x: isWide ? 6 : -14,
+      y: isWide ? -16 : -6,
+      w: isWide ? 88 : 128,
+      h: isWide ? 116 : 92,
+      color: '#F7CBFE',
+      intensity: 1.05,
+      opacity: 0.88,
+      blendMode: 'screen',
+      loop: 'breathe',
+      locked: true,
+    }),
+
+    // 2. Decorative botanical floral silhouettes echoing PSD rose clusters (Z4 / Z19 / Z20)
+    graphicLy({
+      name: 'Floral Esquerda (Fundo)',
+      graphicId: 'bot-flor-lotus',
+      x: isWide ? -8 : -16,
+      y: isWide ? 12 : 18,
+      w: isWide ? 36 : 56,
+      h: isWide ? 56 : 46,
+      color: '#F7CBFE',
+      opacity: 0.24,
+      blendMode: 'screen',
+    }),
+    graphicLy({
+      name: 'Floral Direita (Fundo)',
+      graphicId: 'bot-flor-lotus',
+      x: isWide ? 72 : 62,
+      y: isWide ? 10 : 12,
+      w: isWide ? 36 : 54,
+      h: isWide ? 54 : 44,
+      color: '#E8B3FE',
+      opacity: 0.20,
+      blendMode: 'screen',
+    }),
+
+    // 3. Soft diagonal ambient sheen (left & right top lights)
+    fxLy({
+      name: 'Luz Suave Superior',
+      variant: 'corner-flare',
+      x: -20,
+      y: -18,
+      w: 62,
+      h: 52,
+      color: '#FFFFFF',
+      intensity: 0.72,
+      opacity: 0.42,
+      blendMode: 'screen',
+      locked: true,
+    }),
+
+    // 4. Main portrait cutout slot matching PSD Z10 bounds (x: 0.5, y: 8.6, w: 89.2, h: 82.7)
+    portraitLy({
+      name: 'Foto da Preletora (Recorte PNG)',
+      x: isWide ? 20 : isTall ? -2 : isSq ? 8 : 1,
+      y: isWide ? 4 : isTall ? 10 : 8.5,
+      w: isWide ? 60 : isTall ? 104 : isSq ? 84 : 98,
+      h: isWide ? 90 : isTall ? 66 : 78,
+      rimColor: '#F7CBFE',
+      rimSize: 20,
+      coreColor: '#290053',
+    }),
+
+    // 5. Organic violet back smoke dissolving portrait base behind script headline
+    fxLy({
+      name: 'Névoa Violeta (Base)',
+      variant: 'smoke-bottom',
+      x: -14,
+      y: 40,
+      w: 128,
+      h: 48,
+      color: '#B923FF',
+      intensity: 0.92,
+      opacity: 0.62,
+      blendMode: 'screen',
+      locked: true,
+    }),
+
+    // 6. Deep royal purple bottom shadow gradient (PSD Z12-Z14: SOMBRA #36004F)
+    fxLy({
+      name: 'Sombra Violeta Profunda',
+      variant: 'bottom-vignette',
+      x: -2,
+      y: 39,
+      w: 104,
+      h: 63,
+      color: '#36004F',
+      intensity: 1,
+      opacity: 0.94,
+      blendMode: 'normal',
+      locked: true,
+    }),
+
+    // 7. Deeper royal base anchor (#290053) for crisp white footer legibility
+    fxLy({
+      name: 'Vinheta Base Real',
+      variant: 'bottom-vignette',
+      x: -2,
+      y: 58,
+      w: 104,
+      h: 44,
+      color: '#290053',
+      intensity: 1,
+      opacity: 0.88,
+      blendMode: 'normal',
+      locked: true,
+    }),
+
+    // 8. Botanical accent curve peeking gently behind headline edges
+    graphicLy({
+      name: 'Ramo Botânico (Apoio)',
+      graphicId: 'bot-ramo-curvo',
+      x: isWide ? 60 : 66,
+      y: isWide ? 24 : 38,
+      w: isWide ? 24 : 32,
+      h: isWide ? 14 : 12,
+      color: '#F7CBFE',
+      opacity: 0.28,
+      blendMode: 'screen',
+    }),
+
+    // 9. Top date (PSD Z30: x:18.6 y:4.1 w:66.9 | Brume-Italic -> Playfair Display Italic | #36004F)
+    textLy({
+      name: 'Data e Horário',
+      guidedRole: 'dateTime',
+      x: 16,
+      y: isWide ? 4.8 : isTall ? 8.2 : 4.2,
+      w: 68,
+      h: 5.2,
+      text: '24 AGOSTO - 18H30MIN',
+      style: {
+        fontFamily: 'serif',
+        fontSizeCqw: Number((4.55 * fScale).toFixed(2)),
+        fontWeight: 700,
+        italic: true,
+        letterSpacingEm: 0.04,
+        textAlign: 'center',
+        uppercase: true,
+        color: '#36004F',
+        textGlowColor: '#F7CBFE',
+        textGlowSize: 10,
+      },
+      anim: makeAnim('fade', 60),
+    }),
+
+    // 10. Right side speaker name (PSD Z22: x:77.4 y:24.9 w:15.6 | Bekind -> Fraunces | #36004F)
+    textLy({
+      name: 'Nome da Pastora',
+      x: isWide ? 71 : 73,
+      y: isWide ? 24 : isTall ? 26 : 24.5,
+      w: isWide ? 23 : 22,
+      h: 10,
+      text: 'NOME DA\nPASTORA',
+      style: {
+        fontFamily: 'fraunces',
+        fontSizeCqw: Number((3.25 * fScale).toFixed(2)),
+        fontWeight: 700,
+        lineHeight: 1.08,
+        letterSpacingEm: 0.02,
+        textAlign: 'left',
+        uppercase: true,
+        color: '#36004F',
+        textGlowColor: '#FFFFFF',
+        textGlowSize: 8,
+      },
+      anim: makeAnim('slide-right', 140),
+    }),
+
+    // 11. Hero script title "Rosas" (PSD Z16: x:-1.4 y:45.3 w:90.4 Rot:-4° Gradient #B923FF->#E1A2FF)
+    textLy({
+      name: 'Título Principal (Rosas)',
+      guidedRole: 'headline',
+      x: isWide ? 6 : 1,
+      y: isWide ? 42 : isTall ? 47 : 44.5,
+      w: isWide ? 68 : 82,
+      h: isWide ? 34 : 34,
+      rotation: -4,
+      text: 'Rosas',
+      style: {
+        fontFamily: 'great-vibes',
+        fontSizeCqw: Number((isWide ? 18.5 : isSq ? 24 : 25.5).toFixed(2)),
+        fontWeight: 400,
+        lineHeight: 0.92,
+        letterSpacingEm: 0.01,
+        textAlign: 'center',
+        uppercase: false,
+        color: '#E1A2FF',
+        textGradient: ['#FFFFFF', '#F7CBFE', '#E1A2FF', '#B923FF'],
+        textGradientAngle: 173,
+        textGlowColor: '#B923FF',
+        textShadowStyle: 'deep',
+      },
+      anim: makeAnim('zoom', 210, 'none', 5, 820),
+    }),
+
+    // 12. Stacked companion title "Culto\ndas" (PSD Z17: x:69.6 y:50.1 w:20.6 Rot:-4° #FFFFFF)
+    textLy({
+      name: 'Sobretítulo (Culto das)',
+      guidedRole: 'subtitle',
+      x: isWide ? 64 : 66,
+      y: isWide ? 45 : isTall ? 49 : 48.5,
+      w: isWide ? 24 : 25,
+      h: isWide ? 16 : 14,
+      rotation: -4,
+      text: 'Culto\ndas',
+      style: {
+        fontFamily: 'fraunces',
+        fontSizeCqw: Number((7.2 * fScale).toFixed(2)),
+        fontWeight: 700,
+        lineHeight: 0.88,
+        letterSpacingEm: -0.01,
+        textAlign: 'left',
+        uppercase: false,
+        color: '#FFFFFF',
+        textShadowStyle: 'deep',
+      },
+      anim: makeAnim('rise', 180),
+    }),
+
+    // 13. Soft edge light flares (PSD Z27-Z28: screen, locked for hit-test safety)
+    fxLy({
+      name: 'Flare Lilás Direito',
+      variant: 'corner-flare',
+      x: 56,
+      y: -14,
+      w: 68,
+      h: 62,
+      color: '#E1A2FF',
+      intensity: 0.82,
+      opacity: 0.44,
+      blendMode: 'screen',
+      locked: true,
+    }),
+    fxLy({
+      name: 'Flare Rosa Inferior',
+      variant: 'corner-flare',
+      x: -24,
+      y: 52,
+      w: 62,
+      h: 52,
+      color: '#F37291',
+      intensity: 0.72,
+      opacity: 0.34,
+      blendMode: 'screen',
+      locked: true,
+    }),
+
+    // 14. Subtle floating starlight dust particles (locked)
+    fxLy({
+      name: 'Brilhos Flutuantes',
+      variant: 'stars-front',
+      x: 0,
+      y: 0,
+      w: 100,
+      h: 100,
+      color: '#F7CBFE',
+      intensity: 0.78,
+      opacity: 0.68,
+      blendMode: 'screen',
+      loop: 'drift',
+      locked: true,
+    }),
+
+    // 15. Location Pin Icon (PSD Z25: chr-local #FFFFFF)
+    graphicLy({
+      name: 'Ícone Localização',
+      graphicId: 'chr-local',
+      x: isWide ? 29 : 15.5,
+      y: isWide ? 86.2 : isTall ? 88.0 : 88.8,
+      w: isWide ? 3.2 : 5.2,
+      h: isWide ? 6.2 : 5.2,
+      color: '#FFFFFF',
+      opacity: 0.96,
+    }),
+
+    // 16. Footer address (PSD Z24: x:22.8 y:90.6 w:52.8 Poppins-SemiBold #FFFFFF)
+    textLy({
+      name: 'Endereço (Rodapé)',
+      guidedRole: 'location',
+      x: isWide ? 33.2 : 22.2,
+      y: isWide ? 87.2 : isTall ? 88.8 : 89.6,
+      w: isWide ? 50 : 64,
+      h: 4.5,
+      text: 'Escreva o endereço da igreja aqui',
+      style: {
+        fontFamily: 'poppins',
+        fontSizeCqw: Number((3.15 * fScale).toFixed(2)),
+        fontWeight: 600,
+        letterSpacingEm: 0.01,
+        textAlign: 'left',
+        uppercase: false,
+        color: '#FFFFFF',
+        textShadowStyle: 'soft',
+      },
+      anim: makeAnim('fade', 320),
+    }),
+  ];
+
+  return buildArt('Culto das Rosas (Lilás Real)', 'culto', format, '#B923FF', bg, layers);
+}
+
 export const STUDIO_TEMPLATES_PRO_FLYERS: StudioTemplateDef[] = [
+  {
+    id: 'tpl-pro-culto-das-rosas',
+    name: 'Culto das Rosas (Lilás Real)',
+    description: 'Recriado do PSD: paleta lilás/violeta real, script inclinado com degradê, floral suave e pino de endereço.',
+    category: 'culto',
+    accentColor: '#B923FF',
+    previewBgCss: 'radial-gradient(ellipse at 50% 24%, #E8B3FE 0%, #B923FF 40%, #290053 92%)',
+    build: buildCultoDasRosas,
+  },
   {
     id: 'tpl-pro-fogo-impacto',
     name: 'Campanha / Fogo & Impacto',
