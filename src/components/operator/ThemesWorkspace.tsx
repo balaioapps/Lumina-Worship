@@ -16,7 +16,6 @@ import {
   STUDIO_BACKGROUND_ASSETS,
   getStudioAssetById,
   type StudioAssetCategory,
-  type StudioAssetKind,
   type StudioAssetRatio,
 } from '../../data/studioAssetPack';
 import {
@@ -333,10 +332,10 @@ export function ThemesWorkspace({
   const [effectFilter, setEffectFilter] = useState<BackgroundFilterKey | 'favorites'>('all');
   const [themeTopic, setThemeTopic] = useState<ThemeTopicFilterKey>('all');
   const [themeQuery, setThemeQuery] = useState('');
+  const [presetVisibleCount, setPresetVisibleCount] = useState(24);
   const [assetQuery, setAssetQuery] = useState('');
   const [assetCat, setAssetCat] = useState<'all' | StudioAssetCategory>('all');
   const [assetRatio, setAssetRatio] = useState<'all' | StudioAssetRatio>('all');
-  const [assetKind, setAssetKind] = useState<'all' | StudioAssetKind>('photo');
   const [onlyFavoriteBuiltInAssets, setOnlyFavoriteBuiltInAssets] = useState(false);
   const [assetVisibleCount, setAssetVisibleCount] = useState(24);
   const [onlyFavoriteTypography, setOnlyFavoriteTypography] = useState(false);
@@ -455,6 +454,11 @@ export function ThemesWorkspace({
     });
   }, [effectFilter, favoriteThemeSet, themeQuery, themeTopic]);
 
+  const previewBuiltInAsset = useMemo(
+    () => (previewMediaId ? getStudioAssetById(previewMediaId) : undefined),
+    [previewMediaId]
+  );
+
   const filteredBuiltInAssets = useMemo(() => {
     const q = assetQuery
       .trim()
@@ -462,7 +466,6 @@ export function ThemesWorkspace({
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
     return STUDIO_BACKGROUND_ASSETS.filter((asset) => {
-      if (assetKind !== 'all' && asset.kind !== assetKind) return false;
       if (assetCat !== 'all' && asset.category !== assetCat) return false;
       if (assetRatio !== 'all' && asset.ratio !== assetRatio) return false;
       if (onlyFavoriteBuiltInAssets && !favoriteCustomBgSet.has(asset.mediaId)) return false;
@@ -475,7 +478,7 @@ export function ThemesWorkspace({
       }
       return true;
     });
-  }, [assetCat, assetKind, assetQuery, assetRatio, favoriteCustomBgSet, onlyFavoriteBuiltInAssets]);
+  }, [assetCat, assetQuery, assetRatio, favoriteCustomBgSet, onlyFavoriteBuiltInAssets]);
 
   const visibleTypography = useMemo(() => {
     if (!onlyFavoriteTypography) return TYPOGRAPHY_STYLES;
@@ -541,11 +544,13 @@ export function ThemesWorkspace({
         <section className="rounded-xl border border-studio-border bg-studio-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-studio-text">Fundos Animados em Tempo Real</h2>
+              <h2 className="text-base font-semibold text-studio-text">
+                Vídeos &amp; Loops Animados em 60fps ({THEME_PRESETS.length})
+              </h2>
               <p className="mt-0.5 text-xs text-studio-muted">
                 {editTarget === 'bible'
-                  ? 'Temas sóbrios e editoriais aplicados automaticamente sempre que um versículo bíblico for projetado.'
-                  : 'Coleção Church Motion Graphics e clássicos para músicas, louvor e tela de espera sem alterar o fundo da Bíblia.'}
+                  ? 'Loops sóbrios e fotográficos aplicados automaticamente sempre que um versículo bíblico for projetado.'
+                  : 'Coleção realista Church Motion Graphics e cenários ao vivo para músicas, louvor e tela de espera.'}
               </p>
             </div>
 
@@ -687,6 +692,8 @@ export function ThemesWorkspace({
                 scrimOpacity={settings.scrimOpacity}
                 customMediaUrl={previewMediaResolved.url}
                 customMediaKind={previewMediaResolved.kind}
+                customMediaFilter={previewBuiltInAsset?.photoFilter}
+                customMediaPosition={previewBuiltInAsset?.objectPosition}
                 isPreview
               />
               {editTarget === 'bible' ? (
@@ -757,7 +764,7 @@ export function ThemesWorkspace({
             </div>
           ) : (
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {visiblePresets.map((preset) => (
+              {visiblePresets.slice(0, presetVisibleCount).map((preset) => (
                 <ThemesPresetCard
                   key={preset.id}
                   preset={preset}
@@ -771,44 +778,32 @@ export function ThemesWorkspace({
               ))}
             </div>
           )}
+          {visiblePresets.length > presetVisibleCount && (
+            <button
+              type="button"
+              onClick={() => setPresetVisibleCount((c) => c + 24)}
+              className="mt-4 flex h-9 w-full items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-xs font-medium text-studio-text tabular-nums hover:border-blue-500 hover:text-blue-500"
+            >
+              Carregar mais loops (+{Math.min(24, visiblePresets.length - presetVisibleCount)} de{' '}
+              {visiblePresets.length - presetVisibleCount})
+            </button>
+          )}
         </section>
 
-        {/* Built-in Offline HD Photo & Artwork Library for Backgrounds */}
+        {/* Built-in Offline HD Realistic Photo Library for Backgrounds */}
         <section className="rounded-xl border border-studio-border bg-studio-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-studio-text">
-                Biblioteca Pronta Offline ({STUDIO_BACKGROUND_ASSETS.length} Fotos HD &amp; Cenários)
+                Biblioteca Pronta Offline ({STUDIO_BACKGROUND_ASSETS.length} Fotos Realistas HD)
               </h2>
               <p className="mt-0.5 text-xs text-studio-muted">
-                Fotos de culto, natureza, Bíblia e ilustrações prontas 100% offline. Passe o mouse para testar ao vivo no palco acima ou clique para aplicar como fundo.
+                Fotografias reais de culto, natureza, Bíblia, Santa Ceia e palco 100% offline. Passe o mouse para testar ao vivo acima ou clique para aplicar como fundo.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
-              {(
-                [
-                  { id: 'photo', label: `Fotos HD (${STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'photo').length})` },
-                  { id: 'illustration', label: `Ilustrações (${STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'illustration').length})` },
-                  { id: 'all', label: 'Tudo' },
-                ] as const
-              ).map((k) => (
-                <button
-                  key={k.id}
-                  type="button"
-                  onClick={() => {
-                    setAssetKind(k.id);
-                    setAssetVisibleCount(24);
-                  }}
-                  className={`h-7 rounded-md px-2.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors ${
-                    assetKind === k.id
-                      ? 'bg-blue-600 text-white'
-                      : 'text-studio-muted hover:text-studio-text'
-                  }`}
-                >
-                  {k.label}
-                </button>
-              ))}
-            </div>
+            <span className="rounded-md border border-studio-border bg-studio-bg px-2.5 py-1 text-[11px] font-semibold text-studio-text tabular-nums">
+              100% Realistas
+            </span>
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -941,6 +936,10 @@ export function ThemesWorkspace({
                           loading="lazy"
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          style={{
+                            filter: asset.photoFilter,
+                            objectPosition: asset.objectPosition,
+                          }}
                         />
                         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15" />
                         <button

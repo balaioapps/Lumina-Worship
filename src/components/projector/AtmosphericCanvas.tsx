@@ -9,6 +9,8 @@ interface AtmosphericCanvasProps {
   scrimOpacity: number;
   customMediaUrl?: string | null;
   customMediaKind?: 'image' | 'video' | null;
+  customMediaFilter?: string;
+  customMediaPosition?: string;
   /** Render lighter cadence for small previews */
   isPreview?: boolean;
 }
@@ -103,6 +105,8 @@ export function AtmosphericCanvas({
   scrimOpacity,
   customMediaUrl,
   customMediaKind,
+  customMediaFilter,
+  customMediaPosition,
   isPreview = false,
 }: AtmosphericCanvasProps) {
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1443,12 +1447,18 @@ export function AtmosphericCanvas({
             className="h-full w-full object-cover object-center"
             style={
               theme.effect === 'cross' || theme.preserveColor
-                ? undefined
+                ? theme.photoFilter || theme.objectPosition
+                  ? {
+                      filter: theme.photoFilter,
+                      objectPosition: theme.objectPosition,
+                    }
+                  : undefined
                 : {
                     filter: theme.minimal
                       ? 'grayscale(0.75) contrast(1.1) brightness(0.42)'
                       : 'grayscale(0.45) contrast(1.1) brightness(0.88)',
                     opacity: theme.minimal ? 0.56 : 1,
+                    objectPosition: theme.objectPosition,
                   }
             }
           />
@@ -1536,6 +1546,10 @@ export function AtmosphericCanvas({
             alt="Fundo da projeção"
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover"
+            style={{
+              filter: customMediaFilter,
+              objectPosition: customMediaPosition,
+            }}
           />
         ) : null}
       </div>

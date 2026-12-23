@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import { getStudioAssetById } from '../data/studioAssetPack';
 import { resolveStudioFontCss } from '../data/studioFonts';
 import { getStudioGraphicById } from '../data/studioGraphics';
 import { getThemeById } from '../data/themes';
@@ -361,6 +362,7 @@ export function drawStudioArtOnLiveCanvas(
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
     } else if (bg.kind === 'media' && bgMediaImg && bgMediaImg.naturalWidth > 0) {
+      const bgAsset = getStudioAssetById(bg.mediaId);
       const fit = bg.mediaFit ?? 'cover';
       const scale =
         fit === 'contain'
@@ -368,9 +370,23 @@ export function drawStudioArtOnLiveCanvas(
           : Math.max(width / bgMediaImg.naturalWidth, height / bgMediaImg.naturalHeight);
       const dw = bgMediaImg.naturalWidth * scale;
       const dh = bgMediaImg.naturalHeight * scale;
+      let fx = 0.5;
+      let fy = 0.5;
+      if (bgAsset?.objectPosition) {
+        const parts = bgAsset.objectPosition.trim().split(/\s+/);
+        const px = parseFloat(parts[0] ?? '50');
+        const py = parseFloat(parts[1] ?? '50');
+        if (!Number.isNaN(px)) fx = Math.max(0, Math.min(1, px / 100));
+        if (!Number.isNaN(py)) fy = Math.max(0, Math.min(1, py / 100));
+      }
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, width, height);
-      ctx.drawImage(bgMediaImg, (width - dw) / 2, (height - dh) / 2, dw, dh);
+      ctx.save();
+      if (bgAsset?.photoFilter && 'filter' in ctx) {
+        ctx.filter = bgAsset.photoFilter;
+      }
+      ctx.drawImage(bgMediaImg, (width - dw) * fx, (height - dh) * fy, dw, dh);
+      ctx.restore();
     } else {
       const theme = getThemeById(bg.themeId);
       const grad = ctx.createLinearGradient(0, 0, width, height);
@@ -388,21 +404,32 @@ export function drawStudioArtOnLiveCanvas(
         );
         const dw = resolvedBgImg.naturalWidth * coverScale;
         const dh = resolvedBgImg.naturalHeight * coverScale;
-        const dx = (width - dw) / 2;
-        const dy = (height - dh) / 2;
-        const isCross = theme.effect === 'cross';
+        let fx = 0.5;
+        let fy = 0.5;
+        if (theme.objectPosition) {
+          const parts = theme.objectPosition.trim().split(/\s+/);
+          const px = parseFloat(parts[0] ?? '50');
+          const py = parseFloat(parts[1] ?? '50');
+          if (!Number.isNaN(px)) fx = Math.max(0, Math.min(1, px / 100));
+          if (!Number.isNaN(py)) fy = Math.max(0, Math.min(1, py / 100));
+        }
+        const dx = (width - dw) * fx;
+        const dy = (height - dh) * fy;
+        const keepNaturalColor = theme.effect === 'cross' || Boolean(theme.preserveColor);
 
         ctx.save();
-        if (!isCross) {
+        if (!keepNaturalColor) {
           ctx.filter = theme.minimal
             ? 'grayscale(0.75) contrast(1.1) brightness(0.42)'
             : 'grayscale(0.45) contrast(1.1) brightness(0.88)';
           ctx.globalAlpha = theme.minimal ? 0.56 : 1;
+        } else if (theme.photoFilter && 'filter' in ctx) {
+          ctx.filter = theme.photoFilter;
         }
         ctx.drawImage(resolvedBgImg, dx, dy, dw, dh);
         ctx.restore();
 
-        if (!isCross) {
+        if (!keepNaturalColor) {
           ctx.save();
           ctx.globalCompositeOperation = 'color';
           ctx.globalAlpha = theme.minimal ? 0.55 : 0.86;
@@ -910,15 +937,26 @@ export function drawStudioArtOnLiveCanvas(
         traceMask(ix, iy, iw, ih);
         ctx.clip();
 
-        if (tint.filter && 'filter' in ctx) {
+        const layerAsset = getStudioAssetById(layer.mediaId);
+        const combinedPhotoFilter = [layerAsset?.photoFilter, tint.filter].filter(Boolean).join(' ');
+        if (combinedPhotoFilter && 'filter' in ctx) {
           const prevFilter = ctx.filter && ctx.filter !== 'none' ? `${ctx.filter} ` : '';
-          ctx.filter = `${prevFilter}${tint.filter}`;
+          ctx.filter = `${prevFilter}${combinedPhotoFilter}`;
         }
 
         const fit = layer.style.mediaFit ?? 'cover';
         const zoom = Math.max(1, Math.min(2.5, layer.imageScale ?? 1));
-        const posX = Math.max(0, Math.min(100, layer.imagePosX ?? 50)) / 100;
-        const posY = Math.max(0, Math.min(100, layer.imagePosY ?? 50)) / 100;
+        let assetX = 50;
+        let assetY = 50;
+        if (layerAsset?.objectPosition) {
+          const parts = layerAsset.objectPosition.trim().split(/\s+/);
+          const px = parseFloat(parts[0] ?? '50');
+          const py = parseFloat(parts[1] ?? '50');
+          if (!Number.isNaN(px)) assetX = px;
+          if (!Number.isNaN(py)) assetY = py;
+        }
+        const posX = Math.max(0, Math.min(100, layer.imagePosX ?? assetX)) / 100;
+        const posY = Math.max(0, Math.min(100, layer.imagePosY ?? assetY)) / 100;
         const baseScale =
           fit === 'contain'
             ? Math.min(iw / img.naturalWidth, ih / img.naturalHeight)

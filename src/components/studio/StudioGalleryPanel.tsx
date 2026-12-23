@@ -23,7 +23,6 @@ import {
   STUDIO_ASSET_CATEGORY_LABELS,
   STUDIO_BACKGROUND_ASSETS,
   type StudioAssetCategory,
-  type StudioAssetKind,
   type StudioAssetRatio,
   type StudioBackgroundAsset,
 } from '../../data/studioAssetPack';
@@ -242,11 +241,12 @@ export function StudioGalleryPanel({
 
   // Category filters
   const [tplCat, setTplCat] = useState<'all' | 'mine' | StudioArtCategory>('all');
+  const [tplVisibleCount, setTplVisibleCount] = useState(24);
   const [bgSub, setBgSub] = useState<BgSubTab>('images');
   const [assetCat, setAssetCat] = useState<'all' | StudioAssetCategory>('all');
   const [assetRatio, setAssetRatio] = useState<'all' | StudioAssetRatio>('all');
-  const [assetKind, setAssetKind] = useState<'all' | StudioAssetKind>('all');
   const [assetVisibleCount, setAssetVisibleCount] = useState(30);
+  const [themeVisibleCount, setThemeVisibleCount] = useState(24);
   const [bgCat, setBgCat] = useState<'all' | StudioBgCategory>('all');
   const [themeTopic, setThemeTopic] = useState<ThemeTopicFilterKey>('all');
   const [patCat, setPatCat] = useState<'all' | 'geometrico' | 'sacro' | 'editorial' | 'palco'>('all');
@@ -288,7 +288,6 @@ export function StudioGalleryPanel({
     return STUDIO_BACKGROUND_ASSETS.filter((a) => {
       if (assetCat !== 'all' && a.category !== assetCat) return false;
       if (assetRatio !== 'all' && a.ratio !== assetRatio) return false;
-      if (assetKind !== 'all' && a.kind !== assetKind) return false;
       if (onlyFavs && !favorites.backgrounds.includes(a.mediaId)) return false;
       if (q) {
         const hay = norm(`${a.name} ${a.tags.join(' ')} ${STUDIO_ASSET_CATEGORY_LABELS[a.category]} ${a.ratio}`);
@@ -296,7 +295,7 @@ export function StudioGalleryPanel({
       }
       return true;
     });
-  }, [assetCat, assetKind, assetRatio, favorites.backgrounds, onlyFavs, q]);
+  }, [assetCat, assetRatio, favorites.backgrounds, onlyFavs, q]);
 
   const filteredGradients = useMemo(() => {
     return STUDIO_GRADIENT_PRESETS.filter((g) => {
@@ -415,7 +414,10 @@ export function StudioGalleryPanel({
       <div className="space-y-2.5">
         <SearchAndFavBar
           query={query}
-          onQueryChange={setQuery}
+          onQueryChange={(v) => {
+            setQuery(v);
+            setTplVisibleCount(24);
+          }}
           onlyFavs={onlyFavs}
           onToggleFavs={() => setOnlyFavs((v) => !v)}
           favCount={favorites.templates.length}
@@ -427,7 +429,10 @@ export function StudioGalleryPanel({
             <button
               key={cat.id}
               type="button"
-              onClick={() => setTplCat(cat.id)}
+              onClick={() => {
+                setTplCat(cat.id);
+                setTplVisibleCount(24);
+              }}
               className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap transition-colors ${
                 tplCat === cat.id
                   ? 'bg-blue-600 text-white'
@@ -494,51 +499,63 @@ export function StudioGalleryPanel({
             Nenhum modelo encontrado para esse filtro.
           </p>
         ) : (
-          <div className={getStudioFormatMeta(format).galleryTwoCol ? 'grid grid-cols-2 gap-2' : 'space-y-2.5'}>
-            {filteredTemplates.map((tpl) => {
-              const fav = isFavorite('templates', tpl.id);
-              const twoCol = getStudioFormatMeta(format).galleryTwoCol;
-              return (
-                <div
-                  key={tpl.id}
-                  className="group relative overflow-hidden rounded-lg border border-studio-border bg-studio-surface shadow-sm transition-all hover:border-blue-500 hover:shadow-md"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onCreateFromTemplate(tpl.id)}
-                    className="block w-full text-left"
+          <>
+            <div className={getStudioFormatMeta(format).galleryTwoCol ? 'grid grid-cols-2 gap-2' : 'space-y-2.5'}>
+              {filteredTemplates.slice(0, tplVisibleCount).map((tpl) => {
+                const fav = isFavorite('templates', tpl.id);
+                const twoCol = getStudioFormatMeta(format).galleryTwoCol;
+                return (
+                  <div
+                    key={tpl.id}
+                    className="group relative overflow-hidden rounded-lg border border-studio-border bg-studio-surface shadow-sm transition-all hover:border-blue-500 hover:shadow-md"
                   >
-                    <div className="relative overflow-hidden border-b border-studio-border/60 bg-black">
-                      <StudioTemplateThumbnail
-                        templateId={tpl.id}
-                        format={format}
-                        fallbackBgCss={tpl.previewBgCss}
-                      />
-                    </div>
-                    <div className={twoCol ? 'p-2' : 'p-2.5 pr-3'}>
-                      <div className="truncate text-xs font-semibold text-studio-text group-hover:text-blue-500">
-                        {tpl.name}
+                    <button
+                      type="button"
+                      onClick={() => onCreateFromTemplate(tpl.id)}
+                      className="block w-full text-left"
+                    >
+                      <div className="relative overflow-hidden border-b border-studio-border/60 bg-black">
+                        <StudioTemplateThumbnail
+                          templateId={tpl.id}
+                          format={format}
+                          fallbackBgCss={tpl.previewBgCss}
+                        />
                       </div>
-                      <div className="mt-0.5 line-clamp-1 text-[10px] text-studio-muted">
-                        {STUDIO_CATEGORY_LABELS[tpl.category]}
-                        {!twoCol ? ` · ${tpl.description}` : ''}
+                      <div className={twoCol ? 'p-2' : 'p-2.5 pr-3'}>
+                        <div className="truncate text-xs font-semibold text-studio-text group-hover:text-blue-500">
+                          {tpl.name}
+                        </div>
+                        <div className="mt-0.5 line-clamp-1 text-[10px] text-studio-muted">
+                          {STUDIO_CATEGORY_LABELS[tpl.category]}
+                          {!twoCol ? ` · ${tpl.description}` : ''}
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleFav('templates', tpl.id)}
-                    title={fav ? 'Remover dos favoritos' : 'Favoritar modelo'}
-                    className={`absolute right-1.5 top-1.5 rounded bg-black/55 p-1 backdrop-blur-sm transition-colors ${
-                      fav ? 'text-amber-400' : 'text-white/80 hover:text-white'
-                    }`}
-                  >
-                    <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleFav('templates', tpl.id)}
+                      title={fav ? 'Remover dos favoritos' : 'Favoritar modelo'}
+                      className={`absolute right-1.5 top-1.5 rounded bg-black/55 p-1 backdrop-blur-sm transition-colors ${
+                        fav ? 'text-amber-400' : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            {filteredTemplates.length > tplVisibleCount && (
+              <button
+                type="button"
+                onClick={() => setTplVisibleCount((c) => c + 24)}
+                className="w-full rounded-md border border-studio-border bg-studio-surface py-2 text-[11px] font-medium text-studio-text tabular-nums transition-colors hover:border-blue-500 hover:text-blue-500"
+              >
+                Carregar mais (+{Math.min(24, filteredTemplates.length - tplVisibleCount)} de{' '}
+                {filteredTemplates.length - tplVisibleCount})
+              </button>
+            )}
+          </>
         )}
       </div>
     );
@@ -549,9 +566,9 @@ export function StudioGalleryPanel({
   // ═══════════════════════════════════════════════════════════════════════════
   if (tab === 'backgrounds') {
     const subTabs: Array<{ id: BgSubTab; label: string }> = [
-      { id: 'images', label: 'Imagens' },
+      { id: 'images', label: 'Fotos HD' },
       { id: 'gradients', label: 'Degradês' },
-      { id: 'themes', label: 'Temas' },
+      { id: 'themes', label: 'Vídeos & Loops' },
       { id: 'patterns', label: 'Padrões' },
       { id: 'atmosphere', label: 'Atmosfera' },
       { id: 'palettes', label: 'Paletas' },
@@ -624,11 +641,11 @@ export function StudioGalleryPanel({
                 favCount={favorites[favBucket].length}
                 placeholder={
                   bgSub === 'images'
-                    ? `Buscar ${STUDIO_BACKGROUND_ASSETS.length} fundos e cenários...`
+                    ? `Buscar ${STUDIO_BACKGROUND_ASSETS.length} fotos realistas HD...`
                     : bgSub === 'gradients'
                       ? `Buscar ${STUDIO_GRADIENT_PRESETS.length} degradês e meshes...`
                       : bgSub === 'themes'
-                        ? `Buscar ${THEME_PRESETS.length} temas 60fps...`
+                        ? `Buscar ${THEME_PRESETS.length} vídeos & loops 60fps...`
                         : bgSub === 'patterns'
                           ? `Buscar ${STUDIO_PATTERNS.length - 1} padrões vetoriais...`
                           : `Buscar ${STUDIO_COLOR_PALETTES_PRO.length} paletas...`
@@ -636,38 +653,17 @@ export function StudioGalleryPanel({
               />
             )}
 
-            {/* Biblioteca Gigante de Imagens & Cenários Offline (228+ itens) */}
+            {/* Biblioteca de Fotos Realistas HD Offline */}
             {bgSub === 'images' && (() => {
-              const photoCount = STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'photo').length;
-              const illCount = STUDIO_BACKGROUND_ASSETS.length - photoCount;
               const visibleAssets = filteredAssets.slice(0, assetVisibleCount);
               const remaining = Math.max(0, filteredAssets.length - visibleAssets.length);
               return (
               <div className="space-y-2">
-                <div className="grid grid-cols-3 gap-1 rounded-md border border-studio-border bg-studio-bg p-0.5">
-                  {(
-                    [
-                      { id: 'all', label: `Todos (${STUDIO_BACKGROUND_ASSETS.length})` },
-                      { id: 'photo', label: `Fotos (${photoCount})` },
-                      { id: 'illustration', label: `Ilustr. (${illCount})` },
-                    ] as const
-                  ).map((k) => (
-                    <button
-                      key={k.id}
-                      type="button"
-                      onClick={() => {
-                        setAssetKind(k.id);
-                        setAssetVisibleCount(30);
-                      }}
-                      className={`rounded px-1 py-1 text-[10px] font-medium tabular-nums whitespace-nowrap transition-colors ${
-                        assetKind === k.id
-                          ? 'bg-studio-surface text-studio-text shadow-sm'
-                          : 'text-studio-muted hover:text-studio-text'
-                      }`}
-                    >
-                      {k.label}
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between rounded-md border border-studio-border bg-studio-bg px-2.5 py-1.5 text-[10px]">
+                  <span className="font-semibold text-studio-text tabular-nums">
+                    Fotos Realistas HD ({STUDIO_BACKGROUND_ASSETS.length})
+                  </span>
+                  <span className="text-studio-muted">100% Offline</span>
                 </div>
 
                 <div className="flex flex-wrap gap-1">
@@ -713,21 +709,20 @@ export function StudioGalleryPanel({
 
                 {filteredAssets.length === 0 ? (
                   <p className="py-6 text-center text-xs text-studio-muted">
-                    Nenhum fundo encontrado para esse filtro.
+                    Nenhuma foto encontrada para esse filtro.
                   </p>
                 ) : (
                   <>
                     <div className="flex items-center justify-between text-[10px] text-studio-muted">
                       <span className="tabular-nums">
-                        Mostrando {visibleAssets.length} de {filteredAssets.length} fundos
+                        Mostrando {visibleAssets.length} de {filteredAssets.length} fotos
                       </span>
-                      {(assetCat !== 'all' || assetRatio !== 'all' || assetKind !== 'all' || query) && (
+                      {(assetCat !== 'all' || assetRatio !== 'all' || query) && (
                         <button
                           type="button"
                           onClick={() => {
                             setAssetCat('all');
                             setAssetRatio('all');
-                            setAssetKind('all');
                             setQuery('');
                             setAssetVisibleCount(30);
                           }}
@@ -756,16 +751,19 @@ export function StudioGalleryPanel({
                                 src={asset.url}
                                 alt={asset.name}
                                 loading="lazy"
+                                referrerPolicy="no-referrer"
                                 className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                style={{
+                                  filter: asset.photoFilter,
+                                  objectPosition: asset.objectPosition,
+                                }}
                               />
                               <span className="absolute left-1 top-1 rounded bg-black/65 px-1 py-0.5 text-[9px] font-medium text-white tabular-nums backdrop-blur-sm">
                                 {asset.ratio}
                               </span>
-                              {asset.kind === 'photo' && (
-                                <span className="absolute bottom-1 left-1 rounded bg-amber-500/90 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-slate-950">
-                                  HD
-                                </span>
-                              )}
+                              <span className="absolute bottom-1 left-1 rounded bg-amber-500/90 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-slate-950">
+                                HD
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => toggleFav('backgrounds', asset.mediaId)}
@@ -903,7 +901,7 @@ export function StudioGalleryPanel({
               </>
             )}
 
-            {/* Temas & Loops 60fps */}
+            {/* Vídeos & Loops 60fps */}
             {bgSub === 'themes' && (
               <>
                 <div className="flex flex-wrap gap-1">
@@ -911,7 +909,10 @@ export function StudioGalleryPanel({
                     <button
                       key={c.id}
                       type="button"
-                      onClick={() => setThemeTopic(c.id)}
+                      onClick={() => {
+                        setThemeTopic(c.id);
+                        setThemeVisibleCount(24);
+                      }}
                       className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
                         themeTopic === c.id
                           ? 'bg-blue-600 text-white'
@@ -924,78 +925,93 @@ export function StudioGalleryPanel({
                 </div>
                 {filteredThemes.length === 0 ? (
                   <p className="py-6 text-center text-xs text-studio-muted">
-                    Nenhum loop encontrado para esse tema.
+                    Nenhum vídeo ou loop encontrado para esse tema.
                   </p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {filteredThemes.map((t) => {
-                      const active = activeBg?.kind === 'theme' && activeBg.themeId === t.id;
-                      const fav = isFavorite('backgrounds', t.id);
-                      const topicLabel =
-                        THEME_TOPIC_LABELS.find((x) => x.id === getThemeTopic(t))?.label ?? t.effect;
-                      return (
-                        <div
-                          key={t.id}
-                          className={`group relative overflow-hidden rounded-md border transition-colors ${
-                            active
-                              ? 'border-blue-500 bg-blue-600/10'
-                              : 'border-studio-border bg-studio-surface hover:border-blue-500/60'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onUpdateBackground({ kind: 'theme', themeId: t.id })}
-                            className="w-full text-left"
-                          >
-                            <div
-                              className="relative h-14 w-full overflow-hidden bg-slate-950"
-                              style={{
-                                background: `radial-gradient(circle at 50% 45%, ${t.glowColor}, ${t.midColor} 58%, ${t.baseColor})`,
-                              }}
-                            >
-                              {t.backdropImageUrl && (
-                                <img
-                                  src={t.backdropImageUrl}
-                                  alt={t.name}
-                                  loading="lazy"
-                                  referrerPolicy="no-referrer"
-                                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                  style={
-                                    t.effect === 'cross' || t.preserveColor
-                                      ? undefined
-                                      : {
-                                          filter: 'grayscale(0.45) contrast(1.08) brightness(0.88)',
-                                        }
-                                  }
-                                />
-                              )}
-                              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
-                              <span className="absolute bottom-1 left-1 text-[9px] font-semibold text-white/90 drop-shadow">
-                                60fps
-                              </span>
-                            </div>
-                            <div className="px-2 py-1.5">
-                              <div className="truncate text-[11px] font-medium text-studio-text">
-                                {t.name}
-                              </div>
-                              <div className="truncate text-[10px] text-studio-muted">
-                                {topicLabel}
-                              </div>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleFav('backgrounds', t.id)}
-                            className={`absolute right-1 top-1 rounded bg-black/45 p-0.5 ${
-                              fav ? 'text-amber-400' : 'text-white/70 opacity-0 group-hover:opacity-100'
+                  <>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {filteredThemes.slice(0, themeVisibleCount).map((t) => {
+                        const active = activeBg?.kind === 'theme' && activeBg.themeId === t.id;
+                        const fav = isFavorite('backgrounds', t.id);
+                        const topicLabel =
+                          THEME_TOPIC_LABELS.find((x) => x.id === getThemeTopic(t))?.label ?? t.effect;
+                        return (
+                          <div
+                            key={t.id}
+                            className={`group relative overflow-hidden rounded-md border transition-colors ${
+                              active
+                                ? 'border-blue-500 bg-blue-600/10'
+                                : 'border-studio-border bg-studio-surface hover:border-blue-500/60'
                             }`}
                           >
-                            <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
+                            <button
+                              type="button"
+                              onClick={() => onUpdateBackground({ kind: 'theme', themeId: t.id })}
+                              className="w-full text-left"
+                            >
+                              <div
+                                className="relative h-14 w-full overflow-hidden bg-slate-950"
+                                style={{
+                                  background: `radial-gradient(circle at 50% 45%, ${t.glowColor}, ${t.midColor} 58%, ${t.baseColor})`,
+                                }}
+                              >
+                                {t.backdropImageUrl && (
+                                  <img
+                                    src={t.backdropImageUrl}
+                                    alt={t.name}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                    style={
+                                      t.effect === 'cross' || t.preserveColor
+                                        ? t.photoFilter || t.objectPosition
+                                          ? { filter: t.photoFilter, objectPosition: t.objectPosition }
+                                          : undefined
+                                        : {
+                                            filter: 'grayscale(0.45) contrast(1.08) brightness(0.88)',
+                                            objectPosition: t.objectPosition,
+                                          }
+                                    }
+                                  />
+                                )}
+                                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
+                                <span className="absolute bottom-1 left-1 text-[9px] font-semibold text-white/90 drop-shadow">
+                                  60fps
+                                </span>
+                              </div>
+                              <div className="px-2 py-1.5">
+                                <div className="truncate text-[11px] font-medium text-studio-text">
+                                  {t.name}
+                                </div>
+                                <div className="truncate text-[10px] text-studio-muted">
+                                  {topicLabel}
+                                </div>
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleFav('backgrounds', t.id)}
+                              className={`absolute right-1 top-1 rounded bg-black/45 p-0.5 ${
+                                fav ? 'text-amber-400' : 'text-white/70 opacity-0 group-hover:opacity-100'
+                              }`}
+                            >
+                              <Star className={`h-3 w-3 ${fav ? 'fill-current' : ''}`} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {filteredThemes.length > themeVisibleCount && (
+                      <button
+                        type="button"
+                        onClick={() => setThemeVisibleCount((c) => c + 24)}
+                        className="w-full rounded-md border border-studio-border bg-studio-surface py-2 text-[11px] font-medium text-studio-text tabular-nums transition-colors hover:border-blue-500 hover:text-blue-500"
+                      >
+                        Carregar mais (+{Math.min(24, filteredThemes.length - themeVisibleCount)} de{' '}
+                        {filteredThemes.length - themeVisibleCount})
+                      </button>
+                    )}
+                  </>
                 )}
               </>
             )}

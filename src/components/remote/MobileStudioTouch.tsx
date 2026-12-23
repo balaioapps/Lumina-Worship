@@ -548,6 +548,7 @@ export function MobileStudioTouch({
   const [galleryQuery, setGalleryQuery] = useState('');
   const [templateQuery, setTemplateQuery] = useState('');
   const [templateCategory, setTemplateCategory] = useState<'all' | StudioArtCategory>('all');
+  const [templateVisibleCount, setTemplateVisibleCount] = useState(24);
   const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
   const [mediaTarget, setMediaTarget] = useState<'bg' | 'layer'>('bg');
   const [uploading, setUploading] = useState(false);
@@ -2311,28 +2312,37 @@ export function MobileStudioTouch({
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-muted" />
                     <input
                       value={templateQuery}
-                      onChange={(e) => setTemplateQuery(e.target.value)}
-                      placeholder="Buscar template (aviso, pix, culto, agenda...)"
+                      onChange={(e) => {
+                        setTemplateQuery(e.target.value);
+                        setTemplateVisibleCount(24);
+                      }}
+                      placeholder={`Buscar ${STUDIO_TEMPLATES.length} modelos (culto, pix, aviso...)`}
                       className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg pl-9 pr-3 text-sm text-studio-text focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                   <div className="flex gap-1.5 overflow-x-auto pb-0.5">
                     <button
                       type="button"
-                      onClick={() => setTemplateCategory('all')}
+                      onClick={() => {
+                        setTemplateCategory('all');
+                        setTemplateVisibleCount(24);
+                      }}
                       className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap ${
                         templateCategory === 'all'
                           ? 'bg-blue-600 text-white'
                           : 'border border-studio-border bg-studio-bg text-studio-muted'
                       }`}
                     >
-                      Todos
+                      Todos ({STUDIO_TEMPLATES.length})
                     </button>
                     {(Object.keys(STUDIO_CATEGORY_LABELS) as StudioArtCategory[]).map((cat) => (
                       <button
                         key={cat}
                         type="button"
-                        onClick={() => setTemplateCategory(cat)}
+                        onClick={() => {
+                          setTemplateCategory(cat);
+                          setTemplateVisibleCount(24);
+                        }}
                         className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap ${
                           templateCategory === cat
                             ? 'bg-blue-600 text-white'
@@ -2350,7 +2360,7 @@ export function MobileStudioTouch({
                         : 'grid grid-cols-1 gap-3'
                     }
                   >
-                    {filteredTemplates.map((tpl) => (
+                    {filteredTemplates.slice(0, templateVisibleCount).map((tpl) => (
                       <div
                         key={tpl.id}
                         className="relative flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg"
@@ -2389,6 +2399,17 @@ export function MobileStudioTouch({
                       </div>
                     ))}
                   </div>
+                  {filteredTemplates.length > templateVisibleCount && (
+                    <button
+                      type="button"
+                      onClick={() => setTemplateVisibleCount((c) => c + 24)}
+                      className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-studio-text tabular-nums"
+                    >
+                      Carregar mais modelos (+
+                      {Math.min(24, filteredTemplates.length - templateVisibleCount)} de{' '}
+                      {filteredTemplates.length - templateVisibleCount})
+                    </button>
+                  )}
                   {filteredTemplates.length === 0 && (
                     <p className="py-6 text-center text-xs text-studio-muted">
                       Nenhum modelo encontrado nesta busca.

@@ -152,6 +152,8 @@ export interface ThemePreset {
   topic?: ThemeTopicCategory;
   tags?: string[];
   preserveColor?: boolean;
+  photoFilter?: string;
+  objectPosition?: string;
   /** Optional bundled 16:9 photographic artwork blended with live atmospheric FX */
   backdropImageUrl?: string;
 }

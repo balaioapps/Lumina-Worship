@@ -16,7 +16,7 @@ import {
 import { useStudioFavorites } from '../../lib/studioFavorites';
 import type { StudioArt, StudioBackground } from '../../types/studio';
 
-type MobileLibraryTab = 'photos' | 'loops' | 'illustrations' | 'mine';
+type MobileLibraryTab = 'photos' | 'loops' | 'mine';
 
 const ASSET_CATEGORIES: Array<{ id: 'all' | StudioAssetCategory; label: string }> = [
   { id: 'all', label: 'Todas' },
@@ -87,26 +87,18 @@ export function MobileMediaLibrarySheet({
   const [assetRatio, setAssetRatio] = useState<'all' | StudioAssetRatio>('all');
   const [themeTopic, setThemeTopic] = useState<ThemeTopicFilterKey>('all');
   const [visibleCount, setVisibleCount] = useState(24);
+  const [loopVisibleCount, setLoopVisibleCount] = useState(24);
   const [showColorTools, setShowColorTools] = useState(false);
 
   const effectiveTab: MobileLibraryTab =
     mediaTarget === 'layer' && subTab === 'loops' ? 'photos' : subTab;
 
-  const photoCount = useMemo(
-    () => STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'photo').length,
-    []
-  );
-  const illustrationCount = useMemo(
-    () => STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'illustration').length,
-    []
-  );
+  const photoCount = STUDIO_BACKGROUND_ASSETS.length;
 
   const q = norm(query.trim());
 
   const filteredAssets = useMemo(() => {
-    const wantKind = effectiveTab === 'photos' ? 'photo' : 'illustration';
     return STUDIO_BACKGROUND_ASSETS.filter((a) => {
-      if (a.kind !== wantKind) return false;
       if (assetCat !== 'all' && a.category !== assetCat) return false;
       if (assetRatio !== 'all' && a.ratio !== assetRatio) return false;
       if (onlyFavs && !favorites.backgrounds.includes(a.mediaId)) return false;
@@ -118,7 +110,7 @@ export function MobileMediaLibrarySheet({
       }
       return true;
     });
-  }, [assetCat, assetRatio, effectiveTab, favorites.backgrounds, onlyFavs, q]);
+  }, [assetCat, assetRatio, favorites.backgrounds, onlyFavs, q]);
 
   const filteredLoops = useMemo(() => {
     return THEME_PRESETS.filter((preset) => {
@@ -136,6 +128,8 @@ export function MobileMediaLibrarySheet({
 
   const slicedAssets = filteredAssets.slice(0, visibleCount);
   const remainingAssets = Math.max(0, filteredAssets.length - slicedAssets.length);
+  const slicedLoops = filteredLoops.slice(0, loopVisibleCount);
+  const remainingLoops = Math.max(0, filteredLoops.length - slicedLoops.length);
 
   return (
     <div className="space-y-3.5">
@@ -282,9 +276,8 @@ export function MobileMediaLibrarySheet({
           [
             { id: 'photos' as const, label: `Fotos HD (${photoCount})` },
             ...(mediaTarget === 'bg'
-              ? [{ id: 'loops' as const, label: `Loops 60fps (${THEME_PRESETS.length})` }]
+              ? [{ id: 'loops' as const, label: `Vídeos 60fps (${THEME_PRESETS.length})` }]
               : []),
-            { id: 'illustrations' as const, label: `Ilustrações (${illustrationCount})` },
             { id: 'mine' as const, label: `Minhas (${allMediaItems.length})` },
           ] as Array<{ id: MobileLibraryTab; label: string }>
         ).map((item) => {
@@ -296,6 +289,7 @@ export function MobileMediaLibrarySheet({
               onClick={() => {
                 setSubTab(item.id);
                 setVisibleCount(24);
+                setLoopVisibleCount(24);
               }}
               className={`min-h-[44px] shrink-0 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
                 active
@@ -319,13 +313,14 @@ export function MobileMediaLibrarySheet({
             onChange={(e) => {
               setQuery(e.target.value);
               setVisibleCount(24);
+              setLoopVisibleCount(24);
             }}
             placeholder={
               effectiveTab === 'loops'
-                ? 'Buscar loops (violão, ceia, águas...)'
+                ? 'Buscar vídeos/loops (violão, ceia, águas...)'
                 : effectiveTab === 'mine'
                   ? 'Buscar nos meus arquivos...'
-                  : 'Buscar tema (culto, cachoeira, bíblia...)'
+                  : 'Buscar fotos reais (culto, cachoeira, bíblia...)'
             }
             className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg pl-9 pr-9 text-sm text-studio-text placeholder:text-studio-muted outline-none focus:border-blue-500"
           />
@@ -358,8 +353,8 @@ export function MobileMediaLibrarySheet({
         )}
       </div>
 
-      {/* Photos or Illustrations View */}
-      {(effectiveTab === 'photos' || effectiveTab === 'illustrations') && (
+      {/* Realistic Photos View */}
+      {effectiveTab === 'photos' && (
         <div className="space-y-2.5">
           {/* Categories */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -460,6 +455,10 @@ export function MobileMediaLibrarySheet({
                             loading="lazy"
                             referrerPolicy="no-referrer"
                             className="h-full w-full object-cover"
+                            style={{
+                              filter: asset.photoFilter,
+                              objectPosition: asset.objectPosition,
+                            }}
                           />
                           {isActive && (
                             <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-white shadow">
@@ -517,7 +516,10 @@ export function MobileMediaLibrarySheet({
                 <button
                   key={topic.id}
                   type="button"
-                  onClick={() => setThemeTopic(topic.id)}
+                  onClick={() => {
+                    setThemeTopic(topic.id);
+                    setLoopVisibleCount(24);
+                  }}
                   className={`min-h-[44px] shrink-0 rounded-xl border px-3 text-xs font-medium whitespace-nowrap ${
                     active
                       ? 'border-blue-500 bg-blue-600/15 text-blue-600 dark:text-blue-300 font-semibold'
@@ -533,7 +535,7 @@ export function MobileMediaLibrarySheet({
           {filteredLoops.length === 0 ? (
             <div className="rounded-xl border border-dashed border-studio-border bg-studio-bg px-4 py-8 text-center">
               <p className="text-xs font-semibold text-studio-text">
-                Nenhum loop encontrado para esse filtro
+                Nenhum vídeo ou loop encontrado para esse filtro
               </p>
               <button
                 type="button"
@@ -548,81 +550,98 @@ export function MobileMediaLibrarySheet({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5">
-              {filteredLoops.map((preset) => {
-                const fav = isFavorite('backgrounds', preset.id);
-                const isActive =
-                  activeArt.background.kind === 'theme' &&
-                  activeArt.background.themeId === preset.id;
-                const topicLabel =
-                  THEME_TOPIC_LABELS.find((x) => x.id === getThemeTopic(preset))?.label ??
-                  'Adoração';
-                return (
-                  <div
-                    key={preset.id}
-                    className={`relative overflow-hidden rounded-xl border bg-studio-bg transition-colors ${
-                      isActive
-                        ? 'border-blue-500 ring-2 ring-blue-500/40'
-                        : 'border-studio-border'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectThemeBg(preset.id)}
-                      className="flex w-full flex-col text-left"
-                    >
-                      <div
-                        className="relative aspect-[16/10] w-full overflow-hidden bg-slate-950"
-                        style={{
-                          background: `radial-gradient(circle at 50% 45%, ${preset.glowColor}, ${preset.midColor} 58%, ${preset.baseColor})`,
-                        }}
-                      >
-                        {preset.backdropImageUrl && (
-                          <img
-                            src={preset.backdropImageUrl}
-                            alt={preset.name}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover"
-                            style={
-                              preset.effect === 'cross' || preset.preserveColor
-                                ? undefined
-                                : { filter: 'grayscale(0.42) contrast(1.08) brightness(0.88)' }
-                            }
-                          />
-                        )}
-                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
-                        {isActive && (
-                          <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-white shadow">
-                            <Check className="h-3.5 w-3.5" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="p-2">
-                        <div className="truncate text-xs font-semibold text-studio-text">
-                          {preset.name}
-                        </div>
-                        <div className="mt-0.5 truncate text-[11px] text-studio-muted">
-                          60fps · {topicLabel}
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleFav('backgrounds', preset.id)}
-                      aria-label={fav ? 'Remover dos favoritos' : 'Favoritar'}
-                      className={`absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-lg ${
-                        fav ? 'text-amber-400' : 'text-white/80'
+            <>
+              <div className="grid grid-cols-2 gap-2.5">
+                {slicedLoops.map((preset) => {
+                  const fav = isFavorite('backgrounds', preset.id);
+                  const isActive =
+                    activeArt.background.kind === 'theme' &&
+                    activeArt.background.themeId === preset.id;
+                  const topicLabel =
+                    THEME_TOPIC_LABELS.find((x) => x.id === getThemeTopic(preset))?.label ??
+                    'Adoração';
+                  return (
+                    <div
+                      key={preset.id}
+                      className={`relative overflow-hidden rounded-xl border bg-studio-bg transition-colors ${
+                        isActive
+                          ? 'border-blue-500 ring-2 ring-blue-500/40'
+                          : 'border-studio-border'
                       }`}
                     >
-                      <span className="flex h-7 w-7 items-center justify-center rounded-md bg-black/55 backdrop-blur-sm">
-                        <Star className={`h-3.5 w-3.5 ${fav ? 'fill-current' : ''}`} />
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+                      <button
+                        type="button"
+                        onClick={() => onSelectThemeBg(preset.id)}
+                        className="flex w-full flex-col text-left"
+                      >
+                        <div
+                          className="relative aspect-[16/10] w-full overflow-hidden bg-slate-950"
+                          style={{
+                            background: `radial-gradient(circle at 50% 45%, ${preset.glowColor}, ${preset.midColor} 58%, ${preset.baseColor})`,
+                          }}
+                        >
+                          {preset.backdropImageUrl && (
+                            <img
+                              src={preset.backdropImageUrl}
+                              alt={preset.name}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover"
+                              style={
+                                preset.effect === 'cross' || preset.preserveColor
+                                  ? preset.photoFilter || preset.objectPosition
+                                    ? { filter: preset.photoFilter, objectPosition: preset.objectPosition }
+                                    : undefined
+                                  : {
+                                      filter: 'grayscale(0.42) contrast(1.08) brightness(0.88)',
+                                      objectPosition: preset.objectPosition,
+                                    }
+                              }
+                            />
+                          )}
+                          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
+                          {isActive && (
+                            <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-white shadow">
+                              <Check className="h-3.5 w-3.5" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="p-2">
+                          <div className="truncate text-xs font-semibold text-studio-text">
+                            {preset.name}
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px] text-studio-muted">
+                            60fps · {topicLabel}
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleFav('backgrounds', preset.id)}
+                        aria-label={fav ? 'Remover dos favoritos' : 'Favoritar'}
+                        className={`absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-lg ${
+                          fav ? 'text-amber-400' : 'text-white/80'
+                        }`}
+                      >
+                        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-black/55 backdrop-blur-sm">
+                          <Star className={`h-3.5 w-3.5 ${fav ? 'fill-current' : ''}`} />
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {remainingLoops > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setLoopVisibleCount((c) => c + 24)}
+                  className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-studio-text tabular-nums"
+                >
+                  Carregar mais (+{Math.min(24, remainingLoops)} de {remainingLoops})
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

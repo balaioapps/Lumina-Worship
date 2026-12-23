@@ -71,12 +71,18 @@ export const ThemePresetArtwork = memo(function ThemePresetArtwork({
         className="h-full w-full scale-[1.06] object-cover object-center transition-transform duration-500 group-hover:scale-[1.12]"
         style={
           preserveColor
-            ? undefined
+            ? preset.photoFilter || preset.objectPosition
+              ? {
+                  filter: preset.photoFilter,
+                  objectPosition: preset.objectPosition,
+                }
+              : undefined
             : {
                 filter: preset.minimal
                   ? 'grayscale(0.75) contrast(1.1) brightness(0.45)'
                   : 'grayscale(0.48) contrast(1.12) brightness(0.88)',
                 opacity: preset.minimal ? 0.58 : 1,
+                objectPosition: preset.objectPosition,
               }
         }
       />
@@ -395,6 +401,8 @@ export function BackgroundPickerModal({
       return {
         theme: getThemeById(globalThemeId),
         mediaId: globalMedia?.id ?? globalBuiltIn?.mediaId ?? null,
+        mediaFilter: globalBuiltIn?.photoFilter,
+        mediaPosition: globalBuiltIn?.objectPosition,
         label: globalMedia
           ? `Fundo Global · ${globalMedia.name}`
           : globalBuiltIn
@@ -409,6 +417,8 @@ export function BackgroundPickerModal({
       return {
         theme: getThemeById(globalThemeId),
         mediaId: item?.id ?? builtIn?.mediaId ?? null,
+        mediaFilter: builtIn?.photoFilter,
+        mediaPosition: builtIn?.objectPosition,
         label: item
           ? `${item.kind === 'video' ? 'Vídeo' : 'Imagem'} · ${item.name}`
           : builtIn
@@ -422,11 +432,19 @@ export function BackgroundPickerModal({
       return {
         theme,
         mediaId: null,
+        mediaFilter: undefined,
+        mediaPosition: undefined,
         label: `${theme.name} · ${EFFECT_SHORT_NAME[theme.effect]}`,
       };
     }
     const fallback = getThemeById(globalThemeId);
-    return { theme: fallback, mediaId: null, label: fallback.name };
+    return {
+      theme: fallback,
+      mediaId: null,
+      mediaFilter: undefined,
+      mediaPosition: undefined,
+      label: fallback.name,
+    };
   }, [previewValue, globalThemeId, globalCustomMediaId, customMedia]);
 
   const resolvedPreviewMedia = useCustomMediaUrl(previewTarget.mediaId);
@@ -504,6 +522,8 @@ export function BackgroundPickerModal({
                 scrimOpacity={0.38}
                 customMediaUrl={resolvedPreviewMedia.url}
                 customMediaKind={resolvedPreviewMedia.kind}
+                customMediaFilter={previewTarget.mediaFilter}
+                customMediaPosition={previewTarget.mediaPosition}
                 isPreview
               />
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
@@ -553,6 +573,10 @@ export function BackgroundPickerModal({
                       alt={globalBuiltInAsset.name}
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"
+                      style={{
+                        filter: globalBuiltInAsset.photoFilter,
+                        objectPosition: globalBuiltInAsset.objectPosition,
+                      }}
                     />
                   ) : (
                     <ThemePresetArtwork preset={globalTheme} idSuffix="global-opt" />

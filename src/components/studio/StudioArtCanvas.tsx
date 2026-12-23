@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import { buildPatternDataUri } from '../../data/studioBackgrounds';
+import { getStudioAssetById } from '../../data/studioAssetPack';
 import { resolveStudioFontCss } from '../../data/studioFonts';
 import { getStudioGraphicById } from '../../data/studioGraphics';
 import { getThemeById } from '../../data/themes';
@@ -1029,6 +1030,7 @@ function StudioGraphicLayer({ layer }: { layer: StudioLayer }) {
 
 function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
   const media = useCustomMediaUrl(layer.mediaId ?? null);
+  const layerAsset = getStudioAssetById(layer.mediaId);
   const fit = layer.style.mediaFit ?? 'cover';
   const mask = layer.imageMask ?? 'none';
   const maskCss = getImageMaskClipCss(mask);
@@ -1042,6 +1044,11 @@ function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
   const borderStyle = layer.style.borderStyle ?? 'solid';
   const padCqw = Math.max(0, Math.min(8, layer.style.imagePaddingCqw ?? 0));
   const tint = resolveImageTint(layer);
+  const combinedFilter = [layerAsset?.photoFilter, tint.filter].filter(Boolean).join(' ') || undefined;
+  const resolvedObjectPosition =
+    layer.imagePosX == null && layer.imagePosY == null && layerAsset?.objectPosition
+      ? layerAsset.objectPosition
+      : `${posX}% ${posY}%`;
 
   const frameRadius = maskCss.borderRadius ?? legacyRadius ?? '0';
 
@@ -1059,10 +1066,10 @@ function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
 
   const mediaStyle: CSSProperties = {
     objectFit: fit,
-    objectPosition: `${posX}% ${posY}%`,
+    objectPosition: resolvedObjectPosition,
     transform: scale > 1 ? `scale(${scale})` : undefined,
     transformOrigin: `${posX}% ${posY}%`,
-    filter: tint.filter || undefined,
+    filter: combinedFilter,
   };
 
   if (!media.url) {
@@ -1503,6 +1510,10 @@ export function StudioArtCanvas({
   const bg = art.background;
   const bgTheme = useMemo(() => getThemeById(bg.themeId), [bg.themeId]);
   const bgMedia = useCustomMediaUrl(bg.kind === 'media' ? bg.mediaId : null);
+  const bgMediaAsset = useMemo(
+    () => (bg.kind === 'media' ? getStudioAssetById(bg.mediaId) : undefined),
+    [bg.kind, bg.mediaId]
+  );
 
   const orderedLayers = useMemo(
     () => [...art.layers].sort((a, b) => a.zIndex - b.zIndex),
@@ -1559,12 +1570,18 @@ export function StudioArtCanvas({
                 className="h-full w-full object-cover object-center"
                 style={
                   bgTheme.effect === 'cross' || bgTheme.preserveColor
-                    ? undefined
+                    ? bgTheme.photoFilter || bgTheme.objectPosition
+                      ? {
+                          filter: bgTheme.photoFilter,
+                          objectPosition: bgTheme.objectPosition,
+                        }
+                      : undefined
                     : {
                         filter: bgTheme.minimal
                           ? 'grayscale(0.75) contrast(1.1) brightness(0.42)'
                           : 'grayscale(0.45) contrast(1.1) brightness(0.88)',
                         opacity: bgTheme.minimal ? 0.56 : 1,
+                        objectPosition: bgTheme.objectPosition,
                       }
                 }
               />
@@ -1664,7 +1681,11 @@ export function StudioArtCanvas({
                   className={`h-full w-full ${
                     !disableAnimations ? 'studio-bg-animated studio-respect-reduced' : ''
                   }`}
-                  style={{ objectFit: bg.mediaFit ?? 'cover' }}
+                  style={{
+                    objectFit: bg.mediaFit ?? 'cover',
+                    filter: bgMediaAsset?.photoFilter,
+                    objectPosition: bgMediaAsset?.objectPosition,
+                  }}
                 />
               )
             ) : (

@@ -7154,6 +7154,7 @@ function OperatorStudio() {
             onDeletePresentationMedia={handleDeletePresentationMedia}
             onProjectMedia={handleProjectMedia}
             onUseMediaAsBackground={handleUseMediaAsBackground}
+            onSelectThemeBg={(themeId) => handleUpdateSettings({ themeId, customMediaId: null })}
             onAddMediaToService={handleAddMediaToService}
             onUpdateLiveVideoControl={handleUpdateLiveVideoControl}
             onUpdatePixConfig={handleUpdatePixConfig}

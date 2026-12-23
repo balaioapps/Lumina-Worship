@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { getInstagramQrTheme, getPixQrTheme } from '../../data/qrThemes';
+import { getStudioAssetById } from '../../data/studioAssetPack';
 import { getThemeById, resolveActiveProjectionThemeId } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { buildInstagramUrl, formatInstagramDisplay } from '../../lib/instagramLink';
@@ -67,6 +68,8 @@ export const ProjectionCanvas = memo(function ProjectionCanvas({
         ? state.content.mediaId
         : null;
   const presentationMedia = useCustomMediaUrl(activeMediaId);
+  const presentationAsset = getStudioAssetById(activeMediaId);
+  const customMediaAsset = getStudioAssetById(state.settings.customMediaId);
   const qrCustomBgId =
     state.content.kind === 'pix'
       ? state.content.config.customBgMediaId ?? null
@@ -410,7 +413,12 @@ export const ProjectionCanvas = memo(function ProjectionCanvas({
               <img
                 src={presentationMedia.url}
                 alt={state.content.name}
+                referrerPolicy="no-referrer"
                 className={`h-full w-full ${fitClass}`}
+                style={{
+                  filter: presentationAsset?.photoFilter,
+                  objectPosition: presentationAsset?.objectPosition,
+                }}
               />
             )
           ) : (
@@ -1988,6 +1996,8 @@ export const ProjectionCanvas = memo(function ProjectionCanvas({
           scrimOpacity={state.settings.scrimOpacity}
           customMediaUrl={customMediaUrl}
           customMediaKind={customMediaKind}
+          customMediaFilter={customMediaAsset?.photoFilter}
+          customMediaPosition={customMediaAsset?.objectPosition}
           isPreview={isPreview}
         />
       )}

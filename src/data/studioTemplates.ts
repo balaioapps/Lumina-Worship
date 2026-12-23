@@ -8,6 +8,7 @@ import type {
 } from '../types/studio';
 import { getStudioGraphicById } from './studioGraphics';
 import { STUDIO_TEMPLATES_EXTRA } from './studioTemplatesExtra';
+import { STUDIO_TEMPLATES_PHOTO_PACK } from './studioTemplatesPhotoPack';
 
 export interface StudioTemplateDef {
   id: string;
@@ -111,6 +112,7 @@ function baseArt(
 }
 
 export const STUDIO_TEMPLATES: StudioTemplateDef[] = [
+  ...STUDIO_TEMPLATES_PHOTO_PACK,
   {
     id: 'tpl-aviso-geral',
     name: 'Aviso Geral',

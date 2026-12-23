@@ -76,8 +76,10 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
   const [themeFilter, setThemeFilter] = useState<BackgroundFilterKey>('all');
   const [themeTopic, setThemeTopic] = useState<ThemeTopicFilterKey>('all');
   const [themeQuery, setThemeQuery] = useState('');
+  const [themeVisibleCount, setThemeVisibleCount] = useState(24);
   const [offlinePhotoCat, setOfflinePhotoCat] = useState<'all' | StudioAssetCategory>('all');
   const [offlinePhotoQuery, setOfflinePhotoQuery] = useState('');
+  const [offlinePhotoVisibleCount, setOfflinePhotoVisibleCount] = useState(24);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Direct mobile media upload state
@@ -987,7 +989,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
             <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold text-studio-body">
-                  Fotos Prontas Offline ({STUDIO_BACKGROUND_ASSETS.filter((a) => a.kind === 'photo').length})
+                  Fotos Realistas Offline ({STUDIO_BACKGROUND_ASSETS.length})
                 </h3>
                 <span className="text-[11px] text-studio-muted">Telão &amp; Fundo</span>
               </div>
@@ -996,14 +998,20 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                 <input
                   type="text"
                   value={offlinePhotoQuery}
-                  onChange={(e) => setOfflinePhotoQuery(e.target.value)}
+                  onChange={(e) => {
+                    setOfflinePhotoQuery(e.target.value);
+                    setOfflinePhotoVisibleCount(24);
+                  }}
                   placeholder="Buscar foto pronta (palco, violão, bíblia...)"
                   className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg pl-8 pr-8 text-xs text-studio-text placeholder:text-studio-muted outline-none focus:border-blue-500"
                 />
                 {offlinePhotoQuery && (
                   <button
                     type="button"
-                    onClick={() => setOfflinePhotoQuery('')}
+                    onClick={() => {
+                      setOfflinePhotoQuery('');
+                      setOfflinePhotoVisibleCount(24);
+                    }}
                     aria-label="Limpar busca de fotos"
                     className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center text-studio-muted"
                   >
@@ -1028,7 +1036,10 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => setOfflinePhotoCat(cat.id)}
+                    onClick={() => {
+                      setOfflinePhotoCat(cat.id);
+                      setOfflinePhotoVisibleCount(24);
+                    }}
                     className={`min-h-[36px] shrink-0 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap ${
                       offlinePhotoCat === cat.id
                         ? 'bg-blue-600 text-white'
@@ -1039,9 +1050,8 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                {STUDIO_BACKGROUND_ASSETS.filter((asset) => {
-                  if (asset.kind !== 'photo') return false;
+              {(() => {
+                const matchingPhotos = STUDIO_BACKGROUND_ASSETS.filter((asset) => {
                   if (offlinePhotoCat !== 'all' && asset.category !== offlinePhotoCat) return false;
                   const q = offlinePhotoQuery
                     .trim()
@@ -1054,90 +1064,111 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                     .normalize('NFD')
                     .replace(/[\u0300-\u036f]/g, '');
                   return hay.includes(q);
-                }).map((asset) => {
-                  const isLive = snapshot?.activeIds?.mediaId === asset.mediaId;
-                  const isBg = snapshot?.settings?.customMediaId === asset.mediaId;
-                  return (
-                    <div
-                      key={asset.id}
-                      className={`flex flex-col overflow-hidden rounded-xl border transition-all ${
-                        isLive
-                          ? 'border-blue-500 ring-2 ring-blue-500/40'
-                          : isBg
-                            ? 'border-emerald-500 ring-1 ring-emerald-500/40'
-                            : 'border-studio-border bg-studio-bg'
-                      }`}
-                    >
+                });
+                const remainingPhotos = Math.max(0, matchingPhotos.length - offlinePhotoVisibleCount);
+                return (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {matchingPhotos.slice(0, offlinePhotoVisibleCount).map((asset) => {
+                        const isLive = snapshot?.activeIds?.mediaId === asset.mediaId;
+                        const isBg = snapshot?.settings?.customMediaId === asset.mediaId;
+                        return (
+                          <div
+                            key={asset.id}
+                            className={`flex flex-col overflow-hidden rounded-xl border transition-all ${
+                              isLive
+                                ? 'border-blue-500 ring-2 ring-blue-500/40'
+                                : isBg
+                                  ? 'border-emerald-500 ring-1 ring-emerald-500/40'
+                                  : 'border-studio-border bg-studio-bg'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void onSendCommand({ action: 'PROJECT_MEDIA', mediaId: asset.mediaId })
+                              }
+                              className="relative aspect-video w-full overflow-hidden bg-slate-950 text-left"
+                            >
+                              <img
+                                src={asset.url}
+                                alt={asset.name}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover"
+                                style={{
+                                  filter: asset.photoFilter,
+                                  objectPosition: asset.objectPosition,
+                                }}
+                              />
+                              <div className="absolute left-1.5 top-1.5 flex items-center gap-1">
+                                {isLive && (
+                                  <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shadow">
+                                    No Ar
+                                  </span>
+                                )}
+                                {isBg && (
+                                  <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shadow">
+                                    Fundo
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                            <div className="flex flex-col gap-1.5 p-2">
+                              <p className="truncate text-[11px] font-semibold text-studio-text">
+                                {asset.name}
+                              </p>
+                              <div className="grid grid-cols-2 gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void onSendCommand({
+                                      action: 'PROJECT_MEDIA',
+                                      mediaId: asset.mediaId,
+                                    })
+                                  }
+                                  className={`min-h-[34px] rounded-lg px-1.5 text-[10px] font-semibold transition-colors ${
+                                    isLive
+                                      ? 'bg-blue-600 text-white'
+                                      : 'bg-blue-600/90 text-white hover:bg-blue-500'
+                                  }`}
+                                >
+                                  {isLive ? 'No Ar' : 'Projetar'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void onSendCommand({
+                                      action: 'UPDATE_SETTINGS',
+                                      patch: { customMediaId: isBg ? null : asset.mediaId },
+                                    })
+                                  }
+                                  className={`min-h-[34px] rounded-lg border px-1.5 text-[10px] font-semibold transition-colors ${
+                                    isBg
+                                      ? 'border-emerald-500 bg-emerald-600/20 text-emerald-700 dark:text-emerald-200'
+                                      : 'border-studio-border bg-studio-elevated text-studio-body hover:text-studio-text'
+                                  }`}
+                                >
+                                  {isBg ? 'Tirar' : 'Fundo'}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {remainingPhotos > 0 && (
                       <button
                         type="button"
-                        onClick={() =>
-                          void onSendCommand({ action: 'PROJECT_MEDIA', mediaId: asset.mediaId })
-                        }
-                        className="relative aspect-video w-full overflow-hidden bg-slate-950 text-left"
+                        onClick={() => setOfflinePhotoVisibleCount((c) => c + 24)}
+                        className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-studio-text tabular-nums"
                       >
-                        <img
-                          src={asset.url}
-                          alt={asset.name}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
-                        />
-                        <div className="absolute left-1.5 top-1.5 flex items-center gap-1">
-                          {isLive && (
-                            <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shadow">
-                              No Ar
-                            </span>
-                          )}
-                          {isBg && (
-                            <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shadow">
-                              Fundo
-                            </span>
-                          )}
-                        </div>
+                        Carregar mais fotos (+{Math.min(24, remainingPhotos)} de {remainingPhotos})
                       </button>
-                      <div className="flex flex-col gap-1.5 p-2">
-                        <p className="truncate text-[11px] font-semibold text-studio-text">
-                          {asset.name}
-                        </p>
-                        <div className="grid grid-cols-2 gap-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void onSendCommand({
-                                action: 'PROJECT_MEDIA',
-                                mediaId: asset.mediaId,
-                              })
-                            }
-                            className={`min-h-[34px] rounded-lg px-1.5 text-[10px] font-semibold transition-colors ${
-                              isLive
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-blue-600/90 text-white hover:bg-blue-500'
-                            }`}
-                          >
-                            {isLive ? 'No Ar' : 'Projetar'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void onSendCommand({
-                                action: 'UPDATE_SETTINGS',
-                                patch: { customMediaId: isBg ? null : asset.mediaId },
-                              })
-                            }
-                            className={`min-h-[34px] rounded-lg border px-1.5 text-[10px] font-semibold transition-colors ${
-                              isBg
-                                ? 'border-emerald-500 bg-emerald-600/20 text-emerald-700 dark:text-emerald-200'
-                                : 'border-studio-border bg-studio-elevated text-studio-body hover:text-studio-text'
-                            }`}
-                          >
-                            {isBg ? 'Tirar' : 'Fundo'}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </>
         )}
@@ -1284,7 +1315,9 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
             {/* Theme Presets — Visual Preview Gallery */}
             <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-surface p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-studio-text">Temas de Fundo ao Vivo</h3>
+                <h3 className="text-sm font-semibold text-studio-text">
+                  Vídeos &amp; Loops ao Vivo (60fps)
+                </h3>
                 <span className="text-[11px] text-studio-muted tabular-nums">
                   {
                     THEME_PRESETS.filter((t) =>
@@ -1295,7 +1328,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                       })
                     ).length
                   }{' '}
-                  fundos
+                  loops
                 </span>
               </div>
               <div className="relative">
@@ -1303,14 +1336,20 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                 <input
                   type="text"
                   value={themeQuery}
-                  onChange={(e) => setThemeQuery(e.target.value)}
+                  onChange={(e) => {
+                    setThemeQuery(e.target.value);
+                    setThemeVisibleCount(24);
+                  }}
                   placeholder="Buscar loop por tema (ex: violão, cachoeira, bíblia...)"
                   className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg pl-8 pr-8 text-xs text-studio-text placeholder:text-studio-muted outline-none focus:border-blue-500"
                 />
                 {themeQuery && (
                   <button
                     type="button"
-                    onClick={() => setThemeQuery('')}
+                    onClick={() => {
+                      setThemeQuery('');
+                      setThemeVisibleCount(24);
+                    }}
                     aria-label="Limpar busca de temas"
                     className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center text-studio-muted"
                   >
@@ -1324,6 +1363,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                   onClick={() => {
                     setThemeTarget('worship');
                     if (themeFilter === 'bible') setThemeFilter('all');
+                    setThemeVisibleCount(24);
                   }}
                   className={`h-9 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                     themeTarget === 'worship'
@@ -1338,6 +1378,7 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                   onClick={() => {
                     setThemeTarget('bible');
                     setThemeFilter('bible');
+                    setThemeVisibleCount(24);
                   }}
                   className={`h-9 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                     themeTarget === 'bible'
@@ -1355,7 +1396,10 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setThemeTopic(item.id)}
+                      onClick={() => {
+                        setThemeTopic(item.id);
+                        setThemeVisibleCount(24);
+                      }}
                       className={`h-9 shrink-0 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
                         active
                           ? 'bg-blue-600/15 border border-blue-500 text-blue-600 dark:text-blue-300'
@@ -1374,7 +1418,10 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setThemeFilter(item.id)}
+                      onClick={() => {
+                        setThemeFilter(item.id);
+                        setThemeVisibleCount(24);
+                      }}
                       className={`h-8 shrink-0 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
                         active
                           ? 'bg-blue-600 text-white'
@@ -1386,81 +1433,98 @@ export function RemoteMoreTab({ snapshot, onSendCommand, pin, forcedSection }: R
                   );
                 })}
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                {THEME_PRESETS.filter((t) =>
+              {(() => {
+                const matchingThemes = THEME_PRESETS.filter((t) =>
                   matchesThemeFilterAndSearch(t, {
                     filter: themeFilter,
                     topic: themeTopic,
                     query: themeQuery,
                   })
-                ).map((theme) => {
-                  const isBibleTarget = themeTarget === 'bible';
-                  const active = isBibleTarget
-                    ? (settings.bibleThemeId || DEFAULT_BIBLE_THEME_ID) === theme.id &&
-                      !settings.bibleCustomMediaId
-                    : settings.themeId === theme.id && !settings.customMediaId;
-                  return (
-                    <button
-                      key={theme.id}
-                      type="button"
-                      onClick={() =>
-                        void onSendCommand({
-                          action: 'UPDATE_SETTINGS',
-                          patch: isBibleTarget
-                            ? { bibleThemeId: theme.id, bibleCustomMediaId: null }
-                            : { themeId: theme.id, customMediaId: null },
-                        })
-                      }
-                      className={`group overflow-hidden rounded-xl border text-left transition-all ${
-                        active
-                          ? 'border-blue-500 ring-2 ring-blue-500/40'
-                          : 'border-studio-border bg-studio-bg hover:border-blue-500/40'
-                      }`}
-                    >
-                      <div
-                        className="relative flex aspect-video w-full items-center justify-center overflow-hidden p-2"
-                        style={{
-                          background: `radial-gradient(circle at 32% 35%, ${theme.glowColor}88 0%, ${theme.midColor}cc 48%, ${theme.baseColor} 100%)`,
-                        }}
+                );
+                const remainingThemes = Math.max(0, matchingThemes.length - themeVisibleCount);
+                return (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {matchingThemes.slice(0, themeVisibleCount).map((theme) => {
+                        const isBibleTarget = themeTarget === 'bible';
+                        const active = isBibleTarget
+                          ? (settings.bibleThemeId || DEFAULT_BIBLE_THEME_ID) === theme.id &&
+                            !settings.bibleCustomMediaId
+                          : settings.themeId === theme.id && !settings.customMediaId;
+                        return (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            onClick={() =>
+                              void onSendCommand({
+                                action: 'UPDATE_SETTINGS',
+                                patch: isBibleTarget
+                                  ? { bibleThemeId: theme.id, bibleCustomMediaId: null }
+                                  : { themeId: theme.id, customMediaId: null },
+                              })
+                            }
+                            className={`group overflow-hidden rounded-xl border text-left transition-all ${
+                              active
+                                ? 'border-blue-500 ring-2 ring-blue-500/40'
+                                : 'border-studio-border bg-studio-bg hover:border-blue-500/40'
+                            }`}
+                          >
+                            <div
+                              className="relative flex aspect-video w-full items-center justify-center overflow-hidden p-2"
+                              style={{
+                                background: `radial-gradient(circle at 32% 35%, ${theme.glowColor}88 0%, ${theme.midColor}cc 48%, ${theme.baseColor} 100%)`,
+                              }}
+                            >
+                              <ThemePresetArtwork preset={theme} idSuffix="remote" />
+                              {isBibleTarget || theme.collection === 'bible' ? (
+                                <div className="relative z-10 px-1 text-center leading-snug">
+                                  <div className="font-editorial-serif text-[10px] font-medium text-white/95 drop-shadow">
+                                    “Lâmpada para os meus pés...”
+                                  </div>
+                                  <div className="mt-0.5 font-display-sans text-[8px] font-bold uppercase tracking-[0.14em] text-amber-200/85">
+                                    SL 119:105
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="relative z-10 text-center leading-tight">
+                                  <div className="font-display-sans text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+                                    ELE ENTROU
+                                  </div>
+                                  <div className="font-editorial-serif text-sm italic font-bold text-white drop-shadow">
+                                    em casa
+                                  </div>
+                                </div>
+                              )}
+                              {active && (
+                                <span className="absolute right-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
+                                  <Check className="h-3 w-3" />
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between gap-1 bg-studio-panel px-2.5 py-2">
+                              <span className="min-w-0 truncate text-xs font-semibold text-studio-text">
+                                {theme.name}
+                              </span>
+                              <span className="shrink-0 text-[10px] text-studio-muted">
+                                {EFFECT_SHORT_NAME[theme.effect]}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {remainingThemes > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setThemeVisibleCount((c) => c + 24)}
+                        className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-studio-text tabular-nums"
                       >
-                        <ThemePresetArtwork preset={theme} idSuffix="remote" />
-                        {isBibleTarget || theme.collection === 'bible' ? (
-                          <div className="relative z-10 px-1 text-center leading-snug">
-                            <div className="font-editorial-serif text-[10px] font-medium text-white/95 drop-shadow">
-                              “Lâmpada para os meus pés...”
-                            </div>
-                            <div className="mt-0.5 font-display-sans text-[8px] font-bold uppercase tracking-[0.14em] text-amber-200/85">
-                              SL 119:105
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="relative z-10 text-center leading-tight">
-                            <div className="font-display-sans text-[8px] font-extrabold uppercase tracking-[0.14em] text-white/90">
-                              ELE ENTROU
-                            </div>
-                            <div className="font-editorial-serif text-sm italic font-bold text-white drop-shadow">
-                              em casa
-                            </div>
-                          </div>
-                        )}
-                        {active && (
-                          <span className="absolute right-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-white shadow">
-                            <Check className="h-3 w-3" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-1 bg-studio-panel px-2.5 py-2">
-                        <span className="min-w-0 truncate text-xs font-semibold text-studio-text">
-                          {theme.name}
-                        </span>
-                        <span className="shrink-0 text-[10px] text-studio-muted">
-                          {EFFECT_SHORT_NAME[theme.effect]}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                        Carregar mais loops (+{Math.min(24, remainingThemes)} de {remainingThemes})
+                      </button>
+                    )}
+                  </>
+                );
+              })()}
             </div>
             {/* DMX Stage Lighting (only exposed when Advanced Mode is active) */}
             {snapshot?.dmx && (
