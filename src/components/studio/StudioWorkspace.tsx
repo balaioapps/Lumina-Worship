@@ -4670,6 +4670,25 @@ export function StudioWorkspace({
       <StudioPsdBlueprintModal
         open={psdBlueprintOpen}
         onClose={() => setPsdBlueprintOpen(false)}
+        onImportedRecords={(records) => {
+          if (records.length === 0) return;
+          const existingIds = new Set(records.map((r) => r.id));
+          onChangeCatalog({
+            ...catalog,
+            arts: [...records, ...catalog.arts.filter((a) => !existingIds.has(a.id))],
+          });
+          const first = records[0];
+          setSelectedArtId(first.id);
+          setFormat(first.draft.format);
+          setLeftTab('arts');
+          clearSelection();
+          setReplayKey((k) => k + 1);
+          flash(
+            records.length === 1
+              ? `PSD “${first.draft.name}” importado com camadas reais!`
+              : `${records.length} PSDs importados com camadas reais!`
+          );
+        }}
       />
     </div>
   );

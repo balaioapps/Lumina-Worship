@@ -4324,6 +4324,21 @@ export function MobileStudioTouch({
       <StudioPsdBlueprintModal
         open={psdBlueprintOpen}
         onClose={() => setPsdBlueprintOpen(false)}
+        onImportedRecords={(records) => {
+          if (records.length === 0) return;
+          for (const rec of records) {
+            if (onImportArtRecord) {
+              onImportArtRecord(rec);
+            } else {
+              commitArtRecord(rec, true);
+            }
+          }
+          const first = records[0];
+          setActiveArtId(first.id);
+          setSelectedLayerId(first.draft.layers[0]?.id ?? null);
+          setSheet(null);
+          showSavedFeedback(2200);
+        }}
       />
     </div>
   );
