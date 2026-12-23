@@ -69,7 +69,13 @@ function collectReferencedMediaIds(record: StudioArtRecord): string[] {
   };
   inspectArt(record.draft);
   inspectArt(record.published);
-  return Array.from(ids).filter((id) => Boolean(id) && !isStudioAssetId(id));
+  return Array.from(ids).filter(
+    (id) =>
+      Boolean(id) &&
+      !isStudioAssetId(id) &&
+      !id.startsWith('/assets/') &&
+      !id.startsWith('./assets/')
+  );
 }
 
 function sanitizeFileSlug(name: string): string {

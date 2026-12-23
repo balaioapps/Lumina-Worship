@@ -5,6 +5,7 @@ import {
   FileArchive,
   FileDown,
   FileJson,
+  FolderOpen,
   Layers,
   Loader2,
   Package,
@@ -44,10 +45,10 @@ type ModalMode = 'import' | 'pack' | 'blueprint';
 const PACK_CATEGORIES: { id: StudioArtCategory; label: string }[] = [
   { id: 'culto', label: 'Culto' },
   { id: 'evento', label: 'Evento' },
-  { id: 'jovens', label: 'Jovens' },
+  { id: 'ministerio', label: 'Ministério' },
   { id: 'aviso', label: 'Aviso' },
-  { id: 'serie', label: 'Série' },
-  { id: 'datas', label: 'Datas' },
+  { id: 'social', label: 'Social' },
+  { id: 'solene', label: 'Solene' },
 ];
 
 export function StudioPsdBlueprintModal({
@@ -56,6 +57,7 @@ export function StudioPsdBlueprintModal({
   onImportedRecords,
 }: StudioPsdBlueprintModalProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const [mode, setMode] = useState<ModalMode>('import');
   const [importMode, setImportMode] = useState<PsdImportMode>('fidelity');
   const [packCategory, setPackCategory] = useState<StudioArtCategory>('culto');
@@ -318,8 +320,8 @@ export function StudioPsdBlueprintModal({
                   {mode === 'import'
                     ? 'Solte .PSD, .ZIP de PSDs ou pacote lumina-pack.v1.zip'
                     : mode === 'pack'
-                      ? 'Selecione vários .PSD ou um .ZIP para gerar o Pacote Base'
-                      : 'Solte seu .ZIP com PSDs aqui'}
+                    ? 'Selecione vários .PSD, um .ZIP ou uma pasta inteira do PC'
+                    : 'Solte seu .ZIP com PSDs aqui'}
                 </p>
                 <p className="mt-0.5 text-xs text-studio-muted">
                   {mode === 'pack'
@@ -327,12 +329,38 @@ export function StudioPsdBlueprintModal({
                     : '100% offline no navegador · mantém camadas separadas e proporção exata'}
                 </p>
               </div>
+              {mode === 'pack' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    folderInputRef.current?.click();
+                  }}
+                  className="mt-1 inline-flex h-8 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-elevated px-3 text-[11px] font-semibold text-studio-text hover:border-blue-500/60"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-blue-500" />
+                  Selecionar pasta inteira no PC
+                </button>
+              )}
               <input
                 ref={inputRef}
                 type="file"
                 accept=".zip,.psd"
                 multiple
                 className="sr-only"
+                onChange={(e) => {
+                  if (e.target.files?.length) {
+                    void processFiles(e.target.files);
+                  }
+                  e.currentTarget.value = '';
+                }}
+              />
+              <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                className="sr-only"
+                {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
                 onChange={(e) => {
                   if (e.target.files?.length) {
                     void processFiles(e.target.files);
