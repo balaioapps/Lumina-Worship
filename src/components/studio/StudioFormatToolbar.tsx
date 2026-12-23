@@ -18,6 +18,7 @@ import {
   type StudioFontCategory,
 } from '../../data/studioFonts';
 import { IMAGE_MASK_OPTIONS } from '../../lib/studioFormats';
+import { applyLayerAlignment } from '../../lib/studioSnapEngine';
 import {
   STUDIO_FX_VARIANT_META,
   STUDIO_METAL_LABELS,
@@ -976,6 +977,43 @@ export function StudioFormatToolbar({
           </div>
         </>
       )}
+
+      {/* ── Layer Alignment Tools ────────────────────────────────────────── */}
+      <div className="flex items-center gap-0.5 border-l border-studio-border pl-1.5 ml-1">
+        <button
+          type="button"
+          onClick={() => {
+            const pos = applyLayerAlignment(layer, 'center-h');
+            onUpdateLayer(layer.id, (prev) => ({ ...prev, x: pos.x, y: pos.y }));
+          }}
+          title="Centralizar horizontalmente"
+          className="flex h-7 px-1.5 items-center justify-center rounded border border-studio-border bg-studio-bg text-[10px] font-medium text-studio-muted hover:text-studio-text hover:border-blue-500"
+        >
+          Centro H
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const pos = applyLayerAlignment(layer, 'center-v');
+            onUpdateLayer(layer.id, (prev) => ({ ...prev, x: pos.x, y: pos.y }));
+          }}
+          title="Centralizar verticalmente"
+          className="flex h-7 px-1.5 items-center justify-center rounded border border-studio-border bg-studio-bg text-[10px] font-medium text-studio-muted hover:text-studio-text hover:border-blue-500"
+        >
+          Centro V
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const pos = applyLayerAlignment(layer, 'center-both');
+            onUpdateLayer(layer.id, (prev) => ({ ...prev, x: pos.x, y: pos.y }));
+          }}
+          title="Centralizar ambos os eixos"
+          className="flex h-7 px-1.5 items-center justify-center rounded border border-studio-border bg-studio-bg text-[10px] font-medium text-studio-muted hover:text-studio-text hover:border-blue-500"
+        >
+          Ambos
+        </button>
+      </div>
 
       {/* ── Shared Opacity Popover ──────────────────────────────────────── */}
       <div className="ml-auto flex items-center gap-1">

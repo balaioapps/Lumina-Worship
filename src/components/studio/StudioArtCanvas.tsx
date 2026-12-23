@@ -23,6 +23,7 @@ import {
   type StudioLayer,
   type StudioLayerStyle,
   type StudioOverlayEffectId,
+  type StudioSnapGuide,
   type StudioTextureId,
 } from '../../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../../types/worship';
@@ -44,6 +45,8 @@ export interface StudioArtCanvasProps {
   renderLayerOverlay?: (layer: StudioLayer) => ReactNode;
   /** Optional stage-level overlay (e.g. safe zone guides, snap lines) */
   stageOverlay?: ReactNode;
+  /** Active magnetic snap guide lines */
+  snapGuides?: StudioSnapGuide[];
   /** If true, suppresses animations (e.g., ultra-small static thumbnails) */
   disableAnimations?: boolean;
   /** Layer ID currently in inline double-click text edit mode */
@@ -1294,7 +1297,7 @@ function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
   ]);
 
   const fit = layer.style.mediaFit ?? 'cover';
-  const mask = layer.imageMask ?? 'none';
+  const mask = layer.style.clipMask || layer.imageMask || 'none';
   const maskCss = getImageMaskClipCss(mask);
   const legacyRadius = layer.style.borderRadius
     ? `${(layer.style.borderRadius / 10).toFixed(2)}cqw`
@@ -1773,6 +1776,7 @@ export function StudioArtCanvas({
   isPreview = false,
   renderLayerOverlay,
   stageOverlay,
+  snapGuides = [],
   disableAnimations = false,
   editingLayerId = null,
   onFinishInlineEdit,
@@ -2472,6 +2476,36 @@ export function StudioArtCanvas({
 
       {stageOverlay ? (
         <div className="pointer-events-none absolute inset-0 z-20">{stageOverlay}</div>
+      ) : null}
+
+      {snapGuides && snapGuides.length > 0 ? (
+        <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+          {snapGuides.map((guide) =>
+            guide.axis === 'x' ? (
+              <div
+                key={guide.id}
+                className="pointer-events-none absolute bottom-0 top-0"
+                style={{ left: `${guide.posPercent}%`, width: '1px' }}
+              >
+                <div className="h-full w-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
+                <span className="absolute left-1 top-2 -translate-x-1/2 rounded border border-cyan-400/50 bg-cyan-950/90 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-cyan-200 shadow">
+                  {guide.label ?? `${Math.round(guide.posPercent)}%`}
+                </span>
+              </div>
+            ) : (
+              <div
+                key={guide.id}
+                className="pointer-events-none absolute left-0 right-0"
+                style={{ top: `${guide.posPercent}%`, height: '1px' }}
+              >
+                <div className="h-full w-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
+                <span className="absolute left-2 top-1 -translate-y-1/2 rounded border border-cyan-400/50 bg-cyan-950/90 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-cyan-200 shadow">
+                  {guide.label ?? `${Math.round(guide.posPercent)}%`}
+                </span>
+              </div>
+            )
+          )}
+        </div>
       ) : null}
     </div>
   );

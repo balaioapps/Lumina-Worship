@@ -24,6 +24,7 @@ import {
   Lock,
   Maximize2,
   Monitor,
+  Move,
   Palette,
   Pause,
   Pencil,
@@ -49,6 +50,12 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { autoReflowArt } from '../../lib/studioAutoLayout';
+import {
+  applyLayerAlignment,
+  computeMagneticSnap,
+  triggerStudioHaptic,
+} from '../../lib/studioSnapEngine';
 import { MobileMediaLibrarySheet } from './MobileMediaLibrarySheet';
 import { applyDesignStyleToArt, type StudioDesignStyle } from '../../data/studioDesignStyles';
 import { STUDIO_FONTS } from '../../data/studioFonts';
@@ -93,8 +100,10 @@ import {
   type StudioArt,
   type StudioArtCategory,
   type StudioArtRecord,
+  type StudioAlignmentAction,
   type StudioBackground,
   type StudioCatalogState,
+  type StudioClipMaskType,
   type StudioEntranceAnim,
   type StudioFontFamily,
   type StudioFormat,
@@ -103,6 +112,7 @@ import {
   type StudioLayerKind,
   type StudioLiveLoopState,
   type StudioPlaylistRecord,
+  type StudioSnapGuide,
 } from '../../types/studio';
 import type {
   CustomMediaBg,
@@ -565,6 +575,10 @@ export function MobileStudioTouch({
     lx: number | null;
     ly: number | null;
   }>({ cx: false, cy: false, lx: null, ly: null });
+  const [activeGuides, setActiveGuides] = useState<StudioSnapGuide[]>([]);
+  const [showNudgePad, setShowNudgePad] = useState(false);
+  const [showAlignMenu, setShowAlignMenu] = useState(false);
+  const [showMaskMenu, setShowMaskMenu] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [exportMode, setExportMode] = useState<StudioExportMode>('png');
   const [exportScale, setExportScale] = useState<StudioExportScale>(1);
@@ -980,54 +994,38 @@ export function MobileStudioTouch({
     const dyPct = ((e.clientY - drag.startClientY) / drag.stageH) * 100;
 
     if (drag.mode === 'move') {
-      let nextX = Math.max(-20, Math.min(95, drag.origX + dxPct));
-      let nextY = Math.max(-20, Math.min(95, drag.origY + dyPct));
-      const centerX = nextX + drag.origW / 2;
-      const centerY = nextY + drag.origH / 2;
-      let cx = Math.abs(centerX - 50) < 2.2;
-      let cy = Math.abs(centerY - 50) < 2.2;
-      let lx: number | null = null;
-      let ly: number | null = null;
+      let rawX = Math.max(-10, Math.min(100 - drag.origW + 10, drag.origX + dxPct));
+      let rawY = Math.max(-10, Math.min(100 - drag.origH + 10, drag.origY + dyPct));
 
-      if (cx) {
-        nextX = 50 - drag.origW / 2;
-      } else if (activeArt) {
-        for (const other of activeArt.layers) {
-          if (other.id === drag.layerId || !other.visible) continue;
-          const oCx = other.x + other.width / 2;
-          if (Math.abs(centerX - oCx) < 1.8) {
-            nextX = oCx - drag.origW / 2;
-            lx = oCx;
-            break;
-          }
-          if (Math.abs(nextX - other.x) < 1.5) {
-            nextX = other.x;
-            lx = other.x;
-            break;
-          }
+      let nextX = rawX;
+      let nextY = rawY;
+      let guides: StudioSnapGuide[] = [];
+
+      if (activeArt) {
+        const snapRes = computeMagneticSnap({
+          layerId: drag.layerId,
+          x: rawX,
+          y: rawY,
+          w: drag.origW,
+          h: drag.origH,
+          otherLayers: activeArt.layers,
+          threshold: 2.2,
+        });
+        nextX = snapRes.x;
+        nextY = snapRes.y;
+        guides = snapRes.guides;
+        if (snapRes.didSnapX || snapRes.didSnapY) {
+          triggerStudioHaptic('light');
         }
       }
 
-      if (cy) {
-        nextY = 50 - drag.origH / 2;
-      } else if (activeArt) {
-        for (const other of activeArt.layers) {
-          if (other.id === drag.layerId || !other.visible) continue;
-          const oCy = other.y + other.height / 2;
-          if (Math.abs(centerY - oCy) < 1.8) {
-            nextY = oCy - drag.origH / 2;
-            ly = oCy;
-            break;
-          }
-          if (Math.abs(nextY - other.y) < 1.5) {
-            nextY = other.y;
-            ly = other.y;
-            break;
-          }
-        }
-      }
-
-      setSnapGuides({ cx, cy, lx, ly });
+      setActiveGuides(guides);
+      setSnapGuides({
+        cx: guides.some((g) => g.axis === 'x' && g.posPercent === 50),
+        cy: guides.some((g) => g.axis === 'y' && g.posPercent === 50),
+        lx: guides.find((g) => g.axis === 'x' && g.origin === 'sibling')?.posPercent ?? null,
+        ly: guides.find((g) => g.axis === 'y' && g.origin === 'sibling')?.posPercent ?? null,
+      });
       setGestureHud(`X ${Math.round(nextX)}% · Y ${Math.round(nextY)}%`);
       updateLayer(
         drag.layerId,
@@ -1072,6 +1070,7 @@ export function MobileStudioTouch({
     }
     if (pointersRef.current.size === 0 || hadPinch) {
       setSnapGuides({ cx: false, cy: false, lx: null, ly: null });
+      setActiveGuides([]);
       setGestureHud(null);
       if ((hadPinch || hadDrag) && activeRecord) {
         commitArtRecord(activeRecord, true);
@@ -1205,6 +1204,46 @@ export function MobileStudioTouch({
     showSavedFeedback(1200);
   };
 
+  const handleAlignLayer = (action: StudioAlignmentAction) => {
+    if (!selectedLayer) return;
+    triggerStudioHaptic('light');
+    const pos = applyLayerAlignment(selectedLayer, action);
+    updateLayer(selectedLayer.id, (l) => ({ ...l, x: pos.x, y: pos.y }), true);
+    showSavedFeedback(1000);
+  };
+
+  const handleNudgeLayer = (dx: number, dy: number) => {
+    if (!selectedLayer) return;
+    triggerStudioHaptic('light');
+    updateLayer(
+      selectedLayer.id,
+      (l) => ({
+        ...l,
+        x: Math.max(0, Math.min(100 - l.width, Number((l.x + dx).toFixed(1)))),
+        y: Math.max(0, Math.min(100 - l.height, Number((l.y + dy).toFixed(1)))),
+      }),
+      true
+    );
+  };
+
+  const handleSetClipMask = (mask: StudioClipMaskType) => {
+    if (!selectedLayer) return;
+    triggerStudioHaptic('light');
+    updateLayer(
+      selectedLayer.id,
+      (l) => ({
+        ...l,
+        imageMask: mask,
+        style: {
+          ...l.style,
+          clipMask: mask,
+        },
+      }),
+      true
+    );
+    showSavedFeedback(1000);
+  };
+
   const handleApplyDesignStyle = (
     style: StudioDesignStyle,
     opts: { mode: 'combined' | 'colors' | 'fonts'; shuffleStep: number; applyAllPages: boolean }
@@ -1219,7 +1258,8 @@ export function MobileStudioTouch({
   };
 
   const handleMagicConvertInPlace = (targetFormat: StudioFormat) => {
-    updateActiveArt((prev) => magicResizeArt(prev, targetFormat, { inPlace: true }), true);
+    triggerStudioHaptic('medium');
+    updateActiveArt((prev) => autoReflowArt(prev, targetFormat), true);
     showSavedFeedback(1800);
   };
 
@@ -1664,6 +1704,50 @@ export function MobileStudioTouch({
         </div>
       </div>
 
+      {/* Quick Format Switcher with Auto-Reflow */}
+      {activeArt && (
+        <div className="flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-studio-border/70 bg-studio-bg/95 px-3 py-1.5 backdrop-blur">
+          <div className="flex items-center gap-1">
+            <span className="mr-1 text-[10px] font-mono uppercase tracking-wider text-studio-muted">
+              Formato:
+            </span>
+            {(
+              [
+                { id: '4:5', label: 'Feed 4:5' },
+                { id: '9:16', label: 'Story 9:16' },
+                { id: '1:1', label: 'Quadrado' },
+                { id: '16:9', label: 'Telão 16:9' },
+              ] as const
+            ).map((f) => {
+              const active = activeArt.format === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => handleMagicConvertInPlace(f.id)}
+                  className={`h-7 rounded-md px-2.5 text-[11px] transition-all whitespace-nowrap ${
+                    active
+                      ? 'border border-cyan-500/50 bg-cyan-500/20 font-semibold text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.25)]'
+                      : 'border border-studio-border/60 bg-studio-surface font-medium text-studio-muted hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setMagicResizeOpen(true)}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2 text-[10px] font-medium text-studio-muted hover:text-white"
+            title="Gerar cópias em múltiplos formatos"
+          >
+            <Sparkles className="h-3 w-3 text-amber-400" />
+            Cópias
+          </button>
+        </div>
+      )}
+
       {/* Multi-page Carousel Strip */}
       {activeArt && (
         <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-studio-border bg-studio-rail px-3 py-1">
@@ -1801,6 +1885,7 @@ export function MobileStudioTouch({
               churchLogoId={churchLogoId}
               churchName={churchName}
               isPreview
+              snapGuides={activeGuides}
               editingLayerId={editingLayerId}
               onFinishInlineEdit={(layerId, nextText) => {
                 updateLayer(layerId, (l) => ({ ...l, text: nextText }), true);
@@ -1880,6 +1965,170 @@ export function MobileStudioTouch({
           </div>
         )}
       </div>
+
+      {/* Precision Layer Alignment Bar */}
+      {selectedLayer && showAlignMenu && (
+        <div className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-t border-cyan-500/30 bg-cyan-950/40 px-3 backdrop-blur animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <span className="mr-1 shrink-0 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+            Alinhar:
+          </span>
+          <button
+            type="button"
+            onClick={() => handleAlignLayer('center-h')}
+            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+          >
+            Centro H
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAlignLayer('center-v')}
+            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+          >
+            Centro V
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAlignLayer('center-both')}
+            className="flex h-7 shrink-0 items-center gap-1 rounded border border-cyan-400/50 bg-cyan-600/30 px-2 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-600/40"
+          >
+            Centro Total
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAlignLayer('align-left')}
+            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+          >
+            Esquerda
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAlignLayer('align-right')}
+            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+          >
+            Direita
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAlignLayer('align-top')}
+            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+          >
+            Topo
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAlignLayer('align-bottom')}
+            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+          >
+            Base
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAlignMenu(false)}
+            className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-studio-muted hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Precision Nudge / Position D-Pad */}
+      {selectedLayer && showNudgePad && (
+        <div className="flex h-11 shrink-0 items-center justify-between gap-1 overflow-x-auto border-t border-cyan-500/30 bg-cyan-950/40 px-3 backdrop-blur animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <div className="flex items-center gap-1">
+            <span className="mr-1 shrink-0 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+              Mover ±1%:
+            </span>
+            <button
+              type="button"
+              onClick={() => handleNudgeLayer(-1, 0)}
+              className="flex h-7 w-8 shrink-0 items-center justify-center rounded border border-studio-border/50 bg-studio-surface/80 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+              title="Esquerda 1%"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNudgeLayer(1, 0)}
+              className="flex h-7 w-8 shrink-0 items-center justify-center rounded border border-studio-border/50 bg-studio-surface/80 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+              title="Direita 1%"
+            >
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNudgeLayer(0, -1)}
+              className="flex h-7 w-8 shrink-0 items-center justify-center rounded border border-studio-border/50 bg-studio-surface/80 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+              title="Cima 1%"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNudgeLayer(0, 1)}
+              className="flex h-7 w-8 shrink-0 items-center justify-center rounded border border-studio-border/50 bg-studio-surface/80 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
+              title="Baixo 1%"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="mr-1 font-mono text-[10px] text-cyan-400/80">
+              X:{Math.round(selectedLayer.x)}% Y:{Math.round(selectedLayer.y)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowNudgePad(false)}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-studio-muted hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Mask Picker Bar */}
+      {selectedLayer && showMaskMenu && (
+        <div className="flex h-11 shrink-0 items-center gap-1.5 overflow-x-auto border-t border-cyan-500/30 bg-cyan-950/40 px-3 backdrop-blur animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <span className="mr-1 shrink-0 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+            Máscara:
+          </span>
+          {(
+            [
+              { id: 'none', label: 'Nenhum' },
+              { id: 'circle', label: 'Círculo' },
+              { id: 'squircle', label: 'Superelipse' },
+              { id: 'arch', label: 'Arco' },
+              { id: 'diamond', label: 'Losango' },
+              { id: 'hexagon', label: 'Hexágono' },
+              { id: 'fade-bottom', label: 'Base Suave' },
+            ] as const
+          ).map((m) => {
+            const isCur =
+              (selectedLayer.style.clipMask || selectedLayer.imageMask || 'none') === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => handleSetClipMask(m.id)}
+                className={`h-7 shrink-0 rounded px-2.5 text-[11px] font-medium transition-all ${
+                  isCur
+                    ? 'border border-cyan-400 bg-cyan-500/30 font-semibold text-cyan-200 shadow'
+                    : 'border border-studio-border/50 bg-studio-surface/80 text-studio-muted hover:text-white'
+                }`}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setShowMaskMenu(false)}
+            className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-studio-muted hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Contextual Touch Action Toolbar directly below the Art (Thumb Zone) */}
       {activeArt && (
@@ -2016,10 +2265,50 @@ export function MobileStudioTouch({
 
               <button
                 type="button"
-                onClick={handleCenterSelectedLayer}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+                onClick={() => {
+                  setShowAlignMenu((v) => !v);
+                  setShowNudgePad(false);
+                  setShowMaskMenu(false);
+                }}
+                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  showAlignMenu
+                    ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
+                    : 'border-studio-border bg-studio-surface text-studio-text'
+                }`}
               >
-                <Crosshair className="h-3.5 w-3.5" /> Centro
+                <Crosshair className="h-3.5 w-3.5 text-cyan-400" /> Alinhar
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNudgePad((v) => !v);
+                  setShowAlignMenu(false);
+                  setShowMaskMenu(false);
+                }}
+                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  showNudgePad
+                    ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
+                    : 'border-studio-border bg-studio-surface text-studio-text'
+                }`}
+              >
+                <Move className="h-3.5 w-3.5 text-cyan-400" /> Ajuste Fino
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMaskMenu((v) => !v);
+                  setShowAlignMenu(false);
+                  setShowNudgePad(false);
+                }}
+                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  showMaskMenu
+                    ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
+                    : 'border-studio-border bg-studio-surface text-studio-text'
+                }`}
+              >
+                <Square className="h-3.5 w-3.5 text-cyan-400" /> Máscara
               </button>
 
               <button

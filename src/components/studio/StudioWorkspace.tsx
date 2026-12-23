@@ -114,6 +114,7 @@ import {
   type StudioTextCombo,
 } from '../../data/studioTextCombos';
 import { magicResizeArt } from '../../lib/studioMagicResize';
+import { autoReflowArt } from '../../lib/studioAutoLayout';
 import { importStudioProjectFile } from '../../lib/studioProjectFile';
 import {
   discardArtDraft,
@@ -1612,7 +1613,7 @@ export function StudioWorkspace({
 
   const handleMagicConvertInPlace = (targetFormat: StudioFormat) => {
     if (!activeArt) return;
-    updateActiveArt((prev) => magicResizeArt(prev, targetFormat, { inPlace: true }));
+    updateActiveArt((prev) => autoReflowArt(prev, targetFormat));
     setFormat(targetFormat);
     clearSelection();
     flash(`Arte convertida para ${getStudioFormatMeta(targetFormat).label}.`);

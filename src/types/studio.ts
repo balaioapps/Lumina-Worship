@@ -3,10 +3,12 @@ export type StudioFormat = '16:9' | '9:16' | '1:1' | '4:5';
 export type StudioImageMask =
   | 'none'
   | 'rounded'
+  | 'squircle'
   | 'circle'
   | 'arch'
   | 'pill'
   | 'diamond'
+  | 'hexagon'
   | 'fade-bottom'
   | 'fade-vertical'
   | 'fade-radial'
@@ -51,8 +53,10 @@ export type StudioArtCategory =
   | 'aviso'
   | 'evento'
   | 'culto'
+  | 'solene'
   | 'pix'
   | 'instagram'
+  | 'social'
   | 'contagem'
   | 'agenda'
   | 'boas-vindas'
@@ -75,6 +79,7 @@ export type StudioLayerKind =
   | 'effect';
 
 export type StudioGuidedRole =
+  | 'title'
   | 'badge'
   | 'headline'
   | 'subtitle'
@@ -330,6 +335,32 @@ export interface StudioBackground {
   motionSpeed: number;
 }
 
+export type StudioClipMaskType =
+  | 'none'
+  | 'circle'
+  | 'squircle'
+  | 'arch'
+  | 'diamond'
+  | 'fade-bottom'
+  | 'hexagon';
+
+export interface StudioSnapGuide {
+  id: string;
+  axis: 'x' | 'y';
+  posPercent: number; // 0..100
+  origin: 'stage' | 'sibling';
+  label?: string;
+}
+
+export type StudioAlignmentAction =
+  | 'center-h'
+  | 'center-v'
+  | 'center-both'
+  | 'align-left'
+  | 'align-right'
+  | 'align-top'
+  | 'align-bottom';
+
 export interface StudioLayerStyle {
   fontFamily?: StudioFontFamily;
   /** Font size in cqw units (relative to canvas width) */
@@ -344,6 +375,9 @@ export interface StudioLayerStyle {
   lineHeight?: number;
   color?: string;
   textShadow?: boolean;
+  /** Layer clipping mask (circle, arch, squircle, diamond, fade-bottom) */
+  clipMask?: StudioClipMaskType;
+  clipMaskRadius?: number;
   /** Rich text effects */
   textGradient?: [string, string, string?] | null;
   textGradientAngle?: number;
@@ -475,13 +509,17 @@ export interface StudioLayer {
   mediaKind?: 'image' | 'video';
   /** PIX block options */
   pixUseGlobal?: boolean;
+  pixKey?: string;
   pixKeyOverride?: string;
+  pixMerchantName?: string;
   pixMerchantOverride?: string;
+  pixMerchantCity?: string;
   pixCityOverride?: string;
   pixCaption?: string;
   pixShowKeyText?: boolean;
   /** Instagram block options */
   igUseGlobal?: boolean;
+  instagramHandle?: string;
   igHandleOverride?: string;
   igCaption?: string;
   /** Countdown block options */
@@ -600,8 +638,10 @@ export const STUDIO_CATEGORY_LABELS: Record<StudioArtCategory, string> = {
   aviso: 'Aviso',
   evento: 'Evento',
   culto: 'Culto Especial',
+  solene: 'Momento Solene',
   pix: 'PIX Oferta',
   instagram: 'Instagram',
+  social: 'Social / Comunidade',
   contagem: 'Contagem',
   agenda: 'Agenda',
   'boas-vindas': 'Boas-Vindas',

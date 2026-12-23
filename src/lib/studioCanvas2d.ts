@@ -1005,7 +1005,7 @@ export function drawStudioArtOnLiveCanvas(
     } else if (layer.kind === 'image') {
       const img = imageLayersMap?.[layer.id];
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-        const mask = layer.imageMask ?? 'none';
+        const mask = layer.style.clipMask || layer.imageMask || 'none';
         const isSoftFade = mask.startsWith('fade-') || mask === 'vignette';
         const borderStyle = layer.style.borderStyle ?? 'solid';
         const padPx = Math.max(0, Math.min(8, layer.style.imagePaddingCqw ?? 0)) * (width / 100);
@@ -1039,6 +1039,8 @@ export function drawStudioArtOnLiveCanvas(
           targetCtx.beginPath();
           if (mask === 'circle') {
             targetCtx.ellipse(px + pw / 2, py + ph / 2, pw / 2, ph / 2, 0, 0, Math.PI * 2);
+          } else if (mask === 'squircle') {
+            drawRoundedRect2d(targetCtx, px, py, pw, ph, Math.min(pw, ph) * 0.24);
           } else if (mask === 'pill') {
             drawRoundedRect2d(targetCtx, px, py, pw, ph, Math.min(pw, ph) / 2);
           } else if (mask === 'rounded') {
@@ -1060,6 +1062,14 @@ export function drawStudioArtOnLiveCanvas(
             targetCtx.lineTo(px + pw, py + ph / 2);
             targetCtx.lineTo(px + pw / 2, py + ph);
             targetCtx.lineTo(px, py + ph / 2);
+            targetCtx.closePath();
+          } else if (mask === 'hexagon') {
+            targetCtx.moveTo(px + pw * 0.25, py);
+            targetCtx.lineTo(px + pw * 0.75, py);
+            targetCtx.lineTo(px + pw, py + ph * 0.5);
+            targetCtx.lineTo(px + pw * 0.75, py + ph);
+            targetCtx.lineTo(px + pw * 0.25, py + ph);
+            targetCtx.lineTo(px, py + ph * 0.5);
             targetCtx.closePath();
           } else if (radius > 0) {
             drawRoundedRect2d(targetCtx, px, py, pw, ph, radius);

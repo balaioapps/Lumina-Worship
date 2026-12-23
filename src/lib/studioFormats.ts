@@ -130,6 +130,10 @@ export function getImageMaskClipCss(mask: string | undefined): {
         'radial-gradient(ellipse 84% 84% at 50% 48%, #000 54%, rgba(0,0,0,0.5) 84%, transparent 100%)';
       return { maskImage: grad, WebkitMaskImage: grad };
     }
+    case 'squircle':
+      return { borderRadius: '24%' };
+    case 'hexagon':
+      return { clipPath: 'polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)' };
     default:
       return {};
   }
@@ -143,10 +147,12 @@ export const IMAGE_MASK_OPTIONS: Array<{
     | 'fade-vertical'
     | 'vignette'
     | 'rounded'
+    | 'squircle'
     | 'circle'
     | 'arch'
     | 'pill'
-    | 'diamond';
+    | 'diamond'
+    | 'hexagon';
   label: string;
 }> = [
   { id: 'none', label: 'Original' },
@@ -155,9 +161,12 @@ export const IMAGE_MASK_OPTIONS: Array<{
   { id: 'fade-vertical', label: 'Topo & Base' },
   { id: 'vignette', label: 'Vinheta Foto' },
   { id: 'rounded', label: 'Cartão' },
+  { id: 'squircle', label: 'Superelipse' },
   { id: 'circle', label: 'Círculo' },
   { id: 'arch', label: 'Arco' },
   { id: 'pill', label: 'Pílula' },
   { id: 'diamond', label: 'Losango' },
+  { id: 'hexagon', label: 'Hexágono' },
 ];
+
 
