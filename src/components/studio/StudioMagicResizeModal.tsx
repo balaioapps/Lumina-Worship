@@ -59,9 +59,9 @@ export function StudioMagicResizeModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-xl border border-studio-border bg-studio-surface shadow-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-surface shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-studio-border px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-studio-border px-5 py-3.5">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/15 text-blue-500">
               <Maximize2 className="h-4 w-4" />
@@ -78,7 +78,7 @@ export function StudioMagicResizeModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-studio-muted hover:bg-studio-bg hover:text-studio-text"
+            className="flex h-10 w-10 items-center justify-center rounded-md text-studio-muted hover:bg-studio-bg hover:text-studio-text"
             title="Fechar"
           >
             <X className="h-4 w-4" />
@@ -86,7 +86,7 @@ export function StudioMagicResizeModal({
         </div>
 
         {/* Body */}
-        <div className="space-y-4 p-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           {/* 1-Click Kits */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-medium text-studio-muted">Kits rápidos:</span>

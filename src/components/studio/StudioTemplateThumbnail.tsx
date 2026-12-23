@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createArtFromTemplate } from '../../data/studioTemplates';
 import type { StudioArt, StudioFormat } from '../../types/studio';
+import type { InstagramConfig, PixOfferConfig } from '../../types/worship';
 import { getStudioFormatMeta } from '../../lib/studioFormats';
 import { StudioArtCanvas } from './StudioArtCanvas';
 
@@ -19,6 +20,10 @@ interface StudioTemplateThumbnailProps {
   templateId: string;
   format: StudioFormat;
   fallbackBgCss: string;
+  pixConfig?: PixOfferConfig;
+  instagramConfig?: InstagramConfig;
+  churchLogoId?: string | null;
+  churchName?: string;
 }
 
 /**
@@ -29,6 +34,10 @@ export function StudioTemplateThumbnail({
   templateId,
   format,
   fallbackBgCss,
+  pixConfig,
+  instagramConfig,
+  churchLogoId,
+  churchName,
 }: StudioTemplateThumbnailProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
@@ -37,6 +46,18 @@ export function StudioTemplateThumbnail({
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    if (
+      rect.width > 0 &&
+      rect.height > 0 &&
+      rect.top < window.innerHeight + 320 &&
+      rect.bottom > -320
+    ) {
+      setVisible(true);
+      return;
+    }
+
     if (typeof IntersectionObserver === 'undefined') {
       setVisible(true);
       return;
@@ -48,7 +69,7 @@ export function StudioTemplateThumbnail({
           observer.disconnect();
         }
       },
-      { rootMargin: '220px 0px' }
+      { rootMargin: '320px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -66,8 +87,16 @@ export function StudioTemplateThumbnail({
       style={previewArt ? undefined : { background: fallbackBgCss }}
     >
       {previewArt && (
-        <div className="pointer-events-none h-full w-full">
-          <StudioArtCanvas art={previewArt} isPreview disableAnimations />
+        <div className="pointer-events-none absolute inset-0">
+          <StudioArtCanvas
+            art={previewArt}
+            pixConfig={pixConfig}
+            instagramConfig={instagramConfig}
+            churchLogoId={churchLogoId}
+            churchName={churchName}
+            isPreview
+            disableAnimations
+          />
         </div>
       )}
     </div>

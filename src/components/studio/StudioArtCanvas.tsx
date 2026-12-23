@@ -1137,6 +1137,7 @@ function InlineLayerEditor({
       value={value}
       onChange={(e) => setValue(singleLine ? e.target.value.replace(/\n/g, ' ') : e.target.value)}
       onFocus={(e) => e.currentTarget.select()}
+      onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onBlur={() => onCommit(value)}
@@ -1554,7 +1555,6 @@ export function StudioArtCanvas({
               <img
                 src={bgTheme.backdropImageUrl}
                 alt=""
-                loading="lazy"
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover object-center"
                 style={

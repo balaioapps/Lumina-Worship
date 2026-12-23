@@ -19,12 +19,18 @@ import {
   saveCustomMediaFile,
   savePresentationMediaFile,
 } from '../../lib/mediaStorage';
+import { loadBrandKit, saveBrandKit } from '../../lib/studioBrandKit';
 import {
   STUDIO_STORAGE_KEY,
   loadStudioCatalog,
   saveStudioCatalog,
 } from '../../lib/studioStore';
-import type { StudioArtRecord, StudioCatalogState, StudioLiveLoopState } from '../../types/studio';
+import type {
+  StudioArtRecord,
+  StudioBrandKit,
+  StudioCatalogState,
+  StudioLiveLoopState,
+} from '../../types/studio';
 import type {
   CustomMediaBg,
   InstagramConfig,
@@ -86,6 +92,7 @@ export function StandaloneMobileStudioWindow() {
   );
   const [churchName, setChurchName] = useState<string>(() => readInitialChurchName());
   const [churchLogoId, setChurchLogoId] = useState<string | null>(() => readInitialChurchLogoId());
+  const [brandKit, setBrandKit] = useState<StudioBrandKit>(() => loadBrandKit());
 
   const logoPreview = useCustomMediaUrl(churchLogoId);
   const studioIconSrc = `${import.meta.env.BASE_URL}studio-icon-192.png`;
@@ -190,6 +197,14 @@ export function StandaloneMobileStudioWindow() {
     }
   }, [churchLogoId]);
 
+  const updateBrandKit = useCallback((patch: Partial<StudioBrandKit>) => {
+    setBrandKit((prev) => {
+      const next = { ...prev, ...patch, updatedAt: Date.now() };
+      saveBrandKit(next);
+      return next;
+    });
+  }, []);
+
   const updatePix = useCallback((patch: Partial<PixOfferConfig>) => {
     setPixConfig((prev) => {
       const next = { ...prev, ...patch };
@@ -213,10 +228,72 @@ export function StandaloneMobileStudioWindow() {
           <span className="text-xs font-semibold text-studio-muted">Nome da Igreja</span>
           <input
             value={churchName}
-            onChange={(e) => handleChurchNameChange(e.target.value)}
+            onChange={(e) => {
+              handleChurchNameChange(e.target.value);
+              updateBrandKit({ brandName: e.target.value });
+            }}
             placeholder="Ex.: Igreja Batista Central"
             className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-sm text-studio-text"
           />
+        </div>
+
+        <div className="space-y-2.5 rounded-xl border border-studio-border bg-studio-bg p-3">
+          <span className="text-xs font-semibold text-studio-muted">
+            Paleta de Cores da Igreja (Estilos 1-Toque)
+          </span>
+          <div className="grid grid-cols-4 gap-2">
+            {(
+              [
+                { key: 'primaryColor', label: 'Fundo' },
+                { key: 'secondaryColor', label: 'Apoio' },
+                { key: 'accentColor', label: 'Destaque' },
+                { key: 'textColor', label: 'Texto' },
+              ] as const
+            ).map((f) => (
+              <label key={f.key} className="space-y-1 text-center">
+                <input
+                  type="color"
+                  value={brandKit[f.key]}
+                  onChange={(e) => updateBrandKit({ [f.key]: e.target.value })}
+                  className="h-11 w-full cursor-pointer rounded-xl border border-studio-border bg-studio-surface p-1"
+                />
+                <span className="block text-[10px] font-medium text-studio-muted">{f.label}</span>
+              </label>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                { name: 'Ouro & Noite', p: '#090d16', s: '#1e293b', a: '#fbbf24', t: '#ffffff' },
+                { name: 'Azul Real', p: '#081226', s: '#1d4ed8', a: '#38bdf8', t: '#ffffff' },
+                { name: 'Sálvia Claro', p: '#f5f2eb', s: '#e4ddd0', a: '#3f6212', t: '#1c1917' },
+                { name: 'Vinho Solene', p: '#1c0a12', s: '#6b1d34', a: '#f59e0b', t: '#fff7ed' },
+              ] as const
+            ).map((preset) => (
+              <button
+                key={preset.name}
+                type="button"
+                onClick={() =>
+                  updateBrandKit({
+                    primaryColor: preset.p,
+                    secondaryColor: preset.s,
+                    accentColor: preset.a,
+                    textColor: preset.t,
+                  })
+                }
+                className="flex h-10 items-center gap-2 rounded-xl border border-studio-border bg-studio-surface px-2.5 text-left"
+              >
+                <span className="flex h-4 w-7 shrink-0 overflow-hidden rounded border border-white/15">
+                  <span className="flex-1" style={{ backgroundColor: preset.p }} />
+                  <span className="flex-1" style={{ backgroundColor: preset.s }} />
+                  <span className="flex-1" style={{ backgroundColor: preset.a }} />
+                </span>
+                <span className="truncate text-[11px] font-semibold text-studio-text">
+                  {preset.name}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="space-y-2 rounded-xl border border-studio-border bg-studio-bg p-3">
@@ -301,6 +378,7 @@ export function StandaloneMobileStudioWindow() {
       </div>
     ),
     [
+      brandKit,
       churchLogoId,
       churchName,
       handleChurchNameChange,
@@ -311,6 +389,7 @@ export function StandaloneMobileStudioWindow() {
       pixConfig.merchantCity,
       pixConfig.pixKey,
       pixConfig.merchantName,
+      updateBrandKit,
       updateInstagram,
       updatePix,
     ]

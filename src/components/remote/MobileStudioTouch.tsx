@@ -11,6 +11,7 @@ import {
   Building2,
   Check,
   Copy,
+  Crosshair,
   Download,
   Eye,
   EyeOff,
@@ -21,14 +22,17 @@ import {
   Layers,
   Loader2,
   Lock,
+  Maximize2,
   Monitor,
   Palette,
   Pause,
+  Pencil,
   Play,
   Plus,
   Radio,
   Redo2,
   RotateCcw,
+  Ruler,
   Save,
   Search,
   Share2,
@@ -42,22 +46,38 @@ import {
   Undo2,
   Unlock,
   Upload,
+  Wand2,
   X,
 } from 'lucide-react';
 import { STUDIO_BACKGROUND_ASSETS } from '../../data/studioAssetPack';
+import { applyDesignStyleToArt, type StudioDesignStyle } from '../../data/studioDesignStyles';
 import { STUDIO_FONTS } from '../../data/studioFonts';
-import { STUDIO_TEMPLATES } from '../../data/studioTemplates';
+import type { StudioGraphicItem } from '../../data/studioGraphics';
+import {
+  STUDIO_TEMPLATES,
+  createArtFromTemplate,
+  createGraphicLayer,
+} from '../../data/studioTemplates';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
+import { applyBrandKitToArt, loadBrandKit } from '../../lib/studioBrandKit';
 import {
   buildStudioExportFilename,
   downloadStudioExportBlob,
+  formatExportBytes,
   getStudioExportDimensions,
   renderStudioArtExport,
   type StudioExportMode,
   type StudioExportScale,
 } from '../../lib/studioExporter';
 import {
+  STUDIO_FORMATS,
+  STUDIO_FORMAT_ORDER,
+  getStudioFormatMeta,
+} from '../../lib/studioFormats';
+import { magicResizeArt } from '../../lib/studioMagicResize';
+import {
   addArtPage,
+  buildArtForPage,
   deleteArtPage,
   duplicateArtPage,
   getActivePageId,
@@ -66,20 +86,21 @@ import {
   syncActivePage,
 } from '../../lib/studioPages';
 import { exportStudioProjectBundle, importStudioProjectFile } from '../../lib/studioProjectFile';
-import { STUDIO_FORMATS, STUDIO_FORMAT_ORDER } from '../../lib/studioFormats';
 import { publishArtRecord, unpublishArtRecord } from '../../lib/studioStore';
-import type {
-  StudioArt,
-  StudioArtRecord,
-  StudioBackground,
-  StudioCatalogState,
-  StudioEntranceAnim,
-  StudioFontFamily,
-  StudioFormat,
-  StudioLayer,
-  StudioLayerKind,
-  StudioLiveLoopState,
-  StudioPlaylistRecord,
+import {
+  STUDIO_CATEGORY_LABELS,
+  type StudioArt,
+  type StudioArtCategory,
+  type StudioArtRecord,
+  type StudioBackground,
+  type StudioCatalogState,
+  type StudioEntranceAnim,
+  type StudioFontFamily,
+  type StudioFormat,
+  type StudioLayer,
+  type StudioLayerKind,
+  type StudioLiveLoopState,
+  type StudioPlaylistRecord,
 } from '../../types/studio';
 import type {
   CustomMediaBg,
@@ -89,6 +110,18 @@ import type {
   RemoteCommandPayload,
 } from '../../types/worship';
 import { StudioArtCanvas } from '../studio/StudioArtCanvas';
+import { StudioMagicResizeModal } from '../studio/StudioMagicResizeModal';
+import { StudioStylesPanel } from '../studio/StudioStylesPanel';
+import { StudioTemplateThumbnail } from '../studio/StudioTemplateThumbnail';
+import {
+  MobileBackgroundFxSheet,
+  MobileColorSheet,
+  MobileEffectsSheet,
+  MobileElementsSheet,
+  MobileFontPickerSheet,
+  extractDocumentColors,
+  type MobileColorTarget,
+} from './MobileStudioPickers';
 
 type StudioSheet =
   | null
@@ -99,7 +132,13 @@ type StudioSheet =
   | 'media'
   | 'playlists'
   | 'brand'
-  | 'output';
+  | 'output'
+  | 'styles'
+  | 'elements'
+  | 'font'
+  | 'color'
+  | 'effects'
+  | 'bgfx';
 
 interface MobileStudioTouchProps {
   pin: string;
@@ -398,6 +437,40 @@ function createDefaultLayer(kind: StudioLayerKind, nextZ: number): StudioLayer {
         },
         anim: baseAnim,
       };
+    case 'agenda':
+      return {
+        id,
+        name: 'Agenda / Horários',
+        kind: 'agenda',
+        x: 12,
+        y: 26,
+        width: 76,
+        height: 46,
+        rotation: 0,
+        opacity: 1,
+        zIndex: nextZ,
+        visible: true,
+        locked: false,
+        agendaTitle: 'PROGRAMAÇÃO DA SEMANA',
+        agendaItems: [
+          { id: makeId('ag'), time: 'DOM 18H', label: 'Culto da Família', detail: 'Templo Principal' },
+          { id: makeId('ag'), time: 'QUA 20H', label: 'Culto de Oração', detail: 'Palavra & Intercessão' },
+          { id: makeId('ag'), time: 'SÁB 19H30', label: 'Encontro de Jovens', detail: 'Louvor & Comunhão' },
+        ],
+        style: {
+          fontFamily: 'montserrat',
+          fontSizeCqw: 3.1,
+          color: '#ffffff',
+          accentColor: '#60a5fa',
+          bgColor: '#0f172a',
+          bgOpacity: 0.56,
+          borderColor: 'rgba(255,255,255,0.2)',
+          borderWidth: 1,
+          borderRadius: 22,
+          boxShadow: true,
+        },
+        anim: baseAnim,
+      };
     case 'image':
       return {
         id,
@@ -474,26 +547,58 @@ export function MobileStudioTouch({
   );
   const [galleryQuery, setGalleryQuery] = useState('');
   const [templateQuery, setTemplateQuery] = useState('');
+  const [templateCategory, setTemplateCategory] = useState<'all' | StudioArtCategory>('all');
+  const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
   const [mediaTarget, setMediaTarget] = useState<'bg' | 'layer'>('bg');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [confirmDeleteArtId, setConfirmDeleteArtId] = useState<string | null>(null);
   const [newPlaylistName, setNewPlaylistName] = useState('');
-  const [snapGuides, setSnapGuides] = useState<{ cx: boolean; cy: boolean }>({ cx: false, cy: false });
+  const [snapGuides, setSnapGuides] = useState<{
+    cx: boolean;
+    cy: boolean;
+    lx: number | null;
+    ly: number | null;
+  }>({ cx: false, cy: false, lx: null, ly: null });
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [exportMode, setExportMode] = useState<StudioExportMode>('png');
   const [exportScale, setExportScale] = useState<StudioExportScale>(1);
+  const [exportScope, setExportScope] = useState<'current' | 'all'>('current');
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(
+    null
+  );
   const [exportingImage, setExportingImage] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
+  const [stageZoom, setStageZoom] = useState<1 | 1.35 | 1.75>(1);
+  const [showSafeZone, setShowSafeZone] = useState(false);
+  const [magicResizeOpen, setMagicResizeOpen] = useState(false);
+  const [colorTarget, setColorTarget] = useState<MobileColorTarget>('text');
+  const [gestureHud, setGestureHud] = useState<string | null>(null);
   const [historyState, setHistoryState] = useState<{ canUndo: boolean; canRedo: boolean }>({
     canUndo: false,
     canRedo: false,
   });
+  const [stageViewport, setStageViewport] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
+  const stageViewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pushTimerRef = useRef<number | null>(null);
   const pendingPushRef = useRef<(() => void) | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ layerId: string; ts: number } | null>(null);
+  const pointersRef = useRef<Map<number, { clientX: number; clientY: number }>>(new Map());
+  const pinchRef = useRef<{
+    layerId: string;
+    startDist: number;
+    startAngle: number;
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
+    origRot: number;
+    origFontSize?: number;
+  } | null>(null);
   const historyRef = useRef<{ artId: string | null; past: StudioArt[]; future: StudioArt[] }>({
     artId: null,
     past: [],
@@ -520,6 +625,22 @@ export function MobileStudioTouch({
       feedbackTimerRef.current = null;
       setSavedFeedback(false);
     }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    const el = stageViewportRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const pad = 20;
+      const w = Math.max(120, Math.floor(rect.width - pad));
+      const h = Math.max(120, Math.floor(rect.height - pad));
+      setStageViewport((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
   useEffect(() => {
@@ -696,18 +817,81 @@ export function MobileStudioTouch({
     [updateActiveArt]
   );
 
-  // Touch drag / resize handlers inside StudioArtCanvas stage coordinate space
+  // Touch drag / resize / 2-finger pinch+rotate handlers inside StudioArtCanvas stage coordinate space
+  const beginPinchIfTwoPointers = (candidateLayer: StudioLayer | null) => {
+    if (pointersRef.current.size !== 2 || !candidateLayer || candidateLayer.locked) return false;
+    const pts = Array.from(pointersRef.current.values());
+    const dx = pts[1].clientX - pts[0].clientX;
+    const dy = pts[1].clientY - pts[0].clientY;
+    const startDist = Math.hypot(dx, dy);
+    if (startDist < 8) return false;
+    dragRef.current = null;
+    if (activeRecord) {
+      pushHistorySnapshot(activeRecord.draft, true);
+    }
+    pinchRef.current = {
+      layerId: candidateLayer.id,
+      startDist,
+      startAngle: Math.atan2(dy, dx) * (180 / Math.PI),
+      origX: candidateLayer.x,
+      origY: candidateLayer.y,
+      origW: candidateLayer.width,
+      origH: candidateLayer.height,
+      origRot: candidateLayer.rotation || 0,
+      origFontSize: candidateLayer.style.fontSizeCqw,
+    };
+    return true;
+  };
+
+  const handleStagePointerDown = (e: React.PointerEvent) => {
+    pointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    if (pointersRef.current.size === 2 && selectedLayer) {
+      beginPinchIfTwoPointers(selectedLayer);
+    }
+  };
+
   const startLayerDrag = (
     e: React.PointerEvent,
     layer: StudioLayer,
     mode: 'move' | 'resize'
   ) => {
+    e.stopPropagation();
+    pointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    setSelectedLayerId(layer.id);
+
+    if (pointersRef.current.size === 2) {
+      beginPinchIfTwoPointers(layer);
+      return;
+    }
+
+    // Touch double-tap inline text edit detection
+    if (
+      mode === 'move' &&
+      !layer.locked &&
+      (layer.kind === 'text' || layer.kind === 'badge')
+    ) {
+      const now = Date.now();
+      if (
+        lastTapRef.current &&
+        lastTapRef.current.layerId === layer.id &&
+        now - lastTapRef.current.ts < 340
+      ) {
+        lastTapRef.current = null;
+        dragRef.current = null;
+        setEditingLayerId(layer.id);
+        return;
+      }
+      lastTapRef.current = { layerId: layer.id, ts: now };
+    }
+
     if (layer.locked) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
-    e.stopPropagation();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    setSelectedLayerId(layer.id);
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture is unavailable on synthetic pointers
+    }
     if (activeRecord) {
       pushHistorySnapshot(activeRecord.draft, true);
     }
@@ -726,6 +910,65 @@ export function MobileStudioTouch({
   };
 
   const handleStagePointerMove = (e: React.PointerEvent) => {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    }
+
+    const pinch = pinchRef.current;
+    if (pinch && pointersRef.current.size >= 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dx = pts[1].clientX - pts[0].clientX;
+      const dy = pts[1].clientY - pts[0].clientY;
+      const dist = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+      const factor = Math.max(0.28, Math.min(3.5, dist / Math.max(8, pinch.startDist)));
+
+      const nextW = Math.max(8, Math.min(130, Math.round(pinch.origW * factor * 10) / 10));
+      const nextH = Math.max(5, Math.min(130, Math.round(pinch.origH * factor * 10) / 10));
+      const cxOrig = pinch.origX + pinch.origW / 2;
+      const cyOrig = pinch.origY + pinch.origH / 2;
+      const nextX = Math.round((cxOrig - nextW / 2) * 10) / 10;
+      const nextY = Math.round((cyOrig - nextH / 2) * 10) / 10;
+
+      let deltaAngle = angle - pinch.startAngle;
+      while (deltaAngle > 180) deltaAngle -= 360;
+      while (deltaAngle < -180) deltaAngle += 360;
+      let nextRot = pinch.origRot + deltaAngle;
+      while (nextRot > 180) nextRot -= 360;
+      while (nextRot < -180) nextRot += 360;
+      const snaps = [-180, -135, -90, -45, 0, 45, 90, 135, 180];
+      for (const s of snaps) {
+        if (Math.abs(nextRot - s) < 3.5) {
+          nextRot = s;
+          break;
+        }
+      }
+      nextRot = Math.round(nextRot);
+
+      const nextFontSize =
+        typeof pinch.origFontSize === 'number'
+          ? Math.max(1.2, Math.min(20, Math.round(pinch.origFontSize * factor * 10) / 10))
+          : undefined;
+
+      setGestureHud(`${nextRot}° · ${Math.round(nextW)}%`);
+      updateLayer(
+        pinch.layerId,
+        (l) => ({
+          ...l,
+          x: nextX,
+          y: nextY,
+          width: nextW,
+          height: nextH,
+          rotation: nextRot,
+          style:
+            nextFontSize !== undefined ? { ...l.style, fontSizeCqw: nextFontSize } : l.style,
+        }),
+        false,
+        true
+      );
+      return;
+    }
+
     const drag = dragRef.current;
     if (!drag) return;
     const dxPct = ((e.clientX - drag.startClientX) / drag.stageW) * 100;
@@ -736,11 +979,51 @@ export function MobileStudioTouch({
       let nextY = Math.max(-20, Math.min(95, drag.origY + dyPct));
       const centerX = nextX + drag.origW / 2;
       const centerY = nextY + drag.origH / 2;
-      const cx = Math.abs(centerX - 50) < 2.2;
-      const cy = Math.abs(centerY - 50) < 2.2;
-      if (cx) nextX = 50 - drag.origW / 2;
-      if (cy) nextY = 50 - drag.origH / 2;
-      setSnapGuides({ cx, cy });
+      let cx = Math.abs(centerX - 50) < 2.2;
+      let cy = Math.abs(centerY - 50) < 2.2;
+      let lx: number | null = null;
+      let ly: number | null = null;
+
+      if (cx) {
+        nextX = 50 - drag.origW / 2;
+      } else if (activeArt) {
+        for (const other of activeArt.layers) {
+          if (other.id === drag.layerId || !other.visible) continue;
+          const oCx = other.x + other.width / 2;
+          if (Math.abs(centerX - oCx) < 1.8) {
+            nextX = oCx - drag.origW / 2;
+            lx = oCx;
+            break;
+          }
+          if (Math.abs(nextX - other.x) < 1.5) {
+            nextX = other.x;
+            lx = other.x;
+            break;
+          }
+        }
+      }
+
+      if (cy) {
+        nextY = 50 - drag.origH / 2;
+      } else if (activeArt) {
+        for (const other of activeArt.layers) {
+          if (other.id === drag.layerId || !other.visible) continue;
+          const oCy = other.y + other.height / 2;
+          if (Math.abs(centerY - oCy) < 1.8) {
+            nextY = oCy - drag.origH / 2;
+            ly = oCy;
+            break;
+          }
+          if (Math.abs(nextY - other.y) < 1.5) {
+            nextY = other.y;
+            ly = other.y;
+            break;
+          }
+        }
+      }
+
+      setSnapGuides({ cx, cy, lx, ly });
+      setGestureHud(`X ${Math.round(nextX)}% · Y ${Math.round(nextY)}%`);
       updateLayer(
         drag.layerId,
         (l) => ({
@@ -752,8 +1035,9 @@ export function MobileStudioTouch({
         true
       );
     } else {
-      const nextW = Math.max(8, Math.min(120, drag.origW + dxPct));
-      const nextH = Math.max(5, Math.min(120, drag.origH + dyPct));
+      const nextW = Math.max(8, Math.min(125, drag.origW + dxPct));
+      const nextH = Math.max(5, Math.min(125, drag.origH + dyPct));
+      setGestureHud(`${Math.round(nextW)}% × ${Math.round(nextH)}%`);
       updateLayer(
         drag.layerId,
         (l) => ({
@@ -767,12 +1051,26 @@ export function MobileStudioTouch({
     }
   };
 
-  const endLayerDrag = () => {
-    if (!dragRef.current) return;
-    dragRef.current = null;
-    setSnapGuides({ cx: false, cy: false });
-    if (activeRecord) {
-      commitArtRecord(activeRecord, true);
+  const endLayerDrag = (e?: React.PointerEvent) => {
+    if (e) {
+      pointersRef.current.delete(e.pointerId);
+    } else {
+      pointersRef.current.clear();
+    }
+    const hadPinch = Boolean(pinchRef.current && pointersRef.current.size < 2);
+    const hadDrag = Boolean(dragRef.current && pointersRef.current.size === 0);
+    if (hadPinch) {
+      pinchRef.current = null;
+    }
+    if (hadDrag) {
+      dragRef.current = null;
+    }
+    if (pointersRef.current.size === 0 || hadPinch) {
+      setSnapGuides({ cx: false, cy: false, lx: null, ly: null });
+      setGestureHud(null);
+      if ((hadPinch || hadDrag) && activeRecord) {
+        commitArtRecord(activeRecord, true);
+      }
     }
   };
 
@@ -805,6 +1103,7 @@ export function MobileStudioTouch({
     commitArtRecord(record, true);
     setActiveArtId(record.id);
     setSelectedLayerId(art.layers[0]?.id ?? null);
+    setPreviewTemplateId(null);
     setSheet(null);
   };
 
@@ -843,8 +1142,94 @@ export function MobileStudioTouch({
     const layer = createDefaultLayer(kind, maxZ + 1);
     updateActiveArt((art) => ({ ...art, layers: [...art.layers, layer] }), true);
     setSelectedLayerId(layer.id);
-    setSheet(kind === 'image' ? 'media' : 'edit');
-    if (kind === 'image') setMediaTarget('layer');
+    if (kind === 'image') {
+      setMediaTarget('layer');
+      setSheet('media');
+    } else if (kind === 'text' || kind === 'badge') {
+      setSheet(null);
+      setEditingLayerId(layer.id);
+    } else {
+      setSheet('edit');
+    }
+  };
+
+  const handleAddGraphic = (graphic: StudioGraphicItem) => {
+    if (!activeArt) return;
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const layer = createGraphicLayer(graphic.id, activeArt.format, maxZ + 1, activeArt.accentColor);
+    updateActiveArt((art) => ({ ...art, layers: [...art.layers, layer] }), true);
+    setSelectedLayerId(layer.id);
+    setSheet(null);
+  };
+
+  const handleDuplicateSelectedLayer = () => {
+    if (!activeArt || !selectedLayer) return;
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const copy: StudioLayer = {
+      ...JSON.parse(JSON.stringify(selectedLayer)),
+      id: makeId('layer'),
+      name: `${selectedLayer.name} (cópia)`,
+      x: Math.min(82, selectedLayer.x + 4),
+      y: Math.min(82, selectedLayer.y + 4),
+      zIndex: maxZ + 1,
+    };
+    updateActiveArt((art) => ({ ...art, layers: [...art.layers, copy] }), true);
+    setSelectedLayerId(copy.id);
+  };
+
+  const handleCenterSelectedLayer = () => {
+    if (!selectedLayer) return;
+    updateLayer(
+      selectedLayer.id,
+      (l) => ({
+        ...l,
+        x: Math.round((50 - l.width / 2) * 10) / 10,
+        y: Math.round((50 - l.height / 2) * 10) / 10,
+      }),
+      true
+    );
+    showSavedFeedback(1200);
+  };
+
+  const handleApplyDesignStyle = (
+    style: StudioDesignStyle,
+    opts: { mode: 'combined' | 'colors' | 'fonts'; shuffleStep: number; applyAllPages: boolean }
+  ) => {
+    updateActiveArt((prev) => applyDesignStyleToArt(prev, style, opts), true);
+  };
+
+  const handleApplySavedBrandKit = (scope: 'all' | 'colors' | 'fonts') => {
+    const kit = loadBrandKit();
+    updateActiveArt((prev) => applyBrandKitToArt(prev, kit, scope), true);
+    showSavedFeedback(1600);
+  };
+
+  const handleMagicConvertInPlace = (targetFormat: StudioFormat) => {
+    updateActiveArt((prev) => magicResizeArt(prev, targetFormat, { inPlace: true }), true);
+    showSavedFeedback(1800);
+  };
+
+  const handleMagicCreateCopies = (targetFormats: StudioFormat[]) => {
+    if (!activeArt || targetFormats.length === 0) return;
+    const now = Date.now();
+    const created: StudioArtRecord[] = targetFormats.map((fmt, idx) => {
+      const resized = magicResizeArt(activeArt, fmt, { inPlace: false });
+      return {
+        id: resized.id,
+        draft: resized,
+        published: null,
+        publishedAt: null,
+        updatedAt: now + idx,
+      };
+    });
+    for (const rec of created) {
+      commitArtRecord(rec, true);
+    }
+    if (created[0]) {
+      setActiveArtId(created[0].id);
+      setSelectedLayerId(created[0].draft.layers[0]?.id ?? null);
+    }
+    showSavedFeedback(2000);
   };
 
   const handleReorderLayer = (layerId: string, dir: 'up' | 'down') => {
@@ -956,7 +1341,81 @@ export function MobileStudioTouch({
     if (!activeArt) return;
     setExportingImage(true);
     setExportNotice(null);
+    setBatchProgress(null);
+
     try {
+      const multiPageBatch = pages.length >= 2 && exportScope === 'all';
+      if (multiPageBatch) {
+        const exportedSlides: Array<{
+          blob: Blob;
+          mimeType: 'image/png' | 'image/jpeg';
+          baseName: string;
+          filename: string;
+        }> = [];
+
+        for (let i = 0; i < pages.length; i++) {
+          setBatchProgress({ current: i + 1, total: pages.length });
+          const pageArt = buildArtForPage(activeArt, pages[i]);
+          const res = await renderStudioArtExport({
+            art: pageArt,
+            mode: exportMode,
+            scale: exportScale,
+            pixConfig,
+            instagramConfig,
+            churchLogoId,
+          });
+          const num = String(i + 1).padStart(2, '0');
+          const baseName = `${activeArt.name}-slide-${num}`;
+          const filename = buildStudioExportFilename(
+            baseName,
+            activeArt.format,
+            exportMode,
+            exportScale
+          );
+          exportedSlides.push({ blob: res.blob, mimeType: res.mimeType, baseName, filename });
+        }
+
+        const totalBytes = exportedSlides.reduce((acc, s) => acc + s.blob.size, 0);
+
+        if (
+          action === 'share' &&
+          typeof navigator !== 'undefined' &&
+          typeof navigator.share === 'function'
+        ) {
+          const files = exportedSlides.map(
+            (s) => new File([s.blob], s.filename, { type: s.mimeType })
+          );
+          const canShareBatch =
+            typeof navigator.canShare === 'function' ? navigator.canShare({ files }) : false;
+          if (canShareBatch) {
+            try {
+              await navigator.share({
+                files,
+                title: `${activeArt.name} (${files.length} slides)`,
+              });
+              setExportNotice(`${files.length} slides compartilhados (${formatExportBytes(totalBytes)})!`);
+              return;
+            } catch (shareErr) {
+              if (shareErr instanceof Error && shareErr.name === 'AbortError') {
+                return;
+              }
+            }
+          }
+        }
+
+        for (let i = 0; i < exportedSlides.length; i++) {
+          const s = exportedSlides[i];
+          downloadStudioExportBlob(s.blob, s.baseName, activeArt.format, exportMode, exportScale);
+          if (i < exportedSlides.length - 1) {
+            await new Promise((r) => window.setTimeout(r, 240));
+          }
+        }
+        setExportNotice(
+          `${exportedSlides.length} slides salvos (${formatExportBytes(totalBytes)})!`
+        );
+        return;
+      }
+
       const rendered = await renderStudioArtExport({
         art: activeArt,
         mode: exportMode,
@@ -982,7 +1441,9 @@ export function MobileStudioTouch({
               files: [file],
               title: activeArt.name,
             });
-            setExportNotice('Arte pronta para enviar!');
+            setExportNotice(
+              `Arte compartilhada (${rendered.width}×${rendered.height} · ${formatExportBytes(rendered.blob.size)})`
+            );
             return;
           } catch (shareErr) {
             if (shareErr instanceof Error && shareErr.name === 'AbortError') {
@@ -999,13 +1460,16 @@ export function MobileStudioTouch({
         exportMode,
         exportScale
       );
-      setExportNotice(`Imagem salva: ${filename}`);
+      setExportNotice(
+        `Imagem salva (${rendered.width}×${rendered.height} · ${formatExportBytes(rendered.blob.size)}): ${filename}`
+      );
     } catch (err) {
       setExportNotice(
         err instanceof Error ? err.message : 'Não foi possível gerar a imagem final.'
       );
     } finally {
       setExportingImage(false);
+      setBatchProgress(null);
     }
   };
 
@@ -1023,14 +1487,31 @@ export function MobileStudioTouch({
 
   const filteredTemplates = useMemo(() => {
     const q = templateQuery.trim().toLowerCase();
-    if (!q) return STUDIO_TEMPLATES.slice(0, 40);
-    return STUDIO_TEMPLATES.filter(
-      (t) =>
+    return STUDIO_TEMPLATES.filter((t) => {
+      if (templateCategory !== 'all' && t.category !== templateCategory) return false;
+      if (!q) return true;
+      const catLabel = STUDIO_CATEGORY_LABELS[t.category]?.toLowerCase() ?? '';
+      return (
         t.name.toLowerCase().includes(q) ||
         t.category.toLowerCase().includes(q) ||
+        catLabel.includes(q) ||
         t.description.toLowerCase().includes(q)
-    ).slice(0, 40);
-  }, [templateQuery]);
+      );
+    });
+  }, [templateQuery, templateCategory]);
+
+  const previewTemplate = useMemo(
+    () =>
+      previewTemplateId
+        ? STUDIO_TEMPLATES.find((t) => t.id === previewTemplateId) ?? null
+        : null,
+    [previewTemplateId]
+  );
+
+  const previewTemplateArt = useMemo(
+    () => (previewTemplate ? createArtFromTemplate(previewTemplate.id, newArtFormat) : null),
+    [previewTemplate, newArtFormat]
+  );
 
   const allMediaItems = useMemo(() => {
     const pres = presentationMedia.map((m) => ({ id: m.id, name: m.name, kind: m.kind, source: 'Mídia' }));
@@ -1038,23 +1519,48 @@ export function MobileStudioTouch({
     return [...pres, ...custom];
   }, [presentationMedia, customMedia]);
 
+  const documentColors = useMemo(() => {
+    if (!activeArt) return [];
+    const kit = loadBrandKit();
+    return extractDocumentColors(activeArt, [
+      kit.primaryColor,
+      kit.secondaryColor,
+      kit.accentColor,
+      kit.textColor,
+    ]);
+  }, [activeArt]);
+
   const activeFormatMeta = activeArt ? STUDIO_FORMATS[activeArt.format] : STUDIO_FORMATS['16:9'];
+  const stageDimensions = useMemo(() => {
+    if (stageViewport.w <= 0 || stageViewport.h <= 0) return null;
+    const ratio = activeFormatMeta.ratio;
+    let w = stageViewport.w;
+    let h = w / ratio;
+    if (h > stageViewport.h) {
+      h = stageViewport.h;
+      w = h * ratio;
+    }
+    return {
+      width: Math.round(w * stageZoom),
+      height: Math.round(h * stageZoom),
+    };
+  }, [stageViewport, activeFormatMeta.ratio, stageZoom]);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-studio-bg text-studio-text">
       {/* Compact Studio Sub-header */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-surface px-3">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-1.5 border-b border-studio-border bg-studio-surface px-2.5">
         <button
           type="button"
           onClick={() => setSheet('gallery')}
-          className="flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-studio-elevated"
+          className="flex h-10 min-w-0 items-center gap-1.5 rounded-lg px-1.5 text-left hover:bg-studio-elevated"
         >
           <FolderOpen className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
           <span className="truncate text-xs font-bold text-studio-text">
             {activeArt ? activeArt.name : 'Sem arte aberta'}
           </span>
           {activeArt && (
-            <span className="shrink-0 text-[11px] font-medium text-studio-muted">
+            <span className="shrink-0 text-[11px] font-medium text-studio-muted tabular-nums">
               · {activeArt.format}
             </span>
           )}
@@ -1088,6 +1594,30 @@ export function MobileStudioTouch({
               >
                 <Redo2 className="h-3.5 w-3.5" />
               </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setStageZoom((z) => (z === 1 ? 1.35 : z === 1.35 ? 1.75 : 1))
+                }
+                aria-label="Alternar zoom do palco"
+                title="Zoom do palco"
+                className={`flex h-9 min-w-[36px] shrink-0 items-center justify-center rounded-lg border px-1.5 text-[11px] font-bold tabular-nums ${
+                  stageZoom > 1
+                    ? 'border-blue-500 bg-blue-600 text-white'
+                    : 'border-studio-border bg-studio-elevated text-studio-text'
+                }`}
+              >
+                {stageZoom === 1 ? '1×' : `${stageZoom}×`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMagicResizeOpen(true)}
+                aria-label="Redimensionamento Mágico"
+                title="Redimensionamento Mágico"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-blue-500"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
             </>
           )}
           <button
@@ -1120,17 +1650,21 @@ export function MobileStudioTouch({
         </div>
       </div>
 
-      {/* Multi-page Carousel Strip (if more than 1 page or to add slide) */}
+      {/* Multi-page Carousel Strip */}
       {activeArt && (
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-studio-border bg-studio-rail px-3 py-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-studio-border bg-studio-rail px-3 py-1">
           {pages.map((p, idx) => {
             const active = p.id === activePageId;
             return (
               <button
                 key={p.id}
                 type="button"
-                onClick={() => updateActiveArt((art) => selectArtPage(art, p.id), true)}
-                className={`flex h-9 shrink-0 items-center rounded-md px-3 text-[11px] font-semibold whitespace-nowrap ${
+                onClick={() => {
+                  setEditingLayerId(null);
+                  setSelectedLayerId(null);
+                  updateActiveArt((art) => selectArtPage(art, p.id), true);
+                }}
+                className={`flex h-8 shrink-0 items-center rounded-md px-2.5 text-[11px] font-semibold whitespace-nowrap tabular-nums ${
                   active
                     ? 'bg-blue-600 text-white'
                     : 'border border-studio-border bg-studio-surface text-studio-muted'
@@ -1143,15 +1677,15 @@ export function MobileStudioTouch({
           <button
             type="button"
             onClick={() => updateActiveArt((art) => addArtPage(art), true)}
-            className="flex h-9 shrink-0 items-center gap-1 rounded-md border border-dashed border-studio-border px-3 text-[11px] font-medium text-studio-muted whitespace-nowrap"
+            className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-dashed border-studio-border px-2.5 text-[11px] font-medium text-studio-muted whitespace-nowrap"
           >
-            <Plus className="h-3.5 w-3.5" /> Slide
+            <Plus className="h-3 w-3" /> Slide
           </button>
           {pages.length > 1 && activePageId && (
             <button
               type="button"
               onClick={() => updateActiveArt((art) => duplicateArtPage(art, activePageId), true)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-studio-border text-studio-muted"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-studio-border text-studio-muted"
               aria-label="Duplicar slide"
             >
               <Copy className="h-3.5 w-3.5" />
@@ -1161,7 +1695,7 @@ export function MobileStudioTouch({
             <button
               type="button"
               onClick={() => updateActiveArt((art) => deleteArtPage(art, activePageId), true)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-rose-500/30 text-rose-500"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-rose-500/30 text-rose-500"
               aria-label="Excluir slide"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -1172,11 +1706,23 @@ export function MobileStudioTouch({
 
       {/* Main Interactive Touch Stage */}
       <div
-        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-studio-bg p-3"
-        onClick={() => setSelectedLayerId(null)}
+        ref={stageViewportRef}
+        className={`relative flex min-h-0 flex-1 bg-studio-bg p-2.5 ${
+          stageZoom > 1 ? 'overflow-auto' : 'overflow-hidden'
+        }`}
+        onClick={() => {
+          setSelectedLayerId(null);
+          setEditingLayerId(null);
+        }}
       >
+        {gestureHud && (
+          <div className="pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 rounded-lg border border-white/15 bg-black/80 px-2.5 py-1 text-[11px] font-bold text-white shadow-lg tabular-nums">
+            {gestureHud}
+          </div>
+        )}
+
         {!activeArt ? (
-          <div className="flex max-w-xs flex-col items-center gap-3 text-center">
+          <div className="m-auto flex max-w-xs flex-col items-center gap-3 text-center">
             <Sparkles className="h-8 w-8 text-blue-500" />
             <div className="space-y-1">
               <p className="text-sm font-bold text-studio-text">Estúdio de Mídia</p>
@@ -1214,16 +1760,25 @@ export function MobileStudioTouch({
         ) : (
           <div
             ref={stageRef}
+            onPointerDown={handleStagePointerDown}
             onPointerMove={handleStagePointerMove}
             onPointerUp={endLayerDrag}
             onPointerCancel={endLayerDrag}
-            className="relative max-h-full max-w-full overflow-hidden rounded-xl border border-studio-border shadow-xl"
-            style={{
-              aspectRatio: `${activeFormatMeta.width} / ${activeFormatMeta.height}`,
-              width: activeFormatMeta.ratio >= 1 ? '100%' : 'auto',
-              height: activeFormatMeta.ratio < 1 ? '100%' : 'auto',
-              touchAction: 'none',
-            }}
+            className="relative m-auto shrink-0 overflow-hidden rounded-xl border border-studio-border shadow-xl"
+            style={
+              stageDimensions
+                ? {
+                    width: `${stageDimensions.width}px`,
+                    height: `${stageDimensions.height}px`,
+                    touchAction: stageZoom > 1 ? 'pan-x pan-y' : 'none',
+                  }
+                : {
+                    aspectRatio: `${activeFormatMeta.width} / ${activeFormatMeta.height}`,
+                    width: activeFormatMeta.ratio >= 1 ? '100%' : 'auto',
+                    height: activeFormatMeta.ratio < 1 ? '100%' : 'auto',
+                    touchAction: stageZoom > 1 ? 'pan-x pan-y' : 'none',
+                  }
+            }
           >
             <StudioArtCanvas
               art={activeArt}
@@ -1232,6 +1787,12 @@ export function MobileStudioTouch({
               churchLogoId={churchLogoId}
               churchName={churchName}
               isPreview
+              editingLayerId={editingLayerId}
+              onFinishInlineEdit={(layerId, nextText) => {
+                updateLayer(layerId, (l) => ({ ...l, text: nextText }), true);
+                setEditingLayerId(null);
+              }}
+              onCancelInlineEdit={() => setEditingLayerId(null)}
               renderLayerOverlay={(layer) => {
                 if (!layer.visible) return null;
                 const isSelected = layer.id === selectedLayerId;
@@ -1254,7 +1815,7 @@ export function MobileStudioTouch({
                         type="button"
                         aria-label="Redimensionar camada"
                         onPointerDown={(e) => startLayerDrag(e, layer, 'resize')}
-                        className="absolute -bottom-3.5 -right-3.5 flex h-10 w-10 items-center justify-center rounded-full"
+                        className="absolute -bottom-3.5 -right-3.5 flex h-11 w-11 items-center justify-center rounded-full"
                         style={{ touchAction: 'none' }}
                       >
                         <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-blue-600 shadow-lg">
@@ -1267,11 +1828,37 @@ export function MobileStudioTouch({
               }}
               stageOverlay={
                 <>
+                  {showSafeZone && (
+                    <div
+                      className="pointer-events-none absolute border border-dashed border-amber-400/80 bg-amber-400/5"
+                      style={{
+                        top: `${activeFormatMeta.safeZone.top}%`,
+                        bottom: `${activeFormatMeta.safeZone.bottom}%`,
+                        left: `${activeFormatMeta.safeZone.left}%`,
+                        right: `${activeFormatMeta.safeZone.right}%`,
+                      }}
+                    >
+                      <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-amber-400/40" />
+                      <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-amber-400/40" />
+                    </div>
+                  )}
                   {snapGuides.cx && (
-                    <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-blue-400/90" />
+                    <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-blue-400/95" />
                   )}
                   {snapGuides.cy && (
-                    <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-blue-400/90" />
+                    <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-blue-400/95" />
+                  )}
+                  {snapGuides.lx !== null && (
+                    <div
+                      className="pointer-events-none absolute inset-y-0 w-px bg-cyan-400/90"
+                      style={{ left: `${snapGuides.lx}%` }}
+                    />
+                  )}
+                  {snapGuides.ly !== null && (
+                    <div
+                      className="pointer-events-none absolute inset-x-0 h-px bg-cyan-400/90"
+                      style={{ top: `${snapGuides.ly}%` }}
+                    />
                   )}
                 </>
               }
@@ -1280,72 +1867,190 @@ export function MobileStudioTouch({
         )}
       </div>
 
-      {/* Selected Layer Quick Strip */}
-      {selectedLayer && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-studio-border bg-studio-elevated px-3 py-1.5">
-          <span className="min-w-0 truncate text-xs font-semibold text-studio-text">
-            {selectedLayer.name}
-          </span>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSheet('edit')}
-              className="flex h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white"
-            >
-              <Sliders className="h-3.5 w-3.5" /> Editar
-            </button>
-            <button
-              type="button"
-              onClick={() => handleReorderLayer(selectedLayer.id, 'up')}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
-              aria-label="Trazer para frente"
-            >
-              <ArrowUp className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleReorderLayer(selectedLayer.id, 'down')}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
-              aria-label="Enviar para trás"
-            >
-              <ArrowDown className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                updateActiveArt(
-                  (art) => ({
-                    ...art,
-                    layers: art.layers.filter((l) => l.id !== selectedLayer.id),
-                  }),
-                  true
-                );
-                setSelectedLayerId(null);
-              }}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-rose-500/35 bg-rose-500/10 text-rose-500"
-              aria-label="Excluir camada"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
+      {/* Contextual Touch Action Toolbar directly below the Art (Thumb Zone) */}
+      {activeArt && (
+        <div className="flex h-[52px] shrink-0 items-center gap-1.5 overflow-x-auto border-t border-studio-border bg-studio-elevated px-2.5">
+          {selectedLayer ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedLayerId(null);
+                  setEditingLayerId(null);
+                }}
+                className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Check className="h-3.5 w-3.5 text-blue-500" /> Pronto
+              </button>
+
+              {(selectedLayer.kind === 'text' || selectedLayer.kind === 'badge') && (
+                <button
+                  type="button"
+                  onClick={() => setEditingLayerId(selectedLayer.id)}
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+                >
+                  <Pencil className="h-3.5 w-3.5" /> Texto
+                </button>
+              )}
+
+              {(selectedLayer.kind === 'text' ||
+                selectedLayer.kind === 'badge' ||
+                selectedLayer.kind === 'countdown' ||
+                selectedLayer.kind === 'ticker' ||
+                selectedLayer.kind === 'agenda') && (
+                <button
+                  type="button"
+                  onClick={() => setSheet('font')}
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+                >
+                  <Type className="h-3.5 w-3.5 text-blue-500" /> Fonte
+                </button>
+              )}
+
+              {selectedLayer.kind === 'image' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMediaTarget('layer');
+                    setSheet('media');
+                  }}
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+                >
+                  <ImageIcon className="h-3.5 w-3.5" /> Trocar Foto
+                </button>
+              )}
+
+              {selectedLayer.kind !== 'image' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setColorTarget(
+                      selectedLayer.kind === 'shape'
+                        ? 'bg'
+                        : selectedLayer.kind === 'pix-qr' || selectedLayer.kind === 'instagram-qr'
+                          ? 'bg'
+                          : 'text'
+                    );
+                    setSheet('color');
+                  }}
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+                >
+                  <Palette className="h-3.5 w-3.5 text-blue-500" /> Cor
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setSheet('effects')}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-blue-500" />
+                {selectedLayer.kind === 'image' ? 'Filtros/Máscara' : 'Efeitos'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCenterSelectedLayer}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Crosshair className="h-3.5 w-3.5" /> Centro
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDuplicateSelectedLayer}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Copy className="h-3.5 w-3.5" /> Duplicar
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSheet('edit')}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Sliders className="h-3.5 w-3.5" /> Ajustes
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  updateActiveArt(
+                    (art) => ({
+                      ...art,
+                      layers: art.layers.filter((l) => l.id !== selectedLayer.id),
+                    }),
+                    true
+                  );
+                  setSelectedLayerId(null);
+                }}
+                aria-label="Excluir camada"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-500"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setSheet('elements')}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" /> Elemento
+              </button>
+              <button
+                type="button"
+                onClick={() => setSheet('styles')}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Wand2 className="h-3.5 w-3.5 text-blue-500" /> Estilos 1-Toque
+              </button>
+              <button
+                type="button"
+                onClick={() => setSheet('bgfx')}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-blue-500" /> Fundo & Luz
+              </button>
+              <button
+                type="button"
+                onClick={() => setMagicResizeOpen(true)}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-blue-500" /> Redimensionar
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSafeZone((v) => !v)}
+                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap ${
+                  showSafeZone
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-500'
+                    : 'border-studio-border bg-studio-surface text-studio-text'
+                }`}
+              >
+                <Ruler className="h-3.5 w-3.5" /> Zona Segura
+              </button>
+            </>
+          )}
         </div>
       )}
 
-      {/* Touch Studio Bottom Action Bar */}
-      <div className="grid h-14 shrink-0 grid-cols-5 border-t border-studio-border bg-studio-panel">
+      {/* Touch Studio Bottom Navigation Bar */}
+      <div className="grid h-[52px] shrink-0 grid-cols-5 border-t border-studio-border bg-studio-panel">
         {(standaloneMode
           ? [
               { id: 'gallery' as const, label: 'Artes', icon: FolderOpen },
+              { id: 'styles' as const, label: 'Estilos', icon: Wand2 },
+              { id: 'elements' as const, label: 'Adicionar', icon: Plus },
               { id: 'layers' as const, label: 'Camadas', icon: Layers },
-              { id: 'edit' as const, label: 'Editar', icon: Sliders },
-              { id: 'media' as const, label: 'Fundo/Foto', icon: ImageIcon },
               { id: 'brand' as const, label: 'Igreja', icon: Building2 },
             ]
           : [
               { id: 'gallery' as const, label: 'Artes', icon: FolderOpen },
+              { id: 'styles' as const, label: 'Estilos', icon: Wand2 },
+              { id: 'elements' as const, label: 'Adicionar', icon: Plus },
               { id: 'layers' as const, label: 'Camadas', icon: Layers },
-              { id: 'edit' as const, label: 'Editar', icon: Sliders },
-              { id: 'media' as const, label: 'Fundo/Foto', icon: ImageIcon },
               { id: 'playlists' as const, label: 'Loops', icon: Play },
             ]
         ).map((item) => {
@@ -1356,7 +2061,6 @@ export function MobileStudioTouch({
               key={item.id}
               type="button"
               onClick={() => {
-                if (item.id === 'media') setMediaTarget('bg');
                 setSheet(active ? null : item.id);
               }}
               className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
@@ -1364,7 +2068,7 @@ export function MobileStudioTouch({
               }`}
             >
               <Icon className="h-4 w-4" />
-              <span>{item.label}</span>
+              <span className="whitespace-nowrap">{item.label}</span>
             </button>
           );
         })}
@@ -1381,11 +2085,20 @@ export function MobileStudioTouch({
           />
           <div className="flex max-h-[78dvh] flex-col rounded-t-3xl border-t border-studio-border bg-studio-surface shadow-2xl">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-studio-border px-4">
-              <h3 className="text-sm font-bold text-studio-text">
+              <h3 className="truncate text-sm font-bold text-studio-text">
                 {sheet === 'gallery' && (standaloneMode ? 'Minhas Artes' : 'Artes do PC')}
                 {sheet === 'templates' && 'Nova arte ou template'}
                 {sheet === 'layers' && 'Camadas da arte'}
                 {sheet === 'edit' && (selectedLayer ? `Editar: ${selectedLayer.name}` : 'Propriedades da arte')}
+                {sheet === 'styles' && 'Estilos 1-Toque & Marca'}
+                {sheet === 'elements' && 'Adicionar elemento ou figurinha'}
+                {sheet === 'font' && 'Escolher fonte visual'}
+                {sheet === 'color' && 'Cores da arte & gradiente'}
+                {sheet === 'effects' &&
+                  (selectedLayer?.kind === 'image'
+                    ? 'Filtros, Duotone & Máscara'
+                    : 'Efeitos visuais & sombra')}
+                {sheet === 'bgfx' && 'Fundo, Textura & Atmosfera'}
                 {sheet === 'media' &&
                   (mediaTarget === 'layer'
                     ? 'Imagem da camada'
@@ -1466,10 +2179,11 @@ export function MobileStudioTouch({
                     {filteredArts.map((rec) => {
                       const isCurrent = rec.id === activeRecord?.id;
                       const isPub = Boolean(rec.published);
+                      const fmtMeta = getStudioFormatMeta(rec.draft.format);
                       return (
                         <div
                           key={rec.id}
-                          className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${
+                          className={`flex items-center justify-between gap-2.5 rounded-xl border p-2.5 ${
                             isCurrent
                               ? 'border-blue-500/60 bg-blue-600/8'
                               : 'border-studio-border bg-studio-bg'
@@ -1482,21 +2196,38 @@ export function MobileStudioTouch({
                               setSelectedLayerId(null);
                               setSheet(null);
                             }}
-                            className="min-w-0 flex-1 text-left"
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                           >
-                            <div className="truncate text-sm font-semibold text-studio-text">
-                              {rec.draft.name}
+                            <div className="w-14 shrink-0 overflow-hidden rounded-lg border border-studio-border bg-black">
+                              <div className={`relative w-full ${fmtMeta.aspectClass}`}>
+                                <div className="pointer-events-none absolute inset-0">
+                                  <StudioArtCanvas
+                                    art={rec.draft}
+                                    pixConfig={pixConfig}
+                                    instagramConfig={instagramConfig}
+                                    churchLogoId={churchLogoId}
+                                    churchName={churchName}
+                                    isPreview
+                                    disableAnimations
+                                  />
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-xs text-studio-muted">
-                              {rec.draft.format} · {rec.draft.layers.length} camadas
-                              {isPub ? ' · Publicada' : ' · Rascunho'}
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm font-semibold text-studio-text">
+                                {rec.draft.name}
+                              </div>
+                              <div className="truncate text-xs text-studio-muted">
+                                {rec.draft.format} · {rec.draft.layers.length} camadas
+                                {isPub ? ' · Publicada' : ' · Rascunho'}
+                              </div>
                             </div>
                           </button>
                           <div className="flex shrink-0 items-center gap-1">
                             <button
                               type="button"
                               onClick={() => handleDuplicateArt(rec)}
-                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+                              className="flex h-11 w-11 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
                               aria-label="Duplicar arte"
                             >
                               <Copy className="h-4 w-4" />
@@ -1504,7 +2235,7 @@ export function MobileStudioTouch({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteArtId(rec.id)}
-                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-500"
+                              className="flex h-11 w-11 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-500"
                               aria-label="Excluir arte"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -1530,14 +2261,14 @@ export function MobileStudioTouch({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteArtId(null)}
-                          className="h-9 flex-1 rounded-lg border border-studio-border bg-studio-surface text-xs font-semibold"
+                          className="h-11 flex-1 rounded-lg border border-studio-border bg-studio-surface text-xs font-semibold"
                         >
                           Cancelar
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteArt(confirmDeleteArtId)}
-                          className="h-9 flex-1 rounded-lg bg-rose-600 text-xs font-semibold text-white"
+                          className="h-11 flex-1 rounded-lg bg-rose-600 text-xs font-semibold text-white"
                         >
                           Excluir
                         </button>
@@ -1549,16 +2280,16 @@ export function MobileStudioTouch({
 
               {/* TEMPLATES SHEET */}
               {sheet === 'templates' && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <span className="text-xs font-semibold text-studio-muted">Formato</span>
+                <div className="space-y-3.5">
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-semibold text-studio-muted">Formato do modelo</span>
                     <div className="grid grid-cols-4 gap-1.5">
                       {STUDIO_FORMAT_ORDER.map((fmt) => (
                         <button
                           key={fmt}
                           type="button"
                           onClick={() => setNewArtFormat(fmt)}
-                          className={`h-10 rounded-xl border text-xs font-bold ${
+                          className={`h-11 rounded-xl border text-xs font-bold ${
                             newArtFormat === fmt
                               ? 'border-blue-500 bg-blue-600 text-white'
                               : 'border-studio-border bg-studio-bg text-studio-body'
@@ -1582,32 +2313,87 @@ export function MobileStudioTouch({
                       value={templateQuery}
                       onChange={(e) => setTemplateQuery(e.target.value)}
                       placeholder="Buscar template (aviso, pix, culto, agenda...)"
-                      className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg pl-9 pr-3 text-sm text-studio-text focus:border-blue-500 focus:outline-none"
+                      className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg pl-9 pr-3 text-sm text-studio-text focus:border-blue-500 focus:outline-none"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {filteredTemplates.map((tpl) => (
+                  <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setTemplateCategory('all')}
+                      className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap ${
+                        templateCategory === 'all'
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-bg text-studio-muted'
+                      }`}
+                    >
+                      Todos
+                    </button>
+                    {(Object.keys(STUDIO_CATEGORY_LABELS) as StudioArtCategory[]).map((cat) => (
                       <button
-                        key={tpl.id}
+                        key={cat}
                         type="button"
-                        onClick={() => handleCreateFromTemplate(tpl.id, newArtFormat)}
-                        className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg text-left"
+                        onClick={() => setTemplateCategory(cat)}
+                        className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap ${
+                          templateCategory === cat
+                            ? 'bg-blue-600 text-white'
+                            : 'border border-studio-border bg-studio-bg text-studio-muted'
+                        }`}
                       >
-                        <div
-                          className="h-16 w-full"
-                          style={{ background: tpl.previewBgCss }}
-                        />
-                        <div className="p-2">
-                          <div className="truncate text-xs font-semibold text-studio-text">
-                            {tpl.name}
-                          </div>
-                          <div className="truncate text-[11px] text-studio-muted">
-                            {tpl.category}
-                          </div>
-                        </div>
+                        {STUDIO_CATEGORY_LABELS[cat]}
                       </button>
                     ))}
                   </div>
+                  <div
+                    className={
+                      getStudioFormatMeta(newArtFormat).galleryTwoCol
+                        ? 'grid grid-cols-2 gap-2.5'
+                        : 'grid grid-cols-1 gap-3'
+                    }
+                  >
+                    {filteredTemplates.map((tpl) => (
+                      <div
+                        key={tpl.id}
+                        className="relative flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleCreateFromTemplate(tpl.id, newArtFormat)}
+                          className="flex w-full flex-col text-left"
+                        >
+                          <StudioTemplateThumbnail
+                            templateId={tpl.id}
+                            format={newArtFormat}
+                            fallbackBgCss={tpl.previewBgCss}
+                            pixConfig={pixConfig}
+                            instagramConfig={instagramConfig}
+                            churchLogoId={churchLogoId}
+                            churchName={churchName}
+                          />
+                          <div className="p-2.5">
+                            <div className="truncate text-xs font-semibold text-studio-text">
+                              {tpl.name}
+                            </div>
+                            <div className="truncate text-[11px] text-studio-muted">
+                              {STUDIO_CATEGORY_LABELS[tpl.category]} · {newArtFormat}
+                            </div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewTemplateId(tpl.id)}
+                          aria-label={`Pré-visualizar ${tpl.name}`}
+                          className="absolute right-1.5 top-1.5 z-10 flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-black/65 text-white backdrop-blur-sm active:scale-95"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  {filteredTemplates.length === 0 && (
+                    <p className="py-6 text-center text-xs text-studio-muted">
+                      Nenhum modelo encontrado nesta busca.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1793,10 +2579,148 @@ export function MobileStudioTouch({
                         </label>
                       )}
 
+                      {selectedLayer.kind === 'agenda' && (
+                        <div className="space-y-3 rounded-xl border border-studio-border bg-studio-bg p-3">
+                          <label className="block space-y-1">
+                            <span className="text-xs font-semibold text-studio-muted">
+                              Título da agenda
+                            </span>
+                            <input
+                              value={selectedLayer.agendaTitle ?? ''}
+                              onChange={(e) =>
+                                updateLayer(selectedLayer.id, (l) => ({
+                                  ...l,
+                                  agendaTitle: e.target.value,
+                                }))
+                              }
+                              placeholder="PROGRAMAÇÃO DA SEMANA"
+                              className="h-10 w-full rounded-xl border border-studio-border bg-studio-surface px-3 text-sm text-studio-text"
+                            />
+                          </label>
+                          <div className="space-y-2">
+                            {(selectedLayer.agendaItems ?? []).map((item) => (
+                              <div
+                                key={item.id}
+                                className="flex items-start gap-1.5 rounded-lg border border-studio-border bg-studio-surface p-2"
+                              >
+                                <div className="grid flex-1 grid-cols-2 gap-1.5">
+                                  <input
+                                    value={item.time}
+                                    onChange={(e) =>
+                                      updateLayer(selectedLayer.id, (l) => ({
+                                        ...l,
+                                        agendaItems: (l.agendaItems ?? []).map((r) =>
+                                          r.id === item.id ? { ...r, time: e.target.value } : r
+                                        ),
+                                      }))
+                                    }
+                                    placeholder="DOM 18H"
+                                    className="h-9 rounded-lg border border-studio-border bg-studio-bg px-2 text-xs text-studio-text"
+                                  />
+                                  <input
+                                    value={item.label}
+                                    onChange={(e) =>
+                                      updateLayer(selectedLayer.id, (l) => ({
+                                        ...l,
+                                        agendaItems: (l.agendaItems ?? []).map((r) =>
+                                          r.id === item.id ? { ...r, label: e.target.value } : r
+                                        ),
+                                      }))
+                                    }
+                                    placeholder="Nome do culto"
+                                    className="h-9 rounded-lg border border-studio-border bg-studio-bg px-2 text-xs text-studio-text"
+                                  />
+                                  <input
+                                    value={item.detail ?? ''}
+                                    onChange={(e) =>
+                                      updateLayer(selectedLayer.id, (l) => ({
+                                        ...l,
+                                        agendaItems: (l.agendaItems ?? []).map((r) =>
+                                          r.id === item.id ? { ...r, detail: e.target.value } : r
+                                        ),
+                                      }))
+                                    }
+                                    placeholder="Subtítulo / local (opcional)"
+                                    className="col-span-2 h-9 rounded-lg border border-studio-border bg-studio-bg px-2 text-xs text-studio-text"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  aria-label="Remover horário"
+                                  onClick={() =>
+                                    updateLayer(
+                                      selectedLayer.id,
+                                      (l) => ({
+                                        ...l,
+                                        agendaItems: (l.agendaItems ?? []).filter(
+                                          (r) => r.id !== item.id
+                                        ),
+                                      }),
+                                      true
+                                    )
+                                  }
+                                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-500"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateLayer(
+                                  selectedLayer.id,
+                                  (l) => ({
+                                    ...l,
+                                    agendaItems: [
+                                      ...(l.agendaItems ?? []),
+                                      {
+                                        id: makeId('ag'),
+                                        time: 'QUI 20H',
+                                        label: 'Culto de Ensino',
+                                        detail: 'Templo Principal',
+                                      },
+                                    ],
+                                  }),
+                                  true
+                                )
+                              }
+                              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-studio-border text-xs font-semibold text-blue-500"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Adicionar horário
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {selectedLayer.kind === 'countdown' && (
+                        <label className="block space-y-1">
+                          <span className="text-xs font-semibold text-studio-muted tabular-nums">
+                            Tempo da contagem ({Math.round((selectedLayer.countdownDurationSec ?? 300) / 60)} min)
+                          </span>
+                          <input
+                            type="range"
+                            min={1}
+                            max={60}
+                            step={1}
+                            value={Math.max(1, Math.round((selectedLayer.countdownDurationSec ?? 300) / 60))}
+                            onChange={(e) =>
+                              updateLayer(selectedLayer.id, (l) => ({
+                                ...l,
+                                countdownMode: 'duration',
+                                countdownDurationSec: Number(e.target.value) * 60,
+                              }))
+                            }
+                            className="w-full"
+                          />
+                        </label>
+                      )}
+
                       {(selectedLayer.kind === 'text' ||
                         selectedLayer.kind === 'badge' ||
                         selectedLayer.kind === 'countdown' ||
-                        selectedLayer.kind === 'ticker') && (
+                        selectedLayer.kind === 'ticker' ||
+                        selectedLayer.kind === 'agenda') && (
                         <>
                           <label className="block space-y-1">
                             <span className="text-xs font-semibold text-studio-muted">Fonte</span>
@@ -2697,6 +3621,38 @@ export function MobileStudioTouch({
                       </div>
                     </div>
 
+                    {pages.length >= 2 && (
+                      <div className="space-y-2">
+                        <span className="text-xs font-semibold text-studio-muted">
+                          Páginas do carrossel ({pages.length} slides)
+                        </span>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setExportScope('current')}
+                            className={`h-11 rounded-xl border text-xs font-semibold ${
+                              exportScope === 'current'
+                                ? 'border-blue-500 bg-blue-600/15 text-studio-text'
+                                : 'border-studio-border bg-studio-bg text-studio-body'
+                            }`}
+                          >
+                            Apenas este slide
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setExportScope('all')}
+                            className={`h-11 rounded-xl border text-xs font-semibold tabular-nums ${
+                              exportScope === 'all'
+                                ? 'border-blue-500 bg-blue-600/15 text-studio-text'
+                                : 'border-studio-border bg-studio-bg text-studio-body'
+                            }`}
+                          >
+                            Todo o carrossel ({pages.length})
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="space-y-2">
                       <button
                         type="button"
@@ -2709,7 +3665,13 @@ export function MobileStudioTouch({
                         ) : (
                           <Share2 className="h-4 w-4" />
                         )}
-                        {exportingImage ? 'Gerando imagem...' : 'Compartilhar / Salvar no Celular'}
+                        {batchProgress
+                          ? `Gerando slide ${batchProgress.current} de ${batchProgress.total}...`
+                          : exportingImage
+                            ? 'Gerando imagem...'
+                            : pages.length >= 2 && exportScope === 'all'
+                              ? `Compartilhar ${pages.length} slides`
+                              : 'Compartilhar / Salvar no Celular'}
                       </button>
 
                       <button
@@ -2719,7 +3681,9 @@ export function MobileStudioTouch({
                         className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-studio-text disabled:opacity-50"
                       >
                         <Download className="h-4 w-4" />
-                        Baixar imagem direto
+                        {pages.length >= 2 && exportScope === 'all'
+                          ? `Baixar todos os ${pages.length} slides`
+                          : 'Baixar imagem direto'}
                       </button>
                     </div>
 
@@ -2864,6 +3828,199 @@ export function MobileStudioTouch({
                   </div>
                 )
               )}
+              {/* STYLES 1-CLICK REMIX SHEET */}
+              {sheet === 'styles' && activeArt && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-studio-border bg-studio-bg p-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-studio-text">Identidade da Igreja</div>
+                      <div className="truncate text-[11px] text-studio-muted">
+                        Aplica cores e fontes da marca em 1 toque
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleApplySavedBrandKit('all')}
+                      className="h-10 shrink-0 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white whitespace-nowrap"
+                    >
+                      Aplicar Marca
+                    </button>
+                  </div>
+                  <StudioStylesPanel
+                    pageCount={pages.length}
+                    onApplyStyle={handleApplyDesignStyle}
+                  />
+                </div>
+              )}
+
+              {/* ELEMENTS & STICKERS SHEET */}
+              {sheet === 'elements' && activeArt && (
+                <MobileElementsSheet
+                  onAddLayer={handleAddLayer}
+                  onAddGraphic={handleAddGraphic}
+                />
+              )}
+
+              {/* VISUAL FONT PICKER SHEET */}
+              {sheet === 'font' && selectedLayer && (
+                <MobileFontPickerSheet
+                  selectedFont={selectedLayer.style.fontFamily ?? 'sans'}
+                  sampleText={selectedLayer.text}
+                  onSelectFont={(font) => {
+                    updateLayer(
+                      selectedLayer.id,
+                      (l) => ({ ...l, style: { ...l.style, fontFamily: font } }),
+                      true
+                    );
+                  }}
+                />
+              )}
+
+              {/* CANVA-STYLE DOCUMENT & BRAND COLOR SHEET */}
+              {sheet === 'color' && activeArt && selectedLayer && (
+                <MobileColorSheet
+                  art={activeArt}
+                  layer={selectedLayer}
+                  target={colorTarget}
+                  onTargetChange={setColorTarget}
+                  documentColors={documentColors}
+                  onUpdateLayer={(updater, immediate) =>
+                    updateLayer(selectedLayer.id, updater, immediate)
+                  }
+                />
+              )}
+
+              {/* PHOTO FILTERS / MASKS / TEXT SHADOWS & FX SHEET */}
+              {sheet === 'effects' && activeArt && selectedLayer && (
+                <MobileEffectsSheet
+                  layer={selectedLayer}
+                  accentColor={activeArt.accentColor}
+                  onUpdateLayer={(updater, immediate) =>
+                    updateLayer(selectedLayer.id, updater, immediate)
+                  }
+                  onOpenPhotoReplace={
+                    selectedLayer.kind === 'image'
+                      ? () => {
+                          setMediaTarget('layer');
+                          setSheet('media');
+                        }
+                      : undefined
+                  }
+                />
+              )}
+
+              {/* BACKGROUND, TEXTURES, PATTERNS & ATMOSPHERE FX SHEET */}
+              {sheet === 'bgfx' && activeArt && (
+                <MobileBackgroundFxSheet
+                  background={activeArt.background}
+                  onUpdateBg={updateBg}
+                  onOpenPhotosTab={() => {
+                    setMediaTarget('bg');
+                    setSheet('media');
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1-Click Magic Resize Modal */}
+      <StudioMagicResizeModal
+        open={magicResizeOpen}
+        art={activeArt}
+        onClose={() => setMagicResizeOpen(false)}
+        onConvertInPlace={handleMagicConvertInPlace}
+        onCreateMagicCopies={handleMagicCreateCopies}
+      />
+
+      {/* Full-size Template Preview Modal */}
+      {previewTemplate && previewTemplateArt && (
+        <div
+          className="fixed inset-0 z-[75] flex flex-col justify-between bg-black/90 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Pré-visualização de ${previewTemplate.name}`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h4 className="truncate text-sm font-bold text-white">{previewTemplate.name}</h4>
+              <p className="truncate text-xs text-zinc-400">
+                {STUDIO_CATEGORY_LABELS[previewTemplate.category]} · {newArtFormat}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreviewTemplateId(null)}
+              aria-label="Fechar pré-visualização"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="my-3 grid shrink-0 grid-cols-4 gap-1.5">
+            {STUDIO_FORMAT_ORDER.map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                onClick={() => setNewArtFormat(fmt)}
+                className={`h-11 rounded-xl border text-xs font-bold ${
+                  newArtFormat === fmt
+                    ? 'border-blue-500 bg-blue-600 text-white'
+                    : 'border-white/15 bg-white/5 text-zinc-300'
+                }`}
+              >
+                {fmt}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden py-1">
+            <div
+              className={`relative overflow-hidden rounded-xl border border-white/15 bg-black shadow-2xl ${
+                getStudioFormatMeta(newArtFormat).aspectClass
+              }`}
+              style={{
+                width:
+                  newArtFormat === '9:16'
+                    ? 'min(100%, 260px)'
+                    : newArtFormat === '16:9'
+                      ? 'min(100%, 480px)'
+                      : 'min(100%, 340px)',
+                maxHeight: '100%',
+              }}
+            >
+              <div className="pointer-events-none absolute inset-0">
+                <StudioArtCanvas
+                  art={previewTemplateArt}
+                  pixConfig={pixConfig}
+                  instagramConfig={instagramConfig}
+                  churchLogoId={churchLogoId}
+                  churchName={churchName}
+                  isPreview
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3 space-y-2.5 pt-1">
+            <p className="text-center text-xs text-zinc-300">{previewTemplate.description}</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPreviewTemplateId(null)}
+                className="h-11 flex-1 rounded-xl border border-white/15 bg-white/10 text-xs font-semibold text-white"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCreateFromTemplate(previewTemplate.id, newArtFormat)}
+                className="flex h-11 flex-[2] items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-sm font-semibold text-white"
+              >
+                <Sparkles className="h-4 w-4" /> Usar este modelo
+              </button>
             </div>
           </div>
         </div>
