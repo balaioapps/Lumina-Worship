@@ -11,7 +11,7 @@ import {
   type StudioExportMode,
   type StudioExportScale,
 } from '../../lib/studioExporter';
-import { getStudioFormatMeta } from '../../lib/studioFormats';
+import { getStudioArtDimensions } from '../../lib/studioFormats';
 import { buildArtForPage, getArtPages } from '../../lib/studioPages';
 import { exportStudioProjectBundle } from '../../lib/studioProjectFile';
 import type { StudioArt } from '../../types/studio';
@@ -147,13 +147,13 @@ export function StudioExportModal({
 
   if (!open || !art) return null;
 
-  const formatMeta = getStudioFormatMeta(art.format);
+  const formatMeta = getStudioArtDimensions(art);
   const pages = getArtPages(art);
   const hasMultiplePages = pages.length >= 2;
-  const dims = getStudioExportDimensions(art.format, scale);
-  const nativeDims = getStudioExportDimensions(art.format, 1);
-  const uhdDims = getStudioExportDimensions(art.format, 2);
-  const filename = buildStudioExportFilename(art.name, art.format, mode, scale);
+  const dims = getStudioExportDimensions(art.format, scale, art);
+  const nativeDims = getStudioExportDimensions(art.format, 1, art);
+  const uhdDims = getStudioExportDimensions(art.format, 2, art);
+  const filename = buildStudioExportFilename(art.name, art.format, mode, scale, art);
 
   const handleDownload = async () => {
     if (hasMultiplePages && exportScope === 'all') {
@@ -174,7 +174,7 @@ export function StudioExportModal({
           });
           if (!openRef.current) return;
           const num = String(i + 1).padStart(2, '0');
-          downloadStudioExportBlob(res.blob, `${art.name}-slide-${num}`, art.format, mode, scale);
+          downloadStudioExportBlob(res.blob, `${art.name}-slide-${num}`, art.format, mode, scale, art);
           if (i < pages.length - 1) {
             await new Promise((r) => window.setTimeout(r, 260));
           }
@@ -195,7 +195,7 @@ export function StudioExportModal({
     }
 
     if (!rendered) return;
-    downloadStudioExportBlob(rendered.blob, art.name, art.format, mode, scale);
+    downloadStudioExportBlob(rendered.blob, art.name, art.format, mode, scale, art);
     onFlash?.(`Imagem baixada: ${filename}`);
   };
 

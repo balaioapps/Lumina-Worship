@@ -12,6 +12,7 @@ import {
   saveMediaBlob,
   savePresentationMediaMeta,
 } from './mediaStorage';
+import { matchClosestStudioFormat } from './studioFormats';
 import type {
   StudioArt,
   StudioArtRecord,
@@ -76,7 +77,7 @@ function hsbToRgb(h: number, s: number, b: number): [number, number, number] {
 
 function psdColorToHex(color: Color | undefined): string | null {
   if (!color || typeof color !== 'object') return null;
-  const c = color as Record<string, number>;
+  const c = color as unknown as Record<string, number>;
   if (typeof c.r === 'number' && typeof c.g === 'number' && typeof c.b === 'number') {
     return `#${toHexByte(c.r)}${toHexByte(c.g)}${toHexByte(c.b)}`;
   }
@@ -107,15 +108,7 @@ function psdColorToHex(color: Color | undefined): string | null {
 }
 
 function mapStudioFormat(w: number, h: number): StudioFormat {
-  const ratio = w / Math.max(1, h);
-  const candidates: { fmt: StudioFormat; r: number }[] = [
-    { fmt: '9:16', r: 9 / 16 },
-    { fmt: '4:5', r: 4 / 5 },
-    { fmt: '1:1', r: 1 },
-    { fmt: '16:9', r: 16 / 9 },
-  ];
-  candidates.sort((a, b) => Math.abs(a.r - ratio) - Math.abs(b.r - ratio));
-  return candidates[0].fmt;
+  return matchClosestStudioFormat(w, h);
 }
 
 function mapStudioBlendMode(mode: string | undefined): StudioBlendMode {
@@ -627,8 +620,10 @@ async function importSinglePsdBuffer(
     skipThumbnail: true,
   });
 
-  const docW = Math.max(1, psd.width || 1080);
-  const docH = Math.max(1, psd.height || 1350);
+  const fallbackW = psd.canvas && psd.canvas.width > 0 ? psd.canvas.width : 1080;
+  const fallbackH = psd.canvas && psd.canvas.height > 0 ? psd.canvas.height : 1350;
+  const docW = Math.max(1, Math.round(psd.width > 0 ? psd.width : fallbackW));
+  const docH = Math.max(1, Math.round(psd.height > 0 ? psd.height : fallbackH));
   const format = mapStudioFormat(docW, docH);
   const baseTitle = (fileName.split('/').pop() ?? fileName).replace(/\.psd$/i, '').trim();
 
@@ -836,6 +831,8 @@ async function importSinglePsdBuffer(
     name: baseTitle,
     category: 'culto',
     format,
+    customWidth: docW,
+    customHeight: docH,
     accentColor: '#3b82f6',
     background: {
       kind: bgMediaId ? 'media' : 'solid',
@@ -934,8 +931,16 @@ export async function importPsdFilesOrZipToStudio(
       stats.push({
         fileName: entry.fileName,
         format: imported.record.draft.format,
-        width: imported.record.draft.format === '16:9' ? 1920 : imported.record.draft.format === '9:16' ? 1080 : 1080,
-        height: imported.record.draft.format === '16:9' ? 1080 : imported.record.draft.format === '9:16' ? 1920 : imported.record.draft.format === '1:1' ? 1080 : 1350,
+        width: imported.record.draft.customWidth ?? (imported.record.draft.format === '16:9' ? 1920 : 1080),
+        height:
+          imported.record.draft.customHeight ??
+          (imported.record.draft.format === '16:9'
+            ? 1080
+            : imported.record.draft.format === '9:16'
+              ? 1920
+              : imported.record.draft.format === '1:1'
+                ? 1080
+                : 1350),
         imageLayers: imported.imageLayers,
         textLayers: imported.textLayers,
         mediaCount: imported.mediaCount,

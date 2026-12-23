@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Check, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildPatternDataUri } from '../../data/studioBackgrounds';
 import { getStudioAssetById } from '../../data/studioAssetPack';
@@ -19,7 +20,7 @@ import {
   getFilmGrainTileDataUrl,
   getOrganicSmokeDataUrl,
 } from '../../lib/studioFilmGrain';
-import { getImageMaskClipCss } from '../../lib/studioFormats';
+import { getImageMaskClipCss, getStudioArtDimensions } from '../../lib/studioFormats';
 import {
   CINEMA_EDGE_FLARES,
   CINEMA_MICRO_DOTS,
@@ -1724,33 +1725,77 @@ function InlineLayerEditor({
   onCancel: () => void;
 }) {
   const [value, setValue] = useState(initialText);
+  const doneRef = useRef(false);
+
+  const commitOnce = (next: string) => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onCommit(next);
+  };
+
+  const cancelOnce = () => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onCancel();
+  };
 
   return (
-    <textarea
-      autoFocus
-      value={value}
-      onChange={(e) => setValue(singleLine ? e.target.value.replace(/\n/g, ' ') : e.target.value)}
-      onFocus={(e) => e.currentTarget.select()}
+    <div
+      className="relative h-full w-full"
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      onBlur={() => onCommit(value)}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          onCancel();
-        } else if (e.key === 'Enter' && singleLine) {
-          e.preventDefault();
-          onCommit(value);
-        }
-      }}
-      className="h-full w-full resize-none border-none bg-transparent p-0 outline-none ring-2 ring-blue-400/90 ring-inset"
-      style={{
-        ...style,
-        cursor: 'text',
-      }}
-    />
+    >
+      {/* Floating commit/cancel bar visible cleanly above mobile virtual keyboards */}
+      <div
+        className="absolute -top-11 left-1/2 z-[1000] flex -translate-x-1/2 items-center gap-1 rounded-xl border border-white/20 bg-zinc-950/95 p-1 shadow-2xl backdrop-blur-md"
+        onMouseDown={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => commitOnce(value)}
+          className="flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500 active:scale-95"
+        >
+          <Check className="h-3.5 w-3.5" /> Concluir
+        </button>
+        <button
+          type="button"
+          aria-label="Cancelar edição"
+          onClick={cancelOnce}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white active:scale-95"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <textarea
+        autoFocus
+        value={value}
+        onChange={(e) => setValue(singleLine ? e.target.value.replace(/\n/g, ' ') : e.target.value)}
+        onFocus={(e) => {
+          const el = e.currentTarget;
+          el.select();
+        }}
+        onBlur={() => commitOnce(value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelOnce();
+          } else if (e.key === 'Enter' && singleLine) {
+            e.preventDefault();
+            commitOnce(value);
+          }
+        }}
+        className="h-full min-h-[1.6em] w-full min-w-[2.5em] resize-none rounded-sm border-none bg-black/25 p-0.5 outline-none ring-2 ring-blue-400"
+        style={{
+          ...style,
+          cursor: 'text',
+        }}
+      />
+    </div>
   );
 }
 
@@ -2091,7 +2136,7 @@ export function StudioArtCanvas({
   onFinishInlineEdit,
   onCancelInlineEdit,
 }: StudioArtCanvasProps) {
-  const isVertical = art.format === '9:16' || art.format === '4:5';
+  const isVertical = getStudioArtDimensions(art).ratio < 0.9;
   const [mountTime] = useState<number>(() => Date.now());
   const effectiveCountdownStart = countdownStartedAt ?? mountTime;
 

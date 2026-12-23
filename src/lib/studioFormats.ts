@@ -94,6 +94,75 @@ export function getStudioFormatMeta(format: StudioFormat): StudioFormatMeta {
   return STUDIO_FORMATS[format] ?? STUDIO_FORMATS['16:9'];
 }
 
+/**
+ * Matches a width/height pair to the nearest preset using log-ratio distance
+ * so tall vertical designs (like 1080×1600 / 2:3 / 9:16 Stories) stay in '9:16'
+ * instead of being skewed toward '4:5'.
+ */
+export function matchClosestStudioFormat(width: number, height: number): StudioFormat {
+  const safeW = Math.max(1, width);
+  const safeH = Math.max(1, height);
+  const logRatio = Math.log(safeW / safeH);
+  const candidates: Array<{ fmt: StudioFormat; r: number }> = [
+    { fmt: '9:16', r: 9 / 16 },
+    { fmt: '4:5', r: 4 / 5 },
+    { fmt: '1:1', r: 1 },
+    { fmt: '16:9', r: 16 / 9 },
+  ];
+  candidates.sort(
+    (a, b) => Math.abs(Math.log(a.r) - logRatio) - Math.abs(Math.log(b.r) - logRatio)
+  );
+  return candidates[0].fmt;
+}
+
+export interface StudioResolvedDimensions extends StudioFormatMeta {
+  isCustom: boolean;
+}
+
+/**
+ * Returns the exact pixel dimensions and aspect ratio of a StudioArt.
+ * When an art carries customWidth/customHeight (e.g. imported PSD), those exact
+ * dimensions are preserved across the mobile stage, desktop stage, thumbnails,
+ * and final export without distortion or forced format switching.
+ */
+export function getStudioArtDimensions(
+  art: { format: StudioFormat; customWidth?: number; customHeight?: number } | null | undefined
+): StudioResolvedDimensions {
+  if (!art) {
+    return { ...STUDIO_FORMATS['16:9'], isCustom: false };
+  }
+  const base = getStudioFormatMeta(art.format);
+  const cw = typeof art.customWidth === 'number' && Number.isFinite(art.customWidth) ? Math.round(art.customWidth) : 0;
+  const ch = typeof art.customHeight === 'number' && Number.isFinite(art.customHeight) ? Math.round(art.customHeight) : 0;
+  if (cw > 0 && ch > 0) {
+    const ratio = cw / ch;
+    const isExactPreset = Math.abs(ratio - base.ratio) < 0.005;
+    if (isExactPreset && cw === base.width && ch === base.height) {
+      return { ...base, isCustom: false };
+    }
+    const maxStageH = ratio < 1 ? 700 : ratio === 1 ? 620 : 520;
+    const maxStageW = ratio > 1.2 ? 880 : 620;
+    let zoomBaseW = maxStageW;
+    let zoomBaseH = Math.round(zoomBaseW / ratio);
+    if (zoomBaseH > maxStageH) {
+      zoomBaseH = maxStageH;
+      zoomBaseW = Math.round(zoomBaseH * ratio);
+    }
+    return {
+      ...base,
+      width: cw,
+      height: ch,
+      ratio,
+      shortLabel: isExactPreset ? base.shortLabel : `${cw}×${ch}`,
+      label: isExactPreset ? base.label : `${cw}×${ch} (Original)`,
+      zoomBaseW,
+      zoomBaseH,
+      isCustom: !isExactPreset,
+    };
+  }
+  return { ...base, isCustom: false };
+}
+
 export function getImageMaskClipCss(mask: string | undefined): {
   borderRadius?: string;
   clipPath?: string;

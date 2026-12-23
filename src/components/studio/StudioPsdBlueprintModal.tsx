@@ -268,7 +268,7 @@ export function StudioPsdBlueprintModal({
                       {s.fileName.split('/').pop()}
                     </span>
                     <span className="shrink-0 tabular-nums text-studio-muted">
-                      {s.format} · {s.imageLayers} img · {s.textLayers} txt
+                      {s.width}×{s.height} ({s.format}) · {s.imageLayers} img · {s.textLayers} txt
                     </span>
                   </div>
                 ))}

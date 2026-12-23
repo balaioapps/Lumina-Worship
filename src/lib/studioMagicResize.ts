@@ -1,5 +1,5 @@
 import { convertArtFormat } from '../data/studioTemplates';
-import { getStudioFormatMeta } from './studioFormats';
+import { getStudioArtDimensions, getStudioFormatMeta } from './studioFormats';
 import { getArtPages, syncActivePage } from './studioPages';
 import type { StudioArt, StudioArtPage, StudioFormat, StudioLayer } from '../types/studio';
 
@@ -44,7 +44,7 @@ function resizeLayerList(
   const tempArt: StudioArt = { ...art, layers, pages: undefined, activePageId: undefined };
   const converted = convertArtFormat(tempArt, targetFormat);
 
-  const srcMeta = getStudioFormatMeta(art.format);
+  const srcMeta = getStudioArtDimensions(art);
   const dstMeta = getStudioFormatMeta(targetFormat);
   const aspectFactor = dstMeta.ratio / srcMeta.ratio;
   const groupMap = new Map<string, string>();
@@ -113,6 +113,8 @@ export function magicResizeArt(
     return {
       ...synced,
       format: targetFormat,
+      customWidth: undefined,
+      customHeight: undefined,
       background: activePage.background,
       layers: activePage.layers,
       pages: resizedPages.length > 1 ? resizedPages : undefined,
@@ -127,6 +129,8 @@ export function magicResizeArt(
     id: `art-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     name: `${baseName} (${SUFFIX_BY_FORMAT[targetFormat]})`,
     format: targetFormat,
+    customWidth: undefined,
+    customHeight: undefined,
     background: activePage.background,
     layers: activePage.layers,
     pages: resizedPages.length > 1 ? resizedPages : undefined,

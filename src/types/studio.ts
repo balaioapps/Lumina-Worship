@@ -565,6 +565,10 @@ export interface StudioArt {
   name: string;
   category: StudioArtCategory;
   format: StudioFormat;
+  /** Optional exact pixel width preserved from an imported design (e.g. PSD) */
+  customWidth?: number;
+  /** Optional exact pixel height preserved from an imported design (e.g. PSD) */
+  customHeight?: number;
   accentColor: string;
   /** Active page background & layers (always synced for backward compatibility) */
   background: StudioBackground;

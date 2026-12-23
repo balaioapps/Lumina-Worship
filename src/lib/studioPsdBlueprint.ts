@@ -124,7 +124,7 @@ function hsbToRgb(h: number, s: number, b: number): [number, number, number] {
 
 function psdColorToHex(color: Color | undefined): string | null {
   if (!color || typeof color !== 'object') return null;
-  const c = color as Record<string, number>;
+  const c = color as unknown as Record<string, number>;
   if (typeof c.r === 'number' && typeof c.g === 'number' && typeof c.b === 'number') {
     return `#${toHexByte(c.r)}${toHexByte(c.g)}${toHexByte(c.b)}`;
   }
@@ -183,14 +183,18 @@ function sanitizePdfText(raw: string): string {
 }
 
 function mapStudioFormat(w: number, h: number): '4:5' | '9:16' | '1:1' | '16:9' {
-  const ratio = w / Math.max(1, h);
+  const safeW = Math.max(1, w);
+  const safeH = Math.max(1, h);
+  const logRatio = Math.log(safeW / safeH);
   const candidates: { fmt: '4:5' | '9:16' | '1:1' | '16:9'; r: number }[] = [
     { fmt: '9:16', r: 9 / 16 },
     { fmt: '4:5', r: 4 / 5 },
     { fmt: '1:1', r: 1 },
     { fmt: '16:9', r: 16 / 9 },
   ];
-  candidates.sort((a, b) => Math.abs(a.r - ratio) - Math.abs(b.r - ratio));
+  candidates.sort(
+    (a, b) => Math.abs(Math.log(a.r) - logRatio) - Math.abs(Math.log(b.r) - logRatio)
+  );
   return candidates[0].fmt;
 }
 

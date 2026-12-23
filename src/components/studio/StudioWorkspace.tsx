@@ -82,8 +82,15 @@ import {
 } from '../../lib/studioBrandKit';
 import {
   STUDIO_FORMAT_ORDER,
+  getStudioArtDimensions,
   getStudioFormatMeta,
 } from '../../lib/studioFormats';
+import {
+  DRAG_DEADZONE_PX,
+  extractArtQuickPalette,
+  resolveStackTapSelection,
+  type TapCycleState,
+} from '../../lib/studioHitTest';
 import {
   createStudioFolder,
   createUserTemplateFromArt,
@@ -157,6 +164,7 @@ import { StudioArtCanvas } from './StudioArtCanvas';
 import { StudioBrandKitPanel } from './StudioBrandKitPanel';
 import { StudioCarouselStrip } from './StudioCarouselStrip';
 import { StudioExportModal } from './StudioExportModal';
+import { StudioFloatingBar } from './StudioFloatingBar';
 import { StudioFormatToolbar } from './StudioFormatToolbar';
 import { StudioGalleryPanel } from './StudioGalleryPanel';
 import type { StudioBackgroundAsset } from '../../data/studioAssetPack';
@@ -310,6 +318,12 @@ export function StudioWorkspace({
     y: number;
     layerId: string;
   } | null>(null);
+  const [tapCycle, setTapCycle] = useState<TapCycleState | null>(null);
+  const [isInteracting, setIsInteracting] = useState(false);
+  const tapCycleRef = useRef<TapCycleState | null>(null);
+  tapCycleRef.current = tapCycle;
+  const selectedLayerIdRef = useRef<string | null>(null);
+  selectedLayerIdRef.current = selectedLayerId;
 
   // Drag / resize / rotate / marquee state
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -331,6 +345,7 @@ export function StudioWorkspace({
     startPointerAngle?: number;
     additive?: boolean;
     baseSelectedIds?: string[];
+    hasMoved?: boolean;
     snapshot: StudioArt;
   } | null>(null);
   const [marqueeRect, setMarqueeRect] = useState<{
@@ -843,6 +858,16 @@ export function StudioWorkspace({
         return;
       }
 
+      if (drag.mode === 'move' || drag.mode === 'resize' || drag.mode === 'rotate') {
+        if (!drag.hasMoved) {
+          if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_DEADZONE_PX) {
+            return;
+          }
+          drag.hasMoved = true;
+          setIsInteracting(true);
+        }
+      }
+
       const dxPct = ((e.clientX - drag.startX) / rect.width) * 100;
       const dyPct = ((e.clientY - drag.startY) / rect.height) * 100;
 
@@ -1000,19 +1025,42 @@ export function StudioWorkspace({
       }
     };
 
-    const onUp = () => {
+    const onUp = (e: Event) => {
       const drag = dragRef.current;
       if (!drag) return;
       if (drag.mode === 'marquee') {
         setMarqueeRect(null);
-      } else {
+      } else if (drag.hasMoved) {
         setHistoryPast((p) => [...p.slice(-29), drag.snapshot]);
         setHistoryFuture([]);
+      } else if (drag.mode === 'move' && 'clientX' in e && 'clientY' in e) {
+        const pe = e as PointerEvent;
+        const stage = stageRef.current;
+        if (stage && !pe.shiftKey && !pe.altKey) {
+          const rect = stage.getBoundingClientRect();
+          if (rect.width >= 10 && rect.height >= 10) {
+            const res = resolveStackTapSelection({
+              layers: drag.snapshot.layers,
+              stageRect: rect,
+              clientX: pe.clientX,
+              clientY: pe.clientY,
+              prevCycle: tapCycleRef.current,
+              currentSelectedId: selectedLayerIdRef.current,
+            });
+            if (res.selectedLayer) {
+              setSelection([res.selectedLayer.id]);
+              setTapCycle(res.cycleState);
+            } else {
+              setTapCycle(null);
+            }
+          }
+        }
       }
       if (drag.mode === 'rotate') {
         setRotatingAngle(null);
       }
       dragRef.current = null;
+      setIsInteracting(false);
       setSnapGuide(null);
     };
 
@@ -1050,9 +1098,12 @@ export function StudioWorkspace({
       if (mode === 'move' && currentlySelected) return;
     } else if (selectedLayerIds.includes(layer.id) && mode === 'move') {
       nextSelectedIds = selectedLayerIds;
-    } else {
+    } else if (mode !== 'move') {
       nextSelectedIds = groupIds;
       setSelection(nextSelectedIds);
+    } else {
+      // Wait for pointerUp to cycle stacked layers on a clean click; select immediately if dragging
+      nextSelectedIds = groupIds;
     }
 
     if (layer.locked) return;
@@ -1130,6 +1181,7 @@ export function StudioWorkspace({
       origY: layer.y,
       origW: layer.width,
       origH: layer.height,
+      hasMoved: false,
       snapshot: activeArt,
     };
   };
@@ -3457,8 +3509,8 @@ export function StudioWorkspace({
                 ) : (
                   <StudioRulersOverlay
                     visible={showRulers}
-                    fitFullWidth={canvasZoom === 'fit' && activeArt.format === '16:9'}
-                    formatMeta={getStudioFormatMeta(activeArt.format)}
+                    fitFullWidth={canvasZoom === 'fit' && getStudioArtDimensions(activeArt).ratio > 1.35}
+                    formatMeta={getStudioArtDimensions(activeArt)}
                     guides={activeArt.guides ?? []}
                     onAddGuide={handleAddGuide}
                     onUpdateGuide={handleUpdateGuide}
@@ -3469,16 +3521,26 @@ export function StudioWorkspace({
                     ref={stageRef}
                     onClick={(e) => e.stopPropagation()}
                     onPointerDown={startMarquee}
-                    style={
-                      canvasZoom === 'fit'
-                        ? undefined
-                        : {
-                            width: Math.round(getStudioFormatMeta(activeArt.format).zoomBaseW * canvasZoom),
-                            height: Math.round(getStudioFormatMeta(activeArt.format).zoomBaseH * canvasZoom),
-                          }
-                    }
+                    style={(() => {
+                      const dims = getStudioArtDimensions(activeArt);
+                      if (canvasZoom === 'fit') {
+                        return dims.isCustom
+                          ? {
+                              aspectRatio: `${dims.width} / ${dims.height}`,
+                              height: dims.ratio < 1.1 ? 'min(74vh, 720px)' : undefined,
+                              width: dims.ratio >= 1.1 ? 'min(960px, 100%)' : undefined,
+                            }
+                          : undefined;
+                      }
+                      return {
+                        width: Math.round(dims.zoomBaseW * canvasZoom),
+                        height: Math.round(dims.zoomBaseH * canvasZoom),
+                      };
+                    })()}
                     className={`relative shrink-0 overflow-visible rounded-lg border border-studio-border bg-black shadow-2xl ${
-                      canvasZoom === 'fit' ? getStudioFormatMeta(activeArt.format).fitClass : ''
+                      canvasZoom === 'fit' && !getStudioArtDimensions(activeArt).isCustom
+                        ? getStudioArtDimensions(activeArt).fitClass
+                        : ''
                     }`}
                   >
                     <StudioArtCanvas
@@ -3494,6 +3556,7 @@ export function StudioWorkspace({
                       renderLayerOverlay={
                         !spaceHeld
                           ? (layer) => {
+                              if (layer.locked) return null;
                               const isSel = selectedLayerIds.includes(layer.id) || layer.id === selectedLayerId;
                               const isSingle = selectedLayerIds.length <= 1;
                               const isTextLike = layer.kind === 'text' || layer.kind === 'badge';
@@ -3826,7 +3889,8 @@ export function StudioWorkspace({
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-studio-border bg-studio-rail px-4 py-1.5 text-[11px] text-studio-muted">
                 <div className="flex items-center gap-2 tabular-nums">
                   <span className="font-semibold text-studio-body">
-                    {getStudioFormatMeta(activeArt.format).width}×{getStudioFormatMeta(activeArt.format).height}
+                    {getStudioArtDimensions(activeArt).width}×{getStudioArtDimensions(activeArt).height}
+                    {getStudioArtDimensions(activeArt).isCustom ? ' · Original' : ''}
                   </span>
                   <span>·</span>
                   <span>{activeArt.layers.length} camadas</span>
@@ -4685,11 +4749,93 @@ export function StudioWorkspace({
           setReplayKey((k) => k + 1);
           flash(
             records.length === 1
-              ? `PSD “${first.draft.name}” importado com camadas reais!`
-              : `${records.length} PSDs importados com camadas reais!`
+              ? `PSD “${first.draft.name}” (${first.draft.customWidth ?? '?'}×${first.draft.customHeight ?? '?'}) importado!`
+              : `${records.length} PSDs importados mantendo a proporção original!`
           );
         }}
       />
+      {activeArt &&
+        selectedLayer &&
+        selectedLayerIds.length <= 1 &&
+        !selectedLayer.locked &&
+        !editingLayerId &&
+        !magicResizeOpen &&
+        !psdBlueprintOpen &&
+        !exportModalOpen && (
+          <StudioFloatingBar
+            compact
+            layer={selectedLayer}
+            stageElement={stageRef.current}
+            isInteracting={isInteracting}
+            stackCount={tapCycle?.stackIds.length ?? 1}
+            stackIndex={
+              tapCycle && tapCycle.stackIds.includes(selectedLayer.id)
+                ? tapCycle.stackIds.indexOf(selectedLayer.id) + 1
+                : 1
+            }
+            quickPalette={extractArtQuickPalette(activeArt)}
+            safeTopPx={62}
+            safeBottomPx={48}
+            onEditText={() => setEditingLayerId(selectedLayer.id)}
+            onStepFontSize={(delta) =>
+              updateLayer(selectedLayer.id, (l) => ({
+                ...l,
+                style: {
+                  ...l.style,
+                  fontSizeCqw: Math.max(
+                    1.2,
+                    Math.min(28, Math.round(((l.style.fontSizeCqw ?? 5) + delta) * 10) / 10)
+                  ),
+                },
+              }))
+            }
+            onChangeColor={(hex) =>
+              updateLayer(selectedLayer.id, (l) =>
+                l.kind === 'shape'
+                  ? { ...l, style: { ...l.style, bgColor: hex, color: hex } }
+                  : { ...l, style: { ...l.style, color: hex, textGradient: undefined } }
+              )
+            }
+            onChangeFont={(font) =>
+              updateLayer(selectedLayer.id, (l) => ({
+                ...l,
+                style: { ...l.style, fontFamily: font },
+              }))
+            }
+            onChangeOpacity={(opacity) =>
+              updateLayer(selectedLayer.id, (l) => ({ ...l, opacity }))
+            }
+            onToggleCutout={() =>
+              updateLayer(selectedLayer.id, (l) => {
+                const next = !l.imageAutoCutout;
+                return {
+                  ...l,
+                  imageAutoCutout: next,
+                  imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
+                  imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
+                  imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
+                  imageMask:
+                    next && (!l.imageMask || l.imageMask === 'none') ? 'fade-bottom' : l.imageMask,
+                };
+              })
+            }
+            onCycleLayer={() => {
+              if (!tapCycle || tapCycle.stackIds.length <= 1) return;
+              const curIdx = selectedLayerId
+                ? tapCycle.stackIds.indexOf(selectedLayerId)
+                : tapCycle.index;
+              const nextIdx = curIdx >= 0 ? (curIdx + 1) % tapCycle.stackIds.length : 0;
+              const nextId = tapCycle.stackIds[nextIdx];
+              if (activeArt.layers.some((l) => l.id === nextId && l.visible && !l.locked)) {
+                setSelection([nextId]);
+                setTapCycle({ ...tapCycle, index: nextIdx, ts: Date.now() });
+              }
+            }}
+            onMoveOrder={(dir) => handleMoveLayerZ(selectedLayer.id, dir)}
+            onDuplicate={() => handleDuplicateLayer(selectedLayer.id)}
+            onDelete={() => handleDeleteLayer(selectedLayer.id)}
+          />
+        )}
     </div>
   );
 }

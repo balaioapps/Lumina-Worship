@@ -2,7 +2,7 @@ import { isStudioAssetId, resolveStudioAssetUrl } from '../data/studioAssetPack'
 import { getThemeById } from '../data/themes';
 import { loadMediaBlob } from './mediaStorage';
 import { drawStudioArtOnLiveCanvas } from './studioCanvas2d';
-import { getStudioFormatMeta } from './studioFormats';
+import { getStudioArtDimensions, getStudioFormatMeta } from './studioFormats';
 import type { StudioArt, StudioFormat } from '../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../types/worship';
 
@@ -16,10 +16,13 @@ export interface StudioExportDimensions {
 
 export function getStudioExportDimensions(
   format: StudioFormat,
-  scale: StudioExportScale = 1
+  scale: StudioExportScale = 1,
+  customDims?: { customWidth?: number; customHeight?: number } | null
 ): StudioExportDimensions {
-  const meta = getStudioFormatMeta(format);
-  return { width: meta.width * scale, height: meta.height * scale };
+  const meta = customDims
+    ? getStudioArtDimensions({ format, customWidth: customDims.customWidth, customHeight: customDims.customHeight })
+    : getStudioFormatMeta(format);
+  return { width: Math.round(meta.width * scale), height: Math.round(meta.height * scale) };
 }
 
 function sanitizeFileSlug(name: string): string {
@@ -36,9 +39,10 @@ export function buildStudioExportFilename(
   artName: string,
   format: StudioFormat,
   mode: StudioExportMode,
-  scale: StudioExportScale = 1
+  scale: StudioExportScale = 1,
+  customDims?: { customWidth?: number; customHeight?: number } | null
 ): string {
-  const { width, height } = getStudioExportDimensions(format, scale);
+  const { width, height } = getStudioExportDimensions(format, scale, customDims);
   const ext = mode === 'jpeg' ? 'jpg' : 'png';
   const suffix = mode === 'png-transparent' ? '-transparente' : '';
   const scaleSuffix = scale === 2 ? '-2x' : '';
@@ -139,7 +143,7 @@ export async function renderStudioArtExport({
   instagramConfig,
   churchLogoId,
 }: RenderStudioArtExportOptions): Promise<RenderedStudioExport> {
-  const { width, height } = getStudioExportDimensions(art.format, scale);
+  const { width, height } = getStudioExportDimensions(art.format, scale, art);
 
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     try {
@@ -242,9 +246,10 @@ export function downloadStudioExportBlob(
   artName: string,
   format: StudioFormat,
   mode: StudioExportMode,
-  scale: StudioExportScale = 1
+  scale: StudioExportScale = 1,
+  customDims?: { customWidth?: number; customHeight?: number } | null
 ): void {
-  const filename = buildStudioExportFilename(artName, format, mode, scale);
+  const filename = buildStudioExportFilename(artName, format, mode, scale, customDims);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

@@ -33,6 +33,7 @@ import {
   Radio,
   Redo2,
   RotateCcw,
+  RotateCw,
   Ruler,
   Save,
   Search,
@@ -80,8 +81,17 @@ import {
 import {
   STUDIO_FORMATS,
   STUDIO_FORMAT_ORDER,
+  getStudioArtDimensions,
   getStudioFormatMeta,
 } from '../../lib/studioFormats';
+import {
+  DRAG_DEADZONE_PX,
+  TAP_CYCLE_DOUBLE_MS,
+  extractArtQuickPalette,
+  getClampedLayerBoxPct,
+  resolveStackTapSelection,
+  type TapCycleState,
+} from '../../lib/studioHitTest';
 import { magicResizeArt } from '../../lib/studioMagicResize';
 import {
   addArtPage,
@@ -122,6 +132,7 @@ import type {
   RemoteCommandPayload,
 } from '../../types/worship';
 import { StudioArtCanvas } from '../studio/StudioArtCanvas';
+import { StudioFloatingBar } from '../studio/StudioFloatingBar';
 import { StudioMagicResizeModal } from '../studio/StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from '../studio/StudioPsdBlueprintModal';
 import { useLongPressAction } from '../../hooks/useLongPressAction';
@@ -602,6 +613,8 @@ export function MobileStudioTouch({
   });
   const [colorTarget, setColorTarget] = useState<MobileColorTarget>('text');
   const [gestureHud, setGestureHud] = useState<string | null>(null);
+  const [tapCycle, setTapCycle] = useState<TapCycleState | null>(null);
+  const [isInteracting, setIsInteracting] = useState(false);
   const [historyState, setHistoryState] = useState<{ canUndo: boolean; canRedo: boolean }>({
     canUndo: false,
     canRedo: false,
@@ -680,7 +693,8 @@ export function MobileStudioTouch({
     };
   }, [flushPendingPush]);
   const dragRef = useRef<{
-    mode: 'move' | 'resize';
+    mode: 'move' | 'resize' | 'rotate';
+    corner?: 'nw' | 'ne' | 'sw' | 'se';
     layerId: string;
     startClientX: number;
     startClientY: number;
@@ -688,8 +702,14 @@ export function MobileStudioTouch({
     origY: number;
     origW: number;
     origH: number;
+    origRot: number;
+    startAngle: number;
+    centerX: number;
+    centerY: number;
     stageW: number;
     stageH: number;
+    hasMoved: boolean;
+    historyPushed: boolean;
   } | null>(null);
 
   const activeRecord = useMemo(
@@ -853,6 +873,7 @@ export function MobileStudioTouch({
     const startDist = Math.hypot(dx, dy);
     if (startDist < 8) return false;
     dragRef.current = null;
+    setIsInteracting(true);
     if (activeRecord) {
       pushHistorySnapshot(activeRecord.draft, true);
     }
@@ -874,65 +895,83 @@ export function MobileStudioTouch({
     pointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
     if (pointersRef.current.size === 2 && selectedLayer) {
       beginPinchIfTwoPointers(selectedLayer);
+      return;
+    }
+    // Tapping empty stage area clears selection & cycle state
+    if (e.target === e.currentTarget) {
+      setSelectedLayerId(null);
+      setTapCycle(null);
     }
   };
 
   const startLayerDrag = (
     e: React.PointerEvent,
     layer: StudioLayer,
-    mode: 'move' | 'resize'
+    mode: 'move' | 'resize' | 'rotate',
+    corner?: 'nw' | 'ne' | 'sw' | 'se'
   ) => {
+    if (layer.locked && mode !== 'move') return;
     e.stopPropagation();
     pointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
-    setSelectedLayerId(layer.id);
 
     if (pointersRef.current.size === 2) {
-      beginPinchIfTwoPointers(layer);
+      beginPinchIfTwoPointers(selectedLayer ?? layer);
       return;
     }
 
-    // Touch double-tap inline text edit detection
-    if (
-      mode === 'move' &&
-      !layer.locked &&
-      (layer.kind === 'text' || layer.kind === 'badge')
-    ) {
-      const now = Date.now();
-      if (
-        lastTapRef.current &&
-        lastTapRef.current.layerId === layer.id &&
-        now - lastTapRef.current.ts < 340
-      ) {
-        lastTapRef.current = null;
-        dragRef.current = null;
-        setEditingLayerId(layer.id);
-        return;
-      }
-      lastTapRef.current = { layerId: layer.id, ts: now };
-    }
-
-    if (layer.locked) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
+
+    // For move gestures, wait for pointerUp to cycle overlapping layers on a clean tap,
+    // keeping drag target as whichever unlocked layer is currently under the pointer.
+    let targetLayer = layer;
+    if (mode === 'move' && activeArt) {
+      const hit = resolveStackTapSelection({
+        layers: activeArt.layers,
+        stageRect: rect,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        prevCycle: null,
+        currentSelectedId: selectedLayerId,
+      });
+      if (hit.selectedLayer) {
+        // Keep current selection when user grabs already-selected layer to drag it
+        const stillUnder =
+          selectedLayerId && hit.cycleState?.stackIds.includes(selectedLayerId)
+            ? activeArt.layers.find((l) => l.id === selectedLayerId && !l.locked)
+            : null;
+        targetLayer = stillUnder ?? hit.selectedLayer;
+      }
+    }
+
+    if (targetLayer.locked) return;
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
       // ignore if capture is unavailable on synthetic pointers
     }
-    if (activeRecord) {
-      pushHistorySnapshot(activeRecord.draft, true);
-    }
+
+    const cx = rect.left + ((targetLayer.x + targetLayer.width / 2) / 100) * rect.width;
+    const cy = rect.top + ((targetLayer.y + targetLayer.height / 2) / 100) * rect.height;
+
     dragRef.current = {
       mode,
-      layerId: layer.id,
+      corner,
+      layerId: targetLayer.id,
       startClientX: e.clientX,
       startClientY: e.clientY,
-      origX: layer.x,
-      origY: layer.y,
-      origW: layer.width,
-      origH: layer.height,
+      origX: targetLayer.x,
+      origY: targetLayer.y,
+      origW: targetLayer.width,
+      origH: targetLayer.height,
+      origRot: targetLayer.rotation || 0,
+      startAngle: Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI),
+      centerX: cx,
+      centerY: cy,
       stageW: rect.width,
       stageH: rect.height,
+      hasMoved: false,
+      historyPushed: false,
     };
   };
 
@@ -948,10 +987,10 @@ export function MobileStudioTouch({
       const dy = pts[1].clientY - pts[0].clientY;
       const dist = Math.hypot(dx, dy);
       const angle = Math.atan2(dy, dx) * (180 / Math.PI);
-      const factor = Math.max(0.28, Math.min(3.5, dist / Math.max(8, pinch.startDist)));
+      const factor = Math.max(0.25, Math.min(3.8, dist / Math.max(8, pinch.startDist)));
 
-      const nextW = Math.max(8, Math.min(130, Math.round(pinch.origW * factor * 10) / 10));
-      const nextH = Math.max(5, Math.min(130, Math.round(pinch.origH * factor * 10) / 10));
+      const nextW = Math.max(6, Math.min(220, Math.round(pinch.origW * factor * 10) / 10));
+      const nextH = Math.max(4, Math.min(220, Math.round(pinch.origH * factor * 10) / 10));
       const cxOrig = pinch.origX + pinch.origW / 2;
       const cyOrig = pinch.origY + pinch.origH / 2;
       const nextX = Math.round((cxOrig - nextW / 2) * 10) / 10;
@@ -974,7 +1013,7 @@ export function MobileStudioTouch({
 
       const nextFontSize =
         typeof pinch.origFontSize === 'number'
-          ? Math.max(1.2, Math.min(20, Math.round(pinch.origFontSize * factor * 10) / 10))
+          ? Math.max(1.2, Math.min(28, Math.round(pinch.origFontSize * factor * 10) / 10))
           : undefined;
 
       setGestureHud(`${nextRot}° · ${Math.round(nextW)}%`);
@@ -998,12 +1037,44 @@ export function MobileStudioTouch({
 
     const drag = dragRef.current;
     if (!drag) return;
+
+    const moveDistPx = Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY);
+    if (!drag.hasMoved) {
+      if (moveDistPx < DRAG_DEADZONE_PX) return;
+      drag.hasMoved = true;
+      setIsInteracting(true);
+      setSelectedLayerId(drag.layerId);
+      if (!drag.historyPushed && activeRecord) {
+        pushHistorySnapshot(activeRecord.draft, true);
+        drag.historyPushed = true;
+      }
+    }
+
     const dxPct = ((e.clientX - drag.startClientX) / drag.stageW) * 100;
     const dyPct = ((e.clientY - drag.startClientY) / drag.stageH) * 100;
 
+    if (drag.mode === 'rotate') {
+      const curAngle =
+        Math.atan2(e.clientY - drag.centerY, e.clientX - drag.centerX) * (180 / Math.PI);
+      let nextRot = drag.origRot + (curAngle - drag.startAngle);
+      while (nextRot > 180) nextRot -= 360;
+      while (nextRot < -180) nextRot += 360;
+      const snaps = [-180, -135, -90, -45, 0, 45, 90, 135, 180];
+      for (const s of snaps) {
+        if (Math.abs(nextRot - s) < 4) {
+          nextRot = s;
+          break;
+        }
+      }
+      nextRot = Math.round(nextRot);
+      setGestureHud(`${nextRot}°`);
+      updateLayer(drag.layerId, (l) => ({ ...l, rotation: nextRot }), false, true);
+      return;
+    }
+
     if (drag.mode === 'move') {
-      let rawX = Math.max(-10, Math.min(100 - drag.origW + 10, drag.origX + dxPct));
-      let rawY = Math.max(-10, Math.min(100 - drag.origH + 10, drag.origY + dyPct));
+      const rawX = Math.max(-95, Math.min(95, drag.origX + dxPct));
+      const rawY = Math.max(-95, Math.min(95, drag.origY + dyPct));
 
       let nextX = rawX;
       let nextY = rawY;
@@ -1046,13 +1117,37 @@ export function MobileStudioTouch({
         true
       );
     } else {
-      const nextW = Math.max(8, Math.min(125, drag.origW + dxPct));
-      const nextH = Math.max(5, Math.min(125, drag.origH + dyPct));
+      const corner = drag.corner ?? 'se';
+      let nextX = drag.origX;
+      let nextY = drag.origY;
+      let nextW = drag.origW;
+      let nextH = drag.origH;
+
+      if (corner === 'se') {
+        nextW = Math.max(6, Math.min(220, drag.origW + dxPct));
+        nextH = Math.max(4, Math.min(220, drag.origH + dyPct));
+      } else if (corner === 'sw') {
+        nextW = Math.max(6, Math.min(220, drag.origW - dxPct));
+        nextX = drag.origX + (drag.origW - nextW);
+        nextH = Math.max(4, Math.min(220, drag.origH + dyPct));
+      } else if (corner === 'ne') {
+        nextW = Math.max(6, Math.min(220, drag.origW + dxPct));
+        nextH = Math.max(4, Math.min(220, drag.origH - dyPct));
+        nextY = drag.origY + (drag.origH - nextH);
+      } else {
+        nextW = Math.max(6, Math.min(220, drag.origW - dxPct));
+        nextX = drag.origX + (drag.origW - nextW);
+        nextH = Math.max(4, Math.min(220, drag.origH - dyPct));
+        nextY = drag.origY + (drag.origH - nextH);
+      }
+
       setGestureHud(`${Math.round(nextW)}% × ${Math.round(nextH)}%`);
       updateLayer(
         drag.layerId,
         (l) => ({
           ...l,
+          x: Math.round(nextX * 10) / 10,
+          y: Math.round(nextY * 10) / 10,
           width: Math.round(nextW * 10) / 10,
           height: Math.round(nextH * 10) / 10,
         }),
@@ -1069,21 +1164,79 @@ export function MobileStudioTouch({
       pointersRef.current.clear();
     }
     const hadPinch = Boolean(pinchRef.current && pointersRef.current.size < 2);
-    const hadDrag = Boolean(dragRef.current && pointersRef.current.size === 0);
+    const drag = dragRef.current;
+    const hadDrag = Boolean(drag && pointersRef.current.size === 0);
     if (hadPinch) {
       pinchRef.current = null;
     }
     if (hadDrag) {
       dragRef.current = null;
     }
+
+    // Clean tap (no drag beyond 6px): handle fast double-tap inline edit OR cycle stacked layers
+    if (hadDrag && drag && !drag.hasMoved && drag.mode === 'move' && e && activeArt) {
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (rect && rect.width >= 10 && rect.height >= 10) {
+        const now = Date.now();
+        const curSel = activeArt.layers.find((l) => l.id === selectedLayerId) ?? null;
+        const isFastDoubleTap =
+          lastTapRef.current !== null &&
+          curSel !== null &&
+          !curSel.locked &&
+          (curSel.kind === 'text' || curSel.kind === 'badge') &&
+          lastTapRef.current.layerId === curSel.id &&
+          now - lastTapRef.current.ts < TAP_CYCLE_DOUBLE_MS;
+
+        if (isFastDoubleTap && curSel) {
+          lastTapRef.current = null;
+          setEditingLayerId(curSel.id);
+          triggerStudioHaptic('light');
+        } else {
+          const result = resolveStackTapSelection({
+            layers: activeArt.layers,
+            stageRect: rect,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            prevCycle: tapCycle,
+            currentSelectedId: selectedLayerId,
+          });
+          if (result.selectedLayer) {
+            setSelectedLayerId(result.selectedLayer.id);
+            setTapCycle(result.cycleState);
+            lastTapRef.current = { layerId: result.selectedLayer.id, ts: now };
+            if (result.cycled) {
+              triggerStudioHaptic('light');
+            }
+          } else {
+            setSelectedLayerId(null);
+            setTapCycle(null);
+            lastTapRef.current = null;
+          }
+        }
+      }
+    }
+
     if (pointersRef.current.size === 0 || hadPinch) {
       setSnapGuides({ cx: false, cy: false, lx: null, ly: null });
       setActiveGuides([]);
       setGestureHud(null);
-      if ((hadPinch || hadDrag) && activeRecord) {
+      setIsInteracting(false);
+      if ((hadPinch || (hadDrag && drag?.hasMoved)) && activeRecord) {
         commitArtRecord(activeRecord, true);
       }
     }
+  };
+
+  const handleCycleNextLayer = () => {
+    if (!tapCycle || tapCycle.stackIds.length <= 1 || !activeArt) return;
+    const curIdx = selectedLayerId ? tapCycle.stackIds.indexOf(selectedLayerId) : tapCycle.index;
+    const nextIdx = curIdx >= 0 ? (curIdx + 1) % tapCycle.stackIds.length : 0;
+    const nextId = tapCycle.stackIds[nextIdx];
+    const exists = activeArt.layers.some((l) => l.id === nextId && l.visible && !l.locked);
+    if (!exists) return;
+    setSelectedLayerId(nextId);
+    setTapCycle({ ...tapCycle, index: nextIdx, ts: Date.now() });
+    triggerStudioHaptic('light');
   };
 
   const handleCreateBlank = (format: StudioFormat) => {
@@ -1432,7 +1585,8 @@ export function MobileStudioTouch({
             baseName,
             activeArt.format,
             exportMode,
-            exportScale
+            exportScale,
+            activeArt
           );
           exportedSlides.push({ blob: res.blob, mimeType: res.mimeType, baseName, filename });
         }
@@ -1467,7 +1621,7 @@ export function MobileStudioTouch({
 
         for (let i = 0; i < exportedSlides.length; i++) {
           const s = exportedSlides[i];
-          downloadStudioExportBlob(s.blob, s.baseName, activeArt.format, exportMode, exportScale);
+          downloadStudioExportBlob(s.blob, s.baseName, activeArt.format, exportMode, exportScale, activeArt);
           if (i < exportedSlides.length - 1) {
             await new Promise((r) => window.setTimeout(r, 240));
           }
@@ -1490,7 +1644,8 @@ export function MobileStudioTouch({
         activeArt.name,
         activeArt.format,
         exportMode,
-        exportScale
+        exportScale,
+        activeArt
       );
 
       if (action === 'share' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -1520,7 +1675,8 @@ export function MobileStudioTouch({
         activeArt.name,
         activeArt.format,
         exportMode,
-        exportScale
+        exportScale,
+        activeArt
       );
       setExportNotice(
         `Imagem salva (${rendered.width}×${rendered.height} · ${formatExportBytes(rendered.blob.size)}): ${filename}`
@@ -1592,7 +1748,7 @@ export function MobileStudioTouch({
     ]);
   }, [activeArt]);
 
-  const activeFormatMeta = activeArt ? STUDIO_FORMATS[activeArt.format] : STUDIO_FORMATS['16:9'];
+  const activeFormatMeta = activeArt ? getStudioArtDimensions(activeArt) : STUDIO_FORMATS['16:9'];
   const stageDimensions = useMemo(() => {
     if (stageViewport.w <= 0 || stageViewport.h <= 0) return null;
     const ratio = activeFormatMeta.ratio;
@@ -1956,40 +2112,94 @@ export function MobileStudioTouch({
               }}
               onCancelInlineEdit={() => setEditingLayerId(null)}
               renderLayerOverlay={(layer) => {
-                if (!layer.visible) return null;
+                if (!layer.visible || layer.locked) return null;
                 const isSelected = layer.id === selectedLayerId;
                 return (
                   <div
                     onPointerDown={(e) => startLayerDrag(e, layer, 'move')}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedLayerId(layer.id);
-                    }}
                     className={`absolute inset-0 ${
-                      isSelected
-                        ? 'ring-2 ring-blue-500 ring-offset-0'
-                        : 'active:ring-1 active:ring-white/60'
+                      isSelected ? '' : 'active:ring-1 active:ring-white/60'
                     }`}
                     style={{ touchAction: 'none' }}
-                  >
-                    {isSelected && !layer.locked && (
-                      <button
-                        type="button"
-                        aria-label="Redimensionar camada"
-                        onPointerDown={(e) => startLayerDrag(e, layer, 'resize')}
-                        className="absolute -bottom-3.5 -right-3.5 flex h-11 w-11 items-center justify-center rounded-full"
-                        style={{ touchAction: 'none' }}
-                      >
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-blue-600 shadow-lg">
-                          <span className="h-2 w-2 rounded-sm bg-white" />
-                        </span>
-                      </button>
-                    )}
-                  </div>
+                  />
                 );
               }}
               stageOverlay={
                 <>
+                  {/* Clamped selection frame + reachable 4-corner & rotate handles (even for oversized PSD layers) */}
+                  {selectedLayer &&
+                    selectedLayer.visible &&
+                    !selectedLayer.locked &&
+                    editingLayerId !== selectedLayer.id && (() => {
+                      const box = getClampedLayerBoxPct(selectedLayer);
+                      const handleBtnCls =
+                        'pointer-events-auto absolute flex h-10 w-10 items-center justify-center rounded-full';
+                      const dotCls =
+                        'flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-blue-600 shadow-lg';
+                      return (
+                        <div
+                          className="pointer-events-none absolute border-2 border-blue-500 shadow-[0_0_0_1px_rgba(0,0,0,0.45)]"
+                          style={{
+                            left: `${box.left}%`,
+                            top: `${box.top}%`,
+                            width: `${box.width}%`,
+                            height: `${box.height}%`,
+                            zIndex: 45,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            aria-label="Redimensionar topo esquerdo"
+                            onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'resize', 'nw')}
+                            className={`${handleBtnCls} -left-5 -top-5`}
+                            style={{ touchAction: 'none' }}
+                          >
+                            <span className={dotCls} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Redimensionar topo direito"
+                            onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'resize', 'ne')}
+                            className={`${handleBtnCls} -right-5 -top-5`}
+                            style={{ touchAction: 'none' }}
+                          >
+                            <span className={dotCls} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Redimensionar base esquerda"
+                            onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'resize', 'sw')}
+                            className={`${handleBtnCls} -bottom-5 -left-5`}
+                            style={{ touchAction: 'none' }}
+                          >
+                            <span className={dotCls} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Redimensionar base direita"
+                            onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'resize', 'se')}
+                            className={`${handleBtnCls} -bottom-5 -right-5`}
+                            style={{ touchAction: 'none' }}
+                          >
+                            <span className={dotCls} />
+                          </button>
+                          {/* Reachable Rotation Knob */}
+                          <button
+                            type="button"
+                            aria-label="Girar camada"
+                            onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'rotate')}
+                            className={`pointer-events-auto absolute left-1/2 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full ${
+                              box.bottom > 86 ? 'top-2' : '-bottom-10'
+                            }`}
+                            style={{ touchAction: 'none' }}
+                          >
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-white shadow-lg">
+                              <RotateCw className="h-3 w-3" />
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })()}
                   {showSafeZone && (
                     <div
                       className="pointer-events-none absolute border border-dashed border-amber-400/80 bg-amber-400/5"
@@ -2610,7 +2820,7 @@ export function MobileStudioTouch({
                     {filteredArts.map((rec) => {
                       const isCurrent = rec.id === activeRecord?.id;
                       const isPub = Boolean(rec.published);
-                      const fmtMeta = getStudioFormatMeta(rec.draft.format);
+                      const fmtMeta = getStudioArtDimensions(rec.draft);
                       return (
                         <div
                           key={rec.id}
@@ -2625,12 +2835,16 @@ export function MobileStudioTouch({
                             onClick={() => {
                               setActiveArtId(rec.id);
                               setSelectedLayerId(null);
+                              setTapCycle(null);
                               setSheet(null);
                             }}
                             className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                           >
                             <div className="w-14 shrink-0 overflow-hidden rounded-lg border border-studio-border bg-black">
-                              <div className={`relative w-full ${fmtMeta.aspectClass}`}>
+                              <div
+                                className="relative w-full"
+                                style={{ aspectRatio: `${fmtMeta.width} / ${fmtMeta.height}` }}
+                              >
                                 <div className="pointer-events-none absolute inset-0">
                                   <StudioArtCanvas
                                     art={rec.draft}
@@ -2649,7 +2863,7 @@ export function MobileStudioTouch({
                                 {rec.draft.name}
                               </div>
                               <div className="truncate text-xs text-studio-muted">
-                                {rec.draft.format} · {rec.draft.layers.length} camadas
+                                {fmtMeta.isCustom ? fmtMeta.shortLabel : rec.draft.format} · {rec.draft.layers.length} camadas
                                 {isPub ? ' · Publicada' : ' · Rascunho'}
                               </div>
                             </div>
@@ -3892,7 +4106,7 @@ export function MobileStudioTouch({
                       <span className="text-xs font-semibold text-studio-muted">Resolução</span>
                       <div className="grid grid-cols-2 gap-2">
                         {([1, 2] as StudioExportScale[]).map((sc) => {
-                          const dims = getStudioExportDimensions(activeArt.format, sc);
+                          const dims = getStudioExportDimensions(activeArt.format, sc, activeArt);
                           return (
                             <button
                               key={sc}
@@ -4335,11 +4549,118 @@ export function MobileStudioTouch({
           }
           const first = records[0];
           setActiveArtId(first.id);
-          setSelectedLayerId(first.draft.layers[0]?.id ?? null);
+          setSelectedLayerId(null);
+          setTapCycle(null);
           setSheet(null);
           showSavedFeedback(2200);
         }}
       />
+      {activeArt && selectedLayer && !selectedLayer.locked && !sheet && !editingLayerId && !magicResizeOpen && !psdBlueprintOpen && (
+        <StudioFloatingBar
+          layer={selectedLayer}
+          stageElement={stageRef.current}
+          isInteracting={isInteracting}
+          stackCount={tapCycle?.stackIds.length ?? 1}
+          stackIndex={
+            tapCycle && tapCycle.stackIds.includes(selectedLayer.id)
+              ? tapCycle.stackIds.indexOf(selectedLayer.id) + 1
+              : 1
+          }
+          quickPalette={extractArtQuickPalette(activeArt)}
+          safeTopPx={50}
+          safeBottomPx={126}
+          onEditText={() => setEditingLayerId(selectedLayer.id)}
+          onStepFontSize={(delta) =>
+            updateLayer(
+              selectedLayer.id,
+              (l) => ({
+                ...l,
+                style: {
+                  ...l.style,
+                  fontSizeCqw: Math.max(
+                    1.2,
+                    Math.min(28, Math.round(((l.style.fontSizeCqw ?? 5) + delta) * 10) / 10)
+                  ),
+                },
+              }),
+              true
+            )
+          }
+          onChangeColor={(hex) =>
+            updateLayer(
+              selectedLayer.id,
+              (l) =>
+                l.kind === 'shape'
+                  ? { ...l, style: { ...l.style, bgColor: hex, color: hex } }
+                  : { ...l, style: { ...l.style, color: hex, textGradient: undefined } },
+              true
+            )
+          }
+          onChangeFont={(font) =>
+            updateLayer(
+              selectedLayer.id,
+              (l) => ({ ...l, style: { ...l.style, fontFamily: font } }),
+              true
+            )
+          }
+          onChangeOpacity={(opacity) =>
+            updateLayer(selectedLayer.id, (l) => ({ ...l, opacity }), true)
+          }
+          onReplaceImage={() => {
+            setMediaTarget('layer');
+            setSheet('media');
+          }}
+          onToggleCutout={() =>
+            updateLayer(
+              selectedLayer.id,
+              (l) => {
+                const next = !l.imageAutoCutout;
+                return {
+                  ...l,
+                  imageAutoCutout: next,
+                  imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
+                  imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
+                  imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
+                  imageMask:
+                    next && (!l.imageMask || l.imageMask === 'none') ? 'fade-bottom' : l.imageMask,
+                };
+              },
+              true
+            )
+          }
+          onCycleLayer={handleCycleNextLayer}
+          onMoveOrder={(dir) => handleReorderLayer(selectedLayer.id, dir)}
+          onDuplicate={handleDuplicateSelectedLayer}
+          onDelete={() => {
+            updateActiveArt(
+              (art) => ({
+                ...art,
+                layers: art.layers.filter((l) => l.id !== selectedLayer.id),
+              }),
+              true
+            );
+            setSelectedLayerId(null);
+            setTapCycle(null);
+          }}
+          onOpenMask={() => {
+            setShowMaskMenu(true);
+            setShowAlignMenu(false);
+            setShowNudgePad(false);
+          }}
+          onOpenMoreSheet={(section) => {
+            if (section === 'color') {
+              setColorTarget(
+                selectedLayer.kind === 'shape' ||
+                  selectedLayer.kind === 'pix-qr' ||
+                  selectedLayer.kind === 'instagram-qr'
+                  ? 'bg'
+                  : 'text'
+              );
+            }
+            setSheet(section);
+          }}
+        />
+      )}
     </div>
   );
 }
