@@ -8,12 +8,28 @@ import { buildPixBrCode } from './pixBrCode';
 import { buildCutoutCacheKey, ensureCutoutCanvas } from './studioCutout';
 import { FX_PARTICLE_SEEDS, getStudioMetalSpec } from './studioMetalFx';
 import { resolveImageTint } from './studioPhotoEffects';
+import { buildSpeakerSilhouetteSvgDataUri } from './studioPlaceholders';
 import {
   STUDIO_FX_VARIANT_META,
   type StudioArt,
   type StudioBlendMode,
 } from '../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../types/worship';
+
+const placeholderImgCache = new Map<string, HTMLImageElement>();
+
+function getPlaceholderImage2d(rimColor: string, coreColor: string): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  const key = `${rimColor}|${coreColor}`;
+  const existing = placeholderImgCache.get(key);
+  if (existing) {
+    return existing.complete && existing.naturalWidth > 0 ? existing : null;
+  }
+  const img = new Image();
+  img.src = buildSpeakerSilhouetteSvgDataUri(rimColor, coreColor);
+  placeholderImgCache.set(key, img);
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
 
 function hexToRgba2d(hex: string | undefined, alpha: number): string {
   if (!hex) return `rgba(0,0,0,${alpha})`;
@@ -772,17 +788,29 @@ export function drawStudioArtOnLiveCanvas(
         ctx.shadowColor = layer.style.textGlowColor ?? metal?.glowColor ?? '#22d3ee';
         ctx.shadowBlur = Math.max(12, (layer.style.textGlowSize ?? 20) * (width / 1080));
       } else if (metal || layer.style.textShadow || (layer.style.textShadowStyle && layer.style.textShadowStyle !== 'none')) {
-        ctx.shadowColor = 'rgba(0,0,0,0.72)';
-        ctx.shadowBlur = layer.style.textShadowStyle === 'hard' ? 0 : 18 * (width / 1080);
-        if (metal || layer.style.textShadowStyle === 'hard' || layer.style.textShadowStyle === '3d') {
-          ctx.shadowOffsetX = 4 * (width / 1080);
-          ctx.shadowOffsetY = 4 * (width / 1080);
+        const sc = width / 1080;
+        const isDeep = layer.style.textShadowStyle === 'deep';
+        ctx.shadowColor = isDeep ? 'rgba(0,0,0,0.92)' : 'rgba(0,0,0,0.72)';
+        ctx.shadowBlur = layer.style.textShadowStyle === 'hard' ? 0 : (isDeep ? 26 : 18) * sc;
+        if (isDeep) {
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 8 * sc;
+        } else if (metal || layer.style.textShadowStyle === 'hard' || layer.style.textShadowStyle === '3d') {
+          ctx.shadowOffsetX = 4 * sc;
+          ctx.shadowOffsetY = 4 * sc;
         }
       }
 
       let resolvedFill: string | CanvasGradient = layer.style.color ?? '#ffffff';
       if (gradColors && gradColors.length >= 2) {
-        const grad = ctx.createLinearGradient(0, startY, 0, startY + Math.max(lh, totalH));
+        const angleDeg = metal ? metal.angle : layer.style.textGradientAngle ?? 180;
+        const rad = ((angleDeg - 90) * Math.PI) / 180;
+        const boxH = Math.max(lh, totalH);
+        const cx = w / 2;
+        const cy = startY + boxH / 2;
+        const dx = Math.cos(rad) * (w * 0.5);
+        const dy = Math.sin(rad) * (boxH * 0.5);
+        const grad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
         gradColors.forEach((col, gIdx) => {
           grad.addColorStop(gIdx / Math.max(1, gradColors.length - 1), col);
         });
@@ -1003,7 +1031,12 @@ export function drawStudioArtOnLiveCanvas(
         });
       }
     } else if (layer.kind === 'image') {
-      const img = imageLayersMap?.[layer.id];
+      const img =
+        imageLayersMap?.[layer.id] ??
+        getPlaceholderImage2d(
+          layer.imageRimColor ?? layer.style.accentColor ?? '#ffae00',
+          layer.style.bgColor ?? '#121010'
+        );
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
         const mask = layer.style.clipMask || layer.imageMask || 'none';
         const isSoftFade = mask.startsWith('fade-') || mask === 'vignette';
@@ -1165,8 +1198,10 @@ export function drawStudioArtOnLiveCanvas(
             if (mask === 'fade-bottom') {
               const g = sctx.createLinearGradient(0, 0, 0, sh);
               g.addColorStop(0, 'rgba(0,0,0,1)');
-              g.addColorStop(0.62, 'rgba(0,0,0,1)');
-              g.addColorStop(0.86, 'rgba(0,0,0,0.42)');
+              g.addColorStop(0.48, 'rgba(0,0,0,1)');
+              g.addColorStop(0.62, 'rgba(0,0,0,0.78)');
+              g.addColorStop(0.76, 'rgba(0,0,0,0.42)');
+              g.addColorStop(0.90, 'rgba(0,0,0,0.14)');
               g.addColorStop(1, 'rgba(0,0,0,0)');
               sctx.fillStyle = g;
               sctx.fillRect(0, 0, sw, sh);
@@ -1409,16 +1444,92 @@ export function drawStudioArtOnLiveCanvas(
         ctx.fillRect(0, 0, w, h);
       } else if (variant === 'embers-front' || variant === 'stars-front') {
         const isStars = variant === 'stars-front';
+        const scalePx = width / 1080;
         for (const p of FX_PARTICLE_SEEDS) {
           ctx.save();
           ctx.globalAlpha *= p.alpha;
           ctx.shadowColor = fxCol;
-          ctx.shadowBlur = p.r * 5 * (width / 1080);
-          ctx.fillStyle = isStars ? '#ffffff' : fxCol;
+          ctx.shadowBlur = p.r * 5.5 * scalePx;
+          const pr = Math.max(1.6, p.r * scalePx * (isStars ? 1.15 : 1.55));
+          if (isStars) {
+            ctx.fillStyle = '#ffffff';
+          } else {
+            const eg = ctx.createRadialGradient(p.x * w, p.y * h, 0, p.x * w, p.y * h, pr);
+            eg.addColorStop(0, '#fff8d6');
+            eg.addColorStop(0.55, fxCol);
+            eg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = eg;
+          }
           ctx.beginPath();
-          ctx.arc(p.x * w, p.y * h, Math.max(1.5, p.r * (width / 1080) * 1.4), 0, Math.PI * 2);
+          ctx.arc(p.x * w, p.y * h, pr, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
+        }
+      } else if (variant === 'radial-glow') {
+        const r = Math.min(w, h) * 0.5;
+        const rg = ctx.createRadialGradient(w * 0.5, h * 0.48, 2, w * 0.5, h * 0.48, r);
+        rg.addColorStop(0, 'rgba(255,244,218,0.52)');
+        rg.addColorStop(0.28, hexToRgba2d(fxCol, 0.88));
+        rg.addColorStop(0.58, hexToRgba2d(fxCol, 0.34));
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, w, h);
+      } else if (variant === 'corner-flare') {
+        const r = Math.min(w, h) * 0.52;
+        const rg = ctx.createRadialGradient(w * 0.5, h * 0.5, 2, w * 0.5, h * 0.5, r);
+        rg.addColorStop(0, 'rgba(255,242,214,0.62)');
+        rg.addColorStop(0.26, hexToRgba2d(fxCol, 0.72));
+        rg.addColorStop(0.56, hexToRgba2d(fxCol, 0.22));
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, w, h);
+      } else if (variant === 'bottom-vignette') {
+        const vg = ctx.createLinearGradient(0, 0, 0, h);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(0.28, hexToRgba2d(fxCol, 0.26));
+        vg.addColorStop(0.62, hexToRgba2d(fxCol, 0.72));
+        vg.addColorStop(0.86, hexToRgba2d(fxCol, 0.96));
+        vg.addColorStop(1, fxCol);
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, w, h);
+      } else if (variant === 'diagonal-spotlight') {
+        ctx.beginPath();
+        ctx.moveTo(w * 0.39, 0);
+        ctx.lineTo(w * 0.61, 0);
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        const cg = ctx.createLinearGradient(0, 0, 0, h);
+        cg.addColorStop(0, 'rgba(255,255,255,0.58)');
+        cg.addColorStop(0.28, hexToRgba2d(fxCol, 0.42));
+        cg.addColorStop(0.64, hexToRgba2d(fxCol, 0.14));
+        cg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = cg;
+        ctx.fill();
+      } else if (variant === 'bokeh-gold') {
+        const scalePx = width / 1080;
+        const orbs = [
+          { x: 0.10, y: 0.14, r: 22, a: 0.22 },
+          { x: 0.88, y: 0.12, r: 28, a: 0.20 },
+          { x: 0.06, y: 0.44, r: 15, a: 0.30 },
+          { x: 0.93, y: 0.42, r: 19, a: 0.26 },
+          { x: 0.14, y: 0.74, r: 30, a: 0.24 },
+          { x: 0.86, y: 0.78, r: 24, a: 0.22 },
+          { x: 0.22, y: 0.26, r: 9, a: 0.44 },
+          { x: 0.79, y: 0.24, r: 8, a: 0.42 },
+          { x: 0.08, y: 0.88, r: 12, a: 0.36 },
+          { x: 0.91, y: 0.89, r: 13, a: 0.34 },
+        ];
+        for (const orb of orbs) {
+          const or = orb.r * scalePx;
+          const og = ctx.createRadialGradient(orb.x * w, orb.y * h, 0, orb.x * w, orb.y * h, or);
+          og.addColorStop(0, `rgba(255,248,220,${Math.min(1, orb.a * 1.4)})`);
+          og.addColorStop(0.5, hexToRgba2d(fxCol, orb.a));
+          og.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = og;
+          ctx.beginPath();
+          ctx.arc(orb.x * w, orb.y * h, or, 0, Math.PI * 2);
+          ctx.fill();
         }
       } else if (variant === 'spotlight-cone') {
         ctx.beginPath();

@@ -1748,6 +1748,50 @@ export function MobileStudioTouch({
         </div>
       )}
 
+      {/* Quick Format Switcher with Auto-Reflow */}
+      {activeArt && (
+        <div className="flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-studio-border/70 bg-studio-bg/95 px-3 py-1.5 backdrop-blur">
+          <div className="flex items-center gap-1">
+            <span className="mr-1 text-[10px] font-mono uppercase tracking-wider text-studio-muted">
+              Formato:
+            </span>
+            {(
+              [
+                { id: '4:5', label: 'Feed 4:5' },
+                { id: '9:16', label: 'Story 9:16' },
+                { id: '1:1', label: 'Quadrado' },
+                { id: '16:9', label: 'Telão 16:9' },
+              ] as const
+            ).map((f) => {
+              const active = activeArt.format === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => handleMagicConvertInPlace(f.id)}
+                  className={`h-7 rounded-md px-2.5 text-[11px] transition-all whitespace-nowrap ${
+                    active
+                      ? 'border border-cyan-500/50 bg-cyan-500/20 font-semibold text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.25)]'
+                      : 'border border-studio-border/60 bg-studio-surface font-medium text-studio-muted hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setMagicResizeOpen(true)}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2 text-[10px] font-medium text-studio-muted hover:text-white"
+            title="Gerar cópias em múltiplos formatos"
+          >
+            <Sparkles className="h-3 w-3 text-amber-400" />
+            Cópias
+          </button>
+        </div>
+      )}
+
       {/* Multi-page Carousel Strip */}
       {activeArt && (
         <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-studio-border bg-studio-rail px-3 py-1">

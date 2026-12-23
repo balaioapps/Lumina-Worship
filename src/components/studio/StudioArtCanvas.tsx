@@ -16,6 +16,7 @@ import {
 import { getImageMaskClipCss } from '../../lib/studioFormats';
 import { FX_PARTICLE_SEEDS, getStudioMetalSpec } from '../../lib/studioMetalFx';
 import { resolveImageTint } from '../../lib/studioPhotoEffects';
+import { buildSpeakerSilhouetteSvgDataUri } from '../../lib/studioPlaceholders';
 import {
   STUDIO_FX_VARIANT_META,
   type StudioAnimEasing,
@@ -452,11 +453,32 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
     out.WebkitTextFillColor = 'transparent';
     out.color = 'transparent';
     if (metal) {
-      out.filter = `drop-shadow(0 -1px 0 rgba(255,255,255,0.35))`;
+      out.filter = `drop-shadow(0 -1px 0 rgba(255,255,255,0.35)) drop-shadow(0 6px 14px rgba(0,0,0,0.68))`;
     } else if (shadow && style.textShadowStyle !== '3d' && style.textShadowStyle !== 'long' && style.textShadowStyle !== 'hard') {
-      out.filter = style.textGlowSize && style.textGlowSize > 0
-        ? `drop-shadow(0 0 ${Math.round(style.textGlowSize * 0.6)}px ${style.textGlowColor ?? gradColors[1]}) drop-shadow(0 4px 12px rgba(0,0,0,0.5))`
-        : 'drop-shadow(0 4px 14px rgba(0,0,0,0.5))';
+      const dsParts: string[] = [];
+      if (hasCustomTextShadow(style)) {
+        const ox = style.textShadowOffsetX ?? 0;
+        const oy = style.textShadowOffsetY ?? 6;
+        const blur = Math.max(0, style.textShadowBlur ?? 18);
+        const col = hexToRgba(style.textShadowColor ?? '#000000', style.textShadowOpacity ?? 0.88);
+        dsParts.push(`drop-shadow(${ox}px ${oy}px ${blur}px ${col})`);
+      } else if (style.textShadowStyle === 'deep') {
+        dsParts.push('drop-shadow(0 8px 22px rgba(0,0,0,0.94))');
+        dsParts.push('drop-shadow(0 3px 8px rgba(0,0,0,0.90))');
+        dsParts.push('drop-shadow(0 1px 2px rgba(0,0,0,0.85))');
+      } else if (style.textShadowStyle === 'neon') {
+        const gc = style.textGlowColor ?? gradColors[0];
+        const gs = Math.max(6, style.textGlowSize ?? 16);
+        dsParts.push(`drop-shadow(0 0 ${Math.round(gs * 0.55)}px ${gc})`);
+        dsParts.push(`drop-shadow(0 4px 14px rgba(0,0,0,0.85))`);
+      } else {
+        dsParts.push('drop-shadow(0 5px 16px rgba(0,0,0,0.72))');
+      }
+      if (style.textGlowSize && style.textGlowSize > 0 && style.textShadowStyle !== 'neon') {
+        const gc = style.textGlowColor ?? gradColors[0];
+        dsParts.push(`drop-shadow(0 0 ${Math.round(style.textGlowSize * 0.65)}px ${gc})`);
+      }
+      out.filter = dsParts.join(' ');
     }
   } else {
     out.color = style.color ?? '#ffffff';
@@ -512,9 +534,7 @@ function StudioRichTextSpan({
     (Boolean(metal) ||
       style.textShadowStyle === '3d' ||
       style.textShadowStyle === 'long' ||
-      style.textShadowStyle === 'hard' ||
-      style.textShadowStyle === 'deep' ||
-      (style.textGlowSize ?? 0) > 0);
+      style.textShadowStyle === 'hard');
 
   if (needsDual3dExtrude) {
     const extrudeCol = metal?.extrudeColor ?? '#09090b';
@@ -1158,18 +1178,114 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
     const isStars = variant === 'stars-front';
     return (
       <div className="pointer-events-none relative h-full w-full overflow-hidden" style={{ opacity: Math.min(1, intensity) }}>
-        {FX_PARTICLE_SEEDS.map((p, idx) => (
+        {FX_PARTICLE_SEEDS.map((p, idx) => {
+          const size = Math.max(1.8, p.r * (isStars ? 1.1 : 1.75));
+          return (
+            <span
+              key={idx}
+              className="absolute rounded-full"
+              style={{
+                left: `${p.x * 100}%`,
+                top: `${p.y * 100}%`,
+                width: `${size}px`,
+                height: `${isStars ? size : size * (idx % 3 === 0 ? 1.45 : 1)}px`,
+                background: isStars
+                  ? '#ffffff'
+                  : `radial-gradient(circle, #fff8d6 0%, ${color} 55%, transparent 100%)`,
+                opacity: Math.min(1, p.alpha * (idx % 4 === 0 ? 1.15 : 0.92)),
+                transform: !isStars && idx % 3 === 0 ? 'rotate(18deg)' : undefined,
+                boxShadow: `0 0 ${Math.round(p.r * 4.5)}px ${color}, 0 0 ${Math.round(p.r * 11)}px ${hexToRgba(color, 0.72)}`,
+              }}
+            />
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (variant === 'radial-glow') {
+    return (
+      <div
+        className="pointer-events-none h-full w-full"
+        style={{
+          opacity: Math.min(1, intensity),
+          background: `radial-gradient(ellipse 52% 52% at 50% 48%, rgba(255,244,218,0.52) 0%, ${hexToRgba(color, 0.88)} 26%, ${hexToRgba(color, 0.36)} 56%, transparent 78%)`,
+          filter: 'blur(18px)',
+        }}
+      />
+    );
+  }
+
+  if (variant === 'corner-flare') {
+    return (
+      <div
+        className="pointer-events-none h-full w-full"
+        style={{
+          opacity: Math.min(1, intensity),
+          background: `radial-gradient(circle at 50% 50%, rgba(255,242,214,0.68) 0%, ${hexToRgba(color, 0.78)} 24%, ${hexToRgba(color, 0.24)} 54%, transparent 76%)`,
+          filter: 'blur(24px)',
+        }}
+      />
+    );
+  }
+
+  if (variant === 'bottom-vignette') {
+    return (
+      <div
+        className="pointer-events-none h-full w-full"
+        style={{
+          opacity: Math.min(1, intensity),
+          background: `linear-gradient(to bottom, transparent 0%, ${hexToRgba(color, 0.26)} 28%, ${hexToRgba(color, 0.72)} 62%, ${hexToRgba(color, 0.96)} 86%, ${color} 100%)`,
+        }}
+      />
+    );
+  }
+
+  if (variant === 'diagonal-spotlight') {
+    return (
+      <div
+        className="pointer-events-none h-full w-full"
+        style={{
+          opacity: Math.min(1, 0.85 * intensity),
+          background: `linear-gradient(180deg, rgba(255,255,255,0.62) 0%, ${hexToRgba(color, 0.42)} 28%, ${hexToRgba(color, 0.14)} 64%, transparent 98%)`,
+          clipPath: 'polygon(39% 0%, 61% 0%, 100% 100%, 0% 100%)',
+          filter: 'blur(16px)',
+        }}
+      />
+    );
+  }
+
+  if (variant === 'bokeh-gold') {
+    const orbs = [
+      { x: 10, y: 14, r: 42, a: 0.22 },
+      { x: 88, y: 12, r: 54, a: 0.20 },
+      { x: 6, y: 44, r: 28, a: 0.30 },
+      { x: 93, y: 42, r: 36, a: 0.26 },
+      { x: 14, y: 74, r: 58, a: 0.24 },
+      { x: 86, y: 78, r: 46, a: 0.22 },
+      { x: 22, y: 26, r: 16, a: 0.44 },
+      { x: 79, y: 24, r: 14, a: 0.42 },
+      { x: 8, y: 88, r: 22, a: 0.36 },
+      { x: 91, y: 89, r: 24, a: 0.34 },
+      { x: 30, y: 82, r: 12, a: 0.40 },
+      { x: 72, y: 86, r: 15, a: 0.38 },
+      { x: 18, y: 58, r: 10, a: 0.48 },
+      { x: 83, y: 59, r: 12, a: 0.46 },
+    ];
+    return (
+      <div className="pointer-events-none relative h-full w-full overflow-hidden" style={{ opacity: Math.min(1, intensity) }}>
+        {orbs.map((orb, idx) => (
           <span
             key={idx}
             className="absolute rounded-full"
             style={{
-              left: `${p.x * 100}%`,
-              top: `${p.y * 100}%`,
-              width: `${Math.max(2, p.r * (isStars ? 1.15 : 1.55))}px`,
-              height: `${Math.max(2, p.r * (isStars ? 1.15 : 1.55))}px`,
-              backgroundColor: isStars ? '#ffffff' : color,
-              opacity: p.alpha,
-              boxShadow: `0 0 ${Math.round(p.r * 5)}px ${color}, 0 0 ${Math.round(p.r * 10)}px ${color}`,
+              left: `${orb.x}%`,
+              top: `${orb.y}%`,
+              width: `${orb.r}px`,
+              height: `${orb.r}px`,
+              transform: 'translate(-50%, -50%)',
+              background: `radial-gradient(circle, rgba(255,248,220,${Math.min(1, orb.a * 1.4)}) 0%, ${hexToRgba(color, orb.a)} 48%, transparent 76%)`,
+              filter: `blur(${orb.r > 30 ? 8 : 3}px)`,
             }}
           />
         ))}
@@ -1245,7 +1361,7 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
 
 // ─── Media, Logo, PIX, Instagram, Countdown Layers ───────────────────────────
 
-function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
+function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?: boolean }) {
   const media = useCustomMediaUrl(layer.mediaId ?? null);
   const layerAsset = getStudioAssetById(layer.mediaId);
   const useCutout = Boolean(layer.imageAutoCutout && media.url && media.kind !== 'video');
@@ -1347,12 +1463,53 @@ function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
   };
 
   if (!media.url) {
+    if (layer.kind === 'video') {
+      return (
+        <div
+          className="flex h-full w-full items-center justify-center overflow-hidden border border-dashed border-white/25 bg-white/5 text-center font-display-sans font-medium text-white/70"
+          style={{ ...outerStyle, fontSize: '1.8cqw' }}
+        >
+          Selecione um vídeo
+        </div>
+      );
+    }
+    const placeholderUri = buildSpeakerSilhouetteSvgDataUri(
+      layer.imageRimColor ?? layer.style.accentColor ?? '#ffae00',
+      layer.style.bgColor ?? '#121010'
+    );
     return (
-      <div
-        className="flex h-full w-full items-center justify-center overflow-hidden border border-dashed border-white/30 bg-white/10 text-center font-display-sans font-medium text-white/75"
-        style={{ ...outerStyle, fontSize: '1.8cqw' }}
-      >
-        {layer.kind === 'video' ? 'Selecione um vídeo' : 'Selecione uma imagem'}
+      <div className="group relative h-full w-full overflow-hidden" style={outerStyle}>
+        <div
+          className="relative h-full w-full overflow-hidden"
+          style={{
+            borderRadius: padCqw > 0 ? frameRadius : undefined,
+            maskImage: maskCss.maskImage,
+            WebkitMaskImage: maskCss.WebkitMaskImage,
+          }}
+        >
+          <img
+            src={placeholderUri}
+            alt={layer.name}
+            className="h-full w-full"
+            style={{
+              objectFit: layer.style.mediaFit ?? 'contain',
+              objectPosition: '50% 100%',
+              transform: scale > 1 ? `scale(${scale})` : undefined,
+              transformOrigin: `${posX}% ${posY}%`,
+              filter: combinedFilter,
+            }}
+          />
+        </div>
+        {!isPreview && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-[26%] flex justify-center opacity-0 transition-opacity group-hover:opacity-100">
+            <span
+              className="rounded-full bg-black/65 px-2.5 py-0.5 font-display-sans font-semibold uppercase tracking-[0.14em] text-white/90 backdrop-blur-sm"
+              style={{ fontSize: '1.5cqw' }}
+            >
+              Trocar foto
+            </span>
+          </div>
+        )}
       </div>
     );
   }
@@ -2018,8 +2175,8 @@ export function StudioArtCanvas({
         )}
       </div>
 
-      {/* Content Layers */}
-      <div className="relative z-10 h-full w-full">
+      {/* Content Layers (no z-index stacking context so mixBlendMode blends against background) */}
+      <div className="relative h-full w-full">
         {orderedLayers.map((layer) => {
           if (!layer.visible) return null;
 
@@ -2200,9 +2357,10 @@ export function StudioArtCanvas({
               case 'text': {
                 const curveVal = layer.style.textCurve ?? 0;
                 const isCurved = Math.abs(curveVal) >= 2 && editingLayerId !== layer.id;
+                const hasExplicitNewline = Boolean(layer.text?.includes('\n'));
                 return (
                   <div
-                    className={`flex h-full w-full flex-col justify-center ${isCurved ? 'overflow-visible' : 'overflow-hidden'}`}
+                    className="flex h-full w-full flex-col justify-center overflow-visible"
                     style={{
                       fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
                       fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)).toFixed(2)}cqw`,
@@ -2224,7 +2382,7 @@ export function StudioArtCanvas({
                           : undefined,
                       padding: layer.style.paddingCqw ? `${layer.style.paddingCqw}cqw` : undefined,
                       whiteSpace: 'pre-wrap',
-                      textWrap: 'balance',
+                      textWrap: hasExplicitNewline ? undefined : 'balance',
                     }}
                   >
                     {editingLayerId === layer.id && onFinishInlineEdit ? (
@@ -2263,7 +2421,7 @@ export function StudioArtCanvas({
 
               case 'image':
               case 'video':
-                return <StudioMediaLayer layer={layer} />;
+                return <StudioMediaLayer layer={layer} isPreview={isPreview} />;
 
               case 'logo':
                 return (

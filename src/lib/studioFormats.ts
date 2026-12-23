@@ -112,7 +112,8 @@ export function getImageMaskClipCss(mask: string | undefined): {
     case 'diamond':
       return { clipPath: 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)' };
     case 'fade-bottom': {
-      const grad = 'linear-gradient(to bottom, #000 0%, #000 58%, rgba(0,0,0,0.48) 82%, transparent 100%)';
+      const grad =
+        'linear-gradient(to bottom, #000 0%, #000 48%, rgba(0,0,0,0.78) 62%, rgba(0,0,0,0.42) 76%, rgba(0,0,0,0.14) 90%, transparent 100%)';
       return { maskImage: grad, WebkitMaskImage: grad };
     }
     case 'fade-vertical': {

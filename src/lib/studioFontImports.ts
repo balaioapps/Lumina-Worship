@@ -24,6 +24,7 @@ import '@fontsource/cinzel/400.css';
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
 import '@fontsource/cinzel/800.css';
+import '@fontsource/cinzel/900.css';
 
 import '@fontsource/dancing-script/400.css';
 import '@fontsource/dancing-script/600.css';
@@ -42,6 +43,7 @@ import '@fontsource/archivo-black/400.css';
 import '@fontsource/righteous/400.css';
 
 import '@fontsource/oswald/400.css';
+import '@fontsource/oswald/500.css';
 import '@fontsource/oswald/600.css';
 import '@fontsource/oswald/700.css';
 
@@ -56,10 +58,13 @@ import '@fontsource/syne/700.css';
 import '@fontsource/syne/800.css';
 
 // Modernas Sans
+import '@fontsource/montserrat/300.css';
 import '@fontsource/montserrat/400.css';
+import '@fontsource/montserrat/500.css';
 import '@fontsource/montserrat/600.css';
 import '@fontsource/montserrat/700.css';
 import '@fontsource/montserrat/800.css';
+import '@fontsource/montserrat/900.css';
 
 import '@fontsource/poppins/400.css';
 import '@fontsource/poppins/600.css';

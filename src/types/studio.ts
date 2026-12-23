@@ -27,7 +27,12 @@ export type StudioFxLayerVariant =
   | 'smoke-wisps'
   | 'embers-front'
   | 'stars-front'
-  | 'spotlight-cone';
+  | 'spotlight-cone'
+  | 'radial-glow'
+  | 'corner-flare'
+  | 'bottom-vignette'
+  | 'diagonal-spotlight'
+  | 'bokeh-gold';
 
 export type StudioBorderStyle = 'solid' | 'dashed' | 'double';
 
@@ -365,7 +370,7 @@ export interface StudioLayerStyle {
   fontFamily?: StudioFontFamily;
   /** Font size in cqw units (relative to canvas width) */
   fontSizeCqw?: number;
-  fontWeight?: 400 | 500 | 600 | 700 | 800;
+  fontWeight?: 300 | 400 | 500 | 600 | 700 | 800 | 900;
   italic?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
@@ -783,6 +788,11 @@ export const STUDIO_FX_VARIANT_META: Record<
   'embers-front': { label: 'Brasas Frontais', category: 'particles', defaultColor: '#fb923c', defaultBlend: 'screen' },
   'stars-front': { label: 'Poeira Estelar', category: 'particles', defaultColor: '#bae6fd', defaultBlend: 'screen' },
   'spotlight-cone': { label: 'Feixe de Refletor', category: 'flare', defaultColor: '#fde68a', defaultBlend: 'screen' },
+  'radial-glow': { label: 'Rim Light Radial', category: 'flare', defaultColor: '#ff5500', defaultBlend: 'screen' },
+  'corner-flare': { label: 'Flare de Canto', category: 'flare', defaultColor: '#ff7a1a', defaultBlend: 'screen' },
+  'bottom-vignette': { label: 'Vinheta Inferior', category: 'smoke', defaultColor: '#050404', defaultBlend: 'normal' },
+  'diagonal-spotlight': { label: 'Spot Diagonal', category: 'flare', defaultColor: '#00e5ff', defaultBlend: 'screen' },
+  'bokeh-gold': { label: 'Bokeh Dourado', category: 'particles', defaultColor: '#f5d78e', defaultBlend: 'screen' },
 };
 
 export const STUDIO_FONT_LABELS: Record<StudioFontFamily, string> = {

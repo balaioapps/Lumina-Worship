@@ -11,6 +11,7 @@ import {
 import { getStudioGraphicById } from './studioGraphics';
 import { STUDIO_TEMPLATES_EXTRA } from './studioTemplatesExtra';
 import { STUDIO_TEMPLATES_AGENCY } from './studioTemplatesAgency';
+import { STUDIO_TEMPLATES_PRO_FLYERS } from './studioTemplatesProFlyers';
 import { STUDIO_TEMPLATES_ELITE } from './studioTemplatesElite';
 
 export interface StudioTemplateDef {
@@ -115,6 +116,7 @@ function baseArt(
 }
 
 export const STUDIO_TEMPLATES: StudioTemplateDef[] = [
+  ...STUDIO_TEMPLATES_PRO_FLYERS,
   ...STUDIO_TEMPLATES_ELITE,
   ...STUDIO_TEMPLATES_AGENCY,
   ...STUDIO_TEMPLATES_EXTRA,
