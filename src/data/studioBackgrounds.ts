@@ -1,4 +1,5 @@
 import type {
+  StudioBackground,
   StudioColorPalette,
   StudioOverlayEffectId,
   StudioTextureId,
@@ -230,6 +231,24 @@ export const STUDIO_OVERLAY_EFFECTS: StudioOverlayEffectMeta[] = [
   { id: 'prism-leak', name: 'Vazamento de Luz', description: 'Light leak quente de cinema', defaultColor: '#f43f5e' },
   { id: 'sacred-glory', name: 'Glória Radial', description: 'Raios sutis ao redor do centro', defaultColor: '#fde047' },
   { id: 'spotlight-duo', name: 'Refletores Duplos', description: 'Dois feixes cruzados de palco', defaultColor: '#60a5fa' },
+];
+
+export type StudioFrontEffectId = NonNullable<StudioBackground['frontEffect']>;
+
+export interface StudioFrontEffectMeta {
+  id: StudioFrontEffectId;
+  name: string;
+  description: string;
+  defaultColor: string;
+}
+
+export const STUDIO_FRONT_EFFECTS: StudioFrontEffectMeta[] = [
+  { id: 'none', name: 'Nenhum', description: 'Sem atmosfera frontal', defaultColor: '#ffffff' },
+  { id: 'stage-smoke', name: 'Fumaça de Palco', description: 'Névoa iluminada na base sobre retratos', defaultColor: '#e2e8f0' },
+  { id: 'embers', name: 'Brasas Frontais', description: 'Faíscas quentes passando à frente', defaultColor: '#fb923c' },
+  { id: 'gold-dust', name: 'Poeira Dourada', description: 'Partículas de glória à frente', defaultColor: '#fbbf24' },
+  { id: 'twinkling-stars', name: 'Estrelas Cintilantes', description: 'Brilhos pontuais sobre a arte', defaultColor: '#bae6fd' },
+  { id: 'lens-flares', name: 'Flare Frontal', description: 'Clarão óptico à frente das fotos', defaultColor: '#38bdf8' },
 ];
 
 // ─── 10 Surface Textures (Procedural 100% Offline) ───────────────────────────

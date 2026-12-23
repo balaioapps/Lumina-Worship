@@ -5,8 +5,14 @@ import { getStudioGraphicById } from '../data/studioGraphics';
 import { getThemeById } from '../data/themes';
 import { buildInstagramUrl, formatInstagramDisplay } from './instagramLink';
 import { buildPixBrCode } from './pixBrCode';
+import { buildCutoutCacheKey, ensureCutoutCanvas } from './studioCutout';
+import { FX_PARTICLE_SEEDS, getStudioMetalSpec } from './studioMetalFx';
 import { resolveImageTint } from './studioPhotoEffects';
-import type { StudioArt, StudioBlendMode } from '../types/studio';
+import {
+  STUDIO_FX_VARIANT_META,
+  type StudioArt,
+  type StudioBlendMode,
+} from '../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../types/worship';
 
 function hexToRgba2d(hex: string | undefined, alpha: number): string {
@@ -127,6 +133,53 @@ function drawCurvedText2d(
     ctx.fillText(chars[i], 0, 0);
     ctx.restore();
     cursor += cw;
+  }
+}
+
+function drawCircularText2d(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  w: number,
+  h: number,
+  radiusPct: number,
+  rotCurve: number,
+  strokeW: number,
+  strokeColor: string,
+  fs: number,
+  fillStyle: string | CanvasGradient
+) {
+  const chars = Array.from(text);
+  if (chars.length === 0) return;
+  const cx = w / 2;
+  const cy = h / 2;
+  const radius = Math.max(24, Math.min(w, h) * (Math.max(22, Math.min(46, radiusPct)) / 100));
+  const charWidths = chars.map((ch) => ctx.measureText(ch).width);
+  const totalTextW = charWidths.reduce((s, v) => s + v, 0);
+  const totalAngle = totalTextW / radius;
+  const baseAngle = -Math.PI / 2 + ((rotCurve / 100) * Math.PI);
+  let cursorAngle = baseAngle - totalAngle / 2;
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = fillStyle;
+  if (strokeW > 0) {
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.5, strokeW * fs * 0.045);
+    ctx.lineJoin = 'round';
+  }
+
+  for (let i = 0; i < chars.length; i++) {
+    const cw = charWidths[i];
+    const midAngle = cursorAngle + cw / (2 * radius);
+    const px = cx + Math.cos(midAngle) * radius;
+    const py = cy + Math.sin(midAngle) * radius;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(midAngle + Math.PI / 2);
+    if (strokeW > 0) ctx.strokeText(chars[i], 0, 0);
+    ctx.fillText(chars[i], 0, 0);
+    ctx.restore();
+    cursorAngle += cw / radius;
   }
 }
 
@@ -567,6 +620,9 @@ export function drawStudioArtOnLiveCanvas(
 
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    if (layer.style.blendMode && layer.style.blendMode !== 'normal') {
+      ctx.globalCompositeOperation = mapBlendToComposite(layer.style.blendMode);
+    }
     const filterParts: string[] = [];
     if (typeof layer.style.filterBrightness === 'number' && layer.style.filterBrightness !== 1) {
       filterParts.push(`brightness(${layer.style.filterBrightness})`);
@@ -694,6 +750,8 @@ export function drawStudioArtOnLiveCanvas(
         ctx.restore();
       }
 
+      const metal = getStudioMetalSpec(layer.style.textMetalStyle);
+      const gradColors = metal ? metal.gradientStops : layer.style.textGradient;
       const hasCustomShadow =
         typeof layer.style.textShadowOffsetX === 'number' ||
         typeof layer.style.textShadowOffsetY === 'number' ||
@@ -711,30 +769,30 @@ export function drawStudioArtOnLiveCanvas(
         ctx.shadowOffsetX = (layer.style.textShadowOffsetX ?? 0) * scalePx;
         ctx.shadowOffsetY = (layer.style.textShadowOffsetY ?? 4) * scalePx;
       } else if (layer.style.textShadowStyle === 'neon' || (layer.style.textGlowSize && layer.style.textGlowSize > 0)) {
-        ctx.shadowColor = layer.style.textGlowColor ?? '#22d3ee';
-        ctx.shadowBlur = Math.max(12, layer.style.textGlowSize ?? 20);
-      } else if (layer.style.textShadow || (layer.style.textShadowStyle && layer.style.textShadowStyle !== 'none')) {
-        ctx.shadowColor = 'rgba(0,0,0,0.68)';
-        ctx.shadowBlur = layer.style.textShadowStyle === 'hard' ? 0 : 18;
-        if (layer.style.textShadowStyle === 'hard' || layer.style.textShadowStyle === '3d') {
-          ctx.shadowOffsetX = 4;
-          ctx.shadowOffsetY = 4;
+        ctx.shadowColor = layer.style.textGlowColor ?? metal?.glowColor ?? '#22d3ee';
+        ctx.shadowBlur = Math.max(12, (layer.style.textGlowSize ?? 20) * (width / 1080));
+      } else if (metal || layer.style.textShadow || (layer.style.textShadowStyle && layer.style.textShadowStyle !== 'none')) {
+        ctx.shadowColor = 'rgba(0,0,0,0.72)';
+        ctx.shadowBlur = layer.style.textShadowStyle === 'hard' ? 0 : 18 * (width / 1080);
+        if (metal || layer.style.textShadowStyle === 'hard' || layer.style.textShadowStyle === '3d') {
+          ctx.shadowOffsetX = 4 * (width / 1080);
+          ctx.shadowOffsetY = 4 * (width / 1080);
         }
       }
 
       let resolvedFill: string | CanvasGradient = layer.style.color ?? '#ffffff';
-      if (layer.style.textGradient && layer.style.textGradient.length >= 2) {
-        const [g1, g2, g3] = layer.style.textGradient;
+      if (gradColors && gradColors.length >= 2) {
         const grad = ctx.createLinearGradient(0, startY, 0, startY + Math.max(lh, totalH));
-        grad.addColorStop(0, g1);
-        grad.addColorStop(g3 ? 0.5 : 1, g2);
-        if (g3) grad.addColorStop(1, g3);
+        gradColors.forEach((col, gIdx) => {
+          grad.addColorStop(gIdx / Math.max(1, gradColors.length - 1), col);
+        });
         resolvedFill = grad;
       }
       ctx.fillStyle = resolvedFill;
 
       const strokeW = layer.style.textStrokeWidth ?? 0;
       const curveVal = layer.style.textCurve ?? 0;
+      const isCircleCurve = layer.style.textCurveMode === 'circle';
       const textEffect = layer.style.textEffect ?? 'none';
       const effThick = Math.max(1, Math.min(10, layer.style.textEffectThickness ?? 3));
       const effOffPx = Math.max(1, Math.min(15, layer.style.textEffectOffset ?? 6)) * fs * 0.015;
@@ -744,51 +802,105 @@ export function drawStudioArtOnLiveCanvas(
         layer.style.textEffectColor ??
         (textEffect === 'glitch' ? '#ff006e' : textEffect === 'splice' ? '#38bdf8' : baseColor);
 
-      if (Math.abs(curveVal) >= 2) {
+      if (isCircleCurve || Math.abs(curveVal) >= 2) {
+        const curveRenderer = isCircleCurve
+          ? (
+              c2d: CanvasRenderingContext2D,
+              str: string,
+              sw: number,
+              sc: string,
+              fill: string | CanvasGradient
+            ) =>
+              drawCircularText2d(
+                c2d,
+                str,
+                w,
+                h,
+                layer.style.textCurveRadius ?? 38,
+                curveVal,
+                sw,
+                sc,
+                fs,
+                fill
+              )
+          : (
+              c2d: CanvasRenderingContext2D,
+              str: string,
+              sw: number,
+              sc: string,
+              fill: string | CanvasGradient
+            ) => drawCurvedText2d(c2d, str, w, h, curveVal, sw, sc, fs, fill);
+
+        if (metal) {
+          ctx.save();
+          ctx.translate(fs * 0.035, fs * 0.045);
+          curveRenderer(ctx, raw, 0, metal.strokeColor, metal.extrudeColor);
+          ctx.restore();
+        }
         if (textEffect === 'splice') {
           ctx.save();
           ctx.translate(effOffPx, effOffPx);
-          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, effColor);
+          curveRenderer(ctx, raw, 0, '#000', effColor);
           ctx.restore();
         } else if (textEffect === 'echo') {
           ctx.save();
           ctx.globalAlpha *= 0.26;
           ctx.translate(effOffPx * 2, effOffPx * 2);
-          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, effColor);
+          curveRenderer(ctx, raw, 0, '#000', effColor);
           ctx.restore();
           ctx.save();
           ctx.globalAlpha *= 0.54;
           ctx.translate(effOffPx, effOffPx);
-          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, effColor);
+          curveRenderer(ctx, raw, 0, '#000', effColor);
           ctx.restore();
         } else if (textEffect === 'glitch') {
           ctx.save();
           ctx.globalAlpha *= 0.88;
           ctx.translate(-effOffPx, -effOffPx * 0.4);
-          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, '#00f5ff');
+          curveRenderer(ctx, raw, 0, '#000', '#00f5ff');
           ctx.restore();
           ctx.save();
           ctx.globalAlpha *= 0.88;
           ctx.translate(effOffPx, effOffPx * 0.4);
-          drawCurvedText2d(ctx, raw, w, h, curveVal, 0, '#000', fs, effColor);
+          curveRenderer(ctx, raw, 0, '#000', effColor);
           ctx.restore();
         }
-        drawCurvedText2d(
+        curveRenderer(
           ctx,
           raw,
-          w,
-          h,
-          curveVal,
-          textEffect === 'hollow' || textEffect === 'splice' ? effThick * 0.7 : strokeW,
+          textEffect === 'hollow' || textEffect === 'splice'
+            ? effThick * 0.7
+            : strokeW > 0
+              ? strokeW
+              : metal
+                ? 0.45
+                : 0,
           textEffect === 'hollow' || textEffect === 'splice'
             ? baseColor
-            : layer.style.textStrokeColor ?? '#09090b',
-          fs,
+            : strokeW > 0
+              ? layer.style.textStrokeColor ?? '#09090b'
+              : metal?.strokeColor ?? '#09090b',
           textEffect === 'hollow' || textEffect === 'splice' ? 'transparent' : resolvedFill
         );
       } else {
         lines.forEach((line, i) => {
           const ly = startY + i * lh;
+
+          // Back 3D metallic extrusion pass when metal or gradient + 3D shadow
+          if (
+            textEffect === 'none' &&
+            (metal || (gradColors && (layer.style.textShadowStyle === '3d' || layer.style.textShadowStyle === 'long' || layer.style.textShadowStyle === 'hard')))
+          ) {
+            const extCol = metal?.extrudeColor ?? '#09090b';
+            ctx.save();
+            ctx.fillStyle = extCol;
+            const steps = metal ? 3 : layer.style.textShadowStyle === 'long' ? 4 : 2;
+            const stepPx = Math.max(1.2, fs * 0.016);
+            for (let s = steps; s >= 1; s--) {
+              ctx.fillText(line, tx + s * stepPx, ly + s * stepPx, w);
+            }
+            ctx.restore();
+          }
 
           // Back-pass Canva signature effects
           if (textEffect === 'splice') {
@@ -838,15 +950,27 @@ export function drawStudioArtOnLiveCanvas(
             ctx.strokeText(line, tx, ly, w);
             ctx.restore();
           } else {
-            if (strokeW > 0) {
-              ctx.strokeStyle = layer.style.textStrokeColor ?? '#09090b';
-              ctx.lineWidth = Math.max(1.5, strokeW * fs * 0.045);
+            if (strokeW > 0 || metal) {
+              ctx.save();
+              ctx.shadowBlur = 0;
+              ctx.shadowOffsetX = 0;
+              ctx.shadowOffsetY = 0;
+              ctx.strokeStyle = strokeW > 0 ? layer.style.textStrokeColor ?? '#09090b' : metal!.strokeColor;
+              ctx.lineWidth = strokeW > 0 ? Math.max(1.5, strokeW * fs * 0.045) : Math.max(1, fs * 0.024);
               ctx.lineJoin = 'round';
               ctx.strokeText(line, tx, ly, w);
+              ctx.restore();
             }
-            if (layer.style.color !== 'transparent' || layer.style.textGradient) {
+            if (layer.style.color !== 'transparent' || (gradColors && gradColors.length >= 2)) {
+              ctx.save();
+              if (metal) {
+                ctx.shadowBlur = 0;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 0;
+              }
               ctx.fillStyle = resolvedFill;
               ctx.fillText(line, tx, ly, w);
+              ctx.restore();
             }
           }
 
@@ -857,7 +981,7 @@ export function drawStudioArtOnLiveCanvas(
             ctx.shadowBlur = 0;
             ctx.shadowOffsetX = 0;
             ctx.shadowOffsetY = 0;
-            ctx.strokeStyle = layer.style.textGradient?.[0] ?? baseColor;
+            ctx.strokeStyle = gradColors?.[0] ?? baseColor;
             ctx.lineWidth = Math.max(1.5, fs * 0.068);
             ctx.lineCap = 'round';
             if (layer.style.underline) {
@@ -882,47 +1006,72 @@ export function drawStudioArtOnLiveCanvas(
       const img = imageLayersMap?.[layer.id];
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
         const mask = layer.imageMask ?? 'none';
+        const isSoftFade = mask.startsWith('fade-') || mask === 'vignette';
         const borderStyle = layer.style.borderStyle ?? 'solid';
         const padPx = Math.max(0, Math.min(8, layer.style.imagePaddingCqw ?? 0)) * (width / 100);
         const tint = resolveImageTint(layer);
 
-        const traceMask = (px: number, py: number, pw: number, ph: number) => {
-          ctx.beginPath();
+        const cutoutMode = layer.imageCutoutMode ?? 'auto-edge';
+        const cutoutTol = layer.imageCutoutTolerance ?? 28;
+        const cutoutSoft = layer.imageCutoutSoftness ?? 2;
+        const srcImg: HTMLImageElement | HTMLCanvasElement = layer.imageAutoCutout
+          ? ensureCutoutCanvas(
+              img,
+              buildCutoutCacheKey(img.currentSrc || img.src || layer.mediaId || layer.id, {
+                mode: cutoutMode,
+                tolerance: cutoutTol,
+                softness: cutoutSoft,
+                maxDim: 1400,
+              }),
+              {
+                mode: cutoutMode,
+                tolerance: cutoutTol,
+                softness: cutoutSoft,
+                maxDim: 1400,
+              }
+            )
+          : img;
+
+        const srcW = srcImg instanceof HTMLImageElement ? srcImg.naturalWidth : srcImg.width;
+        const srcH = srcImg instanceof HTMLImageElement ? srcImg.naturalHeight : srcImg.height;
+
+        const traceMask = (targetCtx: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) => {
+          targetCtx.beginPath();
           if (mask === 'circle') {
-            ctx.ellipse(px + pw / 2, py + ph / 2, pw / 2, ph / 2, 0, 0, Math.PI * 2);
+            targetCtx.ellipse(px + pw / 2, py + ph / 2, pw / 2, ph / 2, 0, 0, Math.PI * 2);
           } else if (mask === 'pill') {
-            drawRoundedRect2d(ctx, px, py, pw, ph, Math.min(pw, ph) / 2);
+            drawRoundedRect2d(targetCtx, px, py, pw, ph, Math.min(pw, ph) / 2);
           } else if (mask === 'rounded') {
-            drawRoundedRect2d(ctx, px, py, pw, ph, Math.min(pw, ph) * 0.12);
+            drawRoundedRect2d(targetCtx, px, py, pw, ph, Math.min(pw, ph) * 0.12);
           } else if (mask === 'arch') {
             const archR = Math.min(pw / 2, ph * 0.55);
             const br = Math.min(pw, ph) * 0.08;
-            ctx.moveTo(px, py + ph - br);
-            ctx.lineTo(px, py + archR);
-            ctx.arcTo(px, py, px + pw / 2, py, archR);
-            ctx.arcTo(px + pw, py, px + pw, py + archR, archR);
-            ctx.lineTo(px + pw, py + ph - br);
-            ctx.arcTo(px + pw, py + ph, px + pw - br, py + ph, br);
-            ctx.lineTo(px + br, py + ph);
-            ctx.arcTo(px, py + ph, px, py + ph - br, br);
-            ctx.closePath();
+            targetCtx.moveTo(px, py + ph - br);
+            targetCtx.lineTo(px, py + archR);
+            targetCtx.arcTo(px, py, px + pw / 2, py, archR);
+            targetCtx.arcTo(px + pw, py, px + pw, py + archR, archR);
+            targetCtx.lineTo(px + pw, py + ph - br);
+            targetCtx.arcTo(px + pw, py + ph, px + pw - br, py + ph, br);
+            targetCtx.lineTo(px + br, py + ph);
+            targetCtx.arcTo(px, py + ph, px, py + ph - br, br);
+            targetCtx.closePath();
           } else if (mask === 'diamond') {
-            ctx.moveTo(px + pw / 2, py);
-            ctx.lineTo(px + pw, py + ph / 2);
-            ctx.lineTo(px + pw / 2, py + ph);
-            ctx.lineTo(px, py + ph / 2);
-            ctx.closePath();
+            targetCtx.moveTo(px + pw / 2, py);
+            targetCtx.lineTo(px + pw, py + ph / 2);
+            targetCtx.lineTo(px + pw / 2, py + ph);
+            targetCtx.lineTo(px, py + ph / 2);
+            targetCtx.closePath();
           } else if (radius > 0) {
-            drawRoundedRect2d(ctx, px, py, pw, ph, radius);
+            drawRoundedRect2d(targetCtx, px, py, pw, ph, radius);
           } else {
-            ctx.rect(px, py, pw, ph);
+            targetCtx.rect(px, py, pw, ph);
           }
         };
 
         // Optional outer frame fill when padding > 0
-        if (padPx > 0) {
+        if (padPx > 0 && !isSoftFade) {
           ctx.save();
-          traceMask(0, 0, w, h);
+          traceMask(ctx, 0, 0, w, h);
           ctx.fillStyle = layer.style.bgColor ?? 'rgba(255,255,255,0.08)';
           ctx.fill();
           ctx.restore();
@@ -933,16 +1082,8 @@ export function drawStudioArtOnLiveCanvas(
         const iw = Math.max(4, w - padPx * 2);
         const ih = Math.max(4, h - padPx * 2);
 
-        ctx.save();
-        traceMask(ix, iy, iw, ih);
-        ctx.clip();
-
         const layerAsset = getStudioAssetById(layer.mediaId);
         const combinedPhotoFilter = [layerAsset?.photoFilter, tint.filter].filter(Boolean).join(' ');
-        if (combinedPhotoFilter && 'filter' in ctx) {
-          const prevFilter = ctx.filter && ctx.filter !== 'none' ? `${ctx.filter} ` : '';
-          ctx.filter = `${prevFilter}${combinedPhotoFilter}`;
-        }
 
         const fit = layer.style.mediaFit ?? 'cover';
         const zoom = Math.max(1, Math.min(2.5, layer.imageScale ?? 1));
@@ -959,48 +1100,128 @@ export function drawStudioArtOnLiveCanvas(
         const posY = Math.max(0, Math.min(100, layer.imagePosY ?? assetY)) / 100;
         const baseScale =
           fit === 'contain'
-            ? Math.min(iw / img.naturalWidth, ih / img.naturalHeight)
-            : Math.max(iw / img.naturalWidth, ih / img.naturalHeight);
+            ? Math.min(iw / Math.max(1, srcW), ih / Math.max(1, srcH))
+            : Math.max(iw / Math.max(1, srcW), ih / Math.max(1, srcH));
         const finalScale = baseScale * zoom;
-        const dw = img.naturalWidth * finalScale;
-        const dh = img.naturalHeight * finalScale;
+        const dw = srcW * finalScale;
+        const dh = srcH * finalScale;
         const dx = ix + (iw - dw) * posX;
         const dy = iy + (ih - dh) * posY;
-        ctx.drawImage(img, dx, dy, dw, dh);
 
-        if ('filter' in ctx) ctx.filter = 'none';
+        const drawSubject = (targetCtx: CanvasRenderingContext2D, ox = 0, oy = 0) => {
+          if (combinedPhotoFilter && 'filter' in targetCtx) {
+            targetCtx.filter = combinedPhotoFilter;
+          }
+          targetCtx.drawImage(srcImg, dx - ox, dy - oy, dw, dh);
+          if ('filter' in targetCtx) targetCtx.filter = 'none';
+          if (tint.tintOpacity > 0 && tint.tintColor) {
+            targetCtx.save();
+            targetCtx.globalCompositeOperation = mapBlendToComposite(tint.blendMode);
+            targetCtx.globalAlpha = Math.max(0, Math.min(1, tint.tintOpacity));
+            targetCtx.fillStyle = tint.tintColor;
+            targetCtx.fillRect(ix - ox, iy - oy, iw, ih);
+            targetCtx.restore();
+          }
+        };
 
-        if (tint.tintOpacity > 0 && tint.tintColor) {
+        const rimSize = Math.max(0, Math.min(42, layer.imageRimSize ?? 0));
+        const applyRim = () => {
+          if (rimSize > 0) {
+            ctx.shadowColor = hexToRgba2d(layer.imageRimColor ?? '#fbbf24', 0.85);
+            ctx.shadowBlur = Math.max(6, rimSize * (width / 1080) * 1.45);
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+          }
+        };
+
+        if (isSoftFade) {
+          const sw = Math.max(4, Math.round(iw));
+          const sh = Math.max(4, Math.round(ih));
+          const scratch = document.createElement('canvas');
+          scratch.width = sw;
+          scratch.height = sh;
+          const sctx = scratch.getContext('2d');
+          if (sctx) {
+            sctx.save();
+            if (radius > 0) {
+              drawRoundedRect2d(sctx, 0, 0, sw, sh, radius);
+              sctx.clip();
+            }
+            drawSubject(sctx, ix, iy);
+            sctx.restore();
+
+            sctx.save();
+            sctx.globalCompositeOperation = 'destination-in';
+            if (mask === 'fade-bottom') {
+              const g = sctx.createLinearGradient(0, 0, 0, sh);
+              g.addColorStop(0, 'rgba(0,0,0,1)');
+              g.addColorStop(0.62, 'rgba(0,0,0,1)');
+              g.addColorStop(0.86, 'rgba(0,0,0,0.42)');
+              g.addColorStop(1, 'rgba(0,0,0,0)');
+              sctx.fillStyle = g;
+              sctx.fillRect(0, 0, sw, sh);
+            } else if (mask === 'fade-vertical') {
+              const g = sctx.createLinearGradient(0, 0, 0, sh);
+              g.addColorStop(0, 'rgba(0,0,0,0)');
+              g.addColorStop(0.18, 'rgba(0,0,0,1)');
+              g.addColorStop(0.72, 'rgba(0,0,0,1)');
+              g.addColorStop(1, 'rgba(0,0,0,0)');
+              sctx.fillStyle = g;
+              sctx.fillRect(0, 0, sw, sh);
+            } else {
+              const innerStop = mask === 'vignette' ? 0.52 : 0.34;
+              const outerStop = mask === 'vignette' ? 0.96 : 0.88;
+              sctx.translate(sw / 2, sh / 2);
+              sctx.scale(1, sh / Math.max(1, sw));
+              const rg = sctx.createRadialGradient(0, 0, sw * 0.5 * innerStop, 0, 0, sw * 0.5 * outerStop);
+              rg.addColorStop(0, 'rgba(0,0,0,1)');
+              rg.addColorStop(0.6, 'rgba(0,0,0,0.72)');
+              rg.addColorStop(1, 'rgba(0,0,0,0)');
+              sctx.fillStyle = rg;
+              sctx.fillRect(-sw, -sh, sw * 2, sh * 2);
+            }
+            sctx.restore();
+
+            ctx.save();
+            applyRim();
+            ctx.drawImage(scratch, ix, iy, iw, ih);
+            ctx.restore();
+          }
+        } else {
           ctx.save();
-          ctx.globalCompositeOperation = mapBlendToComposite(tint.blendMode);
-          ctx.globalAlpha = Math.max(0, Math.min(1, alpha * tint.tintOpacity));
-          ctx.fillStyle = tint.tintColor;
-          ctx.fillRect(ix, iy, iw, ih);
+          if (rimSize > 0 && layer.imageAutoCutout) {
+            applyRim();
+            traceMask(ctx, ix, iy, iw, ih);
+            ctx.clip();
+            drawSubject(ctx);
+          } else {
+            traceMask(ctx, ix, iy, iw, ih);
+            ctx.clip();
+            drawSubject(ctx);
+          }
           ctx.restore();
         }
 
-        ctx.restore();
-
-        if ((layer.style.borderWidth ?? 0) > 0 && mask !== 'diamond') {
+        if ((layer.style.borderWidth ?? 0) > 0 && mask !== 'diamond' && !isSoftFade) {
           const bw = borderStyle === 'double' ? Math.max(3, layer.style.borderWidth ?? 2) : layer.style.borderWidth ?? 2;
           ctx.save();
           ctx.strokeStyle = layer.style.borderColor ?? '#ffffff';
           if (borderStyle === 'dashed') {
             ctx.setLineDash([bw * 3, bw * 2]);
             ctx.lineWidth = bw;
-            traceMask(0, 0, w, h);
+            traceMask(ctx, 0, 0, w, h);
             ctx.stroke();
           } else if (borderStyle === 'double') {
             const inner = Math.max(1.5, bw * 0.3);
             ctx.lineWidth = inner;
-            traceMask(inner / 2, inner / 2, w - inner, h - inner);
+            traceMask(ctx, inner / 2, inner / 2, w - inner, h - inner);
             ctx.stroke();
             const inset = bw * 0.72;
-            traceMask(inset, inset, Math.max(4, w - inset * 2), Math.max(4, h - inset * 2));
+            traceMask(ctx, inset, inset, Math.max(4, w - inset * 2), Math.max(4, h - inset * 2));
             ctx.stroke();
           } else {
             ctx.lineWidth = bw;
-            traceMask(0, 0, w, h);
+            traceMask(ctx, 0, 0, w, h);
             ctx.stroke();
           }
           ctx.restore();
@@ -1158,8 +1379,124 @@ export function drawStudioArtOnLiveCanvas(
       ctx.rect(0, 0, w, h);
       ctx.clip();
       ctx.fillText(raw, -offset, h / 2);
+    } else if (layer.kind === 'effect') {
+      const variant = layer.style.fxVariant ?? 'flare-gold';
+      const meta = STUDIO_FX_VARIANT_META[variant];
+      const fxCol = layer.style.fxColor ?? layer.style.color ?? meta.defaultColor;
+      const inten = Math.max(0.2, Math.min(1.5, layer.style.fxIntensity ?? 1));
+      ctx.globalAlpha *= Math.min(1, inten);
+
+      if (variant === 'smoke-bottom' || variant === 'smoke-wisps') {
+        const g1 = ctx.createRadialGradient(w * 0.34, h * 0.72, 2, w * 0.34, h * 0.72, Math.max(w, h) * 0.48);
+        g1.addColorStop(0, hexToRgba2d(fxCol, 0.56));
+        g1.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g1;
+        ctx.fillRect(0, 0, w, h);
+        const g2 = ctx.createRadialGradient(w * 0.68, h * 0.74, 2, w * 0.68, h * 0.74, Math.max(w, h) * 0.5);
+        g2.addColorStop(0, hexToRgba2d(fxCol, 0.5));
+        g2.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g2;
+        ctx.fillRect(0, 0, w, h);
+      } else if (variant === 'embers-front' || variant === 'stars-front') {
+        const isStars = variant === 'stars-front';
+        for (const p of FX_PARTICLE_SEEDS) {
+          ctx.save();
+          ctx.globalAlpha *= p.alpha;
+          ctx.shadowColor = fxCol;
+          ctx.shadowBlur = p.r * 5 * (width / 1080);
+          ctx.fillStyle = isStars ? '#ffffff' : fxCol;
+          ctx.beginPath();
+          ctx.arc(p.x * w, p.y * h, Math.max(1.5, p.r * (width / 1080) * 1.4), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (variant === 'spotlight-cone') {
+        ctx.beginPath();
+        ctx.moveTo(w * 0.36, 0);
+        ctx.lineTo(w * 0.64, 0);
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        const cg = ctx.createLinearGradient(0, 0, 0, h);
+        cg.addColorStop(0, hexToRgba2d(fxCol, 0.65));
+        cg.addColorStop(0.5, hexToRgba2d(fxCol, 0.22));
+        cg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = cg;
+        ctx.fill();
+      } else if (variant === 'flare-anamorphic') {
+        const streak = ctx.createLinearGradient(0, h * 0.5, w, h * 0.5);
+        streak.addColorStop(0, 'rgba(0,0,0,0)');
+        streak.addColorStop(0.35, hexToRgba2d(fxCol, 0.72));
+        streak.addColorStop(0.5, 'rgba(255,255,255,0.98)');
+        streak.addColorStop(0.65, hexToRgba2d(fxCol, 0.72));
+        streak.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = streak;
+        ctx.fillRect(0, h * 0.45, w, Math.max(3, h * 0.1));
+        const core = ctx.createRadialGradient(w * 0.5, h * 0.5, 1, w * 0.5, h * 0.5, Math.min(w, h) * 0.34);
+        core.addColorStop(0, 'rgba(255,255,255,0.98)');
+        core.addColorStop(0.32, hexToRgba2d(fxCol, 0.7));
+        core.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = core;
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        const rad = ctx.createRadialGradient(w * 0.5, h * 0.5, 1, w * 0.5, h * 0.5, Math.min(w, h) * 0.5);
+        rad.addColorStop(0, 'rgba(255,255,255,0.95)');
+        rad.addColorStop(0.24, hexToRgba2d(fxCol, 0.7));
+        rad.addColorStop(0.55, hexToRgba2d(fxCol, 0.22));
+        rad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, 0, w, h);
+        const hStreak = ctx.createLinearGradient(0, h * 0.5, w, h * 0.5);
+        hStreak.addColorStop(0, 'rgba(0,0,0,0)');
+        hStreak.addColorStop(0.5, 'rgba(255,255,255,0.9)');
+        hStreak.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = hStreak;
+        ctx.fillRect(w * 0.04, h * 0.47, w * 0.92, Math.max(2, h * 0.06));
+      }
     }
 
+    ctx.restore();
+  }
+
+  // Foreground Atmosphere / Stage Smoke / Embers rendered above portraits
+  if (!transparentBackground && !asOverlay && art.background.frontEffect && art.background.frontEffect !== 'none') {
+    const fe = art.background.frontEffect;
+    const fCol = art.background.frontEffectColor ?? '#e2e8f0';
+    const fInten = Math.max(0, Math.min(1, art.background.frontEffectIntensity ?? 0.72));
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = fInten;
+    if (fe === 'stage-smoke') {
+      const sg1 = ctx.createRadialGradient(width * 0.25, height * 0.94, 8, width * 0.25, height * 0.94, width * 0.55);
+      sg1.addColorStop(0, hexToRgba2d(fCol, 0.52));
+      sg1.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg1;
+      ctx.fillRect(0, height * 0.52, width, height * 0.48);
+      const sg2 = ctx.createRadialGradient(width * 0.76, height * 0.94, 8, width * 0.76, height * 0.94, width * 0.55);
+      sg2.addColorStop(0, hexToRgba2d(fCol, 0.46));
+      sg2.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg2;
+      ctx.fillRect(0, height * 0.52, width, height * 0.48);
+    } else if (fe === 'embers' || fe === 'gold-dust' || fe === 'twinkling-stars') {
+      for (const p of FX_PARTICLE_SEEDS) {
+        ctx.save();
+        ctx.globalAlpha *= p.alpha;
+        ctx.shadowColor = fCol;
+        ctx.shadowBlur = p.r * 5 * (width / 1080);
+        ctx.fillStyle = fe === 'twinkling-stars' ? '#ffffff' : fCol;
+        ctx.beginPath();
+        ctx.arc(p.x * width, p.y * height, Math.max(1.8, p.r * 1.45 * (width / 1080)), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (fe === 'lens-flares') {
+      const fg = ctx.createRadialGradient(width * 0.85, height * 0.22, 4, width * 0.85, height * 0.22, width * 0.42);
+      fg.addColorStop(0, 'rgba(255,255,255,0.85)');
+      fg.addColorStop(0.28, hexToRgba2d(fCol, 0.55));
+      fg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fg;
+      ctx.fillRect(0, 0, width, height);
+    }
     ctx.restore();
   }
 

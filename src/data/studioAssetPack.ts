@@ -48,11 +48,17 @@ import santaCeiaPaoVinhoImg from '../assets/images/santa_ceia_pao_vinho_17979874
 import conferenciaJovensPalcoImg from '../assets/images/conferencia_jovens_palco_1797987449671.jpg';
 import batismoAguasDouradasImg from '../assets/images/batismo_aguas_douradas_1797987450026.jpg';
 import cafeComunhaoIgrejaImg from '../assets/images/cafe_comunhao_igreja_1797987450344.jpg';
+// 4 retratos limpos de estúdio para Flyers Gospel compostos (100% offline)
+import portraitPastorPalcoImg from '../assets/images/portrait_pastor_palco_1797988677438.jpg';
+import portraitCantoraAdoracaoImg from '../assets/images/portrait_cantora_adoracao_1797988678783.jpg';
+import portraitPregadorEditorialImg from '../assets/images/portrait_pregador_editorial_1797988677637.jpg';
+import portraitTrioMinisterioImg from '../assets/images/portrait_trio_ministerio_1797988677816.jpg';
 import type { PresentationMediaItem } from '../types/worship';
 
 export const STUDIO_ASSET_PREFIX = 'asset:';
 
 export type StudioAssetCategory =
+  | 'retratos'
   | 'adoracao'
   | 'natureza'
   | 'biblia'
@@ -68,6 +74,7 @@ export type StudioAssetRatio = '1:1' | '4:5' | '9:16' | '16:9';
 export type StudioAssetKind = 'photo';
 
 export const STUDIO_ASSET_CATEGORY_LABELS: Record<StudioAssetCategory, string> = {
+  retratos: 'Retratos & Preletores',
   adoracao: 'Adoração & Palco',
   natureza: 'Natureza & Céu',
   biblia: 'Bíblia & Palavra',
@@ -109,12 +116,54 @@ interface PhotoMasterInput {
   recommendedScrim: number;
   url: string;
   tone?: 'dark' | 'light';
+  portrait?: boolean;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 38 Matrizes Fotográficas Originais em Alta Definição (embutidas 100% offline)
+// 42 Matrizes Fotográficas Originais em Alta Definição (embutidas 100% offline)
 // ─────────────────────────────────────────────────────────────────────────────
 const PHOTO_MASTERS: PhotoMasterInput[] = [
+  {
+    id: 'photo-portrait-pastor',
+    name: 'Preletor · Estúdio Grafite',
+    category: 'retratos',
+    ratio: '4:5',
+    tags: ['preletor', 'pastor', 'retrato', 'homem', 'microfone', 'terno', 'flyer', 'recorte'],
+    recommendedScrim: 0.14,
+    url: portraitPastorPalcoImg,
+    portrait: true,
+  },
+  {
+    id: 'photo-portrait-cantora',
+    name: 'Cantora · Adoração Dourada',
+    category: 'retratos',
+    ratio: '4:5',
+    tags: ['cantora', 'adoracao', 'retrato', 'mulher', 'louvor', 'flyer', 'recorte'],
+    recommendedScrim: 0.14,
+    url: portraitCantoraAdoracaoImg,
+    portrait: true,
+  },
+  {
+    id: 'photo-portrait-pregador',
+    name: 'Pastor Sênior · Editorial Claro',
+    category: 'retratos',
+    ratio: '4:5',
+    tags: ['pastor', 'preletor', 'editorial', 'claro', 'retrato', 'sorriso', 'flyer', 'recorte'],
+    recommendedScrim: 0.04,
+    url: portraitPregadorEditorialImg,
+    tone: 'light',
+    portrait: true,
+  },
+  {
+    id: 'photo-portrait-trio',
+    name: 'Ministério Trio · Estúdio Azul',
+    category: 'retratos',
+    ratio: '4:5',
+    tags: ['trio', 'ministerio', 'pastores', 'cantores', 'conferencia', 'retrato', 'flyer', 'recorte'],
+    recommendedScrim: 0.16,
+    url: portraitTrioMinisterioImg,
+    portrait: true,
+  },
   {
     id: 'photo-adoracao-palco',
     name: 'Palco Dourado & Fumaça',
@@ -543,6 +592,7 @@ function buildPhotorealisticAssets(): StudioBackgroundAsset[] {
     tags: [...m.tags, 'foto', 'hd', 'realista', 'original'],
     recommendedScrim: m.recommendedScrim,
     url: m.url,
+    objectPosition: m.portrait ? '50% 18%' : undefined,
     edition: 'Original',
   }));
 
@@ -554,7 +604,7 @@ function buildPhotorealisticAssets(): StudioBackgroundAsset[] {
 
     specs.forEach((ed, idx) => {
       const cat =
-        idx === 2 && ed.targetCategory && master.category !== 'sacro' && master.category !== 'biblia'
+        idx === 2 && ed.targetCategory && master.category !== 'sacro' && master.category !== 'biblia' && master.category !== 'retratos'
           ? ed.targetCategory
           : master.category;
       const editionId = `${master.id}-${ed.key}`;
@@ -564,7 +614,7 @@ function buildPhotorealisticAssets(): StudioBackgroundAsset[] {
         name: `${master.name} · ${ed.label}`,
         category: cat,
         kind: 'photo',
-        ratio: altRatios[idx],
+        ratio: master.portrait ? '4:5' : altRatios[idx],
         tags: [
           ...master.tags,
           ed.label.toLowerCase(),
@@ -576,7 +626,7 @@ function buildPhotorealisticAssets(): StudioBackgroundAsset[] {
         recommendedScrim: Math.max(0.02, Math.min(0.45, Number((master.recommendedScrim + ed.scrimDelta).toFixed(2)))),
         url: master.url,
         photoFilter: ed.filter,
-        objectPosition: ed.position,
+        objectPosition: master.portrait ? '50% 18%' : ed.position,
         edition: ed.label,
       });
     });

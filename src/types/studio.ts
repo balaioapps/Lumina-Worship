@@ -1,6 +1,31 @@
 export type StudioFormat = '16:9' | '9:16' | '1:1' | '4:5';
 
-export type StudioImageMask = 'none' | 'rounded' | 'circle' | 'arch' | 'pill' | 'diamond';
+export type StudioImageMask =
+  | 'none'
+  | 'rounded'
+  | 'circle'
+  | 'arch'
+  | 'pill'
+  | 'diamond'
+  | 'fade-bottom'
+  | 'fade-vertical'
+  | 'fade-radial'
+  | 'vignette';
+
+export type StudioMetalPreset = 'none' | 'gold' | 'fire' | 'ice' | 'chrome' | 'rose-gold';
+
+export type StudioCutoutMode = 'auto-edge' | 'dark-stage' | 'light-studio';
+
+export type StudioFxLayerVariant =
+  | 'flare-gold'
+  | 'flare-cyan'
+  | 'flare-fire'
+  | 'flare-anamorphic'
+  | 'smoke-bottom'
+  | 'smoke-wisps'
+  | 'embers-front'
+  | 'stars-front'
+  | 'spotlight-cone';
 
 export type StudioBorderStyle = 'solid' | 'dashed' | 'double';
 
@@ -46,7 +71,8 @@ export type StudioLayerKind =
   | 'countdown'
   | 'agenda'
   | 'logo'
-  | 'ticker';
+  | 'ticker'
+  | 'effect';
 
 export type StudioGuidedRole =
   | 'badge'
@@ -292,6 +318,10 @@ export interface StudioBackground {
   mediaId: string | null;
   mediaKind?: 'image' | 'video';
   mediaFit?: 'cover' | 'contain';
+  /** Optional foreground atmosphere / smoke rendered above content layers */
+  frontEffect?: 'none' | 'stage-smoke' | 'embers' | 'gold-dust' | 'twinkling-stars' | 'lens-flares';
+  frontEffectColor?: string;
+  frontEffectIntensity?: number; // 0..1
   /** Overlay scrim darkness 0..0.9 */
   scrimOpacity: number;
   /** Optional blur 0..24 px */
@@ -322,6 +352,8 @@ export interface StudioLayerStyle {
   textGlowColor?: string;
   textGlowSize?: number; // 0..40
   textShadowStyle?: StudioTextShadowStyle;
+  /** Metallic 3D bevel + sheen preset compatible with gradient fills */
+  textMetalStyle?: StudioMetalPreset;
   /** Canva-style signature text effect */
   textEffect?: StudioTextEffect;
   /** Secondary color for splice/echo/glitch effects */
@@ -332,6 +364,10 @@ export interface StudioLayerStyle {
   textEffectThickness?: number;
   /** Curved text arc intensity (-100 = frown down, +100 = smile up, 0 = straight) */
   textCurve?: number;
+  /** 'arc' bends up/down; 'circle' wraps 360° around an orbital ring */
+  textCurveMode?: 'arc' | 'circle';
+  /** Orbital ring radius (% of box half-size, 24..46, default 38) */
+  textCurveRadius?: number;
   /** Fine custom drop shadow controls */
   textShadowOffsetX?: number; // px (-30..30)
   textShadowOffsetY?: number; // px (-30..30)
@@ -368,6 +404,10 @@ export interface StudioLayerStyle {
   filterSaturate?: number; // 0..2.5 (default 1)
   filterBlur?: number; // 0..16 px
   filterHue?: number; // -180..180 deg
+  /** Native effect layer (optical flare, smoke plume, embers, spotlight) */
+  fxVariant?: StudioFxLayerVariant;
+  fxColor?: string;
+  fxIntensity?: number; // 0.2..1.5
   /** Media fit */
   mediaFit?: 'cover' | 'contain';
 }
@@ -419,6 +459,13 @@ export interface StudioLayer {
   imageTintColor?: string;
   imageTintOpacity?: number; // 0..1
   imageTintBlend?: StudioBlendMode;
+  /** Portrait cutout & backlit rim light */
+  imageRimColor?: string;
+  imageRimSize?: number; // 0..42
+  imageAutoCutout?: boolean;
+  imageCutoutTolerance?: number; // 8..85
+  imageCutoutSoftness?: number; // 0..6
+  imageCutoutMode?: StudioCutoutMode;
   /** Primary text content (text, badge, ticker, countdown label, etc.) */
   text?: string;
   /** Graphic catalog id (when kind === 'graphic') */
@@ -672,6 +719,30 @@ export const STUDIO_BLEND_MODE_LABELS: Record<StudioBlendMode, string> = {
   'soft-light': 'Luz suave',
   lighten: 'Clarear',
   'color-dodge': 'Subexposição (Brilho)',
+};
+
+export const STUDIO_METAL_LABELS: Record<StudioMetalPreset, string> = {
+  none: 'Nenhum',
+  gold: 'Ouro 3D',
+  fire: 'Fogo Gradiente',
+  ice: 'Ciano Gelo',
+  chrome: 'Prata Cromada',
+  'rose-gold': 'Ouro Rosé',
+};
+
+export const STUDIO_FX_VARIANT_META: Record<
+  StudioFxLayerVariant,
+  { label: string; category: 'flare' | 'smoke' | 'particles'; defaultColor: string; defaultBlend: StudioBlendMode }
+> = {
+  'flare-gold': { label: 'Flare Dourado', category: 'flare', defaultColor: '#fbbf24', defaultBlend: 'screen' },
+  'flare-cyan': { label: 'Flare Ciano', category: 'flare', defaultColor: '#38bdf8', defaultBlend: 'screen' },
+  'flare-fire': { label: 'Clarão Fogo', category: 'flare', defaultColor: '#f97316', defaultBlend: 'screen' },
+  'flare-anamorphic': { label: 'Raio Anamórfico', category: 'flare', defaultColor: '#93c5fd', defaultBlend: 'color-dodge' },
+  'smoke-bottom': { label: 'Fumaça de Base', category: 'smoke', defaultColor: '#e2e8f0', defaultBlend: 'screen' },
+  'smoke-wisps': { label: 'Névoa Lateral', category: 'smoke', defaultColor: '#cbd5e1', defaultBlend: 'screen' },
+  'embers-front': { label: 'Brasas Frontais', category: 'particles', defaultColor: '#fb923c', defaultBlend: 'screen' },
+  'stars-front': { label: 'Poeira Estelar', category: 'particles', defaultColor: '#bae6fd', defaultBlend: 'screen' },
+  'spotlight-cone': { label: 'Feixe de Refletor', category: 'flare', defaultColor: '#fde68a', defaultBlend: 'screen' },
 };
 
 export const STUDIO_FONT_LABELS: Record<StudioFontFamily, string> = {

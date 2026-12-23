@@ -29,6 +29,7 @@ import {
 import {
   STUDIO_BG_CATEGORY_LABELS,
   STUDIO_COLOR_PALETTES_PRO,
+  STUDIO_FRONT_EFFECTS,
   STUDIO_GRADIENT_PRESETS,
   STUDIO_OVERLAY_EFFECTS,
   STUDIO_PATTERNS,
@@ -74,12 +75,14 @@ import { StudioArtCanvas } from './StudioArtCanvas';
 import { StudioTemplateThumbnail } from './StudioTemplateThumbnail';
 import {
   STUDIO_CATEGORY_LABELS,
+  STUDIO_FX_VARIANT_META,
   type StudioArt,
   type StudioArtCategory,
   type StudioBackground,
   type StudioColorPalette,
   type StudioFontFamily,
   type StudioFormat,
+  type StudioFxLayerVariant,
   type StudioLayer,
   type StudioLayerKind,
 } from '../../types/studio';
@@ -101,6 +104,7 @@ interface StudioGalleryPanelProps {
   onAddTextCombo?: (combo: StudioTextCombo) => void;
   onAddBlock: (kind: StudioLayerKind) => void;
   onAddGraphic: (graphicId: string) => void;
+  onAddEffect?: (variant: StudioFxLayerVariant) => void;
   onAddAssetLayer?: (asset: StudioBackgroundAsset) => void;
   onUploadMedia?: (files: FileList) => Promise<void>;
   userTemplates?: StudioUserTemplate[];
@@ -124,7 +128,7 @@ const LIVE_BLOCKS: Array<{ kind: StudioLayerKind; label: string; icon: typeof Ty
 
 type BgSubTab = 'images' | 'gradients' | 'themes' | 'patterns' | 'atmosphere' | 'palettes' | 'media';
 type TextSubTab = 'combos' | 'styles' | 'fonts' | 'pairings';
-type ElemSubTab = 'live' | 'all' | StudioGraphicCategory;
+type ElemSubTab = 'live' | 'fx' | 'all' | StudioGraphicCategory;
 
 function buildGradientPreviewCss(preset: StudioGradientPreset): string {
   if (preset.kind === 'mesh' && preset.meshColors) {
@@ -227,6 +231,7 @@ export function StudioGalleryPanel({
   onAddTextCombo,
   onAddBlock,
   onAddGraphic,
+  onAddEffect,
   onAddAssetLayer,
   onUploadMedia,
   userTemplates = [],
@@ -577,6 +582,7 @@ export function StudioGalleryPanel({
 
     const assetCats: Array<{ id: 'all' | StudioAssetCategory; label: string }> = [
       { id: 'all', label: 'Todas' },
+      { id: 'retratos', label: 'Retratos' },
       { id: 'adoracao', label: 'Adoração' },
       { id: 'natureza', label: 'Natureza' },
       { id: 'biblia', label: 'Bíblia' },
@@ -1152,6 +1158,46 @@ export function StudioGalleryPanel({
 
                 <div className="border-t border-studio-border pt-3">
                   <div className="mb-1.5 text-[11px] font-semibold text-studio-text">
+                    Fumaça &amp; Brilhos na Frente da Arte (Sobre Retratos)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {STUDIO_FRONT_EFFECTS.map((ef) => {
+                      const active = (activeBg?.frontEffect ?? 'none') === ef.id;
+                      return (
+                        <button
+                          key={`front-${ef.id}`}
+                          type="button"
+                          onClick={() =>
+                            onUpdateBackground({
+                              frontEffect: ef.id,
+                              frontEffectColor: ef.id === 'none' ? undefined : ef.defaultColor,
+                              frontEffectIntensity:
+                                ef.id === 'none'
+                                  ? 0
+                                  : Math.max(0.55, activeBg?.frontEffectIntensity ?? 0.65),
+                            })
+                          }
+                          className={`rounded-md border px-2 py-1.5 text-left transition-colors ${
+                            active
+                              ? 'border-blue-500 bg-blue-600/12 text-studio-text'
+                              : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500/60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
+                              style={{ backgroundColor: ef.defaultColor }}
+                            />
+                            <span className="truncate text-[11px] font-medium">{ef.name}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="border-t border-studio-border pt-3">
+                  <div className="mb-1.5 text-[11px] font-semibold text-studio-text">
                     Texturas de Superfície (10)
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1715,6 +1761,7 @@ export function StudioGalleryPanel({
   // ═══════════════════════════════════════════════════════════════════════════
   const elemSubTabs: Array<{ id: ElemSubTab; label: string }> = [
     { id: 'live', label: 'Ao Vivo' },
+    { id: 'fx', label: 'Flares & Fumaça (9)' },
     { id: 'all', label: `Todos (${STUDIO_GRAPHICS.length})` },
     { id: 'cristaos', label: 'Cristãos' },
     { id: 'selos', label: 'Selos & Fitas' },
@@ -1761,6 +1808,42 @@ export function StudioGalleryPanel({
               <span className="truncate">{label}</span>
             </button>
           ))}
+        </div>
+      ) : elemSub === 'fx' ? (
+        <div className="space-y-2">
+          <p className="text-[10px] text-studio-muted">
+            Flares ópticos, fumaça de palco, brasas e feixes de luz 100% offline para compor Flyers Pro.
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[]).map((variant) => {
+              const meta = STUDIO_FX_VARIANT_META[variant];
+              return (
+                <button
+                  key={variant}
+                  type="button"
+                  onClick={() => (onAddEffect ? onAddEffect(variant) : onAddBlock('effect'))}
+                  className="group overflow-hidden rounded-lg border border-studio-border bg-studio-surface text-left transition-colors hover:border-blue-500"
+                >
+                  <div
+                    className="relative flex h-14 items-center justify-center overflow-hidden bg-slate-950"
+                    style={{
+                      background: `radial-gradient(circle at 50% 55%, ${meta.defaultColor}88 0%, ${meta.defaultColor}22 45%, #050811 90%)`,
+                    }}
+                  >
+                    <Sparkles className="h-4 w-4 text-white drop-shadow" />
+                  </div>
+                  <div className="px-2 py-1.5">
+                    <div className="truncate text-[11px] font-semibold text-studio-text">
+                      {meta.label}
+                    </div>
+                    <div className="truncate text-[10px] text-studio-muted">
+                      {meta.category === 'flare' ? 'Luz / Flare' : 'Fumaça / Partículas'}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : (
         <>

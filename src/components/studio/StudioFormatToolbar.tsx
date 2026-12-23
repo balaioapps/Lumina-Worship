@@ -19,12 +19,16 @@ import {
 } from '../../data/studioFonts';
 import { IMAGE_MASK_OPTIONS } from '../../lib/studioFormats';
 import {
+  STUDIO_FX_VARIANT_META,
+  STUDIO_METAL_LABELS,
   STUDIO_TEXT_EFFECT_LABELS,
   type StudioArt,
   type StudioFontFamily,
+  type StudioFxLayerVariant,
   type StudioImageMask,
   type StudioLayer,
   type StudioLayerStyle,
+  type StudioMetalPreset,
   type StudioTextEffect,
 } from '../../types/studio';
 import { CanvaColorGrid, CanvaColorPopover } from './CanvaColorPopover';
@@ -47,12 +51,14 @@ export function StudioFormatToolbar({
   const [spacingOpen, setSpacingOpen] = useState(false);
   const [opacityOpen, setOpacityOpen] = useState(false);
   const [gradOpen, setGradOpen] = useState(false);
+  const [curveOpen, setCurveOpen] = useState(false);
 
   const highlightRef = useRef<HTMLDivElement>(null);
   const effectsRef = useRef<HTMLDivElement>(null);
   const spacingRef = useRef<HTMLDivElement>(null);
   const opacityRef = useRef<HTMLDivElement>(null);
   const gradRef = useRef<HTMLDivElement>(null);
+  const curveRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
@@ -71,6 +77,9 @@ export function StudioFormatToolbar({
       if (gradRef.current && !gradRef.current.contains(e.target as Node)) {
         setGradOpen(false);
       }
+      if (curveRef.current && !curveRef.current.contains(e.target as Node)) {
+        setCurveOpen(false);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -79,6 +88,7 @@ export function StudioFormatToolbar({
         setSpacingOpen(false);
         setOpacityOpen(false);
         setGradOpen(false);
+        setCurveOpen(false);
       }
     };
     window.addEventListener('pointerdown', onDown);
@@ -116,6 +126,7 @@ export function StudioFormatToolbar({
   const isGraphic = layer.kind === 'graphic';
   const isShape = layer.kind === 'shape';
   const isImage = layer.kind === 'image';
+  const isEffect = layer.kind === 'effect';
 
   const isBold = (st.fontWeight ?? 700) >= 600;
   const hasHighlight = Boolean(st.textHighlightOpacity && st.textHighlightOpacity > 0 && st.textHighlightColor);
@@ -587,6 +598,112 @@ export function StudioFormatToolbar({
               )}
             </div>
           )}
+
+          {/* Metal 3D + Curva / Anel 360° */}
+          {layer.kind === 'text' && (
+            <>
+              <select
+                value={st.textMetalStyle ?? 'none'}
+                onChange={(e) =>
+                  patchStyle({ textMetalStyle: e.target.value as StudioMetalPreset })
+                }
+                title="Acabamento Metálico 3D"
+                className="h-7 rounded border border-studio-border bg-studio-bg px-1.5 text-[11px] font-medium text-studio-text outline-none focus:border-blue-500"
+              >
+                {(Object.keys(STUDIO_METAL_LABELS) as StudioMetalPreset[]).map((m) => (
+                  <option key={m} value={m}>
+                    {m === 'none' ? 'Metal: Nenhum' : STUDIO_METAL_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+
+              <div ref={curveRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setCurveOpen((v) => !v)}
+                  title="Texto curvo ou anel 360°"
+                  className={`flex h-7 items-center rounded border px-2 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                    st.textCurveMode === 'circle' || (st.textCurve ?? 0) !== 0 || curveOpen
+                      ? 'border-blue-500 bg-blue-600/15 text-blue-500'
+                      : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {st.textCurveMode === 'circle' ? 'Anel 360°' : 'Curva'}
+                </button>
+                {curveOpen && (
+                  <div className="absolute left-0 top-full z-50 mt-1.5 w-[224px] space-y-2.5 rounded-lg border border-studio-border bg-studio-surface p-2.5 shadow-2xl">
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patchStyle({
+                            textCurveMode: 'arc',
+                            textCurve: st.textCurve ?? 0,
+                          })
+                        }
+                        className={`rounded border py-1 text-[10px] font-semibold ${
+                          (st.textCurveMode ?? 'arc') === 'arc'
+                            ? 'border-blue-500 bg-blue-600 text-white'
+                            : 'border-studio-border bg-studio-bg text-studio-muted'
+                        }`}
+                      >
+                        Arco
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patchStyle({
+                            textCurveMode: 'circle',
+                            textCurveRadius: st.textCurveRadius ?? 74,
+                          })
+                        }
+                        className={`rounded border py-1 text-[10px] font-semibold ${
+                          st.textCurveMode === 'circle'
+                            ? 'border-blue-500 bg-blue-600 text-white'
+                            : 'border-studio-border bg-studio-bg text-studio-muted'
+                        }`}
+                      >
+                        Anel 360°
+                      </button>
+                    </div>
+                    {st.textCurveMode === 'circle' ? (
+                      <div>
+                        <div className="mb-0.5 flex justify-between text-[10px] text-studio-muted">
+                          <span>Raio do anel</span>
+                          <span className="tabular-nums">{st.textCurveRadius ?? 74}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={28}
+                          max={98}
+                          step={2}
+                          value={st.textCurveRadius ?? 74}
+                          onChange={(e) => patchStyle({ textCurveRadius: Number(e.target.value) })}
+                          className="w-full accent-blue-500"
+                        />
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="mb-0.5 flex justify-between text-[10px] text-studio-muted">
+                          <span>Curvatura</span>
+                          <span className="tabular-nums">{st.textCurve ?? 0}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-100}
+                          max={100}
+                          step={2}
+                          value={st.textCurve ?? 0}
+                          onChange={(e) => patchStyle({ textCurve: Number(e.target.value) })}
+                          className="w-full accent-blue-500"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </>
       )}
 
@@ -728,6 +845,53 @@ export function StudioFormatToolbar({
           <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
             Foto
           </span>
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateLayer(layer.id, (prev) => {
+                const nextCut = !prev.imageAutoCutout;
+                return {
+                  ...prev,
+                  imageAutoCutout: nextCut,
+                  imageCutoutMode: prev.imageCutoutMode ?? 'auto-edge',
+                  imageCutoutTolerance: prev.imageCutoutTolerance ?? 28,
+                  imageCutoutSoftness: prev.imageCutoutSoftness ?? 2,
+                  imageMask:
+                    nextCut && (!prev.imageMask || prev.imageMask === 'none')
+                      ? 'fade-bottom'
+                      : prev.imageMask,
+                };
+              })
+            }
+            title="Recortar fundo automaticamente 100% offline"
+            className={`flex h-7 items-center gap-1 rounded border px-2 text-[10px] font-semibold whitespace-nowrap transition-colors ${
+              layer.imageAutoCutout
+                ? 'border-blue-500 bg-blue-600/15 text-blue-500'
+                : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+            }`}
+          >
+            {layer.imageAutoCutout ? 'Recorte Ativo' : 'Recortar Fundo'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateLayer(layer.id, (prev) => ({
+                ...prev,
+                imageRimSize: (prev.imageRimSize ?? 0) > 0 ? 0 : 16,
+                imageRimColor: prev.imageRimColor ?? art.accentColor ?? '#fbbf24',
+              }))
+            }
+            title="Brilho de recorte (Rim Light) atrás do retrato"
+            className={`flex h-7 items-center gap-1 rounded border px-2 text-[10px] font-semibold whitespace-nowrap transition-colors ${
+              (layer.imageRimSize ?? 0) > 0
+                ? 'border-amber-500 bg-amber-500/15 text-amber-500'
+                : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+            }`}
+          >
+            Luz Recorte
+          </button>
+
           <select
             value={layer.imageMask ?? 'none'}
             onChange={(e) =>
@@ -736,7 +900,7 @@ export function StudioFormatToolbar({
                 imageMask: e.target.value as StudioImageMask,
               }))
             }
-            title="Moldura / recorte da imagem"
+            title="Moldura / recorte suave da imagem"
             className="h-7 rounded border border-studio-border bg-studio-bg px-1.5 text-[11px] font-medium text-studio-text outline-none focus:border-blue-500"
           >
             {IMAGE_MASK_OPTIONS.map((m) => (
@@ -760,6 +924,56 @@ export function StudioFormatToolbar({
             clearLabel="Sem borda"
             onClear={() => patchStyle({ borderWidth: 0 })}
           />
+        </>
+      )}
+
+      {/* ── EFFECT (FLARES / FUMAÇA / BRILHOS) ──────────────────────────── */}
+      {isEffect && (
+        <>
+          <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+            Efeito
+          </span>
+          <select
+            value={st.fxVariant ?? 'flare-gold'}
+            onChange={(e) => {
+              const v = e.target.value as StudioFxLayerVariant;
+              patchStyle({
+                fxVariant: v,
+                fxColor: STUDIO_FX_VARIANT_META[v]?.defaultColor ?? st.fxColor,
+              });
+            }}
+            title="Tipo de efeito óptico ou fumaça"
+            className="h-7 rounded border border-studio-border bg-studio-bg px-1.5 text-[11px] font-medium text-studio-text outline-none focus:border-blue-500"
+          >
+            {(Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[]).map((v) => (
+              <option key={v} value={v}>
+                {STUDIO_FX_VARIANT_META[v].label}
+              </option>
+            ))}
+          </select>
+
+          <CanvaColorPopover
+            value={st.fxColor ?? '#fbbf24'}
+            onChange={(hex) => patchStyle({ fxColor: hex })}
+            documentColors={documentColors}
+            label="Cor da luz / efeito"
+          />
+
+          <div className="flex h-7 items-center gap-1 rounded border border-studio-border bg-studio-bg px-1.5 text-[10px] text-studio-muted">
+            <span>Força</span>
+            <input
+              type="range"
+              min={0.2}
+              max={1.5}
+              step={0.05}
+              value={st.fxIntensity ?? 0.9}
+              onChange={(e) => patchStyle({ fxIntensity: Number(e.target.value) })}
+              className="w-16 accent-blue-500"
+            />
+            <span className="w-7 text-right tabular-nums text-studio-text">
+              {Math.round((st.fxIntensity ?? 0.9) * 100)}%
+            </span>
+          </div>
         </>
       )}
 

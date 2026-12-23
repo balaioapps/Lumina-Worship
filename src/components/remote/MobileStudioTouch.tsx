@@ -56,6 +56,7 @@ import type { StudioGraphicItem } from '../../data/studioGraphics';
 import {
   STUDIO_TEMPLATES,
   createArtFromTemplate,
+  createEffectLayer,
   createGraphicLayer,
 } from '../../data/studioTemplates';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
@@ -97,6 +98,7 @@ import {
   type StudioEntranceAnim,
   type StudioFontFamily,
   type StudioFormat,
+  type StudioFxLayerVariant,
   type StudioLayer,
   type StudioLayerKind,
   type StudioLiveLoopState,
@@ -471,6 +473,8 @@ function createDefaultLayer(kind: StudioLayerKind, nextZ: number): StudioLayer {
         },
         anim: baseAnim,
       };
+    case 'effect':
+      return createEffectLayer('flare-gold', '4:5', nextZ);
     case 'image':
       return {
         id,
@@ -1158,6 +1162,15 @@ export function MobileStudioTouch({
     if (!activeArt) return;
     const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
     const layer = createGraphicLayer(graphic.id, activeArt.format, maxZ + 1, activeArt.accentColor);
+    updateActiveArt((art) => ({ ...art, layers: [...art.layers, layer] }), true);
+    setSelectedLayerId(layer.id);
+    setSheet(null);
+  };
+
+  const handleAddEffect = (variant: StudioFxLayerVariant) => {
+    if (!activeArt) return;
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const layer = createEffectLayer(variant, activeArt.format, maxZ + 1, activeArt.accentColor);
     updateActiveArt((art) => ({ ...art, layers: [...art.layers, layer] }), true);
     setSelectedLayerId(layer.id);
     setSheet(null);
@@ -1909,19 +1922,51 @@ export function MobileStudioTouch({
               )}
 
               {selectedLayer.kind === 'image' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMediaTarget('layer');
-                    setSheet('media');
-                  }}
-                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
-                >
-                  <ImageIcon className="h-3.5 w-3.5" /> Trocar Foto
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaTarget('layer');
+                      setSheet('media');
+                    }}
+                    className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" /> Trocar Foto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateLayer(
+                        selectedLayer.id,
+                        (l) => {
+                          const next = !l.imageAutoCutout;
+                          return {
+                            ...l,
+                            imageAutoCutout: next,
+                            imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
+                            imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
+                            imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
+                            imageMask:
+                              next && (!l.imageMask || l.imageMask === 'none')
+                                ? 'fade-bottom'
+                                : l.imageMask,
+                          };
+                        },
+                        true
+                      )
+                    }
+                    className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap ${
+                      selectedLayer.imageAutoCutout
+                        ? 'border-blue-500 bg-blue-600 text-white'
+                        : 'border-studio-border bg-studio-surface text-studio-text'
+                    }`}
+                  >
+                    <Wand2 className="h-3.5 w-3.5" /> Recortar
+                  </button>
+                </>
               )}
 
-              {selectedLayer.kind !== 'image' && (
+              {selectedLayer.kind !== 'image' && selectedLayer.kind !== 'effect' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1946,7 +1991,27 @@ export function MobileStudioTouch({
                 className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
               >
                 <Sparkles className="h-3.5 w-3.5 text-blue-500" />
-                {selectedLayer.kind === 'image' ? 'Filtros/Máscara' : 'Efeitos'}
+                {selectedLayer.kind === 'image'
+                  ? 'Filtros/Máscara'
+                  : selectedLayer.kind === 'effect'
+                    ? 'Flares/FX'
+                    : 'Efeitos'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleReorderLayer(selectedLayer.id, 'down')}
+                className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <ArrowDown className="h-3.5 w-3.5 text-blue-500" /> Atrás
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleReorderLayer(selectedLayer.id, 'up')}
+                className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <ArrowUp className="h-3.5 w-3.5 text-blue-500" /> Frente
               </button>
 
               <button
@@ -2097,8 +2162,10 @@ export function MobileStudioTouch({
                 {sheet === 'color' && 'Cores da arte & gradiente'}
                 {sheet === 'effects' &&
                   (selectedLayer?.kind === 'image'
-                    ? 'Filtros, Duotone & Máscara'
-                    : 'Efeitos visuais & sombra')}
+                    ? 'Filtros, Recorte & Máscara'
+                    : selectedLayer?.kind === 'effect'
+                      ? 'Flares, Fumaça & Mescla'
+                      : 'Metal 3D, Curva & Sombra')}
                 {sheet === 'bgfx' && 'Fundo, Textura & Atmosfera'}
                 {sheet === 'media' &&
                   (mediaTarget === 'layer'
@@ -2430,6 +2497,7 @@ export function MobileStudioTouch({
                           { kind: 'badge', label: 'Selo' },
                           { kind: 'shape', label: 'Forma' },
                           { kind: 'image', label: 'Imagem' },
+                          { kind: 'effect', label: 'Flare/FX' },
                           { kind: 'pix-qr', label: 'QR PIX' },
                           { kind: 'instagram-qr', label: 'Instagram' },
                           { kind: 'logo', label: 'Logo' },
@@ -3711,6 +3779,7 @@ export function MobileStudioTouch({
                 <MobileElementsSheet
                   onAddLayer={handleAddLayer}
                   onAddGraphic={handleAddGraphic}
+                  onAddEffect={handleAddEffect}
                 />
               )}
 

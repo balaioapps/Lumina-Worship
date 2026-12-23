@@ -66,6 +66,7 @@ import {
   convertArtFormat,
   createArtFromTemplate,
   createDefaultLayer,
+  createEffectLayer,
   createGraphicLayer,
 } from '../../data/studioTemplates';
 import {
@@ -136,6 +137,7 @@ import {
   type StudioColorPalette,
   type StudioFontFamily,
   type StudioFormat,
+  type StudioFxLayerVariant,
   type StudioLayer,
   type StudioLayerAnim,
   type StudioLayerKind,
@@ -1535,6 +1537,19 @@ export function StudioWorkspace({
     flash(`Vetor "${layer.name}" adicionado.`);
   };
 
+  const handleAddEffectLayer = (variant: StudioFxLayerVariant) => {
+    if (!activeArt) {
+      flash('Crie ou escolha uma arte primeiro.');
+      return;
+    }
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const layer = createEffectLayer(variant, activeArt.format, maxZ + 1, activeArt.accentColor);
+    updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, layer] }));
+    setSelection([layer.id]);
+    setEditMode('free');
+    flash(`Efeito "${layer.name}" adicionado ao palco.`);
+  };
+
   const handleAddAssetLayer = (asset: StudioBackgroundAsset) => {
     if (!activeArt) {
       flash('Crie ou escolha uma arte primeiro.');
@@ -2707,6 +2722,7 @@ export function StudioWorkspace({
                   onAddTextCombo={handleAddTextCombo}
                   onAddBlock={handleAddBlock}
                   onAddGraphic={handleAddGraphic}
+                  onAddEffect={handleAddEffectLayer}
                   onAddAssetLayer={handleAddAssetLayer}
                   onUploadMedia={onUploadMedia}
                   userTemplates={userTemplates}

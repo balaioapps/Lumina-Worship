@@ -20,6 +20,7 @@ type MobileLibraryTab = 'photos' | 'loops' | 'mine';
 
 const ASSET_CATEGORIES: Array<{ id: 'all' | StudioAssetCategory; label: string }> = [
   { id: 'all', label: 'Todas' },
+  { id: 'retratos', label: 'Retratos' },
   { id: 'adoracao', label: 'Culto & Palco' },
   { id: 'natureza', label: 'Natureza' },
   { id: 'biblia', label: 'Bíblia' },

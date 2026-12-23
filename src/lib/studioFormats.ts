@@ -97,6 +97,8 @@ export function getStudioFormatMeta(format: StudioFormat): StudioFormatMeta {
 export function getImageMaskClipCss(mask: string | undefined): {
   borderRadius?: string;
   clipPath?: string;
+  maskImage?: string;
+  WebkitMaskImage?: string;
 } {
   switch (mask) {
     case 'rounded':
@@ -109,19 +111,53 @@ export function getImageMaskClipCss(mask: string | undefined): {
       return { borderRadius: '9999px' };
     case 'diamond':
       return { clipPath: 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)' };
+    case 'fade-bottom': {
+      const grad = 'linear-gradient(to bottom, #000 0%, #000 58%, rgba(0,0,0,0.48) 82%, transparent 100%)';
+      return { maskImage: grad, WebkitMaskImage: grad };
+    }
+    case 'fade-vertical': {
+      const grad =
+        'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.75) 14%, #000 32%, #000 62%, rgba(0,0,0,0.45) 84%, transparent 100%)';
+      return { maskImage: grad, WebkitMaskImage: grad };
+    }
+    case 'fade-radial': {
+      const grad =
+        'radial-gradient(ellipse 68% 72% at 50% 45%, #000 34%, rgba(0,0,0,0.68) 64%, transparent 98%)';
+      return { maskImage: grad, WebkitMaskImage: grad };
+    }
+    case 'vignette': {
+      const grad =
+        'radial-gradient(ellipse 84% 84% at 50% 48%, #000 54%, rgba(0,0,0,0.5) 84%, transparent 100%)';
+      return { maskImage: grad, WebkitMaskImage: grad };
+    }
     default:
       return {};
   }
 }
 
 export const IMAGE_MASK_OPTIONS: Array<{
-  id: 'none' | 'rounded' | 'circle' | 'arch' | 'pill' | 'diamond';
+  id:
+    | 'none'
+    | 'fade-bottom'
+    | 'fade-radial'
+    | 'fade-vertical'
+    | 'vignette'
+    | 'rounded'
+    | 'circle'
+    | 'arch'
+    | 'pill'
+    | 'diamond';
   label: string;
 }> = [
   { id: 'none', label: 'Original' },
+  { id: 'fade-bottom', label: 'Degradê Base' },
+  { id: 'fade-radial', label: 'Halo Suave' },
+  { id: 'fade-vertical', label: 'Topo & Base' },
+  { id: 'vignette', label: 'Vinheta Foto' },
   { id: 'rounded', label: 'Cartão' },
   { id: 'circle', label: 'Círculo' },
   { id: 'arch', label: 'Arco' },
   { id: 'pill', label: 'Pílula' },
   { id: 'diamond', label: 'Losango' },
 ];
+

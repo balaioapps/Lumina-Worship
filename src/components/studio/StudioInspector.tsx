@@ -24,9 +24,11 @@ import {
   getStudioAssetById,
 } from '../../data/studioAssetPack';
 import {
+  STUDIO_FRONT_EFFECTS,
   STUDIO_OVERLAY_EFFECTS,
   STUDIO_PATTERNS,
   STUDIO_TEXTURES,
+  type StudioFrontEffectId,
 } from '../../data/studioBackgrounds';
 import {
   STUDIO_FONTS,
@@ -47,7 +49,9 @@ import {
   STUDIO_COLOR_PALETTES,
   STUDIO_EASING_LABELS,
   STUDIO_ENTRANCE_LABELS,
+  STUDIO_FX_VARIANT_META,
   STUDIO_LOOP_LABELS,
+  STUDIO_METAL_LABELS,
   STUDIO_TEXT_EFFECT_LABELS,
   STUDIO_TEXT_SHADOW_LABELS,
   STUDIO_TRANSITION_LABELS,
@@ -60,12 +64,15 @@ import {
   type StudioBlendMode,
   type StudioBorderStyle,
   type StudioColorPalette,
+  type StudioCutoutMode,
   type StudioDuotonePresetId,
   type StudioEntranceAnim,
   type StudioFontFamily,
+  type StudioFxLayerVariant,
   type StudioImageMask,
   type StudioLayer,
   type StudioLoopAnim,
+  type StudioMetalPreset,
   type StudioOverlayEffectId,
   type StudioShapeVariant,
   type StudioTextEffect,
@@ -538,6 +545,58 @@ export function StudioInspector({
                   step={0.05}
                   value={bg.overlayIntensity ?? 0.65}
                   onChange={(e) => updateBg({ overlayIntensity: Number(e.target.value) })}
+                  className="mt-1.5 w-full accent-blue-500"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Front Stage Atmosphere (renders IN FRONT of portrait cutouts!) */}
+        <div className="space-y-2 border-t border-studio-border-subtle pt-2.5">
+          <div>
+            <Label>Fumaça &amp; Brilhos na Frente (Sobre Retratos)</Label>
+            <select
+              value={bg.frontEffect ?? 'none'}
+              onChange={(e) => {
+                const id = e.target.value as StudioFrontEffectId;
+                const meta = STUDIO_FRONT_EFFECTS.find((o) => o.id === id);
+                updateBg({
+                  frontEffect: id,
+                  frontEffectColor: meta?.defaultColor ?? bg.frontEffectColor ?? '#fbbf24',
+                  frontEffectIntensity:
+                    id === 'none' ? 0 : Math.max(0.55, bg.frontEffectIntensity ?? 0.65),
+                });
+              }}
+              className={selectCls}
+            >
+              {STUDIO_FRONT_EFFECTS.map((o) => (
+                <option key={`front-${o.id}`} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {bg.frontEffect && bg.frontEffect !== 'none' && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label>Cor frontal</Label>
+                <input
+                  type="color"
+                  value={bg.frontEffectColor ?? '#fbbf24'}
+                  onChange={(e) => updateBg({ frontEffectColor: e.target.value })}
+                  className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                />
+              </div>
+              <div>
+                <Label>{`Força ${Math.round((bg.frontEffectIntensity ?? 0.65) * 100)}%`}</Label>
+                <input
+                  type="range"
+                  min={0.15}
+                  max={1}
+                  step={0.05}
+                  value={bg.frontEffectIntensity ?? 0.65}
+                  onChange={(e) => updateBg({ frontEffectIntensity: Number(e.target.value) })}
                   className="mt-1.5 w-full accent-blue-500"
                 />
               </div>
@@ -1380,6 +1439,129 @@ export function StudioInspector({
               </div>
             </div>
 
+            {/* Recorte 100% Offline & Luz de Recorte (Rim Light) */}
+            {ly.kind === 'image' && (
+              <div className="space-y-2 border-t border-studio-border-subtle pt-2">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-studio-text">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(ly.imageAutoCutout)}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (prev) => ({
+                          ...prev,
+                          imageAutoCutout: e.target.checked,
+                          imageCutoutMode: prev.imageCutoutMode ?? 'auto-edge',
+                          imageCutoutTolerance: prev.imageCutoutTolerance ?? 28,
+                          imageCutoutSoftness: prev.imageCutoutSoftness ?? 2,
+                          imageMask:
+                            e.target.checked && (!prev.imageMask || prev.imageMask === 'none')
+                              ? 'fade-bottom'
+                              : prev.imageMask,
+                        }))
+                      }
+                      className="accent-blue-500"
+                    />
+                    Recortar fundo (100% offline)
+                  </label>
+                </div>
+
+                {ly.imageAutoCutout && (
+                  <div className="space-y-2 rounded-md border border-studio-border bg-studio-bg p-2">
+                    <div>
+                      <Label>Modo de recorte</Label>
+                      <select
+                        value={ly.imageCutoutMode ?? 'auto-edge'}
+                        onChange={(e) =>
+                          onUpdateLayer(ly.id, (prev) => ({
+                            ...prev,
+                            imageCutoutMode: e.target.value as StudioCutoutMode,
+                          }))
+                        }
+                        className={selectCls}
+                      >
+                        <option value="auto-edge">Automático (bordas)</option>
+                        <option value="dark-stage">Fundo escuro de palco</option>
+                        <option value="light-studio">Fundo claro de estúdio</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <Label>{`Tolerância (${ly.imageCutoutTolerance ?? 28})`}</Label>
+                        <input
+                          type="range"
+                          min={6}
+                          max={80}
+                          step={1}
+                          value={ly.imageCutoutTolerance ?? 28}
+                          onChange={(e) =>
+                            onUpdateLayer(ly.id, (prev) => ({
+                              ...prev,
+                              imageCutoutTolerance: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-blue-500"
+                        />
+                      </div>
+                      <div>
+                        <Label>{`Suavidade (${ly.imageCutoutSoftness ?? 2}px)`}</Label>
+                        <input
+                          type="range"
+                          min={0}
+                          max={6}
+                          step={1}
+                          value={ly.imageCutoutSoftness ?? 2}
+                          onChange={(e) =>
+                            onUpdateLayer(ly.id, (prev) => ({
+                              ...prev,
+                              imageCutoutSoftness: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-blue-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Luz de recorte (Rim)</Label>
+                    <input
+                      type="color"
+                      value={ly.imageRimColor ?? art.accentColor ?? '#fbbf24'}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (prev) => ({
+                          ...prev,
+                          imageRimColor: e.target.value,
+                          imageRimSize: Math.max(8, prev.imageRimSize ?? 14),
+                        }))
+                      }
+                      className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                    />
+                  </div>
+                  <div>
+                    <Label>{`Brilho Rim (${ly.imageRimSize ?? 0}px)`}</Label>
+                    <input
+                      type="range"
+                      min={0}
+                      max={40}
+                      step={2}
+                      value={ly.imageRimSize ?? 0}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (prev) => ({
+                          ...prev,
+                          imageRimSize: Number(e.target.value),
+                          imageRimColor: prev.imageRimColor ?? art.accentColor ?? '#fbbf24',
+                        }))
+                      }
+                      className="mt-1.5 w-full accent-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Duotone & Tintas */}
             <div className="space-y-2 border-t border-studio-border-subtle pt-2">
               <Label>Duotone / Estilo de cor</Label>
@@ -1690,6 +1872,87 @@ export function StudioInspector({
                   />
                 </div>
               )}
+            </div>
+          </div>
+        )}
+        {ly.kind === 'effect' && (
+          <div className="space-y-2.5">
+            <div>
+              <Label>Efeito óptico / Atmosfera (9)</Label>
+              <select
+                value={st.fxVariant ?? 'flare-gold'}
+                onChange={(e) => {
+                  const v = e.target.value as StudioFxLayerVariant;
+                  onUpdateLayer(ly.id, (prev) => ({
+                    ...prev,
+                    name: STUDIO_FX_VARIANT_META[v]?.label ?? prev.name,
+                    style: {
+                      ...prev.style,
+                      fxVariant: v,
+                      fxColor: STUDIO_FX_VARIANT_META[v]?.defaultColor ?? prev.style.fxColor,
+                    },
+                  }));
+                }}
+                className={selectCls}
+              >
+                {(Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[]).map((v) => (
+                  <option key={v} value={v}>
+                    {STUDIO_FX_VARIANT_META[v].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label>Cor do efeito</Label>
+                <input
+                  type="color"
+                  value={st.fxColor ?? '#fbbf24'}
+                  onChange={(e) =>
+                    onUpdateLayer(ly.id, (prev) => ({
+                      ...prev,
+                      style: { ...prev.style, fxColor: e.target.value },
+                    }))
+                  }
+                  className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                />
+              </div>
+              <div>
+                <Label>{`Intensidade (${Math.round((st.fxIntensity ?? 0.9) * 100)}%)`}</Label>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={1.5}
+                  step={0.05}
+                  value={st.fxIntensity ?? 0.9}
+                  onChange={(e) =>
+                    onUpdateLayer(ly.id, (prev) => ({
+                      ...prev,
+                      style: { ...prev.style, fxIntensity: Number(e.target.value) },
+                    }))
+                  }
+                  className="mt-1.5 w-full accent-blue-500"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Mesclagem</Label>
+              <select
+                value={st.blendMode ?? 'screen'}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (prev) => ({
+                    ...prev,
+                    style: { ...prev.style, blendMode: e.target.value as StudioBlendMode },
+                  }))
+                }
+                className={selectCls}
+              >
+                {(Object.keys(STUDIO_BLEND_MODE_LABELS) as StudioBlendMode[]).map((bm) => (
+                  <option key={bm} value={bm}>
+                    {STUDIO_BLEND_MODE_LABELS[bm]}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         )}
@@ -2343,40 +2606,148 @@ export function StudioInspector({
             </div>
           </div>
 
-          {/* Curvatura de texto (apenas camada text) */}
+          {/* Metal 3D Flyer Pro (apenas camada text) */}
           {ly.kind === 'text' && (
-            <div className="space-y-1.5 border-t border-studio-border-subtle pt-2">
+            <div className="space-y-2 border-t border-studio-border-subtle pt-2">
               <div className="flex items-center justify-between">
-                <Label>{`Curvatura (${st.textCurve ?? 0}%)`}</Label>
-                {(st.textCurve ?? 0) !== 0 && (
+                <Label>Metal 3D (Flyer Pro)</Label>
+                {st.textMetalStyle && st.textMetalStyle !== 'none' && (
                   <button
                     type="button"
                     onClick={() =>
                       onUpdateLayer(ly.id, (p) => ({
                         ...p,
-                        style: { ...p.style, textCurve: 0 },
+                        style: { ...p.style, textMetalStyle: 'none' },
                       }))
                     }
                     className="text-[10px] font-medium text-blue-500 hover:underline"
                   >
-                    Zerar 0%
+                    Remover
                   </button>
                 )}
               </div>
-              <input
-                type="range"
-                min={-100}
-                max={100}
-                step={2}
-                value={st.textCurve ?? 0}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (p) => ({
-                    ...p,
-                    style: { ...p.style, textCurve: Number(e.target.value) },
-                  }))
-                }
-                className="w-full accent-blue-500"
-              />
+              <div className="grid grid-cols-3 gap-1">
+                {(Object.keys(STUDIO_METAL_LABELS) as StudioMetalPreset[]).map((preset) => {
+                  const active = (st.textMetalStyle ?? 'none') === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer(ly.id, (p) => ({
+                          ...p,
+                          style: { ...p.style, textMetalStyle: preset },
+                        }))
+                      }
+                      className={`rounded-md border py-1 text-[10px] font-semibold transition-colors ${
+                        active
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-studio-border bg-studio-bg text-studio-body hover:border-blue-500/60'
+                      }`}
+                    >
+                      {STUDIO_METAL_LABELS[preset]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Curvatura & Anel 360° (apenas camada text) */}
+          {ly.kind === 'text' && (
+            <div className="space-y-2 border-t border-studio-border-subtle pt-2">
+              <div className="flex items-center justify-between">
+                <Label>Curvatura / Anel 360°</Label>
+                {(st.textCurve ?? 0) !== 0 || st.textCurveMode === 'circle' ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textCurve: 0, textCurveMode: 'arc' },
+                      }))
+                    }
+                    className="text-[10px] font-medium text-blue-500 hover:underline"
+                  >
+                    Deixar reto
+                  </button>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayer(ly.id, (p) => ({
+                      ...p,
+                      style: { ...p.style, textCurveMode: 'arc' },
+                    }))
+                  }
+                  className={`rounded border py-1 text-[10px] font-semibold ${
+                    (st.textCurveMode ?? 'arc') === 'arc'
+                      ? 'border-blue-500 bg-blue-600 text-white'
+                      : 'border-studio-border bg-studio-bg text-studio-muted'
+                  }`}
+                >
+                  Arco
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayer(ly.id, (p) => ({
+                      ...p,
+                      style: {
+                        ...p.style,
+                        textCurveMode: 'circle',
+                        textCurveRadius: p.style.textCurveRadius ?? 74,
+                      },
+                    }))
+                  }
+                  className={`rounded border py-1 text-[10px] font-semibold ${
+                    st.textCurveMode === 'circle'
+                      ? 'border-blue-500 bg-blue-600 text-white'
+                      : 'border-studio-border bg-studio-bg text-studio-muted'
+                  }`}
+                >
+                  Anel 360°
+                </button>
+              </div>
+              {st.textCurveMode === 'circle' ? (
+                <div>
+                  <Label>{`Raio do anel (${st.textCurveRadius ?? 74}%)`}</Label>
+                  <input
+                    type="range"
+                    min={28}
+                    max={98}
+                    step={2}
+                    value={st.textCurveRadius ?? 74}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textCurveRadius: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <Label>{`Arco (${st.textCurve ?? 0}%)`}</Label>
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    step={2}
+                    value={st.textCurve ?? 0}
+                    onChange={(e) =>
+                      onUpdateLayer(ly.id, (p) => ({
+                        ...p,
+                        style: { ...p.style, textCurve: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+              )}
             </div>
           )}
 

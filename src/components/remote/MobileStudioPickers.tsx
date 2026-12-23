@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   STUDIO_BG_CATEGORY_LABELS,
+  STUDIO_FRONT_EFFECTS,
   STUDIO_GRADIENT_PRESETS,
   STUDIO_OVERLAY_EFFECTS,
   STUDIO_PATTERNS,
@@ -34,9 +35,12 @@ import {
   type StudioGraphicItem,
 } from '../../data/studioGraphics';
 import { IMAGE_MASK_OPTIONS } from '../../lib/studioFormats';
+import { STUDIO_METAL_SPECS } from '../../lib/studioMetalFx';
 import { DUOTONE_PRESETS } from '../../lib/studioPhotoEffects';
 import {
   STUDIO_BLEND_MODE_LABELS,
+  STUDIO_FX_VARIANT_META,
+  STUDIO_METAL_LABELS,
   STUDIO_TEXT_EFFECT_LABELS,
   STUDIO_TEXT_SHADOW_LABELS,
   type StudioArt,
@@ -44,9 +48,11 @@ import {
   type StudioBlendMode,
   type StudioBorderStyle,
   type StudioFontFamily,
+  type StudioFxLayerVariant,
   type StudioImageMask,
   type StudioLayer,
   type StudioLayerKind,
+  type StudioMetalPreset,
   type StudioShapeVariant,
   type StudioTextEffect,
   type StudioTextShadowStyle,
@@ -459,6 +465,154 @@ export function MobileEffectsSheet({
           </button>
         )}
 
+        {/* Recorte 100% Offline & Luz de Recorte (Rim Light) */}
+        <div className="space-y-3 rounded-xl border border-studio-border bg-studio-bg p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-studio-text">Recorte 100% Offline</div>
+              <div className="text-[11px] text-studio-muted">
+                Remove fundo sólido ou de palco sem internet
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateLayer(
+                  (l) => {
+                    const next = !l.imageAutoCutout;
+                    return {
+                      ...l,
+                      imageAutoCutout: next,
+                      imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
+                      imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
+                      imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
+                      imageMask:
+                        next && (!l.imageMask || l.imageMask === 'none')
+                          ? 'fade-bottom'
+                          : l.imageMask,
+                    };
+                  },
+                  true
+                )
+              }
+              className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap ${
+                layer.imageAutoCutout
+                  ? 'bg-blue-600 text-white'
+                  : 'border border-studio-border bg-studio-surface text-studio-text'
+              }`}
+            >
+              {layer.imageAutoCutout ? 'Recorte Ativo' : 'Recortar Fundo'}
+            </button>
+          </div>
+
+          {layer.imageAutoCutout && (
+            <div className="space-y-2.5 border-t border-studio-border pt-2.5">
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'auto-edge', label: 'Automático' },
+                    { id: 'dark-stage', label: 'Palco Escuro' },
+                    { id: 'light-studio', label: 'Estúdio Claro' },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer((l) => ({ ...l, imageCutoutMode: mode.id }), true)
+                    }
+                    className={`h-10 rounded-xl border px-1.5 text-[11px] font-semibold whitespace-nowrap ${
+                      (layer.imageCutoutMode ?? 'auto-edge') === mode.id
+                        ? 'border-blue-500 bg-blue-600 text-white'
+                        : 'border-studio-border bg-studio-surface text-studio-text'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="text-[11px] text-studio-muted tabular-nums">
+                    Tolerância ({layer.imageCutoutTolerance ?? 28})
+                  </span>
+                  <input
+                    type="range"
+                    min={6}
+                    max={80}
+                    step={1}
+                    value={layer.imageCutoutTolerance ?? 28}
+                    onChange={(e) =>
+                      onUpdateLayer((l) => ({
+                        ...l,
+                        imageCutoutTolerance: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] text-studio-muted tabular-nums">
+                    Suavidade ({layer.imageCutoutSoftness ?? 2}px)
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={6}
+                    step={1}
+                    value={layer.imageCutoutSoftness ?? 2}
+                    onChange={(e) =>
+                      onUpdateLayer((l) => ({
+                        ...l,
+                        imageCutoutSoftness: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 border-t border-studio-border pt-2.5">
+            <label className="space-y-1">
+              <span className="text-[11px] text-studio-muted">Luz de Recorte (Rim)</span>
+              <input
+                type="color"
+                value={layer.imageRimColor ?? accentColor ?? '#fbbf24'}
+                onChange={(e) =>
+                  onUpdateLayer((l) => ({
+                    ...l,
+                    imageRimColor: e.target.value,
+                    imageRimSize: Math.max(8, l.imageRimSize ?? 14),
+                  }))
+                }
+                className="h-10 w-full cursor-pointer rounded-xl border border-studio-border bg-studio-surface p-0.5"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-studio-muted tabular-nums">
+                Brilho Rim ({layer.imageRimSize ?? 0}px)
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={40}
+                step={2}
+                value={layer.imageRimSize ?? 0}
+                onChange={(e) =>
+                  onUpdateLayer((l) => ({
+                    ...l,
+                    imageRimSize: Number(e.target.value),
+                    imageRimColor: l.imageRimColor ?? accentColor ?? '#fbbf24',
+                  }))
+                }
+                className="mt-2 w-full"
+              />
+            </label>
+          </div>
+        </div>
+
         {/* Máscaras Geométricas */}
         <div className="space-y-2">
           <span className="text-xs font-semibold text-studio-muted">Recorte com máscara</span>
@@ -812,6 +966,172 @@ export function MobileEffectsSheet({
                 </label>
               </div>
             )}
+
+            {/* Metal 3D Flyer Pro */}
+            <div className="space-y-2 border-t border-studio-border pt-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-studio-muted">Metal 3D (Flyer Pro)</span>
+                {st.textMetalStyle && st.textMetalStyle !== 'none' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer(
+                        (l) => ({ ...l, style: { ...l.style, textMetalStyle: 'none' } }),
+                        true
+                      )
+                    }
+                    className="text-[11px] font-semibold text-blue-500"
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(Object.keys(STUDIO_METAL_LABELS) as StudioMetalPreset[]).map((preset) => {
+                  const active = (st.textMetalStyle ?? 'none') === preset;
+                  const swatch =
+                    preset === 'none'
+                      ? undefined
+                      : STUDIO_METAL_SPECS[preset]?.swatch;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer(
+                          (l) => ({
+                            ...l,
+                            style: { ...l.style, textMetalStyle: preset },
+                          }),
+                          true
+                        )
+                      }
+                      className={`flex h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold whitespace-nowrap ${
+                        active
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-studio-border bg-studio-bg text-studio-text'
+                      }`}
+                    >
+                      {swatch && (
+                        <span
+                          className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/25"
+                          style={{ background: swatch }}
+                        />
+                      )}
+                      <span className="truncate">{STUDIO_METAL_LABELS[preset]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Curvatura & Anel Orbital 360° */}
+            <div className="space-y-2.5 border-t border-studio-border pt-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-studio-muted">
+                  Curvatura & Anel 360°
+                </span>
+                {((st.textCurve ?? 0) !== 0 || st.textCurveMode === 'circle') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer(
+                        (l) => ({
+                          ...l,
+                          style: { ...l.style, textCurve: 0, textCurveMode: 'arc' },
+                        }),
+                        true
+                      )
+                    }
+                    className="text-[11px] font-semibold text-blue-500"
+                  >
+                    Deixar reto
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayer(
+                      (l) => ({ ...l, style: { ...l.style, textCurveMode: 'arc' } }),
+                      true
+                    )
+                  }
+                  className={`h-11 rounded-xl border text-xs font-semibold whitespace-nowrap ${
+                    (st.textCurveMode ?? 'arc') === 'arc'
+                      ? 'border-blue-500 bg-blue-600 text-white'
+                      : 'border-studio-border bg-studio-bg text-studio-text'
+                  }`}
+                >
+                  Arco Curvo
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayer(
+                      (l) => ({
+                        ...l,
+                        style: {
+                          ...l.style,
+                          textCurveMode: 'circle',
+                          textCurveRadius: l.style.textCurveRadius ?? 74,
+                        },
+                      }),
+                      true
+                    )
+                  }
+                  className={`h-11 rounded-xl border text-xs font-semibold whitespace-nowrap ${
+                    st.textCurveMode === 'circle'
+                      ? 'border-blue-500 bg-blue-600 text-white'
+                      : 'border-studio-border bg-studio-bg text-studio-text'
+                  }`}
+                >
+                  Anel 360°
+                </button>
+              </div>
+              {st.textCurveMode === 'circle' ? (
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-studio-muted tabular-nums">
+                    Raio do anel ({st.textCurveRadius ?? 74}%)
+                  </span>
+                  <input
+                    type="range"
+                    min={28}
+                    max={98}
+                    step={2}
+                    value={st.textCurveRadius ?? 74}
+                    onChange={(e) =>
+                      onUpdateLayer((l) => ({
+                        ...l,
+                        style: { ...l.style, textCurveRadius: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full"
+                  />
+                </label>
+              ) : (
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-studio-muted tabular-nums">
+                    Curva do arco ({st.textCurve ?? 0}%)
+                  </span>
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    step={2}
+                    value={st.textCurve ?? 0}
+                    onChange={(e) =>
+                      onUpdateLayer((l) => ({
+                        ...l,
+                        style: { ...l.style, textCurve: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-full"
+                  />
+                </label>
+              )}
+            </div>
           </div>
         )}
 
@@ -968,6 +1288,135 @@ export function MobileEffectsSheet({
               }
               className="w-full"
             />
+          </label>
+        </div>
+      </div>
+    );
+  }
+
+  if (layer.kind === 'effect') {
+    const activeVariant = st.fxVariant ?? 'flare-gold';
+    const fxColor = st.fxColor ?? STUDIO_FX_VARIANT_META[activeVariant]?.defaultColor ?? '#fbbf24';
+    const fxIntensity = st.fxIntensity ?? 0.9;
+
+    return (
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <span className="text-xs font-semibold text-studio-muted">
+            Flare Óptico, Fumaça &amp; Atmosfera (9)
+          </span>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[]).map((variant) => {
+              const meta = STUDIO_FX_VARIANT_META[variant];
+              const active = activeVariant === variant;
+              return (
+                <button
+                  key={variant}
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayer(
+                      (l) => ({
+                        ...l,
+                        name: meta.label,
+                        style: {
+                          ...l.style,
+                          fxVariant: variant,
+                          fxColor: meta.defaultColor,
+                          blendMode: meta.defaultBlend,
+                        },
+                      }),
+                      true
+                    )
+                  }
+                  className={`flex min-h-[52px] flex-col items-start justify-center gap-1 rounded-xl border px-2.5 py-1.5 text-left ${
+                    active
+                      ? 'border-blue-500 bg-blue-600/15'
+                      : 'border-studio-border bg-studio-bg'
+                  }`}
+                >
+                  <div className="flex w-full items-center gap-1.5">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
+                      style={{ backgroundColor: meta.defaultColor }}
+                    />
+                    <span className="truncate text-[11px] font-semibold text-studio-text">
+                      {meta.label}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 rounded-xl border border-studio-border bg-studio-bg p-3">
+          <label className="space-y-1">
+            <span className="text-[11px] text-studio-muted">Cor do efeito</span>
+            <input
+              type="color"
+              value={fxColor}
+              onChange={(e) =>
+                onUpdateLayer((l) => ({ ...l, style: { ...l.style, fxColor: e.target.value } }))
+              }
+              className="h-10 w-full cursor-pointer rounded-xl border border-studio-border bg-studio-surface p-0.5"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-studio-muted tabular-nums">
+              Intensidade ({Math.round(fxIntensity * 100)}%)
+            </span>
+            <input
+              type="range"
+              min={0.2}
+              max={1.5}
+              step={0.05}
+              value={fxIntensity}
+              onChange={(e) =>
+                onUpdateLayer((l) => ({
+                  ...l,
+                  style: { ...l.style, fxIntensity: Number(e.target.value) },
+                }))
+              }
+              className="mt-2 w-full"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-studio-muted tabular-nums">
+              Opacidade ({Math.round(layer.opacity * 100)}%)
+            </span>
+            <input
+              type="range"
+              min={0.1}
+              max={1}
+              step={0.05}
+              value={layer.opacity}
+              onChange={(e) =>
+                onUpdateLayer((l) => ({ ...l, opacity: Number(e.target.value) }))
+              }
+              className="mt-2 w-full"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-studio-muted">Mesclagem</span>
+            <select
+              value={st.blendMode ?? 'screen'}
+              onChange={(e) =>
+                onUpdateLayer(
+                  (l) => ({
+                    ...l,
+                    style: { ...l.style, blendMode: e.target.value as StudioBlendMode },
+                  }),
+                  true
+                )
+              }
+              className="h-10 w-full rounded-xl border border-studio-border bg-studio-surface px-2 text-xs text-studio-text"
+            >
+              {(Object.keys(STUDIO_BLEND_MODE_LABELS) as StudioBlendMode[]).map((bm) => (
+                <option key={bm} value={bm}>
+                  {STUDIO_BLEND_MODE_LABELS[bm]}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
       </div>
@@ -1414,7 +1863,78 @@ export function MobileBackgroundFxSheet({
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2 border-t border-studio-border pt-3">
+            <span className="text-xs font-semibold text-studio-muted">
+              Fumaça &amp; Brilhos na Frente (Sobre Retratos)
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {STUDIO_FRONT_EFFECTS.map((ef) => {
+                const active = (background.frontEffect ?? 'none') === ef.id;
+                return (
+                  <button
+                    key={`front-${ef.id}`}
+                    type="button"
+                    onClick={() =>
+                      onUpdateBg(
+                        {
+                          frontEffect: ef.id,
+                          frontEffectColor: ef.id === 'none' ? undefined : ef.defaultColor,
+                          frontEffectIntensity:
+                            ef.id === 'none' ? 0 : Math.max(0.55, background.frontEffectIntensity ?? 0.65),
+                        },
+                        true
+                      )
+                    }
+                    className={`min-h-[48px] rounded-xl border px-3 py-1.5 text-left ${
+                      active
+                        ? 'border-blue-500 bg-blue-600/15'
+                        : 'border-studio-border bg-studio-bg'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
+                        style={{ backgroundColor: ef.defaultColor }}
+                      />
+                      <span className="truncate text-xs font-semibold text-studio-text">
+                        {ef.name}
+                      </span>
+                    </div>
+                    <div className="truncate text-[10px] text-studio-muted">{ef.description}</div>
+                  </button>
+                );
+              })}
+            </div>
+            {background.frontEffect && background.frontEffect !== 'none' && (
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-studio-border bg-studio-bg p-3">
+                <label className="space-y-1">
+                  <span className="text-[11px] text-studio-muted">Cor frontal</span>
+                  <input
+                    type="color"
+                    value={background.frontEffectColor ?? '#e2e8f0'}
+                    onChange={(e) => onUpdateBg({ frontEffectColor: e.target.value })}
+                    className="h-10 w-full cursor-pointer rounded-xl border border-studio-border bg-studio-surface p-0.5"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] text-studio-muted tabular-nums">
+                    Força ({Math.round((background.frontEffectIntensity ?? 0.65) * 100)}%)
+                  </span>
+                  <input
+                    type="range"
+                    min={0.15}
+                    max={1}
+                    step={0.05}
+                    value={background.frontEffectIntensity ?? 0.65}
+                    onChange={(e) => onUpdateBg({ frontEffectIntensity: Number(e.target.value) })}
+                    className="mt-2 w-full"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2 border-t border-studio-border pt-3">
             <span className="text-xs font-semibold text-studio-muted">Texturas de Superfície</span>
             <div className="grid grid-cols-2 gap-1.5">
               {STUDIO_TEXTURES.map((tx) => {
@@ -1559,13 +2079,15 @@ export function MobileBackgroundFxSheet({
 interface MobileElementsSheetProps {
   onAddLayer: (kind: StudioLayerKind) => void;
   onAddGraphic: (graphic: StudioGraphicItem) => void;
+  onAddEffect?: (variant: StudioFxLayerVariant) => void;
 }
 
 export function MobileElementsSheet({
   onAddLayer,
   onAddGraphic,
+  onAddEffect,
 }: MobileElementsSheetProps) {
-  const [tab, setTab] = useState<'blocks' | 'graphics'>('blocks');
+  const [tab, setTab] = useState<'blocks' | 'fx' | 'graphics'>('blocks');
   const [cat, setCat] = useState<'all' | StudioGraphicCategory>('all');
   const [query, setQuery] = useState('');
 
@@ -1584,28 +2106,39 @@ export function MobileElementsSheet({
 
   return (
     <div className="space-y-3.5">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-1.5">
         <button
           type="button"
           onClick={() => setTab('blocks')}
-          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold ${
+          className={`flex h-11 items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold whitespace-nowrap ${
             tab === 'blocks'
               ? 'bg-blue-600 text-white'
               : 'border border-studio-border bg-studio-bg text-studio-muted'
           }`}
         >
-          <Layers className="h-4 w-4" /> Blocos & QR
+          <Layers className="h-3.5 w-3.5 shrink-0" /> Blocos &amp; QR
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('fx')}
+          className={`flex h-11 items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold whitespace-nowrap ${
+            tab === 'fx'
+              ? 'bg-blue-600 text-white'
+              : 'border border-studio-border bg-studio-bg text-studio-muted'
+          }`}
+        >
+          <Wand2 className="h-3.5 w-3.5 shrink-0" /> Flares (9)
         </button>
         <button
           type="button"
           onClick={() => setTab('graphics')}
-          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold ${
+          className={`flex h-11 items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold whitespace-nowrap ${
             tab === 'graphics'
               ? 'bg-blue-600 text-white'
               : 'border border-studio-border bg-studio-bg text-studio-muted'
           }`}
         >
-          <Sparkles className="h-4 w-4" /> Figurinhas ({STUDIO_GRAPHICS.length})
+          <Sparkles className="h-3.5 w-3.5 shrink-0" /> Figurinhas
         </button>
       </div>
 
@@ -1613,10 +2146,11 @@ export function MobileElementsSheet({
         <div className="grid grid-cols-2 gap-2">
           {(
             [
-              { kind: 'text', label: 'Texto', desc: 'Título, versículo ou aviso' },
+              { kind: 'text', label: 'Texto', desc: 'Título, metal 3D ou anel 360°' },
               { kind: 'badge', label: 'Selo / Pílula', desc: 'Etiqueta destacada' },
               { kind: 'shape', label: 'Forma / Card', desc: 'Caixa, círculo, arco, linha' },
-              { kind: 'image', label: 'Foto da Galeria', desc: 'Imagem com máscara e filtros' },
+              { kind: 'image', label: 'Foto da Galeria', desc: 'Retrato com recorte offline' },
+              { kind: 'effect', label: 'Flare & Fumaça', desc: 'Camada óptica sobre retratos' },
               { kind: 'pix-qr', label: 'QR Code PIX', desc: 'Ofertas com chave da igreja' },
               { kind: 'instagram-qr', label: 'Instagram QR', desc: 'Convite com @ e código' },
               { kind: 'logo', label: 'Logo da Igreja', desc: 'Marca salva nas preferências' },
@@ -1640,6 +2174,43 @@ export function MobileElementsSheet({
               </div>
             </button>
           ))}
+        </div>
+      ) : tab === 'fx' ? (
+        <div className="grid grid-cols-2 gap-2">
+          {(Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[]).map((variant) => {
+            const meta = STUDIO_FX_VARIANT_META[variant];
+            return (
+              <button
+                key={variant}
+                type="button"
+                onClick={() => {
+                  if (onAddEffect) {
+                    onAddEffect(variant);
+                  } else {
+                    onAddLayer('effect');
+                  }
+                }}
+                className="flex min-h-[60px] items-center gap-2.5 rounded-xl border border-studio-border bg-studio-bg px-3 py-2 text-left active:scale-[0.98]"
+              >
+                <span
+                  className="h-7 w-7 shrink-0 rounded-full border border-white/25"
+                  style={{
+                    background: `radial-gradient(circle, #ffffff 0%, ${meta.defaultColor} 45%, transparent 100%)`,
+                  }}
+                />
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-bold text-studio-text">{meta.label}</div>
+                  <div className="truncate text-[10px] text-studio-muted">
+                    {meta.category === 'flare'
+                      ? 'Clarão / Luz óptica'
+                      : meta.category === 'smoke'
+                        ? 'Fumaça de palco'
+                        : 'Brasas & Estrelas'}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <div className="space-y-3">

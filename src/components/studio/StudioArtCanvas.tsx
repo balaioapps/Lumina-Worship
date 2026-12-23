@@ -8,15 +8,22 @@ import { getThemeById } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { buildInstagramUrl, formatInstagramDisplay } from '../../lib/instagramLink';
 import { buildPixBrCode } from '../../lib/pixBrCode';
+import {
+  buildCutoutCacheKey,
+  getCachedCutoutDataUrl,
+  requestCutoutDataUrl,
+} from '../../lib/studioCutout';
 import { getImageMaskClipCss } from '../../lib/studioFormats';
+import { FX_PARTICLE_SEEDS, getStudioMetalSpec } from '../../lib/studioMetalFx';
 import { resolveImageTint } from '../../lib/studioPhotoEffects';
-import type {
-  StudioAnimEasing,
-  StudioArt,
-  StudioLayer,
-  StudioLayerStyle,
-  StudioOverlayEffectId,
-  StudioTextureId,
+import {
+  STUDIO_FX_VARIANT_META,
+  type StudioAnimEasing,
+  type StudioArt,
+  type StudioLayer,
+  type StudioLayerStyle,
+  type StudioOverlayEffectId,
+  type StudioTextureId,
 } from '../../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../../types/worship';
 import { AtmosphericCanvas } from '../projector/AtmosphericCanvas';
@@ -226,22 +233,32 @@ function StudioCurvedText({
   isVertical: boolean;
 }) {
   const style = layer.style;
+  const curveMode = style.textCurveMode ?? 'arc';
   const curve = Math.max(-100, Math.min(100, style.textCurve ?? 0));
   const raw = layer.text ?? '';
   const text = style.uppercase ? raw.toUpperCase() : raw;
   const pathId = useMemo(() => `curve-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
   const gradId = useMemo(() => `cgrad-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
-  const hasGrad = Boolean(style.textGradient && style.textGradient.length >= 2);
+  const metal = getStudioMetalSpec(style.textMetalStyle);
+  const gradStops = metal ? metal.gradientStops : style.textGradient;
+  const hasGrad = Boolean(gradStops && gradStops.length >= 2);
   const strokeW = style.textStrokeWidth ?? 0;
 
+  const isCircle = curveMode === 'circle';
+  const circleRadius = Math.max(200, Math.min(460, (style.textCurveRadius ?? 38) * 10));
+  const circleRot = (curve / 100) * 180;
+
   // Quadratic arc in 1000×400 coordinate space
-  // Positive curve bends upward (arch like a rainbow); negative bends downward (smile)
   const ctrlY = 200 - (curve / 100) * 190;
   const endY = 200 + (curve / 100) * 85;
-  const d = `M 55,${endY.toFixed(1)} Q 500,${ctrlY.toFixed(1)} 945,${endY.toFixed(1)}`;
+  const d = isCircle
+    ? `M 500,${500 - circleRadius} A ${circleRadius},${circleRadius} 0 1,1 499.9,${500 - circleRadius}`
+    : `M 55,${endY.toFixed(1)} Q 500,${ctrlY.toFixed(1)} 945,${endY.toFixed(1)}`;
 
-  // Approximate readable font size inside the 1000px viewBox
-  const fs = Math.max(24, Math.min(130, (style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)) * 18));
+  const fs = Math.max(
+    isCircle ? 18 : 24,
+    Math.min(130, (style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)) * (isCircle ? 14.5 : 18))
+  );
 
   const filterCss = (() => {
     if (hasCustomTextShadow(style)) {
@@ -252,7 +269,10 @@ function StudioCurvedText({
       return `drop-shadow(${ox}px ${oy}px ${blur}px ${col})`;
     }
     if (style.textGlowSize && style.textGlowSize > 0) {
-      return `drop-shadow(0 0 ${Math.round(style.textGlowSize * 0.7)}px ${style.textGlowColor ?? style.color ?? '#ffffff'})`;
+      return `drop-shadow(0 0 ${Math.round(style.textGlowSize * 0.7)}px ${style.textGlowColor ?? metal?.glowColor ?? style.color ?? '#ffffff'})`;
+    }
+    if (metal) {
+      return `drop-shadow(0 3px 10px rgba(0,0,0,0.68))`;
     }
     if (style.textShadowStyle && style.textShadowStyle !== 'none') {
       return 'drop-shadow(0 4px 12px rgba(0,0,0,0.6))';
@@ -277,27 +297,47 @@ function StudioCurvedText({
 
   return (
     <svg
-      viewBox="0 0 1000 400"
+      viewBox={isCircle ? '0 0 1000 1000' : '0 0 1000 400'}
       preserveAspectRatio="xMidYMid meet"
       className="h-full w-full overflow-visible"
       style={{ filter: filterCss }}
     >
       <defs>
-        <path id={pathId} d={d} fill="none" />
-        {hasGrad && style.textGradient && (
-          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={style.textGradient[0]} />
-            {style.textGradient[2] ? (
-              <>
-                <stop offset="50%" stopColor={style.textGradient[1]} />
-                <stop offset="100%" stopColor={style.textGradient[2]} />
-              </>
-            ) : (
-              <stop offset="100%" stopColor={style.textGradient[1]} />
-            )}
+        <path
+          id={pathId}
+          d={d}
+          fill="none"
+          transform={isCircle && circleRot !== 0 ? `rotate(${circleRot} 500 500)` : undefined}
+        />
+        {hasGrad && gradStops && (
+          <linearGradient
+            id={gradId}
+            x1="0%"
+            y1="0%"
+            x2={metal ? '0%' : '100%'}
+            y2={metal ? '100%' : '0%'}
+          >
+            {gradStops.map((stop, idx) => (
+              <stop
+                key={idx}
+                offset={`${Math.round((idx / Math.max(1, gradStops.length - 1)) * 100)}%`}
+                stopColor={stop}
+              />
+            ))}
           </linearGradient>
         )}
       </defs>
+      {metal && (
+        <text
+          fill={metal.extrudeColor}
+          transform="translate(3, 4)"
+          style={textFontStyle}
+        >
+          <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
+            {text}
+          </textPath>
+        </text>
+      )}
       {effect === 'splice' && (
         <text fill={effColor} transform={`translate(${offPx}, ${offPx})`} style={textFontStyle}>
           <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
@@ -340,18 +380,22 @@ function StudioCurvedText({
             ? outlineCol
             : strokeW > 0
               ? style.textStrokeColor ?? '#09090b'
-              : undefined
+              : metal
+                ? metal.strokeColor
+                : undefined
         }
         strokeWidth={
           effect === 'hollow' || effect === 'splice'
             ? Math.max(1.5, effThickness * 1.45)
             : strokeW > 0
               ? Math.max(1, strokeW * 1.4)
-              : undefined
+              : metal
+                ? 1.1
+                : undefined
         }
         style={{
           ...textFontStyle,
-          paintOrder: strokeW > 0 || effect === 'hollow' || effect === 'splice' ? 'stroke fill' : undefined,
+          paintOrder: strokeW > 0 || metal || effect === 'hollow' || effect === 'splice' ? 'stroke fill' : undefined,
         }}
       >
         <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
@@ -383,7 +427,9 @@ function buildLayerFilterCss(style: StudioLayerStyle): string | undefined {
 }
 
 function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
-  const hasGrad = Boolean(style.textGradient && style.textGradient.length >= 2);
+  const metal = getStudioMetalSpec(style.textMetalStyle);
+  const gradColors = metal ? metal.gradientStops : style.textGradient;
+  const hasGrad = Boolean(gradColors && gradColors.length >= 2);
   const strokeW = style.textStrokeWidth ?? 0;
   const shadow = buildTextShadowCss(style);
   const hasHighlight = Boolean(style.textHighlightOpacity && style.textHighlightOpacity > 0 && style.textHighlightColor);
@@ -393,18 +439,20 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
     width: hasHighlight ? undefined : '100%',
   };
 
-  if (hasGrad && style.textGradient) {
-    const [g1, g2, g3] = style.textGradient;
-    const stops = g3 ? `${g1} 0%, ${g2} 50%, ${g3} 100%` : `${g1} 0%, ${g2} 100%`;
-    out.backgroundImage = `linear-gradient(${style.textGradientAngle ?? 180}deg, ${stops})`;
+  if (hasGrad && gradColors) {
+    const stops = gradColors
+      .map((c, idx) => `${c} ${Math.round((idx / Math.max(1, gradColors.length - 1)) * 100)}%`)
+      .join(', ');
+    out.backgroundImage = `linear-gradient(${metal ? metal.angle : style.textGradientAngle ?? 180}deg, ${stops})`;
     out.WebkitBackgroundClip = 'text';
     out.backgroundClip = 'text';
     out.WebkitTextFillColor = 'transparent';
     out.color = 'transparent';
-    // With gradient text, drop-shadow filter preserves glow/shadow cleanly
-    if (shadow) {
+    if (metal) {
+      out.filter = `drop-shadow(0 -1px 0 rgba(255,255,255,0.35))`;
+    } else if (shadow && style.textShadowStyle !== '3d' && style.textShadowStyle !== 'long' && style.textShadowStyle !== 'hard') {
       out.filter = style.textGlowSize && style.textGlowSize > 0
-        ? `drop-shadow(0 0 ${Math.round(style.textGlowSize * 0.6)}px ${style.textGlowColor ?? g2}) drop-shadow(0 4px 12px rgba(0,0,0,0.5))`
+        ? `drop-shadow(0 0 ${Math.round(style.textGlowSize * 0.6)}px ${style.textGlowColor ?? gradColors[1]}) drop-shadow(0 4px 12px rgba(0,0,0,0.5))`
         : 'drop-shadow(0 4px 14px rgba(0,0,0,0.5))';
     }
   } else {
@@ -414,6 +462,9 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
 
   if (strokeW > 0) {
     out.WebkitTextStroke = `${(strokeW * 0.032).toFixed(3)}em ${style.textStrokeColor ?? '#09090b'}`;
+    out.paintOrder = 'stroke fill';
+  } else if (metal) {
+    out.WebkitTextStroke = `0.014em ${metal.strokeColor}`;
     out.paintOrder = 'stroke fill';
   }
 
@@ -425,7 +476,7 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
     out.textDecorationThickness = '0.07em';
     out.textUnderlineOffset = '0.14em';
     out.textDecorationColor = hasGrad
-      ? style.textGradient?.[0] ?? '#ffffff'
+      ? gradColors?.[0] ?? '#ffffff'
       : style.color ?? '#ffffff';
   }
 
@@ -450,6 +501,49 @@ function StudioRichTextSpan({
   style: StudioLayerStyle;
 }) {
   const effect = style.textEffect ?? 'none';
+  const metal = getStudioMetalSpec(style.textMetalStyle);
+  const hasGrad = Boolean(metal || (style.textGradient && style.textGradient.length >= 2));
+  const needsDual3dExtrude =
+    effect === 'none' &&
+    hasGrad &&
+    (Boolean(metal) ||
+      style.textShadowStyle === '3d' ||
+      style.textShadowStyle === 'long' ||
+      style.textShadowStyle === 'hard' ||
+      style.textShadowStyle === 'deep' ||
+      (style.textGlowSize ?? 0) > 0);
+
+  if (needsDual3dExtrude) {
+    const extrudeCol = metal?.extrudeColor ?? '#09090b';
+    const glowCol = style.textGlowColor ?? metal?.glowColor ?? style.textGradient?.[0] ?? '#fbbf24';
+    const glowSize = style.textGlowSize ?? (metal ? 14 : 0);
+    const bevelShadow = metal
+      ? `0.02em 0.02em 0 ${extrudeCol}, 0.04em 0.04em 0 ${extrudeCol}, 0.06em 0.07em 12px rgba(0,0,0,0.75)${glowSize > 0 ? `, 0 0 ${glowSize}px ${glowCol}` : ''}`
+      : buildTextShadowCss(style);
+
+    return (
+      <span className="relative inline-block w-full">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none select-none"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            zIndex: 1,
+            color: extrudeCol,
+            textShadow: bevelShadow,
+          }}
+        >
+          {text}
+        </span>
+        <span style={{ ...buildTextInnerStyle(style), position: 'relative', zIndex: 2 }}>
+          {text}
+        </span>
+      </span>
+    );
+  }
+
   if (effect === 'none') {
     return <span style={buildTextInnerStyle(style)}>{text}</span>;
   }
@@ -1026,11 +1120,179 @@ function StudioGraphicLayer({ layer }: { layer: StudioLayer }) {
   );
 }
 
+// ─── Native Optical Flare / Smoke / Embers Layer ─────────────────────────────
+
+function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
+  const variant = layer.style.fxVariant ?? 'flare-gold';
+  const meta = STUDIO_FX_VARIANT_META[variant];
+  const color = layer.style.fxColor ?? layer.style.color ?? meta.defaultColor;
+  const intensity = Math.max(0.2, Math.min(1.5, layer.style.fxIntensity ?? 1));
+
+  if (variant === 'smoke-bottom' || variant === 'smoke-wisps') {
+    return (
+      <div className="pointer-events-none relative h-full w-full overflow-visible" style={{ opacity: Math.min(1, 0.92 * intensity) }}>
+        <div
+          className="absolute inset-x-[-10%] bottom-[-8%] h-[78%] rounded-full"
+          style={{
+            background: `radial-gradient(ellipse 58% 48% at 32% 68%, ${hexToRgba(color, 0.56)} 0%, transparent 72%), radial-gradient(ellipse 54% 46% at 68% 72%, ${hexToRgba(color, 0.5)} 0%, transparent 74%), radial-gradient(ellipse 80% 52% at 50% 88%, ${hexToRgba(color, 0.65)} 0%, transparent 80%)`,
+            filter: variant === 'smoke-bottom' ? 'blur(18px)' : 'blur(26px)',
+          }}
+        />
+        {variant === 'smoke-wisps' && (
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(115deg, transparent 10%, ${hexToRgba(color, 0.28)} 48%, transparent 88%)`,
+              filter: 'blur(20px)',
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+
+  if (variant === 'embers-front' || variant === 'stars-front') {
+    const isStars = variant === 'stars-front';
+    return (
+      <div className="pointer-events-none relative h-full w-full overflow-hidden" style={{ opacity: Math.min(1, intensity) }}>
+        {FX_PARTICLE_SEEDS.map((p, idx) => (
+          <span
+            key={idx}
+            className="absolute rounded-full"
+            style={{
+              left: `${p.x * 100}%`,
+              top: `${p.y * 100}%`,
+              width: `${Math.max(2, p.r * (isStars ? 1.15 : 1.55))}px`,
+              height: `${Math.max(2, p.r * (isStars ? 1.15 : 1.55))}px`,
+              backgroundColor: isStars ? '#ffffff' : color,
+              opacity: p.alpha,
+              boxShadow: `0 0 ${Math.round(p.r * 5)}px ${color}, 0 0 ${Math.round(p.r * 10)}px ${color}`,
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (variant === 'spotlight-cone') {
+    return (
+      <div
+        className="pointer-events-none h-full w-full"
+        style={{
+          opacity: Math.min(1, 0.82 * intensity),
+          background: `linear-gradient(175deg, ${hexToRgba(color, 0.65)} 0%, ${hexToRgba(color, 0.22)} 48%, transparent 94%)`,
+          clipPath: 'polygon(36% 0%, 64% 0%, 100% 100%, 0% 100%)',
+          filter: 'blur(12px)',
+        }}
+      />
+    );
+  }
+
+  if (variant === 'flare-anamorphic') {
+    return (
+      <div className="pointer-events-none relative flex h-full w-full items-center justify-center">
+        <div
+          className="h-[10%] w-full rounded-full"
+          style={{
+            background: `linear-gradient(90deg, transparent 0%, ${hexToRgba(color, 0.72)} 35%, #ffffff 50%, ${hexToRgba(color, 0.72)} 65%, transparent 100%)`,
+            filter: 'blur(3px)',
+            opacity: Math.min(1, 0.9 * intensity),
+          }}
+        />
+        <div
+          className="absolute h-[58%] w-[36%] rounded-full"
+          style={{
+            background: `radial-gradient(circle, #ffffff 0%, ${hexToRgba(color, 0.75)} 28%, transparent 72%)`,
+            filter: 'blur(6px)',
+            opacity: Math.min(1, intensity),
+          }}
+        />
+      </div>
+    );
+  }
+
+  // flare-gold | flare-cyan | flare-fire
+  return (
+    <div className="pointer-events-none relative flex h-full w-full items-center justify-center" style={{ opacity: Math.min(1, intensity) }}>
+      <div
+        className="absolute inset-0 rounded-full"
+        style={{
+          background: `radial-gradient(circle, rgba(255,255,255,0.95) 0%, ${hexToRgba(color, 0.72)} 22%, ${hexToRgba(color, 0.22)} 50%, transparent 74%)`,
+        }}
+      />
+      <div
+        className="absolute h-[6%] w-[92%] rounded-full"
+        style={{
+          background: `linear-gradient(90deg, transparent 0%, #ffffff 50%, transparent 100%)`,
+          filter: 'blur(1.5px)',
+          opacity: 0.85,
+        }}
+      />
+      <div
+        className="absolute h-[86%] w-[5%] rounded-full"
+        style={{
+          background: `linear-gradient(180deg, transparent 0%, #ffffff 50%, transparent 100%)`,
+          filter: 'blur(1.5px)',
+          opacity: 0.75,
+        }}
+      />
+    </div>
+  );
+}
+
 // ─── Media, Logo, PIX, Instagram, Countdown Layers ───────────────────────────
 
 function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
   const media = useCustomMediaUrl(layer.mediaId ?? null);
   const layerAsset = getStudioAssetById(layer.mediaId);
+  const useCutout = Boolean(layer.imageAutoCutout && media.url && media.kind !== 'video');
+  const cutoutKey = useCutout && media.url
+    ? buildCutoutCacheKey(media.url, {
+        mode: layer.imageCutoutMode ?? 'auto-edge',
+        tolerance: layer.imageCutoutTolerance ?? 28,
+        softness: layer.imageCutoutSoftness ?? 2,
+        maxDim: 760,
+      })
+    : '';
+  const [cutoutUrl, setCutoutUrl] = useState<string | null>(() =>
+    cutoutKey ? getCachedCutoutDataUrl(cutoutKey) : null
+  );
+
+  useEffect(() => {
+    if (!useCutout || !media.url || !cutoutKey) {
+      setCutoutUrl(null);
+      return;
+    }
+    const cached = getCachedCutoutDataUrl(cutoutKey);
+    if (cached) {
+      setCutoutUrl(cached);
+      return;
+    }
+    let cancelled = false;
+    void requestCutoutDataUrl(media.url, {
+      mode: layer.imageCutoutMode ?? 'auto-edge',
+      tolerance: layer.imageCutoutTolerance ?? 28,
+      softness: layer.imageCutoutSoftness ?? 2,
+      maxDim: 760,
+    })
+      .then((res) => {
+        if (!cancelled) setCutoutUrl(res);
+      })
+      .catch(() => {
+        if (!cancelled) setCutoutUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    useCutout,
+    media.url,
+    cutoutKey,
+    layer.imageCutoutMode,
+    layer.imageCutoutTolerance,
+    layer.imageCutoutSoftness,
+  ]);
+
   const fit = layer.style.mediaFit ?? 'cover';
   const mask = layer.imageMask ?? 'none';
   const maskCss = getImageMaskClipCss(mask);
@@ -1050,18 +1312,27 @@ function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
       ? layerAsset.objectPosition
       : `${posX}% ${posY}%`;
 
+  const rimSize = Math.max(0, Math.min(42, layer.imageRimSize ?? 0));
+  const rimColor = layer.imageRimColor ?? '#fbbf24';
+  const rimDropFilter =
+    rimSize > 0
+      ? `drop-shadow(0 0 ${Math.round(rimSize * 0.55)}px ${rimColor}) drop-shadow(0 0 ${rimSize}px ${hexToRgba(rimColor, 0.55)})`
+      : undefined;
+
   const frameRadius = maskCss.borderRadius ?? legacyRadius ?? '0';
+  const isSoftFade = mask.startsWith('fade-') || mask === 'vignette';
 
   const outerStyle: CSSProperties = {
     borderRadius: frameRadius,
     clipPath: maskCss.clipPath,
     border:
-      borderW > 0 && !maskCss.clipPath
+      borderW > 0 && !maskCss.clipPath && !isSoftFade
         ? `${borderStyle === 'double' ? Math.max(3, borderW) : borderW}px ${borderStyle} ${layer.style.borderColor ?? '#ffffff'}`
         : undefined,
     padding: padCqw > 0 ? `${padCqw}cqw` : undefined,
     backgroundColor: padCqw > 0 ? layer.style.bgColor ?? 'rgba(255,255,255,0.08)' : undefined,
-    boxShadow: layer.style.boxShadow ? '0 16px 46px rgba(0,0,0,0.4)' : undefined,
+    boxShadow: layer.style.boxShadow && !useCutout && !isSoftFade ? '0 16px 46px rgba(0,0,0,0.4)' : undefined,
+    filter: rimDropFilter,
   };
 
   const mediaStyle: CSSProperties = {
@@ -1087,7 +1358,11 @@ function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
     <div className="relative h-full w-full overflow-hidden" style={outerStyle}>
       <div
         className="relative h-full w-full overflow-hidden"
-        style={{ borderRadius: padCqw > 0 ? frameRadius : undefined }}
+        style={{
+          borderRadius: padCqw > 0 ? frameRadius : undefined,
+          maskImage: maskCss.maskImage,
+          WebkitMaskImage: maskCss.WebkitMaskImage,
+        }}
       >
         {layer.kind === 'video' || media.kind === 'video' ? (
           <video
@@ -1101,7 +1376,7 @@ function StudioMediaLayer({ layer }: { layer: StudioLayer }) {
           />
         ) : (
           <img
-            src={media.url}
+            src={useCutout && cutoutUrl ? cutoutUrl : media.url}
             alt={layer.name}
             referrerPolicy="no-referrer"
             className="h-full w-full"
@@ -2128,6 +2403,9 @@ export function StudioArtCanvas({
                   </div>
                 );
               }
+
+              case 'effect':
+                return <StudioEffectLayer layer={layer} />;
             }
           };
 
@@ -2166,6 +2444,31 @@ export function StudioArtCanvas({
           );
         })}
       </div>
+
+      {/* Foreground Atmosphere / Smoke / Embers above portraits */}
+      {bg.frontEffect && bg.frontEffect !== 'none' && (
+        <div className="pointer-events-none absolute inset-0 z-[15] overflow-hidden">
+          {bg.frontEffect === 'stage-smoke' ? (
+            <div
+              className="absolute inset-x-[-8%] bottom-[-6%] h-[42%]"
+              style={{
+                opacity: Math.max(0, Math.min(1, bg.frontEffectIntensity ?? 0.72)),
+                background: `radial-gradient(ellipse 65% 60% at 24% 88%, ${hexToRgba(bg.frontEffectColor ?? '#e2e8f0', 0.46)} 0%, transparent 72%), radial-gradient(ellipse 65% 60% at 76% 88%, ${hexToRgba(bg.frontEffectColor ?? '#e2e8f0', 0.42)} 0%, transparent 72%), linear-gradient(to top, ${hexToRgba(bg.frontEffectColor ?? '#0f172a', 0.55)} 0%, transparent 100%)`,
+                filter: 'blur(18px)',
+                mixBlendMode: 'screen',
+              }}
+            />
+          ) : (
+            <StudioAtmosphereOverlay
+              effect={bg.frontEffect}
+              color={bg.frontEffectColor}
+              intensity={bg.frontEffectIntensity ?? 0.7}
+              motionSpeed={bg.motionSpeed}
+              disableAnimations={disableAnimations}
+            />
+          )}
+        </div>
+      )}
 
       {stageOverlay ? (
         <div className="pointer-events-none absolute inset-0 z-20">{stageOverlay}</div>

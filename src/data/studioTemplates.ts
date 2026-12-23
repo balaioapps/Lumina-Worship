@@ -1,13 +1,16 @@
-import type {
-  StudioArt,
-  StudioArtCategory,
-  StudioBackground,
-  StudioFormat,
-  StudioLayer,
-  StudioLayerAnim,
+import {
+  STUDIO_FX_VARIANT_META,
+  type StudioArt,
+  type StudioArtCategory,
+  type StudioBackground,
+  type StudioFormat,
+  type StudioFxLayerVariant,
+  type StudioLayer,
+  type StudioLayerAnim,
 } from '../types/studio';
 import { getStudioGraphicById } from './studioGraphics';
 import { STUDIO_TEMPLATES_EXTRA } from './studioTemplatesExtra';
+import { STUDIO_TEMPLATES_FLYER_PRO } from './studioTemplatesFlyerPro';
 import { STUDIO_TEMPLATES_PHOTO_PACK } from './studioTemplatesPhotoPack';
 
 export interface StudioTemplateDef {
@@ -112,6 +115,7 @@ function baseArt(
 }
 
 export const STUDIO_TEMPLATES: StudioTemplateDef[] = [
+  ...STUDIO_TEMPLATES_FLYER_PRO,
   ...STUDIO_TEMPLATES_PHOTO_PACK,
   {
     id: 'tpl-aviso-geral',
@@ -1956,7 +1960,56 @@ export function createDefaultLayer(
         },
         anim: NO_ANIM,
       };
+    case 'effect':
+      return createEffectLayer('flare-gold', format, zIndex);
   }
+}
+
+export function createEffectLayer(
+  variant: StudioFxLayerVariant,
+  format: StudioFormat,
+  zIndex: number,
+  customColor?: string
+): StudioLayer {
+  const v = format === '9:16';
+  const meta = STUDIO_FX_VARIANT_META[variant];
+  const isFullBackdropFx =
+    variant === 'smoke-bottom' ||
+    variant === 'smoke-wisps' ||
+    variant === 'embers-front' ||
+    variant === 'stars-front';
+  const width = isFullBackdropFx ? 100 : variant === 'flare-anamorphic' ? 96 : v ? 56 : 42;
+  const height =
+    variant === 'smoke-bottom'
+      ? 42
+      : variant === 'flare-anamorphic'
+        ? 16
+        : isFullBackdropFx
+          ? 70
+          : v
+            ? 30
+            : 36;
+  return {
+    id: makeId('ly'),
+    name: meta.label,
+    kind: 'effect',
+    x: isFullBackdropFx || variant === 'flare-anamorphic' ? Math.round((100 - width) / 2) : 28,
+    y: variant === 'smoke-bottom' ? 58 : variant === 'spotlight-cone' ? 0 : 28,
+    width,
+    height,
+    rotation: 0,
+    opacity: 0.92,
+    zIndex,
+    visible: true,
+    locked: false,
+    style: {
+      blendMode: meta.defaultBlend,
+      fxVariant: variant,
+      fxColor: customColor ?? meta.defaultColor,
+      fxIntensity: 1,
+    },
+    anim: makeAnim('fade', 80, 'pulse', 5.2),
+  };
 }
 
 export function createGraphicLayer(
