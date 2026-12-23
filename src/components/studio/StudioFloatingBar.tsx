@@ -63,6 +63,7 @@ export interface StudioFloatingBarProps {
   onDuplicate?: () => void;
   onDelete?: () => void;
   onOpenMask?: () => void;
+  onOpenLayers?: () => void;
   onOpenMoreSheet?: (section: 'font' | 'color' | 'effects' | 'edit') => void;
 }
 
@@ -90,6 +91,7 @@ export function StudioFloatingBar({
   onDuplicate,
   onDelete,
   onOpenMask,
+  onOpenLayers,
   onOpenMoreSheet,
 }: StudioFloatingBarProps) {
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -711,6 +713,18 @@ export function StudioFloatingBar({
           </button>
         </div>
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {onOpenLayers && (
+            <button
+              type="button"
+              onClick={() => {
+                setSubpanel('none');
+                onOpenLayers();
+              }}
+              className={actionCls}
+            >
+              <Layers className="h-3.5 w-3.5 text-amber-300" /> Camadas
+            </button>
+          )}
           {onMoveOrder && (
             <>
               <button type="button" onClick={() => onMoveOrder('down')} className={actionCls}>

@@ -27,7 +27,12 @@ import {
   CINEMA_SPARKS,
   getStudioMetalSpec,
 } from '../../lib/studioMetalFx';
-import { resolveImageTint } from '../../lib/studioPhotoEffects';
+import {
+  buildDuotoneCacheKey,
+  getCachedDuotoneDataUrl,
+  requestDuotoneDataUrl,
+  resolveImageTint,
+} from '../../lib/studioPhotoEffects';
 import { buildSpeakerSilhouetteSvgDataUri } from '../../lib/studioPlaceholders';
 import {
   STUDIO_FX_VARIANT_META,
@@ -1581,6 +1586,38 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
   const borderStyle = layer.style.borderStyle ?? 'solid';
   const padCqw = Math.max(0, Math.min(8, layer.style.imagePaddingCqw ?? 0));
   const tint = resolveImageTint(layer);
+  const baseImageUrl = useCutout && cutoutUrl ? cutoutUrl : media.url;
+  const duotoneKey =
+    tint.hasDuotone && baseImageUrl && layer.kind !== 'video' && media.kind !== 'video'
+      ? buildDuotoneCacheKey(baseImageUrl, tint.duotoneShadow, tint.duotoneHighlight, 920)
+      : '';
+  const [duotoneUrl, setDuotoneUrl] = useState<string | null>(() =>
+    duotoneKey ? getCachedDuotoneDataUrl(duotoneKey) : null
+  );
+
+  useEffect(() => {
+    if (!tint.hasDuotone || !baseImageUrl || !duotoneKey) {
+      setDuotoneUrl(null);
+      return;
+    }
+    const cached = getCachedDuotoneDataUrl(duotoneKey);
+    if (cached) {
+      setDuotoneUrl(cached);
+      return;
+    }
+    let cancelled = false;
+    void requestDuotoneDataUrl(baseImageUrl, tint.duotoneShadow, tint.duotoneHighlight, 920)
+      .then((res) => {
+        if (!cancelled) setDuotoneUrl(res);
+      })
+      .catch(() => {
+        if (!cancelled) setDuotoneUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tint.hasDuotone, tint.duotoneShadow, tint.duotoneHighlight, baseImageUrl, duotoneKey]);
+
   const combinedFilter = [layerAsset?.photoFilter, tint.filter].filter(Boolean).join(' ') || undefined;
   const resolvedObjectPosition =
     layer.imagePosX == null && layer.imagePosY == null && layerAsset?.objectPosition
@@ -1692,11 +1729,33 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
           />
         ) : (
           <img
-            src={useCutout && cutoutUrl ? cutoutUrl : media.url}
+            src={baseImageUrl ?? media.url}
             alt={layer.name}
             referrerPolicy="no-referrer"
             className="h-full w-full"
             style={mediaStyle}
+          />
+        )}
+        {tint.hasDuotone && duotoneUrl && layer.kind !== 'video' && media.kind !== 'video' && (
+          <img
+            src={duotoneUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            style={{
+              ...mediaStyle,
+              opacity: tint.duotoneIntensity,
+            }}
+          />
+        )}
+        {tint.hasDuotone && !duotoneUrl && layer.kind !== 'video' && media.kind !== 'video' && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `linear-gradient(135deg, ${tint.duotoneShadow}, ${tint.duotoneHighlight})`,
+              opacity: tint.duotoneIntensity * 0.72,
+              mixBlendMode: 'color',
+            }}
           />
         )}
         {tint.tintOpacity > 0 && tint.tintColor && (

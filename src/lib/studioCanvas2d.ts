@@ -15,7 +15,11 @@ import {
   FX_PARTICLE_SEEDS,
   getStudioMetalSpec,
 } from './studioMetalFx';
-import { resolveImageTint } from './studioPhotoEffects';
+import {
+  buildDuotoneCacheKey,
+  ensureDuotoneCanvas,
+  resolveImageTint,
+} from './studioPhotoEffects';
 import { buildSpeakerSilhouetteSvgDataUri } from './studioPlaceholders';
 import {
   STUDIO_FX_VARIANT_META,
@@ -1253,6 +1257,27 @@ export function drawStudioArtOnLiveCanvas(
             targetCtx.filter = combinedPhotoFilter;
           }
           targetCtx.drawImage(srcImg, dx - ox, dy - oy, dw, dh);
+          if (tint.hasDuotone && tint.duotoneIntensity > 0.005) {
+            const duoKey = buildDuotoneCacheKey(
+              `${img.currentSrc || img.src || layer.mediaId || layer.id}:${layer.imageAutoCutout ? 'cut' : 'raw'}`,
+              tint.duotoneShadow,
+              tint.duotoneHighlight,
+              1400
+            );
+            const duoCanvas = ensureDuotoneCanvas(
+              srcImg,
+              duoKey,
+              tint.duotoneShadow,
+              tint.duotoneHighlight,
+              1400
+            );
+            if (duoCanvas) {
+              targetCtx.save();
+              targetCtx.globalAlpha = Math.max(0, Math.min(1, tint.duotoneIntensity));
+              targetCtx.drawImage(duoCanvas, dx - ox, dy - oy, dw, dh);
+              targetCtx.restore();
+            }
+          }
           if ('filter' in targetCtx) targetCtx.filter = 'none';
           if (tint.tintOpacity > 0 && tint.tintColor) {
             targetCtx.save();

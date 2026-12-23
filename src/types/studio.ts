@@ -519,6 +519,9 @@ export interface StudioLayer {
   imagePosY?: number; // 0..100
   /** Image duotone & tint color treatment */
   imageDuotone?: StudioDuotonePresetId;
+  imageDuotoneShadow?: string;
+  imageDuotoneHighlight?: string;
+  imageDuotoneIntensity?: number; // 0..1
   imageTintColor?: string;
   imageTintOpacity?: number; // 0..1
   imageTintBlend?: StudioBlendMode;

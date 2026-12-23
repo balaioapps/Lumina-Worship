@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
   Check,
   Image as ImageIcon,
   Layers,
@@ -36,7 +37,11 @@ import {
 } from '../../data/studioGraphics';
 import { IMAGE_MASK_OPTIONS } from '../../lib/studioFormats';
 import { STUDIO_METAL_SPECS } from '../../lib/studioMetalFx';
-import { DUOTONE_PRESETS } from '../../lib/studioPhotoEffects';
+import {
+  DUOTONE_PRESETS,
+  resolveImageTint,
+  suggestDuotonePalettesForArt,
+} from '../../lib/studioPhotoEffects';
 import {
   STUDIO_BLEND_MODE_LABELS,
   STUDIO_FX_VARIANT_META,
@@ -419,6 +424,7 @@ export function MobileColorSheet({
 
 interface MobileEffectsSheetProps {
   layer: StudioLayer;
+  art?: StudioArt;
   accentColor: string;
   onUpdateLayer: (updater: (layer: StudioLayer) => StudioLayer, immediate?: boolean) => void;
   onOpenPhotoReplace?: () => void;
@@ -441,6 +447,7 @@ const SHAPE_VARIANTS: Array<{ id: StudioShapeVariant; label: string }> = [
 
 export function MobileEffectsSheet({
   layer,
+  art,
   accentColor,
   onUpdateLayer,
   onOpenPhotoReplace,
@@ -668,9 +675,9 @@ export function MobileEffectsSheet({
           </div>
         </div>
 
-        {/* Duotone 1-Toque */}
-        <div className="space-y-2">
-          <span className="text-xs font-semibold text-studio-muted">Estilos Duotone 1-Toque</span>
+        {/* Duotone 1-Toque + Cor Personalizada + Intensidade */}
+        <div className="space-y-3 rounded-xl border border-studio-border bg-studio-bg p-3">
+          <span className="text-xs font-semibold text-studio-text">Duotone & Cores</span>
           <div className="grid grid-cols-4 gap-1.5">
             {DUOTONE_PRESETS.map((duo) => {
               const active = (layer.imageDuotone ?? 'none') === duo.id;
@@ -683,16 +690,20 @@ export function MobileEffectsSheet({
                       (l) => ({
                         ...l,
                         imageDuotone: duo.id,
+                        imageDuotoneShadow: duo.id === 'none' ? undefined : duo.shadowColor,
+                        imageDuotoneHighlight: duo.id === 'none' ? undefined : duo.highlightColor,
+                        imageDuotoneIntensity:
+                          duo.id === 'none' ? 0 : Math.max(0.15, l.imageDuotoneIntensity ?? 1),
                         imageTintColor: undefined,
                         imageTintOpacity: undefined,
                       }),
                       true
                     )
                   }
-                  className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border p-1.5 text-center ${
+                  className={`flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl border p-1.5 text-center ${
                     active
                       ? 'border-blue-500 bg-blue-600/15'
-                      : 'border-studio-border bg-studio-bg'
+                      : 'border-studio-border bg-studio-surface'
                   }`}
                 >
                   <span
@@ -706,6 +717,164 @@ export function MobileEffectsSheet({
               );
             })}
           </div>
+
+          {(() => {
+            const resolvedDuo = resolveImageTint(layer);
+            const suggestions = suggestDuotonePalettesForArt(
+              art ?? {
+                accentColor,
+                background: { solidColor: accentColor, gradientColors: [] },
+                layers: [],
+              }
+            );
+            return (
+              <div className="space-y-2.5 border-t border-studio-border pt-2.5">
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold text-studio-muted">
+                    Sugestões do modelo atual
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {suggestions.map((sug) => {
+                      const active =
+                        resolvedDuo.hasDuotone &&
+                        resolvedDuo.duotoneShadow.toUpperCase() === sug.shadowColor.toUpperCase() &&
+                        resolvedDuo.duotoneHighlight.toUpperCase() === sug.highlightColor.toUpperCase();
+                      return (
+                        <button
+                          key={sug.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateLayer(
+                              (l) => ({
+                                ...l,
+                                imageDuotone: 'custom',
+                                imageDuotoneShadow: sug.shadowColor,
+                                imageDuotoneHighlight: sug.highlightColor,
+                                imageDuotoneIntensity: Math.max(0.2, l.imageDuotoneIntensity ?? 0.85),
+                              }),
+                              true
+                            )
+                          }
+                          className={`flex h-10 items-center gap-2 rounded-xl border px-2.5 text-left text-[11px] font-semibold ${
+                            active
+                              ? 'border-blue-500 bg-blue-600/15 text-studio-text'
+                              : 'border-studio-border bg-studio-surface text-studio-text'
+                          }`}
+                        >
+                          <span
+                            className="h-5 w-8 shrink-0 rounded-md border border-white/15"
+                            style={{
+                              background: `linear-gradient(135deg, ${sug.shadowColor}, ${sug.highlightColor})`,
+                            }}
+                          />
+                          <span className="truncate">{sug.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-medium text-studio-muted">Sombras</span>
+                    <input
+                      type="color"
+                      value={resolvedDuo.duotoneShadow}
+                      onChange={(e) =>
+                        onUpdateLayer((l) => ({
+                          ...l,
+                          imageDuotone: 'custom',
+                          imageDuotoneShadow: e.target.value,
+                          imageDuotoneHighlight:
+                            l.imageDuotoneHighlight ?? resolvedDuo.duotoneHighlight,
+                          imageDuotoneIntensity:
+                            l.imageDuotoneIntensity && l.imageDuotoneIntensity > 0
+                              ? l.imageDuotoneIntensity
+                              : 0.85,
+                        }))
+                      }
+                      className="h-10 w-full cursor-pointer rounded-xl border border-studio-border bg-studio-surface p-0.5"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label="Inverter sombras e luzes"
+                    onClick={() =>
+                      onUpdateLayer(
+                        (l) => ({
+                          ...l,
+                          imageDuotone: 'custom',
+                          imageDuotoneShadow: resolvedDuo.duotoneHighlight,
+                          imageDuotoneHighlight: resolvedDuo.duotoneShadow,
+                          imageDuotoneIntensity:
+                            l.imageDuotoneIntensity && l.imageDuotoneIntensity > 0
+                              ? l.imageDuotoneIntensity
+                              : 0.85,
+                        }),
+                        true
+                      )
+                    }
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-text"
+                  >
+                    <ArrowLeftRight className="h-4 w-4" />
+                  </button>
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-medium text-studio-muted">Luzes</span>
+                    <input
+                      type="color"
+                      value={resolvedDuo.duotoneHighlight}
+                      onChange={(e) =>
+                        onUpdateLayer((l) => ({
+                          ...l,
+                          imageDuotone: 'custom',
+                          imageDuotoneShadow: l.imageDuotoneShadow ?? resolvedDuo.duotoneShadow,
+                          imageDuotoneHighlight: e.target.value,
+                          imageDuotoneIntensity:
+                            l.imageDuotoneIntensity && l.imageDuotoneIntensity > 0
+                              ? l.imageDuotoneIntensity
+                              : 0.85,
+                        }))
+                      }
+                      className="h-10 w-full cursor-pointer rounded-xl border border-studio-border bg-studio-surface p-0.5"
+                    />
+                  </label>
+                </div>
+
+                <label className="block space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-medium text-studio-muted">Intensidade do Duotone</span>
+                    <span className="font-semibold tabular-nums text-studio-text">
+                      {Math.round(resolvedDuo.duotoneIntensity * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={resolvedDuo.duotoneIntensity}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      onUpdateLayer((l) => ({
+                        ...l,
+                        imageDuotone:
+                          next <= 0
+                            ? 'none'
+                            : l.imageDuotone && l.imageDuotone !== 'none'
+                              ? l.imageDuotone
+                              : 'custom',
+                        imageDuotoneShadow: l.imageDuotoneShadow ?? resolvedDuo.duotoneShadow,
+                        imageDuotoneHighlight:
+                          l.imageDuotoneHighlight ?? resolvedDuo.duotoneHighlight,
+                        imageDuotoneIntensity: next,
+                      }));
+                    }}
+                    className="h-8 w-full accent-blue-500"
+                  />
+                </label>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Filtros de Foto */}
@@ -719,6 +888,9 @@ export function MobileEffectsSheet({
                   (l) => ({
                     ...l,
                     imageDuotone: 'none',
+                    imageDuotoneShadow: undefined,
+                    imageDuotoneHighlight: undefined,
+                    imageDuotoneIntensity: 0,
                     style: {
                       ...l.style,
                       filterBrightness: 1,

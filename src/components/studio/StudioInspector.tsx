@@ -4,6 +4,7 @@ import {
   AlignLeft,
   AlignRight,
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   ChevronDown,
   ChevronRight,
@@ -42,7 +43,11 @@ import {
 } from '../../data/studioGraphics';
 import { THEME_PRESETS } from '../../data/themes';
 import { IMAGE_MASK_OPTIONS } from '../../lib/studioFormats';
-import { DUOTONE_PRESETS } from '../../lib/studioPhotoEffects';
+import {
+  DUOTONE_PRESETS,
+  resolveImageTint,
+  suggestDuotonePalettesForArt,
+} from '../../lib/studioPhotoEffects';
 import {
   STUDIO_BLEND_MODE_LABELS,
   STUDIO_CATEGORY_LABELS,
@@ -1620,6 +1625,12 @@ export function StudioInspector({
                         onUpdateLayer(ly.id, (prev) => ({
                           ...prev,
                           imageDuotone: preset.id as StudioDuotonePresetId,
+                          imageDuotoneShadow: preset.id === 'none' ? undefined : preset.shadowColor,
+                          imageDuotoneHighlight: preset.id === 'none' ? undefined : preset.highlightColor,
+                          imageDuotoneIntensity:
+                            preset.id === 'none'
+                              ? 0
+                              : Math.max(0.15, prev.imageDuotoneIntensity ?? 1),
                           imageTintOpacity: preset.id === 'none' ? 0 : undefined,
                           imageTintColor: preset.id === 'none' ? undefined : prev.imageTintColor,
                         }))
@@ -1643,9 +1654,160 @@ export function StudioInspector({
                 })}
               </div>
 
+              {/* Sugestões baseadas no modelo atual */}
+              {(() => {
+                const resolvedDuo = resolveImageTint(ly);
+                const suggestions = suggestDuotonePalettesForArt(art);
+                return (
+                  <div className="space-y-2 rounded-md border border-studio-border-subtle bg-studio-bg/60 p-2">
+                    <div className="space-y-1">
+                      <span className="text-[10px] font-medium text-studio-muted">
+                        Sugestões do modelo atual
+                      </span>
+                      <div className="grid grid-cols-2 gap-1">
+                        {suggestions.map((sug) => {
+                          const active =
+                            resolvedDuo.hasDuotone &&
+                            resolvedDuo.duotoneShadow.toUpperCase() === sug.shadowColor.toUpperCase() &&
+                            resolvedDuo.duotoneHighlight.toUpperCase() === sug.highlightColor.toUpperCase();
+                          return (
+                            <button
+                              key={sug.id}
+                              type="button"
+                              onClick={() =>
+                                onUpdateLayer(ly.id, (prev) => ({
+                                  ...prev,
+                                  imageDuotone: 'custom',
+                                  imageDuotoneShadow: sug.shadowColor,
+                                  imageDuotoneHighlight: sug.highlightColor,
+                                  imageDuotoneIntensity: Math.max(0.2, prev.imageDuotoneIntensity ?? 0.85),
+                                }))
+                              }
+                              className={`flex items-center gap-1.5 rounded border px-1.5 py-1 text-[10px] font-medium transition-colors ${
+                                active
+                                  ? 'border-blue-500 bg-blue-500/15 text-studio-text'
+                                  : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500/50'
+                              }`}
+                            >
+                              <span
+                                className="h-3.5 w-6 shrink-0 rounded-[3px] border border-white/15"
+                                style={{
+                                  background: `linear-gradient(135deg, ${sug.shadowColor}, ${sug.highlightColor})`,
+                                }}
+                              />
+                              <span className="truncate">{sug.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Montar cor duotone (Sombras / Luzes + Inverter) */}
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-1.5">
+                      <div>
+                        <Label>Sombras</Label>
+                        <input
+                          type="color"
+                          value={resolvedDuo.duotoneShadow}
+                          onChange={(e) =>
+                            onUpdateLayer(ly.id, (prev) => ({
+                              ...prev,
+                              imageDuotone: 'custom',
+                              imageDuotoneShadow: e.target.value,
+                              imageDuotoneHighlight:
+                                prev.imageDuotoneHighlight ?? resolvedDuo.duotoneHighlight,
+                              imageDuotoneIntensity:
+                                prev.imageDuotoneIntensity && prev.imageDuotoneIntensity > 0
+                                  ? prev.imageDuotoneIntensity
+                                  : 0.85,
+                            }))
+                          }
+                          className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        title="Inverter sombras e luzes"
+                        onClick={() =>
+                          onUpdateLayer(ly.id, (prev) => ({
+                            ...prev,
+                            imageDuotone: 'custom',
+                            imageDuotoneShadow: resolvedDuo.duotoneHighlight,
+                            imageDuotoneHighlight: resolvedDuo.duotoneShadow,
+                            imageDuotoneIntensity:
+                              prev.imageDuotoneIntensity && prev.imageDuotoneIntensity > 0
+                                ? prev.imageDuotoneIntensity
+                                : 0.85,
+                          }))
+                        }
+                        className="flex h-7 w-7 items-center justify-center rounded border border-studio-border bg-studio-surface text-studio-muted hover:border-blue-500/50 hover:text-studio-text"
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5" />
+                      </button>
+                      <div>
+                        <Label>Luzes</Label>
+                        <input
+                          type="color"
+                          value={resolvedDuo.duotoneHighlight}
+                          onChange={(e) =>
+                            onUpdateLayer(ly.id, (prev) => ({
+                              ...prev,
+                              imageDuotone: 'custom',
+                              imageDuotoneShadow:
+                                prev.imageDuotoneShadow ?? resolvedDuo.duotoneShadow,
+                              imageDuotoneHighlight: e.target.value,
+                              imageDuotoneIntensity:
+                                prev.imageDuotoneIntensity && prev.imageDuotoneIntensity > 0
+                                  ? prev.imageDuotoneIntensity
+                                  : 0.85,
+                            }))
+                          }
+                          className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Intensidade do Duotone */}
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <Label>Intensidade Duotone</Label>
+                        <span className="text-[10px] font-medium tabular-nums text-studio-muted">
+                          {Math.round(resolvedDuo.duotoneIntensity * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.02}
+                        value={resolvedDuo.duotoneIntensity}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          onUpdateLayer(ly.id, (prev) => ({
+                            ...prev,
+                            imageDuotone:
+                              next <= 0
+                                ? 'none'
+                                : prev.imageDuotone && prev.imageDuotone !== 'none'
+                                  ? prev.imageDuotone
+                                  : 'custom',
+                            imageDuotoneShadow:
+                              prev.imageDuotoneShadow ?? resolvedDuo.duotoneShadow,
+                            imageDuotoneHighlight:
+                              prev.imageDuotoneHighlight ?? resolvedDuo.duotoneHighlight,
+                            imageDuotoneIntensity: next,
+                          }));
+                        }}
+                        className="mt-1 w-full accent-blue-500"
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="grid grid-cols-3 gap-1.5 pt-1">
                 <div>
-                  <Label>Tinta</Label>
+                  <Label>Tinta extra</Label>
                   <input
                     type="color"
                     value={ly.imageTintColor ?? '#1d4ed8'}

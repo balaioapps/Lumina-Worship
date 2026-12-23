@@ -133,6 +133,7 @@ import type {
 } from '../../types/worship';
 import { StudioArtCanvas } from '../studio/StudioArtCanvas';
 import { StudioFloatingBar } from '../studio/StudioFloatingBar';
+import { StudioLayerThumbnail } from '../studio/StudioLayerThumbnail';
 import { StudioMagicResizeModal } from '../studio/StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from '../studio/StudioPsdBlueprintModal';
 import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
@@ -911,15 +912,14 @@ export function MobileStudioTouch({
           stageRect: rect,
           clientX: e.clientX,
           clientY: e.clientY,
-          prevCycle: tapCycle,
-          currentSelectedId: selectedLayerId,
+          prevCycle: null,
+          currentSelectedId: null,
           stageElement: stageRef.current,
         });
         if (hit.selectedLayer) {
           setSelectedLayerId(hit.selectedLayer.id);
-          setTapCycle(hit.cycleState);
+          setTapCycle(null);
           lastTapRef.current = { layerId: hit.selectedLayer.id, ts: Date.now() };
-          if (hit.cycled) triggerStudioHaptic('light');
           return;
         }
       }
@@ -964,12 +964,12 @@ export function MobileStudioTouch({
         stageElement: stageRef.current,
       });
       if (hit.selectedLayer) {
-        // Keep current selection when user grabs already-selected layer to drag it
-        const stillUnder =
-          selectedLayerId && hit.cycleState?.stackIds.includes(selectedLayerId)
-            ? activeArt.layers.find((l) => l.id === selectedLayerId && !l.locked)
-            : null;
-        targetLayer = stillUnder ?? hit.selectedLayer;
+        // 1-tap always grabs the topmost visible unlocked layer under the finger
+        targetLayer = hit.selectedLayer;
+        if (selectedLayerId !== hit.selectedLayer.id) {
+          setSelectedLayerId(hit.selectedLayer.id);
+          setTapCycle(null);
+        }
       }
     }
 
@@ -1243,17 +1243,14 @@ export function MobileStudioTouch({
             stageRect: rect,
             clientX: e.clientX,
             clientY: e.clientY,
-            prevCycle: tapCycle,
-            currentSelectedId: selectedLayerId,
+            prevCycle: null,
+            currentSelectedId: null,
             stageElement: stageRef.current,
           });
           if (result.selectedLayer) {
             setSelectedLayerId(result.selectedLayer.id);
-            setTapCycle(result.cycleState);
+            setTapCycle(null);
             lastTapRef.current = { layerId: result.selectedLayer.id, ts: now };
-            if (result.cycled) {
-              triggerStudioHaptic('light');
-            }
           } else {
             setSelectedLayerId(null);
             setTapCycle(null);
@@ -3137,12 +3134,15 @@ export function MobileStudioTouch({
                             <button
                               type="button"
                               onClick={() => setSelectedLayerId(layer.id)}
-                              className="min-w-0 flex-1 text-left"
+                              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                             >
-                              <div className="truncate text-xs font-semibold text-studio-text">
-                                {layer.name}
+                              <StudioLayerThumbnail layer={layer} size="md" />
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-xs font-semibold text-studio-text">
+                                  {layer.name}
+                                </div>
+                                <div className="text-[11px] text-studio-muted">{layer.kind}</div>
                               </div>
-                              <div className="text-[11px] text-studio-muted">{layer.kind}</div>
                             </button>
                             <button
                               type="button"
@@ -4418,6 +4418,7 @@ export function MobileStudioTouch({
               {sheet === 'effects' && activeArt && selectedLayer && (
                 <MobileEffectsSheet
                   layer={selectedLayer}
+                  art={activeArt}
                   accentColor={activeArt.accentColor}
                   onUpdateLayer={(updater, immediate) =>
                     updateLayer(selectedLayer.id, updater, immediate)
@@ -4574,12 +4575,8 @@ export function MobileStudioTouch({
           layer={selectedLayer}
           stageElement={stageRef.current}
           isInteracting={isInteracting}
-          stackCount={tapCycle?.stackIds.length ?? 1}
-          stackIndex={
-            tapCycle && tapCycle.stackIds.includes(selectedLayer.id)
-              ? tapCycle.stackIds.indexOf(selectedLayer.id) + 1
-              : 1
-          }
+          stackCount={1}
+          stackIndex={1}
           quickPalette={extractArtQuickPalette(activeArt)}
           safeTopPx={50}
           safeBottomPx={126}
@@ -4645,7 +4642,7 @@ export function MobileStudioTouch({
               true
             )
           }
-          onCycleLayer={handleCycleNextLayer}
+          onOpenLayers={() => setSheet('layers')}
           onMoveOrder={(dir) => handleReorderLayer(selectedLayer.id, dir)}
           onDuplicate={handleDuplicateSelectedLayer}
           onDelete={() => {

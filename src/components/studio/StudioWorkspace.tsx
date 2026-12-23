@@ -169,6 +169,7 @@ import { StudioFormatToolbar } from './StudioFormatToolbar';
 import { StudioGalleryPanel } from './StudioGalleryPanel';
 import type { StudioBackgroundAsset } from '../../data/studioAssetPack';
 import { StudioInspector } from './StudioInspector';
+import { StudioLayerThumbnail } from './StudioLayerThumbnail';
 import { StudioMagicResizeModal } from './StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from './StudioPsdBlueprintModal';
 import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
@@ -1045,16 +1046,14 @@ export function StudioWorkspace({
               stageRect: rect,
               clientX: pe.clientX,
               clientY: pe.clientY,
-              prevCycle: tapCycleRef.current,
-              currentSelectedId: selectedLayerIdRef.current,
+              prevCycle: null,
+              currentSelectedId: null,
               stageElement: stage,
             });
             if (res.selectedLayer) {
               setSelection([res.selectedLayer.id]);
-              setTapCycle(res.cycleState);
-            } else {
-              setTapCycle(null);
             }
+            setTapCycle(null);
           }
         }
       }
@@ -1104,8 +1103,10 @@ export function StudioWorkspace({
       nextSelectedIds = groupIds;
       setSelection(nextSelectedIds);
     } else {
-      // Wait for pointerUp to cycle stacked layers on a clean click; select immediately if dragging
+      // 1-click selects immediately; use Layers panel to pick elements behind
       nextSelectedIds = groupIds;
+      setSelection(nextSelectedIds);
+      setTapCycle(null);
     }
 
     if (layer.locked) return;
@@ -3197,6 +3198,7 @@ export function StudioWorkspace({
                           >
                             {ly.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                           </button>
+                          <StudioLayerThumbnail layer={ly} size="sm" />
                           {renamingLayerId === ly.id ? (
                             <input
                               type="text"
@@ -4783,12 +4785,8 @@ export function StudioWorkspace({
             layer={selectedLayer}
             stageElement={stageRef.current}
             isInteracting={isInteracting}
-            stackCount={tapCycle?.stackIds.length ?? 1}
-            stackIndex={
-              tapCycle && tapCycle.stackIds.includes(selectedLayer.id)
-                ? tapCycle.stackIds.indexOf(selectedLayer.id) + 1
-                : 1
-            }
+            stackCount={1}
+            stackIndex={1}
             quickPalette={extractArtQuickPalette(activeArt)}
             safeTopPx={62}
             safeBottomPx={48}
@@ -4834,18 +4832,7 @@ export function StudioWorkspace({
             onUpdateCutout={(patch) =>
               updateLayer(selectedLayer.id, (l) => ({ ...l, ...patch }))
             }
-            onCycleLayer={() => {
-              if (!tapCycle || tapCycle.stackIds.length <= 1) return;
-              const curIdx = selectedLayerId
-                ? tapCycle.stackIds.indexOf(selectedLayerId)
-                : tapCycle.index;
-              const nextIdx = curIdx >= 0 ? (curIdx + 1) % tapCycle.stackIds.length : 0;
-              const nextId = tapCycle.stackIds[nextIdx];
-              if (activeArt.layers.some((l) => l.id === nextId && l.visible && !l.locked)) {
-                setSelection([nextId]);
-                setTapCycle({ ...tapCycle, index: nextIdx, ts: Date.now() });
-              }
-            }}
+            onOpenLayers={() => setLeftTab('layers')}
             onMoveOrder={(dir) => handleMoveLayerZ(selectedLayer.id, dir)}
             onDuplicate={() => handleDuplicateLayer(selectedLayer.id)}
             onDelete={() => handleDeleteLayer(selectedLayer.id)}
