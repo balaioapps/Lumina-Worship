@@ -8,14 +8,18 @@ import {
   ArrowRight,
   ArrowUp,
   Bold,
+  Building2,
   Check,
   Copy,
+  Download,
   Eye,
   EyeOff,
+  FileUp,
   FolderOpen,
   Image as ImageIcon,
   Italic,
   Layers,
+  Loader2,
   Lock,
   Monitor,
   Palette,
@@ -27,6 +31,7 @@ import {
   RotateCcw,
   Save,
   Search,
+  Share2,
   SkipBack,
   SkipForward,
   Sliders,
@@ -39,8 +44,18 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { STUDIO_BACKGROUND_ASSETS } from '../../data/studioAssetPack';
 import { STUDIO_FONTS } from '../../data/studioFonts';
 import { STUDIO_TEMPLATES } from '../../data/studioTemplates';
+import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
+import {
+  buildStudioExportFilename,
+  downloadStudioExportBlob,
+  getStudioExportDimensions,
+  renderStudioArtExport,
+  type StudioExportMode,
+  type StudioExportScale,
+} from '../../lib/studioExporter';
 import {
   addArtPage,
   deleteArtPage,
@@ -50,6 +65,7 @@ import {
   selectArtPage,
   syncActivePage,
 } from '../../lib/studioPages';
+import { exportStudioProjectBundle, importStudioProjectFile } from '../../lib/studioProjectFile';
 import { STUDIO_FORMATS, STUDIO_FORMAT_ORDER } from '../../lib/studioFormats';
 import { publishArtRecord, unpublishArtRecord } from '../../lib/studioStore';
 import type {
@@ -74,7 +90,16 @@ import type {
 } from '../../types/worship';
 import { StudioArtCanvas } from '../studio/StudioArtCanvas';
 
-type StudioSheet = null | 'gallery' | 'templates' | 'layers' | 'edit' | 'media' | 'playlists' | 'output';
+type StudioSheet =
+  | null
+  | 'gallery'
+  | 'templates'
+  | 'layers'
+  | 'edit'
+  | 'media'
+  | 'playlists'
+  | 'brand'
+  | 'output';
 
 interface MobileStudioTouchProps {
   pin: string;
@@ -90,6 +115,36 @@ interface MobileStudioTouchProps {
   churchLogoId: string | null;
   onSendCommand: (cmd: RemoteCommandPayload) => void | Promise<void>;
   onOptimisticCatalog: (updater: (prev: StudioCatalogState) => StudioCatalogState) => void;
+  standaloneMode?: boolean;
+  onLocalUploadMedia?: (
+    file: File,
+    target: 'bg' | 'layer'
+  ) => Promise<{ id: string; kind: 'image' | 'video' } | null>;
+  onImportArtRecord?: (record: StudioArtRecord) => void;
+  brandPanelContent?: React.ReactNode;
+}
+
+function LocalMediaThumbnail({
+  mediaId,
+  alt,
+  className,
+}: {
+  mediaId: string;
+  alt: string;
+  className?: string;
+}) {
+  const { url, kind } = useCustomMediaUrl(mediaId);
+  if (!url) {
+    return (
+      <div className={`flex items-center justify-center bg-studio-elevated text-studio-muted ${className ?? ''}`}>
+        <ImageIcon className="h-4 w-4 opacity-60" />
+      </div>
+    );
+  }
+  if (kind === 'video') {
+    return <video src={url} muted playsInline className={className} />;
+  }
+  return <img src={url} alt={alt} loading="lazy" className={className} />;
 }
 
 function makeId(prefix: string): string {
@@ -405,12 +460,18 @@ export function MobileStudioTouch({
   churchLogoId,
   onSendCommand,
   onOptimisticCatalog,
+  standaloneMode = false,
+  onLocalUploadMedia,
+  onImportArtRecord,
+  brandPanelContent,
 }: MobileStudioTouchProps) {
   const [activeArtId, setActiveArtId] = useState<string | null>(() => catalog.arts[0]?.id ?? null);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<StudioSheet>(null);
   const [formatFilter, setFormatFilter] = useState<'all' | StudioFormat>('all');
-  const [newArtFormat, setNewArtFormat] = useState<StudioFormat>('16:9');
+  const [newArtFormat, setNewArtFormat] = useState<StudioFormat>(
+    standaloneMode ? '4:5' : '16:9'
+  );
   const [galleryQuery, setGalleryQuery] = useState('');
   const [templateQuery, setTemplateQuery] = useState('');
   const [mediaTarget, setMediaTarget] = useState<'bg' | 'layer'>('bg');
@@ -420,6 +481,10 @@ export function MobileStudioTouch({
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [snapGuides, setSnapGuides] = useState<{ cx: boolean; cy: boolean }>({ cx: false, cy: false });
   const [savedFeedback, setSavedFeedback] = useState(false);
+  const [exportMode, setExportMode] = useState<StudioExportMode>('png');
+  const [exportScale, setExportScale] = useState<StudioExportScale>(1);
+  const [exportingImage, setExportingImage] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [historyState, setHistoryState] = useState<{ canUndo: boolean; canRedo: boolean }>({
     canUndo: false,
     canRedo: false,
@@ -801,6 +866,26 @@ export function MobileStudioTouch({
     setUploading(true);
     setUploadError(null);
     try {
+      if (standaloneMode && onLocalUploadMedia) {
+        const saved = await onLocalUploadMedia(file, mediaTarget);
+        if (!saved) {
+          throw new Error('Não foi possível salvar a imagem neste aparelho.');
+        }
+        if (mediaTarget === 'bg') {
+          updateBg({ kind: 'media', mediaId: saved.id }, true);
+        } else if (selectedLayerId) {
+          updateLayer(
+            selectedLayerId,
+            (l) => ({ ...l, mediaId: saved.id, mediaKind: saved.kind }),
+            true
+          );
+        }
+        setUploadError(null);
+        showSavedFeedback(2200);
+        setSheet(null);
+        return;
+      }
+
       const params = new URLSearchParams({
         pin,
         fileName: file.name || 'foto-celular',
@@ -833,9 +918,94 @@ export function MobileStudioTouch({
       setUploadError(null);
       showSavedFeedback(2200);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Erro ao enviar imagem para o PC');
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : standaloneMode
+            ? 'Erro ao salvar imagem no aparelho'
+            : 'Erro ao enviar imagem para o PC'
+      );
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleImportProjectJson = async (file: File) => {
+    setUploadError(null);
+    setExportNotice(null);
+    try {
+      const existingIds = new Set(catalog.arts.map((a) => a.id));
+      const { record } = await importStudioProjectFile(file, existingIds);
+      if (onImportArtRecord) {
+        onImportArtRecord(record);
+      } else {
+        commitArtRecord(record, true);
+      }
+      setActiveArtId(record.id);
+      setSelectedLayerId(record.draft.layers[0]?.id ?? null);
+      setSheet(null);
+      showSavedFeedback(2200);
+    } catch (err) {
+      setExportNotice(
+        err instanceof Error ? err.message : 'Não foi possível importar o arquivo de arte.'
+      );
+    }
+  };
+
+  const handleStandaloneImageExport = async (action: 'share' | 'download') => {
+    if (!activeArt) return;
+    setExportingImage(true);
+    setExportNotice(null);
+    try {
+      const rendered = await renderStudioArtExport({
+        art: activeArt,
+        mode: exportMode,
+        scale: exportScale,
+        pixConfig,
+        instagramConfig,
+        churchLogoId,
+      });
+      const filename = buildStudioExportFilename(
+        activeArt.name,
+        activeArt.format,
+        exportMode,
+        exportScale
+      );
+
+      if (action === 'share' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        const file = new File([rendered.blob], filename, { type: rendered.mimeType });
+        const canShareFiles =
+          typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : false;
+        if (canShareFiles) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: activeArt.name,
+            });
+            setExportNotice('Arte pronta para enviar!');
+            return;
+          } catch (shareErr) {
+            if (shareErr instanceof Error && shareErr.name === 'AbortError') {
+              return;
+            }
+          }
+        }
+      }
+
+      downloadStudioExportBlob(
+        rendered.blob,
+        activeArt.name,
+        activeArt.format,
+        exportMode,
+        exportScale
+      );
+      setExportNotice(`Imagem salva: ${filename}`);
+    } catch (err) {
+      setExportNotice(
+        err instanceof Error ? err.message : 'Não foi possível gerar a imagem final.'
+      );
+    } finally {
+      setExportingImage(false);
     }
   };
 
@@ -930,10 +1100,21 @@ export function MobileStudioTouch({
           {activeArt && (
             <button
               type="button"
-              onClick={() => setSheet('output')}
+              onClick={() => {
+                setExportNotice(null);
+                setSheet('output');
+              }}
               className="flex h-9 items-center gap-1 rounded-lg border border-studio-border bg-studio-elevated px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap shrink-0"
             >
-              <Monitor className="h-3.5 w-3.5" /> Projetar
+              {standaloneMode ? (
+                <>
+                  <Download className="h-3.5 w-3.5" /> Exportar
+                </>
+              ) : (
+                <>
+                  <Monitor className="h-3.5 w-3.5" /> Projetar
+                </>
+              )}
             </button>
           )}
         </div>
@@ -1000,16 +1181,35 @@ export function MobileStudioTouch({
             <div className="space-y-1">
               <p className="text-sm font-bold text-studio-text">Estúdio de Mídia</p>
               <p className="text-xs text-studio-muted">
-                Crie uma arte do zero ou escolha um template pronto. Tudo salva direto no PC.
+                {standaloneMode
+                  ? 'Crie uma arte do zero ou escolha um template pronto. Tudo fica salvo neste aparelho.'
+                  : 'Crie uma arte do zero ou escolha um template pronto. Tudo salva direto no PC.'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setSheet('templates')}
-              className="flex h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white"
-            >
-              <Plus className="h-4 w-4" /> Criar primeira arte
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSheet('templates')}
+                className="flex h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white"
+              >
+                <Plus className="h-4 w-4" /> Criar primeira arte
+              </button>
+              {standaloneMode && (
+                <label className="flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-studio-border bg-studio-surface px-4 text-xs font-semibold text-studio-text">
+                  <FileUp className="h-4 w-4 text-blue-500" /> Importar arquivo
+                  <input
+                    type="file"
+                    accept=".json,.lumina-art.json,application/json"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleImportProjectJson(f);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                </label>
+              )}
+            </div>
           </div>
         ) : (
           <div
@@ -1133,13 +1333,22 @@ export function MobileStudioTouch({
 
       {/* Touch Studio Bottom Action Bar */}
       <div className="grid h-14 shrink-0 grid-cols-5 border-t border-studio-border bg-studio-panel">
-        {[
-          { id: 'gallery' as const, label: 'Artes', icon: FolderOpen },
-          { id: 'layers' as const, label: 'Camadas', icon: Layers },
-          { id: 'edit' as const, label: 'Editar', icon: Sliders },
-          { id: 'media' as const, label: 'Fundo/Foto', icon: ImageIcon },
-          { id: 'playlists' as const, label: 'Loops', icon: Play },
-        ].map((item) => {
+        {(standaloneMode
+          ? [
+              { id: 'gallery' as const, label: 'Artes', icon: FolderOpen },
+              { id: 'layers' as const, label: 'Camadas', icon: Layers },
+              { id: 'edit' as const, label: 'Editar', icon: Sliders },
+              { id: 'media' as const, label: 'Fundo/Foto', icon: ImageIcon },
+              { id: 'brand' as const, label: 'Igreja', icon: Building2 },
+            ]
+          : [
+              { id: 'gallery' as const, label: 'Artes', icon: FolderOpen },
+              { id: 'layers' as const, label: 'Camadas', icon: Layers },
+              { id: 'edit' as const, label: 'Editar', icon: Sliders },
+              { id: 'media' as const, label: 'Fundo/Foto', icon: ImageIcon },
+              { id: 'playlists' as const, label: 'Loops', icon: Play },
+            ]
+        ).map((item) => {
           const Icon = item.icon;
           const active = sheet === item.id;
           return (
@@ -1150,11 +1359,11 @@ export function MobileStudioTouch({
                 if (item.id === 'media') setMediaTarget('bg');
                 setSheet(active ? null : item.id);
               }}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
                 active ? 'text-blue-600 dark:text-blue-400' : 'text-studio-muted'
               }`}
             >
-              <Icon className="h-4.5 w-4.5" />
+              <Icon className="h-4 w-4" />
               <span>{item.label}</span>
             </button>
           );
@@ -1173,19 +1382,25 @@ export function MobileStudioTouch({
           <div className="flex max-h-[78dvh] flex-col rounded-t-3xl border-t border-studio-border bg-studio-surface shadow-2xl">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-studio-border px-4">
               <h3 className="text-sm font-bold text-studio-text">
-                {sheet === 'gallery' && 'Artes do PC'}
+                {sheet === 'gallery' && (standaloneMode ? 'Minhas Artes' : 'Artes do PC')}
                 {sheet === 'templates' && 'Nova arte ou template'}
                 {sheet === 'layers' && 'Camadas da arte'}
                 {sheet === 'edit' && (selectedLayer ? `Editar: ${selectedLayer.name}` : 'Propriedades da arte')}
-                {sheet === 'media' && (mediaTarget === 'layer' ? 'Imagem da camada' : 'Fundo & Fotos do PC')}
+                {sheet === 'media' &&
+                  (mediaTarget === 'layer'
+                    ? 'Imagem da camada'
+                    : standaloneMode
+                      ? 'Fundo & Fotos'
+                      : 'Fundo & Fotos do PC')}
                 {sheet === 'playlists' && 'Carrosséis / Loops 16:9'}
-                {sheet === 'output' && 'Publicar & Projetar'}
+                {sheet === 'brand' && 'Identidade da Igreja'}
+                {sheet === 'output' && (standaloneMode ? 'Exportar & Compartilhar' : 'Publicar & Projetar')}
               </h3>
               <button
                 type="button"
                 onClick={() => setSheet(null)}
                 aria-label="Fechar"
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-studio-muted hover:bg-studio-elevated"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-studio-muted hover:bg-studio-elevated"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1202,13 +1417,31 @@ export function MobileStudioTouch({
                         value={galleryQuery}
                         onChange={(e) => setGalleryQuery(e.target.value)}
                         placeholder="Buscar arte..."
-                        className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg pl-9 pr-3 text-sm text-studio-text focus:border-blue-500 focus:outline-none"
+                        className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg pl-9 pr-3 text-sm text-studio-text focus:border-blue-500 focus:outline-none"
                       />
                     </div>
+                    {standaloneMode && (
+                      <label
+                        title="Importar arte (.lumina-art.json)"
+                        className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-studio-text"
+                      >
+                        <FileUp className="h-4 w-4 text-blue-500" />
+                        <input
+                          type="file"
+                          accept=".json,.lumina-art.json,application/json"
+                          className="sr-only"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void handleImportProjectJson(f);
+                            e.currentTarget.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSheet('templates')}
-                      className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white"
+                      className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white"
                     >
                       <Plus className="h-4 w-4" /> Nova
                     </button>
@@ -1289,7 +1522,9 @@ export function MobileStudioTouch({
                   {confirmDeleteArtId && (
                     <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 space-y-2">
                       <p className="text-xs font-semibold text-rose-600 dark:text-rose-300">
-                        Excluir esta arte permanentemente do PC?
+                        {standaloneMode
+                          ? 'Excluir esta arte permanentemente deste aparelho?'
+                          : 'Excluir esta arte permanentemente do PC?'}
                       </p>
                       <div className="flex gap-2">
                         <button
@@ -1998,9 +2233,10 @@ export function MobileStudioTouch({
                         <button
                           type="button"
                           onClick={() => activeRecord && commitArtRecord(activeRecord, true)}
-                          className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-xs font-semibold text-white"
+                          className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-xs font-semibold text-white"
                         >
-                          <Save className="h-3.5 w-3.5" /> Salvar no PC
+                          <Save className="h-3.5 w-3.5" />
+                          {standaloneMode ? 'Salvar no celular' : 'Salvar no PC'}
                         </button>
                       </div>
                     </div>
@@ -2013,7 +2249,13 @@ export function MobileStudioTouch({
                 <div className="space-y-4">
                   <label className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white">
                     <Upload className="h-4 w-4" />
-                    {uploading ? 'Enviando para o PC...' : 'Enviar foto deste celular'}
+                    {standaloneMode
+                      ? uploading
+                        ? 'Salvando neste celular...'
+                        : 'Escolher foto da galeria'
+                      : uploading
+                        ? 'Enviando para o PC...'
+                        : 'Enviar foto deste celular'}
                     <input
                       type="file"
                       accept="image/*,video/*"
@@ -2127,7 +2369,9 @@ export function MobileStudioTouch({
 
                   <div className="space-y-2">
                     <span className="text-xs font-semibold text-studio-muted">
-                      Biblioteca do PC ({allMediaItems.length})
+                      {standaloneMode
+                        ? `Suas Fotos Salvas (${allMediaItems.length})`
+                        : `Biblioteca do PC (${allMediaItems.length})`}
                     </span>
                     <div className="grid grid-cols-3 gap-2">
                       {allMediaItems.map((m) => (
@@ -2148,12 +2392,20 @@ export function MobileStudioTouch({
                           }}
                           className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg text-left"
                         >
-                          <img
-                            src={`/api/remote/media-thumb/${encodeURIComponent(m.id)}?pin=${encodeURIComponent(pin)}`}
-                            alt={m.name}
-                            loading="lazy"
-                            className="h-16 w-full bg-studio-elevated object-cover"
-                          />
+                          {standaloneMode ? (
+                            <LocalMediaThumbnail
+                              mediaId={m.id}
+                              alt={m.name}
+                              className="h-16 w-full bg-studio-elevated object-cover"
+                            />
+                          ) : (
+                            <img
+                              src={`/api/remote/media-thumb/${encodeURIComponent(m.id)}?pin=${encodeURIComponent(pin)}`}
+                              alt={m.name}
+                              loading="lazy"
+                              className="h-16 w-full bg-studio-elevated object-cover"
+                            />
+                          )}
                           <span className="truncate px-1.5 py-1 text-[10px] font-medium text-studio-text">
                             {m.name}
                           </span>
@@ -2161,8 +2413,49 @@ export function MobileStudioTouch({
                       ))}
                     </div>
                   </div>
+
+                  {standaloneMode && (
+                    <div className="space-y-2">
+                      <span className="text-xs font-semibold text-studio-muted">
+                        Fundos Prontos Offline ({Math.min(24, STUDIO_BACKGROUND_ASSETS.length)})
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {STUDIO_BACKGROUND_ASSETS.slice(0, 24).map((asset) => (
+                          <button
+                            key={asset.id}
+                            type="button"
+                            onClick={() => {
+                              if (mediaTarget === 'bg') {
+                                updateBg({ kind: 'media', mediaId: asset.mediaId }, true);
+                              } else if (selectedLayerId) {
+                                updateLayer(
+                                  selectedLayerId,
+                                  (l) => ({ ...l, mediaId: asset.mediaId, mediaKind: 'image' }),
+                                  true
+                                );
+                              }
+                              setSheet(null);
+                            }}
+                            className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg text-left"
+                          >
+                            <LocalMediaThumbnail
+                              mediaId={asset.mediaId}
+                              alt={asset.name}
+                              className="h-16 w-full bg-studio-elevated object-cover"
+                            />
+                            <span className="truncate px-1.5 py-1 text-[10px] font-medium text-studio-text">
+                              {asset.name}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
+
+              {/* BRAND SHEET (STANDALONE) */}
+              {sheet === 'brand' && standaloneMode && brandPanelContent}
 
               {/* PLAYLISTS / LOOPS SHEET */}
               {sheet === 'playlists' && (
@@ -2346,107 +2639,230 @@ export function MobileStudioTouch({
               )}
 
               {/* OUTPUT / PUBLISH SHEET */}
-              {sheet === 'output' && activeRecord && (
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      commitArtRecord(activeRecord, true);
-                      void onSendCommand({
-                        action: 'STUDIO_PROJECT_ART',
-                        artId: activeRecord.id,
-                        useDraft: true,
-                      });
-                      setSheet(null);
-                    }}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white"
-                  >
-                    <Monitor className="h-4 w-4" /> Projetar agora no Telão (16:9)
-                  </button>
+              {sheet === 'output' && activeRecord && activeArt && (
+                standaloneMode ? (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <span className="text-xs font-semibold text-studio-muted">Formato do arquivo</span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { id: 'png', label: 'PNG HD', hint: 'Alta nitidez' },
+                            { id: 'png-transparent', label: 'PNG Transp.', hint: 'Sem fundo' },
+                            { id: 'jpeg', label: 'JPG Leve', hint: 'WhatsApp' },
+                          ] as Array<{ id: StudioExportMode; label: string; hint: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setExportMode(opt.id)}
+                            className={`flex min-h-[48px] flex-col items-start justify-center rounded-xl border px-2.5 py-2 text-left ${
+                              exportMode === opt.id
+                                ? 'border-blue-500 bg-blue-600/15 text-studio-text'
+                                : 'border-studio-border bg-studio-bg text-studio-body'
+                            }`}
+                          >
+                            <span className="text-xs font-bold">{opt.label}</span>
+                            <span className="text-[10px] text-studio-muted">{opt.hint}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-2">
+                      <span className="text-xs font-semibold text-studio-muted">Resolução</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {([1, 2] as StudioExportScale[]).map((sc) => {
+                          const dims = getStudioExportDimensions(activeArt.format, sc);
+                          return (
+                            <button
+                              key={sc}
+                              type="button"
+                              onClick={() => setExportScale(sc)}
+                              className={`flex min-h-[48px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left ${
+                                exportScale === sc
+                                  ? 'border-blue-500 bg-blue-600/15 text-studio-text'
+                                  : 'border-studio-border bg-studio-bg text-studio-body'
+                              }`}
+                            >
+                              <span className="text-xs font-bold">
+                                {sc === 1 ? '1× Nativo' : '2× Ultra-HD'}
+                              </span>
+                              <span className="text-[10px] text-studio-muted tabular-nums">
+                                {dims.width}×{dims.height} px
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        disabled={exportingImage}
+                        onClick={() => void handleStandaloneImageExport('share')}
+                        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white disabled:opacity-50"
+                      >
+                        {exportingImage ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Share2 className="h-4 w-4" />
+                        )}
+                        {exportingImage ? 'Gerando imagem...' : 'Compartilhar / Salvar no Celular'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={exportingImage}
+                        onClick={() => void handleStandaloneImageExport('download')}
+                        className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-studio-text disabled:opacity-50"
+                      >
+                        <Download className="h-4 w-4" />
+                        Baixar imagem direto
+                      </button>
+                    </div>
+
+                    {exportNotice && (
+                      <div className="rounded-xl border border-blue-500/35 bg-blue-600/10 px-3 py-2 text-xs font-medium text-studio-text">
+                        {exportNotice}
+                      </div>
+                    )}
+
+                    <div className="space-y-2 rounded-xl border border-studio-border bg-studio-bg p-3">
+                      <div className="text-xs font-bold text-studio-text">
+                        Transferir projeto editável (Celular ↔ PC)
+                      </div>
+                      <p className="text-[11px] text-studio-muted">
+                        Salve o arquivo editável para abrir no Lumina da igreja sem perder fontes ou
+                        camadas.
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void exportStudioProjectBundle(activeRecord)}
+                          className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text"
+                        >
+                          <Download className="h-3.5 w-3.5 text-blue-500" /> Salvar .lumina-art
+                        </button>
+                        <label className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text">
+                          <FileUp className="h-3.5 w-3.5 text-blue-500" /> Importar arte
+                          <input
+                            type="file"
+                            accept=".json,.lumina-art.json,application/json"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void handleImportProjectJson(f);
+                              e.currentTarget.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
                     <button
                       type="button"
                       onClick={() => {
-                        const next = publishArtRecord(activeRecord);
-                        commitArtRecord(next, true);
-                        void onSendCommand({ action: 'STUDIO_PUBLISH_ART', artId: activeRecord.id });
+                        commitArtRecord(activeRecord, true);
+                        void onSendCommand({
+                          action: 'STUDIO_PROJECT_ART',
+                          artId: activeRecord.id,
+                          useDraft: true,
+                        });
+                        setSheet(null);
                       }}
-                      className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/12 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white"
                     >
-                      <Check className="h-4 w-4" /> Publicar no PC
+                      <Monitor className="h-4 w-4" /> Projetar agora no Telão (16:9)
                     </button>
-                    {activeRecord.published && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = unpublishArtRecord(activeRecord);
-                          commitArtRecord(next, true);
-                          void onSendCommand({ action: 'STUDIO_UNPUBLISH_ART', artId: activeRecord.id });
-                        }}
-                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-studio-body"
-                      >
-                        Despublicar
-                      </button>
-                    )}
-                  </div>
 
-                  <div className="space-y-2 rounded-xl border border-studio-border bg-studio-bg p-3">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-studio-text">
-                      <Radio className="h-4 w-4 text-pink-500" />
-                      Live Instagram (9:16)
-                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => {
-                          void onSendCommand({
-                            action: 'STUDIO_SET_ART_916',
-                            artId: activeRecord.id,
-                            asOverlay: false,
-                          });
-                          setSheet(null);
+                          const next = publishArtRecord(activeRecord);
+                          commitArtRecord(next, true);
+                          void onSendCommand({ action: 'STUDIO_PUBLISH_ART', artId: activeRecord.id });
                         }}
-                        className={`h-10 rounded-lg border text-xs font-semibold ${
-                          activeArt916Id === activeRecord.id && !activeArt916AsOverlay
-                            ? 'border-pink-500 bg-pink-600 text-white'
-                            : 'border-studio-border bg-studio-surface'
-                        }`}
+                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/12 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
                       >
-                        Tela cheia 9:16
+                        <Check className="h-4 w-4" /> Publicar no PC
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void onSendCommand({
-                            action: 'STUDIO_SET_ART_916',
-                            artId: activeRecord.id,
-                            asOverlay: true,
-                          });
-                          setSheet(null);
-                        }}
-                        className={`h-10 rounded-lg border text-xs font-semibold ${
-                          activeArt916Id === activeRecord.id && activeArt916AsOverlay
-                            ? 'border-pink-500 bg-pink-600 text-white'
-                            : 'border-studio-border bg-studio-surface'
-                        }`}
-                      >
-                        Overlay na câmera
-                      </button>
+                      {activeRecord.published && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = unpublishArtRecord(activeRecord);
+                            commitArtRecord(next, true);
+                            void onSendCommand({ action: 'STUDIO_UNPUBLISH_ART', artId: activeRecord.id });
+                          }}
+                          className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-studio-body"
+                        >
+                          Despublicar
+                        </button>
+                      )}
                     </div>
-                    {activeArt916Id && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void onSendCommand({ action: 'STUDIO_SET_ART_916', artId: null })
-                        }
-                        className="h-9 w-full rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-500"
-                      >
-                        Remover arte da Live
-                      </button>
-                    )}
+
+                    <div className="space-y-2 rounded-xl border border-studio-border bg-studio-bg p-3">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-studio-text">
+                        <Radio className="h-4 w-4 text-pink-500" />
+                        Live Instagram (9:16)
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onSendCommand({
+                              action: 'STUDIO_SET_ART_916',
+                              artId: activeRecord.id,
+                              asOverlay: false,
+                            });
+                            setSheet(null);
+                          }}
+                          className={`h-10 rounded-lg border text-xs font-semibold ${
+                            activeArt916Id === activeRecord.id && !activeArt916AsOverlay
+                              ? 'border-pink-500 bg-pink-600 text-white'
+                              : 'border-studio-border bg-studio-surface'
+                          }`}
+                        >
+                          Tela cheia 9:16
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onSendCommand({
+                              action: 'STUDIO_SET_ART_916',
+                              artId: activeRecord.id,
+                              asOverlay: true,
+                            });
+                            setSheet(null);
+                          }}
+                          className={`h-10 rounded-lg border text-xs font-semibold ${
+                            activeArt916Id === activeRecord.id && activeArt916AsOverlay
+                              ? 'border-pink-500 bg-pink-600 text-white'
+                              : 'border-studio-border bg-studio-surface'
+                          }`}
+                        >
+                          Overlay na câmera
+                        </button>
+                      </div>
+                      {activeArt916Id && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onSendCommand({ action: 'STUDIO_SET_ART_916', artId: null })
+                          }
+                          className="h-9 w-full rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-500"
+                        >
+                          Remover arte da Live
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )
               )}
             </div>
           </div>

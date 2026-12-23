@@ -24,6 +24,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileUp,
   FlipHorizontal2,
   FlipVertical2,
   Folder,
@@ -112,6 +113,7 @@ import {
   type StudioTextCombo,
 } from '../../data/studioTextCombos';
 import { magicResizeArt } from '../../lib/studioMagicResize';
+import { importStudioProjectFile } from '../../lib/studioProjectFile';
 import {
   discardArtDraft,
   discardPlaylistDraft,
@@ -2469,6 +2471,39 @@ export function StudioWorkspace({
                 <Download className="h-3.5 w-3.5" />
                 Exportar
               </button>
+              <label
+                title="Importar projeto editável (.lumina-art.json) criado no celular"
+                className="flex cursor-pointer items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
+              >
+                <FileUp className="h-3.5 w-3.5 text-blue-500" />
+                Importar
+                <input
+                  type="file"
+                  accept=".json,.lumina-art.json,application/json"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      const existingIds = new Set(catalog.arts.map((a) => a.id));
+                      void importStudioProjectFile(f, existingIds)
+                        .then(({ record }) => {
+                          onChangeCatalog({
+                            ...catalog,
+                            arts: [record, ...catalog.arts.filter((a) => a.id !== record.id)],
+                          });
+                          setSelectedArtId(record.id);
+                          setFormat(record.draft.format);
+                          clearSelection();
+                          flash(`Arte “${record.draft.name}” importada com sucesso!`);
+                        })
+                        .catch((err) => {
+                          flash(err instanceof Error ? err.message : 'Arquivo .lumina-art inválido.');
+                        });
+                    }
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
               <button
                 type="button"
                 onClick={() => setReplayKey((k) => k + 1)}

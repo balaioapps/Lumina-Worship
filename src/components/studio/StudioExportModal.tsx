@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Image as ImageIcon, Loader2, X } from 'lucide-react';
+import { Check, Copy, Download, FileDown, Image as ImageIcon, Loader2, X } from 'lucide-react';
 import {
   buildStudioExportFilename,
   copyStudioCanvasToClipboard,
@@ -13,6 +13,7 @@ import {
 } from '../../lib/studioExporter';
 import { getStudioFormatMeta } from '../../lib/studioFormats';
 import { buildArtForPage, getArtPages } from '../../lib/studioPages';
+import { exportStudioProjectBundle } from '../../lib/studioProjectFile';
 import type { StudioArt } from '../../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../../types/worship';
 
@@ -467,6 +468,26 @@ export function StudioExportModal({
                     Copiar imagem
                   </>
                 )}
+              </button>
+              <button
+                type="button"
+                disabled={!art || Boolean(batchProgress)}
+                onClick={() => {
+                  if (!art) return;
+                  void exportStudioProjectBundle({
+                    id: art.id,
+                    draft: art,
+                    published: null,
+                    publishedAt: null,
+                    updatedAt: art.updatedAt,
+                  }).then(() => {
+                    onFlash?.('Projeto editável (.lumina-art.json) exportado para celular/outro PC.');
+                  });
+                }}
+                className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-studio-border bg-studio-bg px-4 text-xs font-medium text-studio-body transition-colors hover:border-blue-500 hover:text-studio-text disabled:opacity-50"
+              >
+                <FileDown className="h-3.5 w-3.5 text-blue-500" />
+                Salvar projeto editável (.lumina-art)
               </button>
             </div>
           </div>

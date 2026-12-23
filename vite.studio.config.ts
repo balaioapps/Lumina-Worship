@@ -1,0 +1,126 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import fs from 'fs';
+import path from 'path';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+const pkgJson = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')
+) as { version?: string };
+const APP_VERSION = pkgJson.version || '1.5.0';
+
+function normalizeBasePath(raw: string | undefined): string {
+  const trimmed = (raw || '/').trim();
+  if (!trimmed || trimmed === '/') return '/';
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+}
+
+export default defineConfig(() => {
+  const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
+  const outDir = path.resolve(__dirname, 'dist-studio');
+
+  return {
+    root: path.resolve(__dirname, 'studio-app'),
+    publicDir: path.resolve(__dirname, 'public'),
+    base: basePath,
+    define: {
+      __LUMINA_APP_VERSION__: JSON.stringify(APP_VERSION),
+    },
+    build: {
+      outDir,
+      emptyOutDir: true,
+    },
+    plugins: [
+      react(),
+      tailwindcss(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        includeAssets: [
+          'studio-apple-touch-icon.png',
+          'studio-icon-192.png',
+          'studio-icon-512.png',
+          'studio-icon-maskable-512.png',
+        ],
+        manifest: {
+          id: './',
+          lang: 'pt-BR',
+          name: 'Lumina Studio — Criador de Artes',
+          short_name: 'Lumina Art',
+          description:
+            'Crie artes, avisos, stories e carrosséis para sua igreja diretamente no celular, 100% offline.',
+          theme_color: '#090C10',
+          background_color: '#090C10',
+          display: 'standalone',
+          orientation: 'portrait-primary',
+          start_url: './',
+          scope: './',
+          icons: [
+            {
+              src: 'studio-icon-192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: 'studio-icon-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: 'studio-icon-maskable-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+          globPatterns: ['**/*.{js,mjs,css,html,ico,png,jpg,jpeg,webp,svg,woff,woff2}'],
+          globIgnores: [
+            '**/emet-data/**',
+            '**/pwa-*.png',
+            '**/apple-touch-icon.png',
+            '**/icon.svg',
+          ],
+        },
+        devOptions: {
+          enabled: false,
+        },
+      }),
+      {
+        name: 'prune-non-studio-public-assets',
+        apply: 'build',
+        closeBundle(): void {
+          const unusedPaths = [
+            path.join(outDir, 'emet-data'),
+            path.join(outDir, 'pwa-192x192.png'),
+            path.join(outDir, 'pwa-512x512.png'),
+            path.join(outDir, 'pwa-maskable-512x512.png'),
+            path.join(outDir, 'apple-touch-icon.png'),
+            path.join(outDir, 'icon.svg'),
+          ];
+          for (const target of unusedPaths) {
+            if (fs.existsSync(target)) {
+              fs.rmSync(target, { recursive: true, force: true });
+            }
+          }
+          // Ensure GitHub Pages serves static assets smoothly without Jekyll interference
+          fs.writeFileSync(path.join(outDir, '.nojekyll'), '');
+        },
+      },
+    ],
+    resolve: {
+      dedupe: ['react', 'react-dom'],
+      alias: {
+        '@': path.resolve(__dirname, '.'),
+      },
+    },
+  };
+});

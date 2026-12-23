@@ -114,6 +114,11 @@ import {
   InstagramLiveModuleWindow,
   StudioModuleWindow,
 } from './components/windows/StandaloneModuleWindows';
+const StandaloneMobileStudioWindow = lazy(() =>
+  import('./components/windows/StandaloneMobileStudioWindow').then((m) => ({
+    default: m.StandaloneMobileStudioWindow,
+  }))
+);
 import { postModuleSync, subscribeModuleSync } from './lib/moduleWindowSync';
 import { getBibleBookById, parseBibleReference } from './data/bibleBooks';
 import { normalizeBibleTranslation } from './data/bibleTranslations';
@@ -8129,6 +8134,20 @@ export default function App() {
 
   if (mode === 'instagram-live') {
     return <InstagramLiveModuleWindow />;
+  }
+
+  if (mode === 'mobile-studio') {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-[100dvh] items-center justify-center bg-studio-bg text-xs text-studio-muted">
+            Carregando Lumina Studio...
+          </div>
+        }
+      >
+        <StandaloneMobileStudioWindow />
+      </Suspense>
+    );
   }
 
   return <OperatorStudio />;

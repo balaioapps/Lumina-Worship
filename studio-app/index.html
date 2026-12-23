@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Lumina Studio — Criador de Artes</title>
+    <meta
+      name="description"
+      content="Crie artes, avisos, stories e carrosséis para sua igreja diretamente no celular, com templates prontos, fontes embutidas e funcionamento 100% offline."
+    />
+    <meta property="og:title" content="Lumina Studio — Criador de Artes" />
+    <meta
+      property="og:description"
+      content="Crie artes, avisos, stories e carrosséis para sua igreja diretamente no celular, com templates prontos e funcionamento 100% offline."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#090C10" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Lumina Art" />
+    <link rel="apple-touch-icon" sizes="180x180" href="studio-apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="studio-icon-192.png" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('lumina_ui_prefs_v1');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var theme = parsed && parsed.theme === 'light' ? 'light' : 'dark';
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F6FA' : '#090C10');
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-studio-bg text-studio-text antialiased selection:bg-blue-500/25 selection:text-blue-900 dark:selection:text-blue-100">
+    <div id="root"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
