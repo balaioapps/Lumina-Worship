@@ -42,6 +42,7 @@ export interface StudioFloatingBarProps {
   /** Top viewport offset (e.g. sticky top bar height) */
   safeTopPx?: number;
   onEditText?: () => void;
+  onConvertPsdText?: () => void;
   onStepFontSize?: (deltaCqw: number) => void;
   onChangeColor?: (hex: string) => void;
   onChangeFont?: (font: StudioFontFamily) => void;
@@ -67,6 +68,7 @@ export function StudioFloatingBar({
   safeBottomPx = 76,
   safeTopPx = 56,
   onEditText,
+  onConvertPsdText,
   onStepFontSize,
   onChangeColor,
   onChangeFont,
@@ -216,14 +218,29 @@ export function StudioFloatingBar({
           </button>
         )}
 
+        {isImage && layer.psdTextData && onConvertPsdText && (
+          <button
+            type="button"
+            onClick={onConvertPsdText}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-600 font-semibold text-white transition-colors hover:bg-blue-500 active:scale-[0.97] ${btnH}`}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            <span>Editar texto</span>
+          </button>
+        )}
+
         {isImage && onReplaceImage && (
           <button
             type="button"
             onClick={onReplaceImage}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-600 font-semibold text-white transition-colors hover:bg-blue-500 active:scale-[0.97] ${btnH}`}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-semibold transition-colors active:scale-[0.97] ${btnH} ${
+              layer.psdTextData && onConvertPsdText
+                ? 'bg-white/8 text-white/90 hover:bg-white/14'
+                : 'bg-blue-600 text-white hover:bg-blue-500'
+            }`}
           >
             <ImageIcon className="h-3.5 w-3.5" />
-            <span>Trocar foto</span>
+            <span>{layer.psdTextData && onConvertPsdText ? 'Trocar' : 'Trocar foto'}</span>
           </button>
         )}
 

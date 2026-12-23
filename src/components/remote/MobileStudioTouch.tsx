@@ -135,6 +135,7 @@ import { StudioArtCanvas } from '../studio/StudioArtCanvas';
 import { StudioFloatingBar } from '../studio/StudioFloatingBar';
 import { StudioMagicResizeModal } from '../studio/StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from '../studio/StudioPsdBlueprintModal';
+import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
 import { useLongPressAction } from '../../hooks/useLongPressAction';
 import { StudioStylesPanel } from '../studio/StudioStylesPanel';
 import { StudioTemplateThumbnail } from '../studio/StudioTemplateThumbnail';
@@ -1179,16 +1180,20 @@ export function MobileStudioTouch({
       if (rect && rect.width >= 10 && rect.height >= 10) {
         const now = Date.now();
         const curSel = activeArt.layers.find((l) => l.id === selectedLayerId) ?? null;
+        const isPsdTextImg = Boolean(curSel && curSel.kind === 'image' && curSel.psdTextData);
         const isFastDoubleTap =
           lastTapRef.current !== null &&
           curSel !== null &&
           !curSel.locked &&
-          (curSel.kind === 'text' || curSel.kind === 'badge') &&
+          (curSel.kind === 'text' || curSel.kind === 'badge' || isPsdTextImg) &&
           lastTapRef.current.layerId === curSel.id &&
           now - lastTapRef.current.ts < TAP_CYCLE_DOUBLE_MS;
 
         if (isFastDoubleTap && curSel) {
           lastTapRef.current = null;
+          if (isPsdTextImg) {
+            updateLayer(curSel.id, (l) => convertPsdImageLayerToTextLayer(l), true);
+          }
           setEditingLayerId(curSel.id);
           triggerStudioHaptic('light');
         } else {
@@ -1349,6 +1354,13 @@ export function MobileStudioTouch({
     };
     updateActiveArt((art) => ({ ...art, layers: [...art.layers, copy] }), true);
     setSelectedLayerId(copy.id);
+  };
+
+  const handleConvertPsdTextLayer = (layerId: string) => {
+    updateLayer(layerId, (l) => convertPsdImageLayerToTextLayer(l), true);
+    setSelectedLayerId(layerId);
+    setEditingLayerId(layerId);
+    triggerStudioHaptic('light');
   };
 
   const handleCenterSelectedLayer = () => {
@@ -1779,7 +1791,9 @@ export function MobileStudioTouch({
           </span>
           {activeArt && (
             <span className="shrink-0 text-[11px] font-medium text-studio-muted tabular-nums">
-              · {activeArt.format}
+              · {'isCustom' in activeFormatMeta && activeFormatMeta.isCustom
+                ? `${activeFormatMeta.width}×${activeFormatMeta.height}`
+                : activeArt.format}
             </span>
           )}
         </button>
@@ -1879,11 +1893,11 @@ export function MobileStudioTouch({
         </div>
       </div>
 
-      {/* Quick Format Switcher with Auto-Reflow */}
+      {/* Quick Format Switcher with Auto-Reflow (single clean bar) */}
       {activeArt && (
-        <div className="flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-studio-border/70 bg-studio-bg/95 px-3 py-1.5 backdrop-blur">
+        <div className="flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-studio-border/70 bg-studio-bg/95 px-2.5 py-1 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="flex items-center gap-1">
-            <span className="mr-1 text-[10px] font-mono uppercase tracking-wider text-studio-muted">
+            <span className="mr-0.5 text-[10px] font-mono uppercase tracking-wider text-studio-muted">
               Formato:
             </span>
             {(
@@ -1900,9 +1914,9 @@ export function MobileStudioTouch({
                   key={f.id}
                   type="button"
                   onClick={() => handleMagicConvertInPlace(f.id)}
-                  className={`h-7 rounded-md px-2.5 text-[11px] transition-all whitespace-nowrap ${
+                  className={`h-7 rounded-md px-2 text-[11px] transition-all whitespace-nowrap ${
                     active
-                      ? 'border border-cyan-500/50 bg-cyan-500/20 font-semibold text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.25)]'
+                      ? 'border border-cyan-500/50 bg-cyan-500/20 font-semibold text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.2)]'
                       : 'border border-studio-border/60 bg-studio-surface font-medium text-studio-muted hover:text-white'
                   }`}
                 >
@@ -1923,53 +1937,9 @@ export function MobileStudioTouch({
         </div>
       )}
 
-      {/* Quick Format Switcher with Auto-Reflow */}
+      {/* Multi-page Carousel Strip (compact when single slide to maximize canvas height) */}
       {activeArt && (
-        <div className="flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-studio-border/70 bg-studio-bg/95 px-3 py-1.5 backdrop-blur">
-          <div className="flex items-center gap-1">
-            <span className="mr-1 text-[10px] font-mono uppercase tracking-wider text-studio-muted">
-              Formato:
-            </span>
-            {(
-              [
-                { id: '4:5', label: 'Feed 4:5' },
-                { id: '9:16', label: 'Story 9:16' },
-                { id: '1:1', label: 'Quadrado' },
-                { id: '16:9', label: 'Telão 16:9' },
-              ] as const
-            ).map((f) => {
-              const active = activeArt.format === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => handleMagicConvertInPlace(f.id)}
-                  className={`h-7 rounded-md px-2.5 text-[11px] transition-all whitespace-nowrap ${
-                    active
-                      ? 'border border-cyan-500/50 bg-cyan-500/20 font-semibold text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.25)]'
-                      : 'border border-studio-border/60 bg-studio-surface font-medium text-studio-muted hover:text-white'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={() => setMagicResizeOpen(true)}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2 text-[10px] font-medium text-studio-muted hover:text-white"
-            title="Gerar cópias em múltiplos formatos"
-          >
-            <Sparkles className="h-3 w-3 text-amber-400" />
-            Cópias
-          </button>
-        </div>
-      )}
-
-      {/* Multi-page Carousel Strip */}
-      {activeArt && (
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-studio-border bg-studio-rail px-3 py-1">
+        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-studio-border/70 bg-studio-rail px-2.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {pages.map((p, idx) => {
             const active = p.id === activePageId;
             return (
@@ -1981,7 +1951,7 @@ export function MobileStudioTouch({
                   setSelectedLayerId(null);
                   updateActiveArt((art) => selectArtPage(art, p.id), true);
                 }}
-                className={`flex h-8 shrink-0 items-center rounded-md px-2.5 text-[11px] font-semibold whitespace-nowrap tabular-nums ${
+                className={`flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] font-semibold whitespace-nowrap tabular-nums ${
                   active
                     ? 'bg-blue-600 text-white'
                     : 'border border-studio-border bg-studio-surface text-studio-muted'
@@ -1994,7 +1964,7 @@ export function MobileStudioTouch({
           <button
             type="button"
             onClick={() => updateActiveArt((art) => addArtPage(art), true)}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-dashed border-studio-border px-2.5 text-[11px] font-medium text-studio-muted whitespace-nowrap"
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-dashed border-studio-border px-2 text-[11px] font-medium text-studio-muted whitespace-nowrap"
           >
             <Plus className="h-3 w-3" /> Slide
           </button>
@@ -2002,7 +1972,7 @@ export function MobileStudioTouch({
             <button
               type="button"
               onClick={() => updateActiveArt((art) => duplicateArtPage(art, activePageId), true)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-studio-border text-studio-muted"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-studio-border text-studio-muted"
               aria-label="Duplicar slide"
             >
               <Copy className="h-3.5 w-3.5" />
@@ -2012,7 +1982,7 @@ export function MobileStudioTouch({
             <button
               type="button"
               onClick={() => updateActiveArt((art) => deleteArtPage(art, activePageId), true)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-rose-500/30 text-rose-500"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-rose-500/30 text-rose-500"
               aria-label="Excluir slide"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -4570,6 +4540,7 @@ export function MobileStudioTouch({
           safeTopPx={50}
           safeBottomPx={126}
           onEditText={() => setEditingLayerId(selectedLayer.id)}
+          onConvertPsdText={() => handleConvertPsdTextLayer(selectedLayer.id)}
           onStepFontSize={(delta) =>
             updateLayer(
               selectedLayer.id,

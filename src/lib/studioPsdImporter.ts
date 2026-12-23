@@ -12,6 +12,7 @@ import {
   saveMediaBlob,
   savePresentationMediaMeta,
 } from './mediaStorage';
+import { resolveStudioFontCss } from '../data/studioFonts';
 import { matchClosestStudioFormat } from './studioFormats';
 import type {
   StudioArt,
@@ -21,7 +22,10 @@ import type {
   StudioFormat,
   StudioLayer,
   StudioLayerStyle,
+  StudioPsdTextData,
 } from '../types/studio';
+
+export type PsdImportMode = 'fidelity' | 'editable';
 
 export interface PsdImportProgress {
   phase: 'reading' | 'parsing' | 'rendering-layers' | 'saving' | 'done';
@@ -194,8 +198,20 @@ function mapPsdFontToStudio(
   if (raw.includes('poppins')) return { fontFamily: 'poppins', weight: Math.max(400, weight) as StudioLayerStyle['fontWeight'], italic };
   if (raw.includes('raleway')) return { fontFamily: 'raleway', weight: Math.max(400, weight) as StudioLayerStyle['fontWeight'], italic };
   if (raw.includes('outfit')) return { fontFamily: 'outfit', weight: Math.max(400, weight) as StudioLayerStyle['fontWeight'], italic };
-  if (raw.includes('cinzel') || raw.includes('trajan')) return { fontFamily: 'classic', weight: weight >= 700 ? 900 : 700, italic };
-  if (raw.includes('playfair') || raw.includes('brume') || raw.includes('bodoni') || raw.includes('didot')) {
+  if (raw.includes('cinzel') || raw.includes('trajan') || raw.includes('optim') || raw.includes('roman')) {
+    return { fontFamily: 'classic', weight: weight >= 700 ? 900 : 700, italic };
+  }
+  if (
+    raw.includes('playfair') ||
+    raw.includes('brume') ||
+    raw.includes('bodoni') ||
+    raw.includes('didot') ||
+    raw.includes('baskerville') ||
+    raw.includes('caslon') ||
+    raw.includes('times') ||
+    raw.includes('georgia') ||
+    raw.includes('merriweather')
+  ) {
     return { fontFamily: 'serif', weight: weight >= 600 ? weight : 700, italic };
   }
   if (raw.includes('cormorant') || raw.includes('garamond')) return { fontFamily: 'cormorant', weight: weight >= 600 ? 700 : 500, italic };
@@ -214,7 +230,11 @@ function mapPsdFontToStudio(
     raw.includes('callig') ||
     raw.includes('hand') ||
     raw.includes('alex') ||
-    raw.includes('allura')
+    raw.includes('allura') ||
+    raw.includes('cursive') ||
+    raw.includes('amsterdam') ||
+    raw.includes('sacramento') ||
+    raw.includes('parisienne')
   ) {
     return { fontFamily: 'great-vibes', weight: 400, italic: false };
   }
@@ -223,6 +243,9 @@ function mapPsdFontToStudio(
   if (raw.includes('pacifico')) return { fontFamily: 'pacifico', weight: 400, italic: false };
   if (raw.includes('mono') || raw.includes('jetbrains') || raw.includes('consolas')) {
     return { fontFamily: 'mono', weight: weight >= 600 ? 700 : 500, italic };
+  }
+  if (raw.includes('condensed') || raw.includes('narrow') || raw.includes('compact')) {
+    return { fontFamily: 'barlow-condensed', weight: Math.max(400, Math.min(800, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
   return { fontFamily: 'sans', weight, italic };
 }
@@ -273,12 +296,53 @@ function downscaleCanvas(src: HTMLCanvasElement, maxEdge = 1600): HTMLCanvasElem
 }
 
 /**
+ * Returns true if opaque pixels in the canvas already contain real shading/bevel/gradient
+ * variation (so we don't accidentally paint a flat ColorOverlay over 3D gold text or shaded art).
+ */
+function hasColorVariance(src: HTMLCanvasElement): boolean {
+  const ctx = src.getContext('2d');
+  if (!ctx) return false;
+  const w = src.width;
+  const h = src.height;
+  const stepX = Math.max(1, Math.floor(w / 48));
+  const stepY = Math.max(1, Math.floor(h / 48));
+  const data = ctx.getImageData(0, 0, w, h).data;
+
+  let minLum = 255;
+  let maxLum = 0;
+  let minR = 255;
+  let maxR = 0;
+  let count = 0;
+
+  for (let y = 0; y < h; y += stepY) {
+    const rowOff = y * w * 4;
+    for (let x = 0; x < w; x += stepX) {
+      const idx = rowOff + x * 4;
+      if (data[idx + 3] < 200) continue;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const lum = r * 0.299 + g * 0.587 + b * 0.114;
+      if (lum < minLum) minLum = lum;
+      if (lum > maxLum) maxLum = lum;
+      if (r < minR) minR = r;
+      if (r > maxR) maxR = r;
+      count++;
+    }
+  }
+  if (count < 12) return false;
+  return maxLum - minLum > 32 || maxR - minR > 38;
+}
+
+/**
  * Applies Photoshop ColorOverlay & GradientOverlay onto a layer's raster canvas
  * using `source-atop` so colors match Photoshop 1:1 (e.g. SOMBRA #36004F, white pin icon).
+ * Skips flattening layers whose pixels already contain baked 3D bevel/shading.
  */
 function bakeLayerEffectsOntoCanvas(
   src: HTMLCanvasElement,
-  effects: LayerEffectsInfo | undefined
+  effects: LayerEffectsInfo | undefined,
+  isTextLayer = false
 ): HTMLCanvasElement {
   if (!effects || effects.disabled) return src;
   const solidFills = (effects.solidFill ?? []).filter((sf) => sf.enabled !== false);
@@ -286,6 +350,11 @@ function bakeLayerEffectsOntoCanvas(
     (g) => g.enabled !== false && g.gradient?.type === 'solid'
   );
   if (solidFills.length === 0 && gradOverlays.length === 0) return src;
+
+  // If Photoshop already rasterized rich shading/bevel/emboss into this text layer, preserve it!
+  if (isTextLayer && hasColorVariance(src)) {
+    return src;
+  }
 
   const out = document.createElement('canvas');
   out.width = src.width;
@@ -354,7 +423,7 @@ function renderSingleLayerToDocCanvas(
   if (!ctx) return null;
 
   if (node.canvas && node.canvas.width > 0 && node.canvas.height > 0) {
-    const baked = bakeLayerEffectsOntoCanvas(node.canvas, node.effects);
+    const baked = bakeLayerEffectsOntoCanvas(node.canvas, node.effects, Boolean(node.text));
     const left = node.left ?? 0;
     const top = node.top ?? 0;
     ctx.drawImage(baked, left, top);
@@ -446,29 +515,164 @@ function cropCanvasToOpaqueBounds(
   return { canvas: cropped, x: minX, y: minY, w: tw, h: th };
 }
 
-function buildTextStyleFromPsd(node: Layer, docW: number): {
+function isCurvedOrPathText(node: Layer): boolean {
+  const td = node.text as unknown as Record<string, unknown> | undefined;
+  if (!td) return false;
+  if (td.warp && typeof td.warp === 'object') {
+    const style = (td.warp as Record<string, unknown>).style;
+    if (typeof style === 'string' && style.toLowerCase() !== 'none') return true;
+  }
+  if (td.orientation === 'vertical') return true;
+  if (typeof td.shapeType === 'string' && td.shapeType.toLowerCase().includes('path')) return true;
+  // Text on path often sits in a much taller bounding box relative to single line height
+  const raw = typeof td.text === 'string' ? td.text.trim() : '';
+  const lineCount = raw.split(/\r\n?|\n/).length;
+  const w = (node.right ?? 0) - (node.left ?? 0);
+  const h = (node.bottom ?? 0) - (node.top ?? 0);
+  const baseStyle = (node.text?.style ?? node.text?.styleRuns?.[0]?.style) as
+    | { fontSize?: number }
+    | undefined;
+  const rawFs = baseStyle?.fontSize ?? 0;
+  if (lineCount === 1 && rawFs > 0 && w > 0 && h > rawFs * 3.8 && raw.length >= 16) {
+    return true;
+  }
+  return false;
+}
+
+function hasComplexTextEffects(node: Layer): boolean {
+  const eff = node.effects as unknown as Record<string, unknown> | undefined;
+  if (eff && !eff.disabled) {
+    if (eff.bevel && (eff.bevel as { enabled?: boolean }).enabled !== false) return true;
+    if (eff.bevelEmboss && (eff.bevelEmboss as { enabled?: boolean }).enabled !== false) return true;
+    if (eff.innerGlow && (eff.innerGlow as { enabled?: boolean }).enabled !== false) return true;
+    if (eff.satin && (eff.satin as { enabled?: boolean }).enabled !== false) return true;
+    if (eff.patternFill && (eff.patternFill as { enabled?: boolean }).enabled !== false) return true;
+  }
+  const runs = node.text?.styleRuns;
+  if (Array.isArray(runs) && runs.length > 1) return true;
+  return false;
+}
+
+let measureCanvasCtx: CanvasRenderingContext2D | null | undefined;
+function getMeasureCtx(): CanvasRenderingContext2D | null {
+  if (measureCanvasCtx !== undefined) return measureCanvasCtx;
+  if (typeof document === 'undefined') {
+    measureCanvasCtx = null;
+    return null;
+  }
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  measureCanvasCtx = c.getContext('2d');
+  return measureCanvasCtx;
+}
+
+/**
+ * Measures actual Studio font glyph width/height using Canvas 2D so converted editable
+ * PSD text fits accurately inside its original bounding box (no 2x-3x blowups or overlaps).
+ */
+function measureFittedFontSizeCqw(opts: {
   text: string;
-  rotation: number;
-  style: StudioLayerStyle;
-} | null {
+  boxW: number;
+  boxH: number;
+  docW: number;
+  fontFamily: StudioFontFamily;
+  fontWeight: number;
+  italic: boolean;
+  uppercase: boolean;
+  letterSpacingEm: number;
+  lineHeight: number;
+  fallbackPx: number;
+}): number {
+  const {
+    text,
+    boxW,
+    boxH,
+    docW,
+    fontFamily,
+    fontWeight,
+    italic,
+    uppercase,
+    letterSpacingEm,
+    lineHeight,
+    fallbackPx,
+  } = opts;
+  const lines = (uppercase ? text.toUpperCase() : text)
+    .split('\n')
+    .map((l) => l.trimEnd());
+  const lineCount = Math.max(1, lines.length);
+
+  // Height-based upper bound from PSD rendered glyph box
+  const hBoundPx = boxH > 8 ? (boxH / (lineCount * Math.max(0.85, lineHeight * 0.88))) : fallbackPx;
+
+  let wBoundPx = fallbackPx;
+  const ctx = getMeasureCtx();
+  if (ctx && boxW > 12) {
+    const refPx = 100;
+    const cssFont = resolveStudioFontCss(fontFamily);
+    ctx.font = `${italic ? 'italic ' : ''}${fontWeight} ${refPx}px ${cssFont}`;
+    let maxLineW = 0;
+    for (const line of lines) {
+      if (!line) continue;
+      const baseW = ctx.measureText(line).width;
+      const trackExtra = Math.max(0, line.length - 1) * letterSpacingEm * refPx;
+      const total = baseW + trackExtra;
+      if (total > maxLineW) maxLineW = total;
+    }
+    if (maxLineW > 1) {
+      wBoundPx = (boxW * 0.96 * refPx) / maxLineW;
+    }
+  }
+
+  // Pick the tightest safe fit so text never overflows or wraps past its PSD box
+  const fittedPx = Math.max(
+    10,
+    Math.min(
+      docW * 0.42,
+      hBoundPx * 1.04,
+      wBoundPx,
+      fallbackPx > 0 ? Math.max(fallbackPx * 1.15, Math.min(hBoundPx, wBoundPx)) : Math.min(hBoundPx, wBoundPx)
+    )
+  );
+  return Math.max(1.2, Math.min(42, round2((fittedPx / docW) * 100)));
+}
+
+function buildTextStyleFromPsd(
+  node: Layer,
+  docW: number,
+  docH: number,
+  pixelBounds?: { x: number; y: number; w: number; h: number }
+): StudioPsdTextData | null {
   const td = node.text;
   if (!td || !td.text?.trim()) return null;
+
+  const cleanText = td.text.replace(/\r\n?/g, '\n');
+  const isCurved = isCurvedOrPathText(node);
+  const isComplexFx = hasComplexTextEffects(node);
+  const isSingleLine = !cleanText.includes('\n');
 
   const t = td.transform;
   const scaleX = t ? Math.hypot(t[0], t[1]) : 1;
   const scaleY = t ? Math.hypot(t[2], t[3]) : 1;
-  const rotation = t ? Math.round((Math.atan2(t[1], t[0]) * 180) / Math.PI) : 0;
+  const rawAngle = t ? Math.round((Math.atan2(t[1], t[0]) * 180) / Math.PI) : 0;
+  // Ignore tiny skew rounding noise
+  const rotation = Math.abs(rawAngle) <= 1 ? 0 : rawAngle;
 
   const base = td.style ?? td.styleRuns?.[0]?.style ?? {};
   const mappedFont = mapPsdFontToStudio(base.font?.name, Boolean(base.fauxItalic));
   const rawSize = base.fontSize ?? 36;
-  const effSizePx = rawSize * (scaleY || scaleX || 1);
-  const fontSizeCqw = Math.max(1.2, Math.min(48, round2((effSizePx / docW) * 100)));
+  const transformScale = Math.min(4, Math.max(0.25, scaleY || scaleX || 1));
+  const effSizePx = rawSize * transformScale;
+
+  const left = pixelBounds ? pixelBounds.x : (node.left ?? 0);
+  const top = pixelBounds ? pixelBounds.y : (node.top ?? 0);
+  const boxW = Math.max(24, pixelBounds ? pixelBounds.w : (node.right ?? left + 200) - left);
+  const boxH = Math.max(18, pixelBounds ? pixelBounds.h : (node.bottom ?? top + 60) - top);
 
   const lineHeight =
     typeof base.leading === 'number' && base.leading > 0 && rawSize > 0
-      ? Math.max(0.8, Math.min(2.2, round2(base.leading / rawSize)))
-      : 1.05;
+      ? Math.max(0.85, Math.min(2.0, round2(base.leading / rawSize)))
+      : 1.08;
 
   const alignRaw = (td.paragraphStyle?.justification ?? 'left').toLowerCase();
   const textAlign: 'left' | 'center' | 'right' = alignRaw.includes('center')
@@ -477,19 +681,38 @@ function buildTextStyleFromPsd(node: Layer, docW: number): {
       ? 'right'
       : 'left';
 
+  const uppercase = base.fontCaps === 2;
+  const letterSpacingEm = typeof base.tracking === 'number' ? round2(base.tracking / 1000) : 0;
+  const fontWeight = (base.fauxBold ? 700 : mappedFont.weight) as StudioLayerStyle['fontWeight'];
+
+  const fontSizeCqw = measureFittedFontSizeCqw({
+    text: cleanText,
+    boxW,
+    boxH,
+    docW,
+    fontFamily: mappedFont.fontFamily,
+    fontWeight: fontWeight ?? 400,
+    italic: mappedFont.italic,
+    uppercase,
+    letterSpacingEm,
+    lineHeight,
+    fallbackPx: effSizePx,
+  });
+
   const fillColor = psdColorToHex(base.fillColor) ?? '#FFFFFF';
 
   const style: StudioLayerStyle = {
     fontFamily: mappedFont.fontFamily,
     fontSizeCqw,
-    fontWeight: base.fauxBold ? 700 : mappedFont.weight,
+    fontWeight,
     italic: mappedFont.italic,
-    uppercase: base.fontCaps === 2,
+    uppercase,
     underline: Boolean(base.underline),
     strikethrough: Boolean(base.strikethrough),
     textAlign,
     lineHeight,
-    letterSpacingEm: typeof base.tracking === 'number' ? round2(base.tracking / 1000) : 0,
+    letterSpacingEm,
+    noWrap: isSingleLine && !isCurved,
     color: fillColor,
     blendMode: mapStudioBlendMode(node.blendMode),
   };
@@ -542,10 +765,55 @@ function buildTextStyleFromPsd(node: Layer, docW: number): {
     if (sfCol) style.color = sfCol;
   }
 
+  // Generous horizontal padding so edited text has breathing room without wrapping
+  const padX = Math.max(boxW * 0.08, 12);
+  const padY = Math.max(boxH * 0.14, 8);
+  const x = round2(((left - padX * 0.5) / docW) * 100);
+  const y = round2(((top - padY * 0.5) / docH) * 100);
+  const width = round2(Math.min(115, ((boxW + padX) / docW) * 100));
+  const height = round2(Math.max(3, ((boxH + padY) / docH) * 100));
+
   return {
-    text: td.text.replace(/\r\n?/g, '\n'),
+    text: cleanText,
     rotation,
+    x,
+    y,
+    width,
+    height,
     style,
+    isCurved,
+    isComplexFx,
+  };
+}
+
+/**
+ * Converts a pixel-faithful imported PSD text layer (`kind: 'image'` with `psdTextData`)
+ * into a properly fitted live editable `kind: 'text'` layer while keeping geometry intact.
+ */
+export function convertPsdImageLayerToTextLayer(layer: StudioLayer): StudioLayer {
+  const data = layer.psdTextData;
+  if (!data) return layer;
+  const cx = layer.x + layer.width / 2;
+  const cy = layer.y + layer.height / 2;
+  const nextW = Math.max(layer.width, data.width);
+  const nextH = Math.max(layer.height, data.height);
+  return {
+    ...layer,
+    kind: 'text',
+    text: data.text,
+    x: round2(cx - nextW / 2),
+    y: round2(cy - nextH / 2),
+    width: round2(nextW),
+    height: round2(nextH),
+    rotation: data.rotation ?? layer.rotation,
+    mediaId: null,
+    mediaKind: undefined,
+    imageMask: undefined,
+    psdTextData: undefined,
+    style: {
+      ...data.style,
+      blendMode: layer.style.blendMode ?? data.style.blendMode ?? 'normal',
+    },
   };
 }
 
@@ -604,6 +872,7 @@ async function importSinglePsdBuffer(
   fileName: string,
   buffer: ArrayBuffer,
   metaAcc: { id: string; name: string; mimeType: string }[],
+  importMode: PsdImportMode = 'fidelity',
   onStatus?: (msg: string) => void
 ): Promise<{
   record: StudioArtRecord;
@@ -700,25 +969,73 @@ async function importSinglePsdBuffer(
     }
 
     if (lf.isText) {
-      const parsed = buildTextStyleFromPsd(node, docW);
-      if (!parsed) continue;
-      const left = node.left ?? 0;
-      const top = node.top ?? 0;
-      const w = Math.max(40, (node.right ?? left + 200) - left);
-      const h = Math.max(24, (node.bottom ?? top + 60) - top);
-      // Slight generous horizontal padding so mapped Studio fonts never awkwardly wrap
-      const padX = Math.max(w * 0.08, 12);
-      const finalX = ((left - padX * 0.5) / docW) * 100;
-      const finalW = Math.min(120, ((w + padX) / docW) * 100);
+      // Try rendering real Photoshop raster pixels first for 1:1 visual fidelity
+      const docTextCanvas = renderSingleLayerToDocCanvas(node, docW, docH);
+      const croppedText = docTextCanvas ? cropCanvasToOpaqueBounds(docTextCanvas) : null;
+      const parsed = buildTextStyleFromPsd(
+        node,
+        docW,
+        docH,
+        croppedText ? { x: croppedText.x, y: croppedText.y, w: croppedText.w, h: croppedText.h } : undefined
+      );
 
+      // Keep exact Photoshop pixels in fidelity mode OR for curved/warped/complex-FX text layers
+      const keepPixels =
+        Boolean(croppedText) &&
+        (importMode === 'fidelity' || Boolean(parsed?.isCurved) || Boolean(parsed?.isComplexFx));
+
+      if (keepPixels && croppedText) {
+        const mediaId = await storeCanvasAsMedia(
+          croppedText.canvas,
+          `${baseTitle} · ${lf.name}`,
+          metaAcc,
+          1400,
+          0.9
+        );
+        const bm = mapStudioBlendMode(node.blendMode);
+        layers.push({
+          id: uid('psd-txi'),
+          name: lf.name,
+          kind: 'image',
+          x: round2((croppedText.x / docW) * 100),
+          y: round2((croppedText.y / docH) * 100),
+          width: round2((croppedText.w / docW) * 100),
+          height: round2((croppedText.h / docH) * 100),
+          rotation: 0,
+          opacity: round2(lf.opacity),
+          zIndex: zIdx++,
+          visible: true,
+          locked: false,
+          mediaId,
+          mediaKind: 'image',
+          imageMask: 'none',
+          psdTextData: parsed ?? undefined,
+          style: {
+            mediaFit: 'contain',
+            blendMode: bm,
+          },
+          anim: {
+            entrance: 'none',
+            entranceDelayMs: 0,
+            entranceDurationMs: 0,
+            entranceEasing: 'smooth',
+            loop: 'none',
+            loopDurationSec: 5,
+          },
+        });
+        textLayerCount += 1;
+        continue;
+      }
+
+      if (!parsed) continue;
       layers.push({
         id: uid('psd-tx'),
         name: lf.name,
         kind: 'text',
-        x: round2(finalX),
-        y: round2((top / docH) * 100),
-        width: round2(finalW),
-        height: round2(Math.max(3, (h / docH) * 100 * 1.18)),
+        x: parsed.x,
+        y: parsed.y,
+        width: parsed.width,
+        height: parsed.height,
         rotation: parsed.rotation,
         opacity: round2(lf.opacity),
         zIndex: zIdx++,
@@ -879,7 +1196,8 @@ async function importSinglePsdBuffer(
 
 export async function importPsdFilesOrZipToStudio(
   files: File[],
-  onProgress?: (p: PsdImportProgress) => void
+  onProgress?: (p: PsdImportProgress) => void,
+  importMode: PsdImportMode = 'fidelity'
 ): Promise<PsdImportResult> {
   const entries: { fileName: string; readBuffer: () => Promise<ArrayBuffer> }[] = [];
   const errors: { fileName: string; message: string }[] = [];
@@ -924,7 +1242,7 @@ export async function importPsdFilesOrZipToStudio(
     });
     try {
       const buf = await entry.readBuffer();
-      const imported = await importSinglePsdBuffer(entry.fileName, buf, metaAcc, (msg) => {
+      const imported = await importSinglePsdBuffer(entry.fileName, buf, metaAcc, importMode, (msg) => {
         onProgress?.({ phase: 'rendering-layers', current: i + 1, total: entries.length, label: msg });
       });
       records.push(imported.record);

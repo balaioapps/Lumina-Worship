@@ -18,6 +18,7 @@ import {
 } from '../../lib/studioPsdBlueprint';
 import {
   importPsdFilesOrZipToStudio,
+  type PsdImportMode,
   type PsdImportProgress,
   type PsdImportResult,
 } from '../../lib/studioPsdImporter';
@@ -38,6 +39,7 @@ export function StudioPsdBlueprintModal({
 }: StudioPsdBlueprintModalProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [mode, setMode] = useState<ModalMode>('import');
+  const [importMode, setImportMode] = useState<PsdImportMode>('fidelity');
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<PsdConversionProgress | PsdImportProgress | null>(null);
@@ -70,7 +72,7 @@ export function StudioPsdBlueprintModal({
 
     try {
       if (mode === 'import') {
-        const res = await importPsdFilesOrZipToStudio(files, (p) => setProgress(p));
+        const res = await importPsdFilesOrZipToStudio(files, (p) => setProgress(p), importMode);
         setImportResult(res);
         if (onImportedRecords && res.records.length > 0) {
           onImportedRecords(res.records);
@@ -146,29 +148,60 @@ export function StudioPsdBlueprintModal({
         <div className="space-y-4 p-5">
           {/* Mode Switcher */}
           {!busy && !importResult && !blueprintResult && (
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-studio-surface p-1 border border-studio-border">
-              <button
-                type="button"
-                onClick={() => setMode('import')}
-                className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  mode === 'import'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-studio-muted hover:text-studio-text'
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5" /> Importar Template
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('blueprint')}
-                className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  mode === 'blueprint'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-studio-muted hover:text-studio-text'
-                }`}
-              >
-                <FileArchive className="h-3.5 w-3.5" /> Gerar PDF Blueprint
-              </button>
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-studio-surface p-1 border border-studio-border">
+                <button
+                  type="button"
+                  onClick={() => setMode('import')}
+                  className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    mode === 'import'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" /> Importar Template
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('blueprint')}
+                  className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    mode === 'blueprint'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  <FileArchive className="h-3.5 w-3.5" /> Gerar PDF Blueprint
+                </button>
+              </div>
+
+              {mode === 'import' && (
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-studio-border bg-studio-surface p-1">
+                  <button
+                    type="button"
+                    onClick={() => setImportMode('fidelity')}
+                    className={`rounded-lg px-2.5 py-2 text-left transition-colors ${
+                      importMode === 'fidelity'
+                        ? 'bg-emerald-600/18 text-emerald-400 ring-1 ring-emerald-500/40'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold">Visual 100% fiel</div>
+                    <div className="text-[10px] opacity-80">Preserva 3D e curvas; edita texto em 1 toque</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportMode('editable')}
+                    className={`rounded-lg px-2.5 py-2 text-left transition-colors ${
+                      importMode === 'editable'
+                        ? 'bg-blue-600/18 text-blue-400 ring-1 ring-blue-500/40'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold">Texto editável</div>
+                    <div className="text-[10px] opacity-80">Converte textos retos ajustados à caixa</div>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

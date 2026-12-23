@@ -171,6 +171,7 @@ import type { StudioBackgroundAsset } from '../../data/studioAssetPack';
 import { StudioInspector } from './StudioInspector';
 import { StudioMagicResizeModal } from './StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from './StudioPsdBlueprintModal';
+import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
 import { StudioRulersOverlay } from './StudioRulersOverlay';
 import { StudioStylesPanel } from './StudioStylesPanel';
 import { useLongPressAction } from '../../hooks/useLongPressAction';
@@ -1226,6 +1227,15 @@ export function StudioWorkspace({
       updateLayer(layerId, (p) => ({ ...p, text: nextText }));
     },
     [activeArt, updateLayer]
+  );
+
+  const handleConvertPsdTextLayer = useCallback(
+    (layerId: string) => {
+      updateLayer(layerId, (p) => convertPsdImageLayerToTextLayer(p));
+      setSelection([layerId]);
+      setEditingLayerId(layerId);
+    },
+    [setSelection, updateLayer]
   );
 
   const handleLayerContextMenu = (e: React.MouseEvent, layer: StudioLayer) => {
@@ -3571,8 +3581,13 @@ export function StudioWorkspace({
                                     }
                                   }}
                                   onDoubleClick={(e) => {
-                                    if (!isTextLike || layer.locked) return;
+                                    const isPsdTextImg = Boolean(layer.kind === 'image' && layer.psdTextData);
+                                    if ((!isTextLike && !isPsdTextImg) || layer.locked) return;
                                     e.stopPropagation();
+                                    if (isPsdTextImg) {
+                                      handleConvertPsdTextLayer(layer.id);
+                                      return;
+                                    }
                                     setSelection([layer.id]);
                                     setEditingLayerId(layer.id);
                                   }}
@@ -4777,6 +4792,7 @@ export function StudioWorkspace({
             safeTopPx={62}
             safeBottomPx={48}
             onEditText={() => setEditingLayerId(selectedLayer.id)}
+            onConvertPsdText={() => handleConvertPsdTextLayer(selectedLayer.id)}
             onStepFontSize={(delta) =>
               updateLayer(selectedLayer.id, (l) => ({
                 ...l,

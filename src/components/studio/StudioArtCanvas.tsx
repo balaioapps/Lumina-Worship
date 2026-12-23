@@ -2571,8 +2571,8 @@ export function StudioArtCanvas({
                           ? `${borderW}px solid ${layer.style.borderColor ?? 'rgba(255,255,255,0.2)'}`
                           : undefined,
                       padding: layer.style.paddingCqw ? `${layer.style.paddingCqw}cqw` : undefined,
-                      whiteSpace: 'pre-wrap',
-                      textWrap: hasExplicitNewline ? undefined : 'balance',
+                      whiteSpace: layer.style.noWrap ? 'nowrap' : 'pre-wrap',
+                      textWrap: layer.style.noWrap || hasExplicitNewline ? undefined : 'balance',
                     }}
                   >
                     {editingLayerId === layer.id && onFinishInlineEdit ? (

@@ -396,6 +396,8 @@ export interface StudioLayerStyle {
   textGradientAngle?: number;
   /** Scales each line separately so multi-line headlines share the exact same visual width */
   textBlockJustify?: boolean;
+  /** Prevents automatic line wrapping (useful for single-line imported PSD text layers) */
+  noWrap?: boolean;
   textStrokeWidth?: number; // 0..6 (scaled relative to font)
   textStrokeColor?: string;
   textGlowColor?: string;
@@ -478,6 +480,18 @@ export interface StudioAgendaItem {
   detail?: string;
 }
 
+export interface StudioPsdTextData {
+  text: string;
+  rotation: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  style: StudioLayerStyle;
+  isCurved?: boolean;
+  isComplexFx?: boolean;
+}
+
 export interface StudioLayer {
   id: string;
   name: string;
@@ -522,6 +536,8 @@ export interface StudioLayer {
   /** Media id from IndexedDB (image / video layers) */
   mediaId?: string | null;
   mediaKind?: 'image' | 'video';
+  /** Original editable text metadata saved on pixel-faithful imported PSD text layers */
+  psdTextData?: StudioPsdTextData;
   /** PIX block options */
   pixUseGlobal?: boolean;
   pixKey?: string;
