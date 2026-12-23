@@ -269,7 +269,51 @@ function round2(v: number): number {
 
 // ─── Canvas Rendering & Effects Baking ───────────────────────────────────────
 
-function canvasToBlob(canvas: HTMLCanvasElement, mime = 'image/webp', quality = 0.88): Promise<Blob> {
+export function slugifyTemplateName(raw: string): string {
+  const cleaned = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\.psd$/i, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned.slice(0, 64) || 'template';
+}
+
+function extractDominantPalette(
+  canvas: HTMLCanvasElement | null,
+  maxColors = 6
+): { hex: string; pct: number }[] {
+  if (!canvas || canvas.width === 0 || canvas.height === 0) return [];
+  const sample = document.createElement('canvas');
+  const sw = 72;
+  const sh = Math.max(1, Math.round((canvas.height / canvas.width) * sw));
+  sample.width = sw;
+  sample.height = sh;
+  const ctx = sample.getContext('2d');
+  if (!ctx) return [];
+  ctx.drawImage(canvas, 0, 0, sw, sh);
+  const data = ctx.getImageData(0, 0, sw, sh).data;
+  const buckets = new Map<string, number>();
+  let total = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 120) continue;
+    // Quantize to 24-step RGB grid to group similar tones
+    const r = Math.min(255, Math.round(data[i] / 24) * 24);
+    const g = Math.min(255, Math.round(data[i + 1] / 24) * 24);
+    const b = Math.min(255, Math.round(data[i + 2] / 24) * 24);
+    const hex = `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`;
+    buckets.set(hex, (buckets.get(hex) ?? 0) + 1);
+    total++;
+  }
+  if (total === 0) return [];
+  return Array.from(buckets.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, maxColors)
+    .map(([hex, count]) => ({ hex, pct: Math.max(1, Math.round((count / total) * 100)) }));
+}
+
+export function canvasToBlob(canvas: HTMLCanvasElement, mime = 'image/webp', quality = 0.88): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
@@ -282,7 +326,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime = 'image/webp', quality = 
   });
 }
 
-function downscaleCanvas(src: HTMLCanvasElement, maxEdge = 1600): HTMLCanvasElement {
+export function downscaleCanvas(src: HTMLCanvasElement, maxEdge = 1600): HTMLCanvasElement {
   const maxDim = Math.max(src.width, src.height);
   if (maxDim <= maxEdge) return src;
   const scale = maxEdge / maxDim;
@@ -868,20 +912,41 @@ async function storeCanvasAsMedia(
   return mediaId;
 }
 
-async function importSinglePsdBuffer(
+export interface ExtractedPsdLayerAsset {
+  canvas: HTMLCanvasElement;
+  fileName: string;
+  name: string;
+  maxEdge: number;
+  quality: number;
+  isReference?: boolean;
+}
+
+export interface ExtractedPsdTemplate {
+  fileName: string;
+  slug: string;
+  title: string;
+  docW: number;
+  docH: number;
+  format: StudioFormat;
+  bgCanvas: HTMLCanvasElement | null;
+  previewCanvas: HTMLCanvasElement | null;
+  layers: StudioLayer[];
+  layerAssets: Record<string, ExtractedPsdLayerAsset>;
+  imageLayerCount: number;
+  textLayerCount: number;
+  fontsDetected: string[];
+  dominantPalette: { hex: string; pct: number }[];
+  accentColor: string;
+}
+
+export async function extractPsdTemplateAssets(
   fileName: string,
   buffer: ArrayBuffer,
-  metaAcc: { id: string; name: string; mimeType: string }[],
   importMode: PsdImportMode = 'fidelity',
   onStatus?: (msg: string) => void
-): Promise<{
-  record: StudioArtRecord;
-  imageLayers: number;
-  textLayers: number;
-  mediaCount: number;
-}> {
-  const startMediaCount = metaAcc.length;
-  onStatus?.(`Lendo pixels de ${fileName.split('/').pop()}...`);
+): Promise<ExtractedPsdTemplate> {
+  const shortName = fileName.split('/').pop() ?? fileName;
+  onStatus?.(`Lendo pixels de ${shortName}...`);
 
   const psd: Psd = readPsd(buffer, {
     skipLayerImageData: false,
@@ -894,12 +959,21 @@ async function importSinglePsdBuffer(
   const docW = Math.max(1, Math.round(psd.width > 0 ? psd.width : fallbackW));
   const docH = Math.max(1, Math.round(psd.height > 0 ? psd.height : fallbackH));
   const format = mapStudioFormat(docW, docH);
-  const baseTitle = (fileName.split('/').pop() ?? fileName).replace(/\.psd$/i, '').trim();
+  const title = shortName.replace(/\.psd$/i, '').trim() || 'Template PSD';
+  const slug = slugifyTemplateName(title);
 
   const leaves = collectVisibleLeaves(psd.children);
   const layers: StudioLayer[] = [];
+  const layerAssets: Record<string, ExtractedPsdLayerAsset> = {};
+  const fontsSet = new Set<string>();
 
-  // Find boundary of pure background stack (BG / FUNDO / solid / luminosity layers before first photo/text)
+  for (const lf of leaves) {
+    if (!lf.isText || !lf.node.text) continue;
+    const baseFont = lf.node.text.style?.font?.name ?? lf.node.text.styleRuns?.[0]?.style?.font?.name;
+    if (baseFont) fontsSet.add(baseFont);
+  }
+
+  // Find boundary of pure background stack
   let bgEndIdx = 0;
   for (let i = 0; i < leaves.length; i++) {
     const lf = leaves[i];
@@ -919,7 +993,7 @@ async function importSinglePsdBuffer(
     }
   }
 
-  // 1. Composite pure background stack with exact Canvas 2D blend modes (preserves luminosity/hue/color!)
+  // 1. Composite pure background stack with exact Canvas 2D blend modes
   let bgCanvas: HTMLCanvasElement | null = null;
   if (bgEndIdx > 0) {
     bgCanvas = document.createElement('canvas');
@@ -944,14 +1018,8 @@ async function importSinglePsdBuffer(
     }
   }
 
-  let bgMediaId: string | null = null;
-  if (bgCanvas) {
-    onStatus?.(`Exportando fundo real de ${baseTitle}...`);
-    bgMediaId = await storeCanvasAsMedia(bgCanvas, `${baseTitle} · Fundo PSD`, metaAcc, 1600, 0.86);
-  }
-
-  // 2. Process all remaining foreground layers in exact bottom-to-top Z-index order
-  let imageLayerCount = bgMediaId ? 1 : 0;
+  // 2. Process all remaining foreground layers bottom-to-top
+  let imageLayerCount = bgCanvas ? 1 : 0;
   let textLayerCount = 0;
   let zIdx = 1;
 
@@ -959,17 +1027,17 @@ async function importSinglePsdBuffer(
     const lf = leaves[i];
     const node = lf.node;
 
-    // Skip adjustment / camera raw meta layers (cannot be edited as standalone pixels cleanly)
     if (node.adjustment) continue;
     const nUpper = lf.name.toUpperCase();
     const gUpper = lf.groupName.toUpperCase();
-    // Skip duplicate full-frame "CAMERA RAW" smart object if it duplicates the composite
     if ((nUpper.includes('CAMERA RAW') || gUpper.includes('CAMERA RAW')) && i === leaves.length - 1) {
       continue;
     }
 
+    const zPad = String(zIdx).padStart(2, '0');
+    const layerSlug = slugifyTemplateName(lf.name).slice(0, 32);
+
     if (lf.isText) {
-      // Try rendering real Photoshop raster pixels first for 1:1 visual fidelity
       const docTextCanvas = renderSingleLayerToDocCanvas(node, docW, docH);
       const croppedText = docTextCanvas ? cropCanvasToOpaqueBounds(docTextCanvas) : null;
       const parsed = buildTextStyleFromPsd(
@@ -979,22 +1047,23 @@ async function importSinglePsdBuffer(
         croppedText ? { x: croppedText.x, y: croppedText.y, w: croppedText.w, h: croppedText.h } : undefined
       );
 
-      // Keep exact Photoshop pixels in fidelity mode OR for curved/warped/complex-FX text layers
       const keepPixels =
         Boolean(croppedText) &&
         (importMode === 'fidelity' || Boolean(parsed?.isCurved) || Boolean(parsed?.isComplexFx));
 
       if (keepPixels && croppedText) {
-        const mediaId = await storeCanvasAsMedia(
-          croppedText.canvas,
-          `${baseTitle} · ${lf.name}`,
-          metaAcc,
-          1400,
-          0.9
-        );
+        const assetKey = `__asset_z${zPad}_${layerSlug}`;
+        const assetFileName = `layers/z${zPad}-${layerSlug}.webp`;
+        layerAssets[assetKey] = {
+          canvas: croppedText.canvas,
+          fileName: assetFileName,
+          name: `${title} · ${lf.name}`,
+          maxEdge: 1400,
+          quality: 0.9,
+        };
         const bm = mapStudioBlendMode(node.blendMode);
         layers.push({
-          id: uid('psd-txi'),
+          id: `layer-z${zPad}-${layerSlug}`,
           name: lf.name,
           kind: 'image',
           x: round2((croppedText.x / docW) * 100),
@@ -1006,7 +1075,7 @@ async function importSinglePsdBuffer(
           zIndex: zIdx++,
           visible: true,
           locked: false,
-          mediaId,
+          mediaId: assetKey,
           mediaKind: 'image',
           imageMask: 'none',
           psdTextData: parsed ?? undefined,
@@ -1029,7 +1098,7 @@ async function importSinglePsdBuffer(
 
       if (!parsed) continue;
       layers.push({
-        id: uid('psd-tx'),
+        id: `layer-z${zPad}-${layerSlug}`,
         name: lf.name,
         kind: 'text',
         x: parsed.x,
@@ -1056,25 +1125,24 @@ async function importSinglePsdBuffer(
       continue;
     }
 
-    // Raster / Smart / Vector shape layer -> export real transparent WebP!
     const docLayerCanvas = renderSingleLayerToDocCanvas(node, docW, docH);
     if (!docLayerCanvas) continue;
-
     const cropped = cropCanvasToOpaqueBounds(docLayerCanvas);
     if (!cropped) continue;
 
-    // Preserve exact aspect & bounds of visible cropped pixels
-    const mediaId = await storeCanvasAsMedia(
-      cropped.canvas,
-      `${baseTitle} · ${lf.name}`,
-      metaAcc,
-      1400,
-      0.86
-    );
+    const assetKey = `__asset_z${zPad}_${layerSlug}`;
+    const assetFileName = `layers/z${zPad}-${layerSlug}.webp`;
+    layerAssets[assetKey] = {
+      canvas: cropped.canvas,
+      fileName: assetFileName,
+      name: `${title} · ${lf.name}`,
+      maxEdge: 1400,
+      quality: 0.86,
+    };
 
     const bm = mapStudioBlendMode(node.blendMode);
     layers.push({
-      id: uid('psd-img'),
+      id: `layer-z${zPad}-${layerSlug}`,
       name: lf.name,
       kind: 'image',
       x: round2((cropped.x / docW) * 100),
@@ -1086,7 +1154,7 @@ async function importSinglePsdBuffer(
       zIndex: zIdx++,
       visible: true,
       locked: false,
-      mediaId,
+      mediaId: assetKey,
       mediaKind: 'image',
       imageMask: 'none',
       style: {
@@ -1105,11 +1173,90 @@ async function importSinglePsdBuffer(
     imageLayerCount += 1;
   }
 
-  // 3. Add original flattened Photoshop composite as a hidden reference layer (toggle eye to compare!)
-  if (psd.canvas && psd.canvas.width > 0 && psd.canvas.height > 0) {
+  const previewCanvas = psd.canvas && psd.canvas.width > 0 && psd.canvas.height > 0 ? psd.canvas : null;
+  const dominantPalette = extractDominantPalette(previewCanvas ?? bgCanvas);
+  const accentColor =
+    dominantPalette.find((p) => {
+      const r = parseInt(p.hex.slice(1, 3), 16);
+      const g = parseInt(p.hex.slice(3, 5), 16);
+      const b = parseInt(p.hex.slice(5, 7), 16);
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      return max - min > 36 && max > 80;
+    })?.hex ?? '#3b82f6';
+
+  return {
+    fileName,
+    slug,
+    title,
+    docW,
+    docH,
+    format,
+    bgCanvas,
+    previewCanvas,
+    layers,
+    layerAssets,
+    imageLayerCount,
+    textLayerCount,
+    fontsDetected: Array.from(fontsSet).sort(),
+    dominantPalette,
+    accentColor,
+  };
+}
+
+async function importSinglePsdBuffer(
+  fileName: string,
+  buffer: ArrayBuffer,
+  metaAcc: { id: string; name: string; mimeType: string }[],
+  importMode: PsdImportMode = 'fidelity',
+  onStatus?: (msg: string) => void
+): Promise<{
+  record: StudioArtRecord;
+  imageLayers: number;
+  textLayers: number;
+  mediaCount: number;
+}> {
+  const startMediaCount = metaAcc.length;
+  const extracted = await extractPsdTemplateAssets(fileName, buffer, importMode, onStatus);
+
+  let bgMediaId: string | null = null;
+  if (extracted.bgCanvas) {
+    onStatus?.(`Exportando fundo real de ${extracted.title}...`);
+    bgMediaId = await storeCanvasAsMedia(
+      extracted.bgCanvas,
+      `${extracted.title} · Fundo PSD`,
+      metaAcc,
+      1600,
+      0.86
+    );
+  }
+
+  const keyToMediaId = new Map<string, string>();
+  for (const [key, asset] of Object.entries(extracted.layerAssets)) {
+    const mediaId = await storeCanvasAsMedia(
+      asset.canvas,
+      asset.name,
+      metaAcc,
+      asset.maxEdge,
+      asset.quality
+    );
+    keyToMediaId.set(key, mediaId);
+  }
+
+  const layers: StudioLayer[] = extracted.layers.map((l) => {
+    const mappedMedia = l.mediaId ? keyToMediaId.get(l.mediaId) : undefined;
+    return {
+      ...l,
+      id: uid(l.kind === 'text' ? 'psd-tx' : l.psdTextData ? 'psd-txi' : 'psd-img'),
+      mediaId: mappedMedia ?? l.mediaId,
+    };
+  });
+
+  // Add original flattened Photoshop composite as hidden reference layer (toggle eye to compare!)
+  if (extracted.previewCanvas) {
     const refMediaId = await storeCanvasAsMedia(
-      psd.canvas,
-      `${baseTitle} · Referência PSD`,
+      extracted.previewCanvas,
+      `${extracted.title} · Referência PSD`,
       metaAcc,
       1400,
       0.84
@@ -1124,7 +1271,7 @@ async function importSinglePsdBuffer(
       height: 100,
       rotation: 0,
       opacity: 1,
-      zIndex: zIdx++,
+      zIndex: layers.length + 1,
       visible: false,
       locked: true,
       mediaId: refMediaId,
@@ -1145,12 +1292,12 @@ async function importSinglePsdBuffer(
   const now = Date.now();
   const art: StudioArt = {
     id: uid('art-psd'),
-    name: baseTitle,
+    name: extracted.title,
     category: 'culto',
-    format,
-    customWidth: docW,
-    customHeight: docH,
-    accentColor: '#3b82f6',
+    format: extracted.format,
+    customWidth: extracted.docW,
+    customHeight: extracted.docH,
+    accentColor: extracted.accentColor,
     background: {
       kind: bgMediaId ? 'media' : 'solid',
       themeId: 'cmg-cruz-minimal-led',
@@ -1186,8 +1333,8 @@ async function importSinglePsdBuffer(
       publishedAt: null,
       updatedAt: now,
     },
-    imageLayers: imageLayerCount,
-    textLayers: textLayerCount,
+    imageLayers: extracted.imageLayerCount,
+    textLayers: extracted.textLayerCount,
     mediaCount: metaAcc.length - startMediaCount,
   };
 }

@@ -16,7 +16,7 @@ export type StudioImageMask =
 
 export type StudioMetalPreset = 'none' | 'gold' | 'fire' | 'ice' | 'chrome' | 'rose-gold';
 
-export type StudioCutoutMode = 'auto-edge' | 'dark-stage' | 'light-studio';
+export type StudioCutoutMode = 'auto-edge' | 'dark-stage' | 'light-studio' | 'chroma';
 
 export type StudioFxLayerVariant =
   | 'flare-gold'
@@ -529,6 +529,8 @@ export interface StudioLayer {
   imageCutoutTolerance?: number; // 8..85
   imageCutoutSoftness?: number; // 0..6
   imageCutoutMode?: StudioCutoutMode;
+  /** Target hex color removed when imageCutoutMode === 'chroma' */
+  imageCutoutColor?: string;
   /** Primary text content (text, badge, ticker, countdown label, etc.) */
   text?: string;
   /** Graphic catalog id (when kind === 'graphic') */

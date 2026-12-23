@@ -1492,11 +1492,43 @@ export function StudioInspector({
                         }
                         className={selectCls}
                       >
-                        <option value="auto-edge">Automático (bordas)</option>
-                        <option value="dark-stage">Fundo escuro de palco</option>
+                        <option value="auto-edge">Automático (bordas e furos)</option>
                         <option value="light-studio">Fundo claro de estúdio</option>
+                        <option value="dark-stage">Fundo escuro de palco</option>
+                        <option value="chroma">Por cor específica (chroma)</option>
                       </select>
                     </div>
+                    {ly.imageCutoutMode === 'chroma' && (
+                      <div className="flex items-center gap-2">
+                        <Label>Cor removida</Label>
+                        <input
+                          type="color"
+                          value={ly.imageCutoutColor ?? '#FFFFFF'}
+                          onChange={(e) =>
+                            onUpdateLayer(ly.id, (prev) => ({
+                              ...prev,
+                              imageCutoutColor: e.target.value,
+                            }))
+                          }
+                          className="h-6 w-8 cursor-pointer rounded border border-studio-border bg-transparent p-0"
+                        />
+                        {['#FFFFFF', '#000000', '#00B140'].map((hex) => (
+                          <button
+                            key={hex}
+                            type="button"
+                            onClick={() =>
+                              onUpdateLayer(ly.id, (prev) => ({
+                                ...prev,
+                                imageCutoutColor: hex,
+                              }))
+                            }
+                            className="h-5 w-5 rounded-full border border-studio-border"
+                            style={{ backgroundColor: hex }}
+                            title={hex}
+                          />
+                        ))}
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <Label>{`Tolerância (${ly.imageCutoutTolerance ?? 28})`}</Label>

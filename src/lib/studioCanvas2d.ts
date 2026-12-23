@@ -1141,6 +1141,7 @@ export function drawStudioArtOnLiveCanvas(
         const cutoutMode = layer.imageCutoutMode ?? 'auto-edge';
         const cutoutTol = layer.imageCutoutTolerance ?? 28;
         const cutoutSoft = layer.imageCutoutSoftness ?? 2;
+        const cutoutColor = layer.imageCutoutColor;
         const srcImg: HTMLImageElement | HTMLCanvasElement = layer.imageAutoCutout
           ? ensureCutoutCanvas(
               img,
@@ -1148,12 +1149,14 @@ export function drawStudioArtOnLiveCanvas(
                 mode: cutoutMode,
                 tolerance: cutoutTol,
                 softness: cutoutSoft,
+                color: cutoutColor,
                 maxDim: 1400,
               }),
               {
                 mode: cutoutMode,
                 tolerance: cutoutTol,
                 softness: cutoutSoft,
+                color: cutoutColor,
                 maxDim: 1400,
               }
             )

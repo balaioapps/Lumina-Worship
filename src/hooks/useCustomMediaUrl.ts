@@ -143,7 +143,12 @@ export function setRemoteAssetResolver(resolver: RemoteAssetResolver | null): vo
 }
 
 export function useCustomMediaUrl(customMediaId: string | null) {
-  const bundledUrl = isStudioAssetId(customMediaId) ? resolveStudioAssetUrl(customMediaId) : null;
+  const staticPathUrl =
+    customMediaId && (customMediaId.startsWith('/assets/') || customMediaId.startsWith('./assets/'))
+      ? customMediaId
+      : null;
+  const bundledUrl =
+    staticPathUrl ?? (isStudioAssetId(customMediaId) ? resolveStudioAssetUrl(customMediaId) : null);
   const [resolverVersion, setResolverVersion] = useState(0);
 
   useEffect(() => {
@@ -173,6 +178,11 @@ export function useCustomMediaUrl(customMediaId: string | null) {
   useEffect(() => {
     if (!customMediaId) {
       setResolved((prev) => (prev.url === null && prev.kind === null ? prev : { url: null, kind: null }));
+      return;
+    }
+
+    if (staticPathUrl) {
+      setResolved({ url: staticPathUrl, kind: 'image' });
       return;
     }
 

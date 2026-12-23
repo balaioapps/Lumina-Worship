@@ -21,9 +21,17 @@ import {
 } from 'lucide-react';
 import { STUDIO_FONTS, resolveStudioFontCss } from '../../data/studioFonts';
 import { getClampedLayerBoxPct } from '../../lib/studioHitTest';
-import type { StudioFontFamily, StudioLayer } from '../../types/studio';
+import type { StudioCutoutMode, StudioFontFamily, StudioLayer } from '../../types/studio';
 
-type FloatingSubpanel = 'none' | 'color' | 'font' | 'opacity' | 'more';
+type FloatingSubpanel = 'none' | 'color' | 'font' | 'opacity' | 'cutout' | 'more';
+
+export interface StudioCutoutPatch {
+  imageAutoCutout?: boolean;
+  imageCutoutMode?: StudioCutoutMode;
+  imageCutoutTolerance?: number;
+  imageCutoutSoftness?: number;
+  imageCutoutColor?: string;
+}
 
 export interface StudioFloatingBarProps {
   layer: StudioLayer;
@@ -49,6 +57,7 @@ export interface StudioFloatingBarProps {
   onChangeOpacity?: (opacity: number) => void;
   onReplaceImage?: () => void;
   onToggleCutout?: () => void;
+  onUpdateCutout?: (patch: StudioCutoutPatch) => void;
   onCycleLayer?: () => void;
   onMoveOrder?: (dir: 'up' | 'down') => void;
   onDuplicate?: () => void;
@@ -75,6 +84,7 @@ export function StudioFloatingBar({
   onChangeOpacity,
   onReplaceImage,
   onToggleCutout,
+  onUpdateCutout,
   onCycleLayer,
   onMoveOrder,
   onDuplicate,
@@ -297,18 +307,34 @@ export function StudioFloatingBar({
           </button>
         )}
 
-        {isImage && onToggleCutout && (
+        {isImage && (onUpdateCutout || onToggleCutout) && (
           <button
             type="button"
-            onClick={onToggleCutout}
+            onClick={() => {
+              if (onUpdateCutout) {
+                if (!layer.imageAutoCutout) {
+                  onUpdateCutout({
+                    imageAutoCutout: true,
+                    imageCutoutMode: layer.imageCutoutMode ?? 'auto-edge',
+                    imageCutoutTolerance: layer.imageCutoutTolerance ?? 28,
+                    imageCutoutSoftness: layer.imageCutoutSoftness ?? 2,
+                  });
+                  setSubpanel('cutout');
+                } else {
+                  setSubpanel((v) => (v === 'cutout' ? 'none' : 'cutout'));
+                }
+              } else {
+                onToggleCutout?.();
+              }
+            }}
             className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-medium transition-colors ${btnH} ${
-              layer.imageAutoCutout
-                ? 'bg-blue-500/30 text-blue-200 ring-1 ring-blue-400/50'
+              layer.imageAutoCutout || subpanel === 'cutout'
+                ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/50'
                 : 'bg-white/8 text-white/90 hover:bg-white/14'
             }`}
           >
             <Wand2 className="h-3.5 w-3.5" />
-            <span>Recortar</span>
+            <span>{layer.imageAutoCutout ? 'Fundo ✓' : 'Remover fundo'}</span>
           </button>
         )}
 
@@ -487,6 +513,179 @@ export function StudioFloatingBar({
           >
             <X className="h-3.5 w-3.5" />
           </button>
+        </div>
+      );
+    }
+
+    if (subpanel === 'cutout' && onUpdateCutout) {
+      const mode: StudioCutoutMode = layer.imageCutoutMode ?? 'auto-edge';
+      const tol = layer.imageCutoutTolerance ?? 28;
+      const soft = layer.imageCutoutSoftness ?? 2;
+      const targetColor = layer.imageCutoutColor ?? '#FFFFFF';
+      const sampleCorners = () => {
+        const imgEl = stageElement?.querySelector(
+          `[data-layer-id="${layer.id}"] img`
+        ) as HTMLImageElement | null;
+        if (!imgEl || !imgEl.complete || imgEl.naturalWidth < 2) return;
+        try {
+          const c = document.createElement('canvas');
+          c.width = 32;
+          c.height = 32;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return;
+          ctx.drawImage(imgEl, 0, 0, 32, 32);
+          const pts = [
+            [1, 1],
+            [30, 1],
+            [1, 10],
+            [30, 10],
+          ];
+          let r = 0;
+          let g = 0;
+          let b = 0;
+          for (const [px, py] of pts) {
+            const d = ctx.getImageData(px, py, 1, 1).data;
+            r += d[0];
+            g += d[1];
+            b += d[2];
+          }
+          const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n / pts.length))).toString(16).padStart(2, '0').toUpperCase();
+          onUpdateCutout({
+            imageAutoCutout: true,
+            imageCutoutMode: 'chroma',
+            imageCutoutColor: `#${toHex(r)}${toHex(g)}${toHex(b)}`,
+          });
+        } catch {
+          // ignore tainted image
+        }
+      };
+
+      return (
+        <div className="flex w-[300px] max-w-[calc(100vw-32px)] flex-col gap-2 px-1 py-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-white/90">Remover fundo (offline)</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateCutout({ imageAutoCutout: !layer.imageAutoCutout })
+                }
+                className={`rounded-lg px-2 py-1 text-[10px] font-bold transition-colors ${
+                  layer.imageAutoCutout
+                    ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/40'
+                    : 'bg-white/10 text-white/75'
+                }`}
+              >
+                {layer.imageAutoCutout ? 'Ativo' : 'Ativar'}
+              </button>
+              <button
+                type="button"
+                aria-label="Fechar remover fundo"
+                onClick={() => setSubpanel('none')}
+                className="flex h-6 w-6 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1">
+            {(
+              [
+                { id: 'auto-edge', label: 'Auto' },
+                { id: 'light-studio', label: 'Claro' },
+                { id: 'dark-stage', label: 'Escuro' },
+                { id: 'chroma', label: 'Cor' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() =>
+                  onUpdateCutout({ imageAutoCutout: true, imageCutoutMode: m.id })
+                }
+                className={`rounded-lg py-1.5 text-[11px] font-semibold transition-colors ${
+                  mode === m.id
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-white/8 text-white/80 hover:bg-white/14'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {mode === 'chroma' && (
+            <div className="flex items-center gap-1.5">
+              {['#FFFFFF', '#000000', '#00B140', '#1E293B', '#D4D4D8'].map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() =>
+                    onUpdateCutout({ imageAutoCutout: true, imageCutoutColor: hex })
+                  }
+                  className={`h-6 w-6 shrink-0 rounded-full border-2 ${
+                    targetColor.toUpperCase() === hex ? 'border-blue-400 scale-105' : 'border-white/30'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                  title={hex}
+                />
+              ))}
+              <input
+                type="color"
+                value={targetColor}
+                onChange={(e) =>
+                  onUpdateCutout({ imageAutoCutout: true, imageCutoutColor: e.target.value })
+                }
+                className="h-6 w-7 cursor-pointer rounded border border-white/20 bg-transparent p-0"
+                title="Escolher cor para remover"
+              />
+              <button
+                type="button"
+                onClick={sampleCorners}
+                className="ml-auto shrink-0 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-semibold text-blue-300 hover:bg-white/15"
+              >
+                Auto cor
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="flex flex-col gap-0.5 text-[10px] text-white/70">
+              <span className="flex justify-between tabular-nums">
+                <span>Força</span>
+                <span className="text-white/95">{tol}</span>
+              </span>
+              <input
+                type="range"
+                min={6}
+                max={85}
+                step={1}
+                value={tol}
+                onChange={(e) =>
+                  onUpdateCutout({ imageAutoCutout: true, imageCutoutTolerance: Number(e.target.value) })
+                }
+                className="h-5 accent-blue-500"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10px] text-white/70">
+              <span className="flex justify-between tabular-nums">
+                <span>Suavizar</span>
+                <span className="text-white/95">{soft}px</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={6}
+                step={1}
+                value={soft}
+                onChange={(e) =>
+                  onUpdateCutout({ imageAutoCutout: true, imageCutoutSoftness: Number(e.target.value) })
+                }
+                className="h-5 accent-blue-500"
+              />
+            </label>
+          </div>
         </div>
       );
     }

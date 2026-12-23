@@ -893,15 +893,39 @@ export function MobileStudioTouch({
   };
 
   const handleStagePointerDown = (e: React.PointerEvent) => {
+    // Prevent stale phantom touch IDs from locking out all future taps on mobile
+    if (e.pointerType === 'mouse' || pointersRef.current.size >= 2) {
+      pointersRef.current.clear();
+    }
     pointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
     if (pointersRef.current.size === 2 && selectedLayer) {
       beginPinchIfTwoPointers(selectedLayer);
       return;
     }
-    // Tapping empty stage area clears selection & cycle state
-    if (e.target === e.currentTarget) {
+    // Tap directly on empty stage surface: test pixel-accurate hit first (handles thin text edges)
+    if (e.target === e.currentTarget && activeArt) {
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (rect && rect.width >= 10 && rect.height >= 10) {
+        const hit = resolveStackTapSelection({
+          layers: activeArt.layers,
+          stageRect: rect,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          prevCycle: tapCycle,
+          currentSelectedId: selectedLayerId,
+          stageElement: stageRef.current,
+        });
+        if (hit.selectedLayer) {
+          setSelectedLayerId(hit.selectedLayer.id);
+          setTapCycle(hit.cycleState);
+          lastTapRef.current = { layerId: hit.selectedLayer.id, ts: Date.now() };
+          if (hit.cycled) triggerStudioHaptic('light');
+          return;
+        }
+      }
       setSelectedLayerId(null);
       setTapCycle(null);
+      lastTapRef.current = null;
     }
   };
 
@@ -913,6 +937,10 @@ export function MobileStudioTouch({
   ) => {
     if (layer.locked && mode !== 'move') return;
     e.stopPropagation();
+
+    if (e.pointerType === 'mouse' || pointersRef.current.size >= 2) {
+      pointersRef.current.clear();
+    }
     pointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
 
     if (pointersRef.current.size === 2) {
@@ -923,8 +951,7 @@ export function MobileStudioTouch({
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
 
-    // For move gestures, wait for pointerUp to cycle overlapping layers on a clean tap,
-    // keeping drag target as whichever unlocked layer is currently under the pointer.
+    // Pixel-accurate hit test so transparent areas of flares/smoke/cutouts never steal grabs
     let targetLayer = layer;
     if (mode === 'move' && activeArt) {
       const hit = resolveStackTapSelection({
@@ -934,6 +961,7 @@ export function MobileStudioTouch({
         clientY: e.clientY,
         prevCycle: null,
         currentSelectedId: selectedLayerId,
+        stageElement: stageRef.current,
       });
       if (hit.selectedLayer) {
         // Keep current selection when user grabs already-selected layer to drag it
@@ -946,10 +974,15 @@ export function MobileStudioTouch({
     }
 
     if (targetLayer.locked) return;
-    try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    } catch {
-      // ignore if capture is unavailable on synthetic pointers
+
+    // Only capture immediately for resize/rotate handles; move captures after crossing deadzone
+    // so clean mobile taps always fire pointerup reliably!
+    if (mode !== 'move') {
+      try {
+        stageRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore if capture is unavailable on synthetic pointers
+      }
     }
 
     const cx = rect.left + ((targetLayer.x + targetLayer.width / 2) / 100) * rect.width;
@@ -1043,6 +1076,11 @@ export function MobileStudioTouch({
     if (!drag.hasMoved) {
       if (moveDistPx < DRAG_DEADZONE_PX) return;
       drag.hasMoved = true;
+      try {
+        stageRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore if unsupported
+      }
       setIsInteracting(true);
       setSelectedLayerId(drag.layerId);
       if (!drag.historyPushed && activeRecord) {
@@ -1159,6 +1197,7 @@ export function MobileStudioTouch({
   };
 
   const endLayerDrag = (e?: React.PointerEvent) => {
+    const isCancel = e?.type === 'pointercancel';
     if (e) {
       pointersRef.current.delete(e.pointerId);
     } else {
@@ -1166,16 +1205,18 @@ export function MobileStudioTouch({
     }
     const hadPinch = Boolean(pinchRef.current && pointersRef.current.size < 2);
     const drag = dragRef.current;
-    const hadDrag = Boolean(drag && pointersRef.current.size === 0);
+    // Always complete an active single-pointer drag/tap even if a stale pointer lingered
+    const hadDrag = Boolean(drag && !pinchRef.current);
     if (hadPinch) {
       pinchRef.current = null;
     }
     if (hadDrag) {
       dragRef.current = null;
+      pointersRef.current.clear();
     }
 
-    // Clean tap (no drag beyond 6px): handle fast double-tap inline edit OR cycle stacked layers
-    if (hadDrag && drag && !drag.hasMoved && drag.mode === 'move' && e && activeArt) {
+    // Clean tap (no drag beyond 6px, not canceled): handle fast double-tap inline edit OR pixel-accurate stack selection
+    if (hadDrag && drag && !drag.hasMoved && drag.mode === 'move' && e && !isCancel && activeArt) {
       const rect = stageRef.current?.getBoundingClientRect();
       if (rect && rect.width >= 10 && rect.height >= 10) {
         const now = Date.now();
@@ -1204,6 +1245,7 @@ export function MobileStudioTouch({
             clientY: e.clientY,
             prevCycle: tapCycle,
             currentSelectedId: selectedLayerId,
+            stageElement: stageRef.current,
           });
           if (result.selectedLayer) {
             setSelectedLayerId(result.selectedLayer.id);
@@ -2087,6 +2129,8 @@ export function MobileStudioTouch({
                 return (
                   <div
                     onPointerDown={(e) => startLayerDrag(e, layer, 'move')}
+                    onPointerUp={endLayerDrag}
+                    onPointerCancel={endLayerDrag}
                     className={`absolute inset-0 ${
                       isSelected ? '' : 'active:ring-1 active:ring-white/60'
                     }`}
@@ -4584,18 +4628,20 @@ export function MobileStudioTouch({
           onToggleCutout={() =>
             updateLayer(
               selectedLayer.id,
-              (l) => {
-                const next = !l.imageAutoCutout;
-                return {
-                  ...l,
-                  imageAutoCutout: next,
-                  imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
-                  imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
-                  imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
-                  imageMask:
-                    next && (!l.imageMask || l.imageMask === 'none') ? 'fade-bottom' : l.imageMask,
-                };
-              },
+              (l) => ({
+                ...l,
+                imageAutoCutout: !l.imageAutoCutout,
+                imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
+                imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
+                imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
+              }),
+              true
+            )
+          }
+          onUpdateCutout={(patch) =>
+            updateLayer(
+              selectedLayer.id,
+              (l) => ({ ...l, ...patch }),
               true
             )
           }

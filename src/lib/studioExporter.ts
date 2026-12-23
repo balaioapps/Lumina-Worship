@@ -87,6 +87,10 @@ async function loadImageFromUrl(url: string | undefined): Promise<HTMLImageEleme
 async function loadStudioImageByMediaId(
   mediaId: string
 ): Promise<{ img: HTMLImageElement | null; urlToRevoke: string | null }> {
+  if (mediaId.startsWith('/assets/') || mediaId.startsWith('./assets/')) {
+    const img = await loadImageFromUrl(mediaId);
+    return { img, urlToRevoke: null };
+  }
   if (isStudioAssetId(mediaId)) {
     const assetUrl = resolveStudioAssetUrl(mediaId);
     const img = await loadImageFromUrl(assetUrl ?? undefined);

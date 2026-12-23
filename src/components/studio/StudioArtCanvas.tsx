@@ -1523,6 +1523,7 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
         mode: layer.imageCutoutMode ?? 'auto-edge',
         tolerance: layer.imageCutoutTolerance ?? 28,
         softness: layer.imageCutoutSoftness ?? 2,
+        color: layer.imageCutoutColor,
         maxDim: 760,
       })
     : '';
@@ -1545,6 +1546,7 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
       mode: layer.imageCutoutMode ?? 'auto-edge',
       tolerance: layer.imageCutoutTolerance ?? 28,
       softness: layer.imageCutoutSoftness ?? 2,
+      color: layer.imageCutoutColor,
       maxDim: 760,
     })
       .then((res) => {
@@ -1563,6 +1565,7 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
     layer.imageCutoutMode,
     layer.imageCutoutTolerance,
     layer.imageCutoutSoftness,
+    layer.imageCutoutColor,
   ]);
 
   const fit = layer.style.mediaFit ?? 'cover';
@@ -2773,6 +2776,7 @@ export function StudioArtCanvas({
           return (
             <div
               key={`${layer.id}-${replayKey}`}
+              data-layer-id={layer.id}
               className="studio-respect-reduced"
               style={{
                 position: 'absolute',

@@ -1,7 +1,7 @@
 import type { StudioLayer } from '../types/studio';
 
 export const DRAG_DEADZONE_PX = 6;
-export const TAP_CYCLE_RADIUS_PX = 22;
+export const TAP_CYCLE_RADIUS_PX = 28;
 export const TAP_CYCLE_DOUBLE_MS = 380;
 
 export interface TapCycleState {
@@ -58,20 +58,172 @@ export function isPointInLayerPct(
   return Math.abs(dx) <= halfW && Math.abs(dy) <= halfH;
 }
 
+interface CachedAlphaGrid {
+  src: string;
+  w: number;
+  h: number;
+  alpha: Uint8Array;
+}
+
+const imageAlphaCache = new WeakMap<HTMLImageElement, CachedAlphaGrid>();
+const MAX_ALPHA_GRID = 96;
+
+function getAlphaGrid(img: HTMLImageElement): CachedAlphaGrid | null {
+  if (!img.complete || img.naturalWidth < 2 || img.naturalHeight < 2) return null;
+  const src = img.currentSrc || img.src || '';
+  const cached = imageAlphaCache.get(img);
+  if (cached && cached.src === src) return cached;
+
+  const maxSide = Math.max(img.naturalWidth, img.naturalHeight);
+  const scale = Math.min(1, MAX_ALPHA_GRID / maxSide);
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const alpha = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      alpha[i] = data[i * 4 + 3];
+    }
+    const entry: CachedAlphaGrid = { src, w, h, alpha };
+    imageAlphaCache.set(img, entry);
+    return entry;
+  } catch {
+    // Tainted cross-origin image: fall back gracefully to bounding-box hit test
+    return null;
+  }
+}
+
+/**
+ * Samples an image layer's rendered alpha (0..255) at a normalized stage point.
+ * Returns null if the image isn't loaded or is cross-origin tainted (treat as hittable).
+ */
+function sampleImageLayerAlphaAtPoint(
+  layer: StudioLayer,
+  xPct: number,
+  yPct: number,
+  stageRatio: number,
+  stageElement: HTMLElement | null
+): number | null {
+  if (!stageElement || layer.kind !== 'image') return null;
+  const layerEl = stageElement.querySelector(`[data-layer-id="${layer.id}"]`);
+  const img = layerEl?.querySelector('img') as HTMLImageElement | null;
+  if (!img) return null;
+  const grid = getAlphaGrid(img);
+  if (!grid) return null;
+
+  const safeRatio = Number.isFinite(stageRatio) && stageRatio > 0.05 ? stageRatio : 1;
+  const cx = layer.x + layer.width / 2;
+  const cy = layer.y + layer.height / 2;
+  let dx = (xPct - cx) * safeRatio;
+  let dy = yPct - cy;
+
+  const rotDeg = layer.rotation || 0;
+  if (rotDeg !== 0) {
+    const rad = (-rotDeg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const rx = dx * cos - dy * sin;
+    const ry = dx * sin + dy * cos;
+    dx = rx;
+    dy = ry;
+  }
+
+  const lw = Math.max(0.5, layer.width);
+  const lh = Math.max(0.5, layer.height);
+  // Local box coordinates 0..1
+  let u = dx / (lw * safeRatio) + 0.5;
+  let v = dy / lh + 0.5;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return 0;
+
+  if (layer.flipX) u = 1 - u;
+  if (layer.flipY) v = 1 - v;
+
+  // Apply image scale/pan framing
+  const imgScale = Math.max(1, Math.min(2.5, layer.imageScale ?? 1));
+  const posX = Math.max(0, Math.min(100, layer.imagePosX ?? 50)) / 100;
+  const posY = Math.max(0, Math.min(100, layer.imagePosY ?? 50)) / 100;
+  u = (u - posX) / imgScale + posX;
+  v = (v - posY) / imgScale + posY;
+
+  // Account for object-fit: contain vs cover
+  const boxRatio = (lw * safeRatio) / lh;
+  const imgRatio = grid.w / Math.max(1, grid.h);
+  const fit = layer.style.mediaFit ?? 'cover';
+
+  if (fit === 'contain') {
+    if (imgRatio > boxRatio) {
+      const renderedH = boxRatio / imgRatio;
+      const offsetY = (1 - renderedH) * posY;
+      v = (v - offsetY) / renderedH;
+    } else {
+      const renderedW = imgRatio / boxRatio;
+      const offsetX = (1 - renderedW) * posX;
+      u = (u - offsetX) / renderedW;
+    }
+  } else {
+    if (imgRatio > boxRatio) {
+      const cropW = boxRatio / imgRatio;
+      u = posX * (1 - cropW) + u * cropW;
+    } else {
+      const cropH = imgRatio / boxRatio;
+      v = posY * (1 - cropH) + v * cropH;
+    }
+  }
+
+  if (u < 0 || u > 1 || v < 0 || v > 1) return 0;
+
+  const gx = Math.min(grid.w - 1, Math.max(0, Math.round(u * (grid.w - 1))));
+  const gy = Math.min(grid.h - 1, Math.max(0, Math.round(v * (grid.h - 1))));
+
+  // Sample 3×3 neighborhood so thin script text strokes stay effortlessly tappable!
+  let maxAlpha = 0;
+  for (let oy = -1; oy <= 1; oy++) {
+    const yy = gy + oy;
+    if (yy < 0 || yy >= grid.h) continue;
+    for (let ox = -1; ox <= 1; ox++) {
+      const xx = gx + ox;
+      if (xx < 0 || xx >= grid.w) continue;
+      const a = grid.alpha[yy * grid.w + xx];
+      if (a > maxAlpha) maxAlpha = a;
+    }
+  }
+  return maxAlpha;
+}
+
 /**
  * Returns all selectable (visible, unlocked) layers under a normalized stage point,
- * ordered topmost (highest zIndex) first.
+ * ordered topmost (highest zIndex) first. When `stageElement` is provided, skips
+ * fully transparent pixels on image layers so flares/smoke/cutout padding never steal taps!
  */
 export function getSelectableLayersAtPoint(
   layers: StudioLayer[],
   xPct: number,
   yPct: number,
-  stageRatio: number
+  stageRatio: number,
+  stageElement?: HTMLElement | null
 ): StudioLayer[] {
-  return [...layers]
+  const candidates = [...layers]
     .filter((l) => l.visible && !l.locked)
     .sort((a, b) => b.zIndex - a.zIndex)
-    .filter((l) => isPointInLayerPct(l, xPct, yPct, stageRatio));
+    .filter((l) => isPointInLayerPct(l, xPct, yPct, stageRatio, l.kind === 'text' ? 1.6 : 0.8));
+
+  if (!stageElement || candidates.length === 0) return candidates;
+
+  // Keep layers that are non-image OR have visible opaque pixels under the tap point
+  const opaqueHits = candidates.filter((l) => {
+    if (l.kind !== 'image') return true;
+    const a = sampleImageLayerAlphaAtPoint(l, xPct, yPct, stageRatio, stageElement);
+    return a === null || a >= 22;
+  });
+
+  // Return opaque hits first; if user tapped pure transparent space, fall back to none
+  return opaqueHits;
 }
 
 export function isSameTapSpot(
@@ -134,15 +286,16 @@ export function resolveStackTapSelection(params: {
   clientY: number;
   prevCycle: TapCycleState | null;
   currentSelectedId: string | null;
+  stageElement?: HTMLElement | null;
 }): {
   selectedLayer: StudioLayer | null;
   cycleState: TapCycleState | null;
   cycled: boolean;
 } {
-  const { layers, stageRect, clientX, clientY, prevCycle, currentSelectedId } = params;
+  const { layers, stageRect, clientX, clientY, prevCycle, currentSelectedId, stageElement } = params;
   const { xPct, yPct } = getNormalizedStagePoint(stageRect, clientX, clientY);
   const ratio = stageRect.width / Math.max(1, stageRect.height);
-  const stack = getSelectableLayersAtPoint(layers, xPct, yPct, ratio);
+  const stack = getSelectableLayersAtPoint(layers, xPct, yPct, ratio, stageElement);
 
   if (stack.length === 0) {
     return { selectedLayer: null, cycleState: null, cycled: false };

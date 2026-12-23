@@ -9,7 +9,7 @@
  *  - Suavização alfa nas bordas (feather) e descontaminação cromática sutil
  */
 
-export type StudioCutoutMode = 'auto-edge' | 'dark-stage' | 'light-studio';
+export type StudioCutoutMode = 'auto-edge' | 'dark-stage' | 'light-studio' | 'chroma';
 
 export interface StudioCutoutOptions {
   mode?: StudioCutoutMode;
@@ -17,6 +17,8 @@ export interface StudioCutoutOptions {
   tolerance?: number;
   /** 0..6 (padrão 2) */
   softness?: number;
+  /** Hex color targeted by 'chroma' mode (ex.: #FFFFFF ou #00B140) */
+  color?: string;
   /** Resolução máxima no maior eixo (ex.: 760 para palco ao vivo, 1600 para exportação) */
   maxDim?: number;
 }
@@ -34,12 +36,27 @@ function trimCache<V>(map: Map<string, V>) {
   }
 }
 
+function parseHexRgb(hex: string | undefined): [number, number, number] {
+  const clean = (hex ?? '#FFFFFF').replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? `${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return [255, 255, 255];
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
+
 export function buildCutoutCacheKey(src: string, opts: StudioCutoutOptions = {}): string {
   const mode = opts.mode ?? 'auto-edge';
   const tol = Math.round(opts.tolerance ?? 28);
   const soft = Math.round((opts.softness ?? 2) * 10) / 10;
+  const col = mode === 'chroma' ? (opts.color ?? '#FFFFFF').toUpperCase() : '';
   const dim = opts.maxDim ?? 760;
-  return `${src}|${mode}|${tol}|${soft}|${dim}`;
+  return `${src}|${mode}|${tol}|${soft}|${col}|${dim}`;
 }
 
 function colorDist(
@@ -127,6 +144,33 @@ export function renderCutoutCanvasFromImage(
         alpha[i] = 0;
       } else if (sat < 0.28 && lum > low) {
         alpha[i] = Math.round((1 - (lum - low) / (high - low)) * origA);
+      } else {
+        alpha[i] = origA;
+      }
+    }
+  } else if (mode === 'chroma') {
+    const [tr, tg, tb] = parseHexRgb(opts.color);
+    const hard = tolerance * 1.45;
+    const featherSpan = 12 + softness * 9;
+    const softMax = hard + featherSpan;
+    for (let i = 0; i < total; i++) {
+      const p = i * 4;
+      const origA = data[p + 3];
+      if (origA === 0) {
+        alpha[i] = 0;
+        continue;
+      }
+      const dist = colorDist(data[p], data[p + 1], data[p + 2], tr, tg, tb);
+      if (dist <= hard) {
+        alpha[i] = 0;
+      } else if (dist < softMax) {
+        const keep = (dist - hard) / featherSpan;
+        alpha[i] = Math.round(keep * origA);
+        // Subtle color decontamination on fringe pixels to eliminate halos
+        const spill = (1 - keep) * 0.45;
+        data[p] = Math.max(0, Math.min(255, Math.round((data[p] - tr * spill) / Math.max(0.35, 1 - spill))));
+        data[p + 1] = Math.max(0, Math.min(255, Math.round((data[p + 1] - tg * spill) / Math.max(0.35, 1 - spill))));
+        data[p + 2] = Math.max(0, Math.min(255, Math.round((data[p + 2] - tb * spill) / Math.max(0.35, 1 - spill))));
       } else {
         alpha[i] = origA;
       }
@@ -235,8 +279,27 @@ export function renderCutoutCanvasFromImage(
       if (y < h - 1) pushNeighbor(idx + w);
     }
 
+    // Also remove tight enclosed background gaps (e.g. inside arms/letters/logos)
+    const innerHoleThresh = tolerance >= 18 ? tolerance * 0.56 : 0;
     for (let i = 0; i < total; i++) {
-      alpha[i] = bgMask[i] ? 0 : data[i * 4 + 3];
+      if (bgMask[i]) {
+        alpha[i] = 0;
+        continue;
+      }
+      const p = i * 4;
+      const origA = data[p + 3];
+      if (origA === 0) {
+        alpha[i] = 0;
+        continue;
+      }
+      if (innerHoleThresh > 0) {
+        const gd = minClusterDist(data[p], data[p + 1], data[p + 2]);
+        if (gd <= innerHoleThresh) {
+          alpha[i] = 0;
+          continue;
+        }
+      }
+      alpha[i] = origA;
     }
   }
 

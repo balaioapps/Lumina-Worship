@@ -507,12 +507,13 @@ export function MobileEffectsSheet({
 
           {layer.imageAutoCutout && (
             <div className="space-y-2.5 border-t border-studio-border pt-2.5">
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-4 gap-1.5">
                 {(
                   [
-                    { id: 'auto-edge', label: 'Automático' },
-                    { id: 'dark-stage', label: 'Palco Escuro' },
-                    { id: 'light-studio', label: 'Estúdio Claro' },
+                    { id: 'auto-edge', label: 'Auto' },
+                    { id: 'light-studio', label: 'Claro' },
+                    { id: 'dark-stage', label: 'Escuro' },
+                    { id: 'chroma', label: 'Cor' },
                   ] as const
                 ).map((mode) => (
                   <button
@@ -531,6 +532,34 @@ export function MobileEffectsSheet({
                   </button>
                 ))}
               </div>
+              {layer.imageCutoutMode === 'chroma' && (
+                <div className="flex items-center gap-2">
+                  {['#FFFFFF', '#000000', '#00B140', '#1E293B', '#D4D4D8'].map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer((l) => ({ ...l, imageCutoutColor: hex }), true)
+                      }
+                      className={`h-7 w-7 shrink-0 rounded-full border-2 ${
+                        (layer.imageCutoutColor ?? '#FFFFFF').toUpperCase() === hex
+                          ? 'border-blue-500 scale-105'
+                          : 'border-studio-border'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={layer.imageCutoutColor ?? '#FFFFFF'}
+                    onChange={(e) =>
+                      onUpdateLayer((l) => ({ ...l, imageCutoutColor: e.target.value }), true)
+                    }
+                    className="h-7 w-9 cursor-pointer rounded border border-studio-border bg-transparent p-0"
+                    title="Cor do fundo para remover"
+                  />
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1">
                   <span className="text-[11px] text-studio-muted tabular-nums">

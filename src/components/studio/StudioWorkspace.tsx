@@ -1047,6 +1047,7 @@ export function StudioWorkspace({
               clientY: pe.clientY,
               prevCycle: tapCycleRef.current,
               currentSelectedId: selectedLayerIdRef.current,
+              stageElement: stage,
             });
             if (res.selectedLayer) {
               setSelection([res.selectedLayer.id]);
@@ -4822,18 +4823,16 @@ export function StudioWorkspace({
               updateLayer(selectedLayer.id, (l) => ({ ...l, opacity }))
             }
             onToggleCutout={() =>
-              updateLayer(selectedLayer.id, (l) => {
-                const next = !l.imageAutoCutout;
-                return {
-                  ...l,
-                  imageAutoCutout: next,
-                  imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
-                  imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
-                  imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
-                  imageMask:
-                    next && (!l.imageMask || l.imageMask === 'none') ? 'fade-bottom' : l.imageMask,
-                };
-              })
+              updateLayer(selectedLayer.id, (l) => ({
+                ...l,
+                imageAutoCutout: !l.imageAutoCutout,
+                imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
+                imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
+                imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
+              }))
+            }
+            onUpdateCutout={(patch) =>
+              updateLayer(selectedLayer.id, (l) => ({ ...l, ...patch }))
             }
             onCycleLayer={() => {
               if (!tapCycle || tapCycle.stackIds.length <= 1) return;
