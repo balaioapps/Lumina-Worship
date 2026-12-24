@@ -22,6 +22,7 @@ import {
 import { CanvaColorGrid } from './CanvaColorPopover';
 import { StudioPrecisionNudgePad } from './StudioPrecisionNudgePad';
 import { StudioQuickFlyerForm } from './StudioQuickFlyerForm';
+import { StudioTextAccentEditor } from './StudioTextAccentEditor';
 import {
   STUDIO_ASSET_CATEGORY_LABELS,
   STUDIO_BACKGROUND_ASSETS,
@@ -2258,6 +2259,11 @@ export function StudioInspector({
               ))}
             </select>
           </div>
+          <StudioTextAccentEditor
+            layer={ly}
+            compact
+            onUpdateLayer={(updater) => onUpdateLayer(ly.id, updater)}
+          />
           <div className="grid grid-cols-3 gap-1.5">
             <div>
               <Label>{`Tam. ${(st.fontSizeCqw ?? 3).toFixed(1)}`}</Label>

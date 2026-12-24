@@ -396,6 +396,19 @@ export type StudioAlignmentAction =
   | 'align-top'
   | 'align-bottom';
 
+export interface StudioTextAccentRun {
+  /** Inclusive UTF-16 character index in raw layer.text */
+  start: number;
+  /** Exclusive UTF-16 character index in raw layer.text */
+  end: number;
+  /** Optional second font applied only to this character range */
+  fontFamily?: StudioFontFamily;
+  /** Optional independent color applied only to this character range */
+  color?: string;
+  /** Forces lowercase on this range even when layer uppercase=true (enables alternate glyphs such as Dirtyline swashes) */
+  lowercase?: boolean;
+}
+
 export interface StudioLayerStyle {
   fontFamily?: StudioFontFamily;
   /** Font size in cqw units (relative to canvas width) */
@@ -413,6 +426,8 @@ export interface StudioLayerStyle {
   letterSpacingEm?: number;
   lineHeight?: number;
   color?: string;
+  /** Optional character-range font/color/case overrides inside the same text layer */
+  textAccentRuns?: StudioTextAccentRun[];
   textShadow?: boolean;
   /** Layer clipping mask (circle, arch, squircle, diamond, fade-bottom) */
   clipMask?: StudioClipMaskType;

@@ -43,6 +43,7 @@ import {
   resolveStudioFontCss,
   type StudioFontCategory,
 } from '../../data/studioFonts';
+import { StudioTextAccentEditor } from '../studio/StudioTextAccentEditor';
 import {
   STUDIO_FONT_LABELS,
   type StudioArt,
@@ -1162,6 +1163,14 @@ export function MobileInlineEditorWorkbench({
                     })}
                   </div>
                 )}
+
+                <StudioTextAccentEditor
+                  layer={selectedLayer}
+                  documentColors={documentColors}
+                  onUpdateLayer={(updater, commit) =>
+                    onUpdateLayer(selectedLayer.id, updater, commit)
+                  }
+                />
               </div>
             )}
 

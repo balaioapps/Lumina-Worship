@@ -15,6 +15,7 @@ import {
   requestCutoutDataUrl,
 } from '../../lib/studioCutout';
 import { computeNormalizedBlockCqw } from '../../lib/studioBlockText';
+import { buildStyledTextSegments, hasTextAccentRuns } from '../../lib/studioTextRuns';
 import {
   buildAsymmetricSmokeCss,
   getFilmGrainTileDataUrl,
@@ -260,6 +261,11 @@ function StudioCurvedText({
   const curveMode = style.textCurveMode ?? 'arc';
   const curve = Math.max(-100, Math.min(100, style.textCurve ?? 0));
   const raw = layer.text ?? '';
+  const hasRuns = hasTextAccentRuns(style);
+  const curvedSegments = useMemo(
+    () => (hasRuns ? buildStyledTextSegments(raw, style) : null),
+    [hasRuns, raw, style]
+  );
   const text = style.uppercase ? raw.toUpperCase() : raw;
   const pathId = useMemo(() => `curve-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
   const gradId = useMemo(() => `cgrad-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
@@ -423,7 +429,23 @@ function StudioCurvedText({
         }}
       >
         <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
-          {text}
+          {curvedSegments
+            ? curvedSegments.map((seg, idx) => (
+                <tspan
+                  key={idx}
+                  style={{
+                    fontFamily: seg.fontFamily ? resolveStudioFontCss(seg.fontFamily) : undefined,
+                  }}
+                  fill={
+                    effect === 'hollow' || effect === 'splice'
+                      ? undefined
+                      : seg.color || undefined
+                  }
+                >
+                  {seg.text}
+                </tspan>
+              ))
+            : text}
         </textPath>
       </text>
     </svg>
@@ -541,6 +563,38 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
   return out;
 }
 
+function renderStyledSegments(
+  text: string,
+  style: StudioLayerStyle,
+  allowAccentColor: boolean
+): ReactNode {
+  if (!hasTextAccentRuns(style)) {
+    return text;
+  }
+  const segments = buildStyledTextSegments(text, style);
+  return segments.map((seg, idx) => {
+    if (!seg.isAccent) {
+      return <span key={idx}>{seg.text}</span>;
+    }
+    const segStyle: CSSProperties = {
+      fontFamily: seg.fontFamily ? resolveStudioFontCss(seg.fontFamily) : undefined,
+      textTransform: seg.lowercase ? 'none' : undefined,
+    };
+    if (allowAccentColor && seg.color) {
+      segStyle.color = seg.color;
+      segStyle.WebkitTextFillColor = seg.color;
+      segStyle.backgroundImage = 'none';
+      segStyle.WebkitBackgroundClip = 'border-box';
+      segStyle.backgroundClip = 'border-box';
+    }
+    return (
+      <span key={idx} style={segStyle}>
+        {seg.text}
+      </span>
+    );
+  });
+}
+
 function StudioRichTextSpan({
   text,
   style,
@@ -558,6 +612,9 @@ function StudioRichTextSpan({
       style.textShadowStyle === '3d' ||
       style.textShadowStyle === 'long' ||
       style.textShadowStyle === 'hard');
+
+  const mainContent = renderStyledSegments(text, style, true);
+  const ghostContent = renderStyledSegments(text, style, false);
 
   if (needsDual3dExtrude) {
     const extrudeCol = metal?.extrudeColor ?? '#09090b';
@@ -581,17 +638,17 @@ function StudioRichTextSpan({
             textShadow: bevelShadow,
           }}
         >
-          {text}
+          {ghostContent}
         </span>
         <span style={{ ...buildTextInnerStyle(style), position: 'relative', zIndex: 2 }}>
-          {text}
+          {mainContent}
         </span>
       </span>
     );
   }
 
   if (effect === 'none') {
-    return <span style={buildTextInnerStyle(style)}>{text}</span>;
+    return <span style={buildTextInnerStyle(style)}>{mainContent}</span>;
   }
 
   const thickness = Math.max(1, Math.min(10, style.textEffectThickness ?? 3));
@@ -617,7 +674,7 @@ function StudioRichTextSpan({
       WebkitTextStroke: `${strokeEm}em ${baseColor}`,
       paintOrder: 'stroke fill',
     };
-    return <span style={hollowStyle}>{text}</span>;
+    return <span style={hollowStyle}>{ghostContent}</span>;
   }
 
   const ghostBase: CSSProperties = {
@@ -654,9 +711,9 @@ function StudioRichTextSpan({
             transform: `translate(${offEm}em, ${offEm}em)`,
           }}
         >
-          {text}
+          {ghostContent}
         </span>
-        <span style={frontStyle}>{text}</span>
+        <span style={frontStyle}>{ghostContent}</span>
       </span>
     );
   }
@@ -674,7 +731,7 @@ function StudioRichTextSpan({
             transform: `translate(${off2Em}em, ${off2Em}em)`,
           }}
         >
-          {text}
+          {ghostContent}
         </span>
         <span
           aria-hidden="true"
@@ -686,9 +743,9 @@ function StudioRichTextSpan({
             transform: `translate(${offEm}em, ${offEm}em)`,
           }}
         >
-          {text}
+          {ghostContent}
         </span>
-        <span style={{ ...baseInner, position: 'relative', zIndex: 3 }}>{text}</span>
+        <span style={{ ...baseInner, position: 'relative', zIndex: 3 }}>{mainContent}</span>
       </span>
     );
   }
@@ -707,7 +764,7 @@ function StudioRichTextSpan({
           transform: `translate(-${offEm}em, -${yGlitch}em)`,
         }}
       >
-        {text}
+        {ghostContent}
       </span>
       <span
         aria-hidden="true"
@@ -719,9 +776,9 @@ function StudioRichTextSpan({
           transform: `translate(${offEm}em, ${yGlitch}em)`,
         }}
       >
-        {text}
+        {ghostContent}
       </span>
-      <span style={{ ...baseInner, position: 'relative', zIndex: 3 }}>{text}</span>
+      <span style={{ ...baseInner, position: 'relative', zIndex: 3 }}>{mainContent}</span>
     </span>
   );
 }
@@ -2723,7 +2780,12 @@ export function StudioArtCanvas({
                       fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)).toFixed(2)}cqw`,
                       fontWeight: layer.style.fontWeight ?? 700,
                       fontStyle: layer.style.italic ? 'italic' : 'normal',
-                      textTransform: layer.style.uppercase ? 'uppercase' : 'none',
+                      textTransform:
+                        editingLayerId !== layer.id && hasTextAccentRuns(layer.style)
+                          ? 'none'
+                          : layer.style.uppercase
+                            ? 'uppercase'
+                            : 'none',
                       letterSpacing: layer.style.letterSpacingEm
                         ? `${layer.style.letterSpacingEm}em`
                         : undefined,
@@ -2777,7 +2839,7 @@ export function StudioArtCanvas({
                       />
                     ) : isCurved ? (
                       <StudioCurvedText layer={layer} isVertical={isVertical} />
-                    ) : layer.style.textBlockJustify && (layer.text ?? '').includes('\n') ? (
+                    ) : !hasTextAccentRuns(layer.style) && layer.style.textBlockJustify && (layer.text ?? '').includes('\n') ? (
                       <StudioBlockJustifiedText layer={layer} isVertical={isVertical} />
                     ) : (
                       <div className="overflow-visible" style={{ paddingTop: '0.08em' }}>

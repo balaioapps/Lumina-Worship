@@ -79,25 +79,33 @@
         "psdTextData": {
           "text": "CURADAS",
           "rotation": 0,
-          "x": 18,
+          "x": 16,
           "y": 11.4,
-          "width": 64,
-          "height": 9.4,
+          "width": 68,
+          "height": 9.6,
           "style": {
-            "fontFamily": "dm-serif",
-            "fontSizeCqw": 10.2,
+            "fontFamily": "dirtyline",
+            "fontSizeCqw": 10.6,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
             "underline": false,
             "strikethrough": false,
             "textAlign": "center",
-            "lineHeight": 0.96,
+            "lineHeight": 0.94,
             "letterSpacingEm": -0.01,
             "noWrap": false,
             "color": "#F288C2",
             "blendMode": "normal",
-            "psdFontName": "Dirtyline36Daysoftype2022-Reg"
+            "psdFontName": "Dirtyline36Daysoftype2022-Reg",
+            "textAccentRuns": [
+              {
+                "start": 5,
+                "end": 6,
+                "fontFamily": "dirtyline",
+                "lowercase": true
+              }
+            ]
           },
           "isCurved": false,
           "isComplexFx": true,
@@ -135,25 +143,33 @@
         "psdTextData": {
           "text": "CURAR",
           "rotation": 0,
-          "x": 18,
+          "x": 16,
           "y": 20.6,
-          "width": 64,
-          "height": 12.6,
+          "width": 68,
+          "height": 12.8,
           "style": {
-            "fontFamily": "dm-serif",
-            "fontSizeCqw": 13.6,
+            "fontFamily": "dirtyline",
+            "fontSizeCqw": 14.2,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
             "underline": false,
             "strikethrough": false,
             "textAlign": "center",
-            "lineHeight": 0.94,
+            "lineHeight": 0.92,
             "letterSpacingEm": -0.01,
             "noWrap": false,
             "color": "#F288C2",
             "blendMode": "normal",
-            "psdFontName": "Dirtyline36Daysoftype2022-Reg"
+            "psdFontName": "Dirtyline36Daysoftype2022-Reg",
+            "textAccentRuns": [
+              {
+                "start": 3,
+                "end": 4,
+                "fontFamily": "dirtyline",
+                "lowercase": true
+              }
+            ]
           },
           "isCurved": false,
           "isComplexFx": true,

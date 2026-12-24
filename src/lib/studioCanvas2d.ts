@@ -6,6 +6,12 @@ import { getThemeById } from '../data/themes';
 import { buildInstagramUrl, formatInstagramDisplay } from './instagramLink';
 import { buildPixBrCode } from './pixBrCode';
 import { computeBlockJustifiedSizesPx } from './studioBlockText';
+import {
+  buildStyledTextSegments,
+  hasTextAccentRuns,
+  splitSegmentsByNewline,
+  type StudioTextSegment,
+} from './studioTextRuns';
 import { buildCutoutCacheKey, ensureCutoutCanvas } from './studioCutout';
 import { getFilmGrainCanvas, getOrganicSmokeCanvas } from './studioFilmGrain';
 import { computeBottomFadeStops } from './studioFormats';
@@ -779,11 +785,17 @@ export function drawStudioArtOnLiveCanvas(
       ctx.textAlign = align;
       ctx.textBaseline = 'top';
 
+      const hasAccentRuns = hasTextAccentRuns(layer.style);
       const raw = layer.style.uppercase ? (layer.text ?? '').toUpperCase() : layer.text ?? '';
-      const isBlockJustify = Boolean(layer.style.textBlockJustify && raw.includes('\n'));
-      const lines = isBlockJustify
-        ? raw.split('\n').filter((l) => l.trim().length > 0)
-        : wrapLines2d(ctx, raw, w);
+      const accentLines: StudioTextSegment[][] | null = hasAccentRuns
+        ? splitSegmentsByNewline(buildStyledTextSegments(layer.text ?? '', layer.style))
+        : null;
+      const isBlockJustify = !hasAccentRuns && Boolean(layer.style.textBlockJustify && raw.includes('\n'));
+      const lines = accentLines
+        ? accentLines.map((segs) => segs.map((s) => s.text).join(''))
+        : isBlockJustify
+          ? raw.split('\n').filter((l) => l.trim().length > 0)
+          : wrapLines2d(ctx, raw, w);
       const blockSizesPx = isBlockJustify
         ? computeBlockJustifiedSizesPx({
             lines,
@@ -975,6 +987,57 @@ export function drawStudioArtOnLiveCanvas(
             runningY += lineH;
           }
 
+          const segsForLine = accentLines ? accentLines[i] ?? [] : null;
+          const drawLinePass = (
+            mode: 'fill' | 'stroke',
+            offsetX: number,
+            offsetY: number,
+            fillOrStroke: string | CanvasGradient,
+            allowSegmentColor: boolean
+          ) => {
+            if (!segsForLine) {
+              if (mode === 'stroke') {
+                ctx.strokeStyle = fillOrStroke;
+                ctx.strokeText(line, tx + offsetX, ly + offsetY, w);
+              } else {
+                ctx.fillStyle = fillOrStroke;
+                ctx.fillText(line, tx + offsetX, ly + offsetY, w);
+              }
+              return;
+            }
+            const widths = segsForLine.map((seg) => {
+              const segFont = seg.fontFamily ? resolveStudioFontCss(seg.fontFamily) : fontFamily;
+              ctx.font = `${italic}${weight} ${lineFs}px ${segFont}`;
+              return ctx.measureText(seg.text).width;
+            });
+            const totalW = widths.reduce((sum, v) => sum + v, 0);
+            const fitScale = totalW > w && totalW > 0 ? w / totalW : 1;
+            const renderedW = totalW * fitScale;
+            const startX =
+              align === 'left' ? 0 : align === 'right' ? w - renderedW : (w - renderedW) / 2;
+
+            ctx.save();
+            ctx.textAlign = 'left';
+            ctx.translate(startX + offsetX, ly + offsetY);
+            if (fitScale !== 1) {
+              ctx.scale(fitScale, 1);
+            }
+            let curX = 0;
+            segsForLine.forEach((seg, sIdx) => {
+              const segFont = seg.fontFamily ? resolveStudioFontCss(seg.fontFamily) : fontFamily;
+              ctx.font = `${italic}${weight} ${lineFs}px ${segFont}`;
+              if (mode === 'stroke') {
+                ctx.strokeStyle = fillOrStroke;
+                ctx.strokeText(seg.text, curX, 0);
+              } else {
+                ctx.fillStyle = allowSegmentColor && seg.color ? seg.color : fillOrStroke;
+                ctx.fillText(seg.text, curX, 0);
+              }
+              curX += widths[sIdx];
+            });
+            ctx.restore();
+          };
+
           // Back 3D metallic extrusion pass when metal or gradient + 3D shadow
           if (
             textEffect === 'none' &&
@@ -982,11 +1045,10 @@ export function drawStudioArtOnLiveCanvas(
           ) {
             const extCol = metal?.extrudeColor ?? '#09090b';
             ctx.save();
-            ctx.fillStyle = extCol;
             const steps = metal ? 3 : layer.style.textShadowStyle === 'long' ? 4 : 2;
             const stepPx = Math.max(1.2, fs * 0.016);
             for (let s = steps; s >= 1; s--) {
-              ctx.fillText(line, tx + s * stepPx, ly + s * stepPx, w);
+              drawLinePass('fill', s * stepPx, s * stepPx, extCol, false);
             }
             ctx.restore();
           }
@@ -997,26 +1059,23 @@ export function drawStudioArtOnLiveCanvas(
             ctx.shadowBlur = 0;
             ctx.shadowOffsetX = 0;
             ctx.shadowOffsetY = 0;
-            ctx.fillStyle = effColor;
-            ctx.fillText(line, tx + effOffPx, ly + effOffPx, w);
+            drawLinePass('fill', effOffPx, effOffPx, effColor, false);
             ctx.restore();
           } else if (textEffect === 'echo') {
             ctx.save();
             ctx.shadowBlur = 0;
             ctx.shadowOffsetX = 0;
             ctx.shadowOffsetY = 0;
-            ctx.fillStyle = effColor;
             ctx.globalAlpha *= 0.26;
-            ctx.fillText(line, tx + effOffPx * 2, ly + effOffPx * 2, w);
+            drawLinePass('fill', effOffPx * 2, effOffPx * 2, effColor, false);
             ctx.restore();
 
             ctx.save();
             ctx.shadowBlur = 0;
             ctx.shadowOffsetX = 0;
             ctx.shadowOffsetY = 0;
-            ctx.fillStyle = effColor;
             ctx.globalAlpha *= 0.54;
-            ctx.fillText(line, tx + effOffPx, ly + effOffPx, w);
+            drawLinePass('fill', effOffPx, effOffPx, effColor, false);
             ctx.restore();
           } else if (textEffect === 'glitch') {
             ctx.save();
@@ -1024,19 +1083,16 @@ export function drawStudioArtOnLiveCanvas(
             ctx.shadowOffsetX = 0;
             ctx.shadowOffsetY = 0;
             ctx.globalAlpha *= 0.88;
-            ctx.fillStyle = '#00f5ff';
-            ctx.fillText(line, tx - effOffPx, ly - effOffPx * 0.4, w);
-            ctx.fillStyle = effColor;
-            ctx.fillText(line, tx + effOffPx, ly + effOffPx * 0.4, w);
+            drawLinePass('fill', -effOffPx, -effOffPx * 0.4, '#00f5ff', false);
+            drawLinePass('fill', effOffPx, effOffPx * 0.4, effColor, false);
             ctx.restore();
           }
 
           if (textEffect === 'hollow' || textEffect === 'splice') {
             ctx.save();
-            ctx.strokeStyle = baseColor;
             ctx.lineWidth = Math.max(1.5, effThick * fs * 0.028);
             ctx.lineJoin = 'round';
-            ctx.strokeText(line, tx, ly, w);
+            drawLinePass('stroke', 0, 0, baseColor, false);
             ctx.restore();
           } else {
             if (strokeW > 0 || metal) {
@@ -1044,10 +1100,10 @@ export function drawStudioArtOnLiveCanvas(
               ctx.shadowBlur = 0;
               ctx.shadowOffsetX = 0;
               ctx.shadowOffsetY = 0;
-              ctx.strokeStyle = strokeW > 0 ? layer.style.textStrokeColor ?? '#09090b' : metal!.strokeColor;
+              const strokeCol = strokeW > 0 ? layer.style.textStrokeColor ?? '#09090b' : metal!.strokeColor;
               ctx.lineWidth = strokeW > 0 ? Math.max(1.5, strokeW * fs * 0.045) : Math.max(1, fs * 0.024);
               ctx.lineJoin = 'round';
-              ctx.strokeText(line, tx, ly, w);
+              drawLinePass('stroke', 0, 0, strokeCol, false);
               ctx.restore();
             }
             if (layer.style.color !== 'transparent' || (gradColors && gradColors.length >= 2)) {
@@ -1066,8 +1122,7 @@ export function drawStudioArtOnLiveCanvas(
                 ctx.shadowBlur = 45 * sc;
                 ctx.shadowOffsetX = 0;
                 ctx.shadowOffsetY = 12 * sc;
-                ctx.fillStyle = resolvedFill;
-                ctx.fillText(line, tx, ly, w);
+                drawLinePass('fill', 0, 0, resolvedFill, true);
                 ctx.restore();
                 // Stage 2: Tight contact shadow
                 ctx.save();
@@ -1075,8 +1130,7 @@ export function drawStudioArtOnLiveCanvas(
                 ctx.shadowBlur = 10 * sc;
                 ctx.shadowOffsetX = 0;
                 ctx.shadowOffsetY = 6 * sc;
-                ctx.fillStyle = resolvedFill;
-                ctx.fillText(line, tx, ly, w);
+                drawLinePass('fill', 0, 0, resolvedFill, true);
                 ctx.restore();
                 // Stage 3: Soft colored ambient bloom / emission
                 ctx.save();
@@ -1084,8 +1138,7 @@ export function drawStudioArtOnLiveCanvas(
                 ctx.shadowBlur = 28 * sc;
                 ctx.shadowOffsetX = 0;
                 ctx.shadowOffsetY = 0;
-                ctx.fillStyle = resolvedFill;
-                ctx.fillText(line, tx, ly, w);
+                drawLinePass('fill', 0, 0, resolvedFill, true);
                 ctx.restore();
               } else {
                 ctx.save();
@@ -1094,8 +1147,7 @@ export function drawStudioArtOnLiveCanvas(
                   ctx.shadowOffsetX = 0;
                   ctx.shadowOffsetY = 0;
                 }
-                ctx.fillStyle = resolvedFill;
-                ctx.fillText(line, tx, ly, w);
+                drawLinePass('fill', 0, 0, resolvedFill, true);
                 ctx.restore();
               }
             }
