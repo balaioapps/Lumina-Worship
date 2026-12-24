@@ -6,7 +6,7 @@ import {
   type LayerEffectsInfo,
   type Psd,
 } from 'ag-psd';
-import JSZip from 'jszip';
+import { collectPsdEntriesFromFiles, isValidPsdBuffer } from './studioPsdZipExtractor';
 import { jsPDF } from 'jspdf';
 
 export interface PsdSwatch {
@@ -93,6 +93,7 @@ export interface PsdBatchResult {
   jsonFileName: string;
   documents: PsdDocumentBlueprint[];
   errors: { fileName: string; message: string }[];
+  discardedCount?: number;
 }
 
 // ─── Color & Text Helpers ────────────────────────────────────────────────────
@@ -897,44 +898,18 @@ export async function convertPsdZipOrFilesToPdf(
   files: File[],
   onProgress?: (p: PsdConversionProgress) => void
 ): Promise<PsdBatchResult> {
-  const psdEntries: { fileName: string; readBuffer: () => Promise<ArrayBuffer> }[] = [];
-  const errors: { fileName: string; message: string }[] = [];
-
-  for (const file of files) {
-    const lower = file.name.toLowerCase();
-    if (lower.endsWith('.zip')) {
-      onProgress?.({ phase: 'reading-zip', current: 0, total: 0, label: `Extraindo ${file.name}...` });
-      try {
-        const zip = await JSZip.loadAsync(await file.arrayBuffer());
-        const keys = Object.keys(zip.files).sort();
-        for (const key of keys) {
-          const entry = zip.files[key];
-          if (entry.dir) continue;
-          const base = key.split('/').pop() ?? key;
-          // Ignore macOS metadata folders & hidden dotfiles
-          if (key.includes('__MACOSX/') || base.startsWith('._')) continue;
-          if (!base.toLowerCase().endsWith('.psd')) continue;
-          psdEntries.push({
-            fileName: key,
-            readBuffer: () => entry.async('arraybuffer'),
-          });
-        }
-      } catch (err) {
-        errors.push({
-          fileName: file.name,
-          message: err instanceof Error ? err.message : 'Falha ao abrir arquivo ZIP.',
-        });
-      }
-    } else if (lower.endsWith('.psd')) {
-      psdEntries.push({
-        fileName: file.name,
-        readBuffer: () => file.arrayBuffer(),
-      });
-    }
-  }
+  const collected = await collectPsdEntriesFromFiles(files, (label) => {
+    onProgress?.({ phase: 'reading-zip', current: 0, total: 0, label });
+  });
+  const psdEntries = collected.entries;
+  const errors = [...collected.errors];
+  let discardedCount = collected.discardedCount;
 
   if (psdEntries.length === 0) {
-    throw new Error('Nenhum arquivo .PSD encontrado no ZIP ou seleção.');
+    if (errors.length > 0) {
+      throw new Error(errors[0].message);
+    }
+    throw new Error('Nenhum arquivo .PSD válido encontrado no ZIP ou seleção.');
   }
 
   const documents: PsdDocumentBlueprint[] = [];
@@ -948,6 +923,10 @@ export async function convertPsdZipOrFilesToPdf(
     });
     try {
       const buf = await entry.readBuffer();
+      if (!isValidPsdBuffer(buf)) {
+        discardedCount += 1;
+        continue;
+      }
       const doc = parsePsdDocument(entry.fileName, buf);
       documents.push(doc);
     } catch (err) {
@@ -959,7 +938,7 @@ export async function convertPsdZipOrFilesToPdf(
   }
 
   if (documents.length === 0) {
-    throw new Error('Nenhum PSD pôde ser convertido. Verifique se os arquivos são PSDs válidos.');
+    throw new Error('Nenhum PSD válido pôde ser convertido. Verifique se os arquivos são .PSD reais.');
   }
 
   onProgress?.({
@@ -981,7 +960,7 @@ export async function convertPsdZipOrFilesToPdf(
   });
 
   onProgress?.({ phase: 'done', current: documents.length, total: documents.length, label: 'Concluído!' });
-  return { pdfBlob, pdfFileName, jsonBlob, jsonFileName, documents, errors };
+  return { pdfBlob, pdfFileName, jsonBlob, jsonFileName, documents, errors, discardedCount };
 }
 
 export function downloadBlueprintBlob(blob: Blob, filename: string): void {

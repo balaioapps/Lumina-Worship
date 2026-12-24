@@ -93,6 +93,8 @@ import {
   DRAG_DEADZONE_PX,
   TAP_CYCLE_DOUBLE_MS,
   getClampedLayerBoxPct,
+  getSelectableLayersAtPoint,
+  isCanvasPassthroughOverlay,
 } from '../../lib/studioHitTest';
 import { magicResizeArt } from '../../lib/studioMagicResize';
 import {
@@ -790,6 +792,13 @@ export function MobileStudioTouch({
     setFloatingOverflowOpen(false);
   }, [selectedLayerId]);
 
+  useEffect(() => {
+    if (sheet) {
+      setLayerStackPicker(null);
+      setFloatingOverflowOpen(false);
+    }
+  }, [sheet]);
+
   const syncHistoryFlags = useCallback(() => {
     const h = historyRef.current;
     setHistoryState({ canUndo: h.past.length > 0, canRedo: h.future.length > 0 });
@@ -986,6 +995,7 @@ export function MobileStudioTouch({
 
   const handleStagePointerDown = (e: React.PointerEvent) => {
     setLayerStackPicker(null);
+    setFloatingOverflowOpen(false);
     // Prevent stale phantom touch IDs from locking out all future taps on mobile
     if (e.pointerType === 'mouse' || pointersRef.current.size >= 2) {
       pointersRef.current.clear();
@@ -1005,6 +1015,27 @@ export function MobileStudioTouch({
       };
       return;
     }
+
+    // 1-tap hit-test fallback on stage (handles transparent/passthrough PSD layers seamlessly)
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (activeArt && rect && rect.width >= 10 && rect.height >= 10) {
+      const tapXPct = ((e.clientX - rect.left) / rect.width) * 100;
+      const tapYPct = ((e.clientY - rect.top) / rect.height) * 100;
+      const ratio = rect.width / Math.max(1, rect.height);
+      const hits = getSelectableLayersAtPoint(
+        activeArt.layers,
+        tapXPct,
+        tapYPct,
+        ratio,
+        stageRef.current
+      );
+      const directHit = hits.find((l) => !isCanvasPassthroughOverlay(l)) ?? hits[0] ?? null;
+      if (directHit) {
+        startLayerDrag(e, directHit, 'move');
+        return;
+      }
+    }
+
     // Double-tap empty background resets stage zoom back to 100%
     const now = Date.now();
     if (stageZoom > 1 && now - lastBgTapTsRef.current < 340) {
@@ -1016,7 +1047,7 @@ export function MobileStudioTouch({
     } else {
       lastBgTapTsRef.current = now;
     }
-    // Tap reached the stage background (not intercepted by an unlocked layer overlay) → deselect cleanly
+    // Tap reached truly empty background → deselect cleanly
     setSelectedLayerId(null);
     lastTapRef.current = null;
   };
@@ -1034,6 +1065,8 @@ export function MobileStudioTouch({
     if (layer.locked && mode !== 'move') return;
     e.stopPropagation();
     setLayerStackPicker(null);
+    setFloatingOverflowOpen(false);
+    cancelLongPressStackTimer();
 
     if (e.pointerType === 'mouse' || pointersRef.current.size >= 2) {
       pointersRef.current.clear();
@@ -1048,31 +1081,30 @@ export function MobileStudioTouch({
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect || rect.width < 10 || rect.height < 10) return;
 
-    // Direct visible bounding-box selection: 1 tap immediately selects the touched layer and prepares drag
-    const targetLayer = layer;
+    // 1-tap instant selection: prefer the exact opaque visible layer under the tap point
+    let targetLayer = layer;
+    if (mode === 'move' && activeArt) {
+      const tapXPct = ((e.clientX - rect.left) / rect.width) * 100;
+      const tapYPct = ((e.clientY - rect.top) / rect.height) * 100;
+      const ratio = rect.width / Math.max(1, rect.height);
+      const hits = getSelectableLayersAtPoint(
+        activeArt.layers,
+        tapXPct,
+        tapYPct,
+        ratio,
+        stageRef.current
+      );
+      const opaqueNonOverlay = hits.find((l) => !isCanvasPassthroughOverlay(l));
+      if (opaqueNonOverlay) {
+        targetLayer = opaqueNonOverlay;
+      } else if (hits.length > 0 && isCanvasPassthroughOverlay(layer)) {
+        targetLayer = hits[0];
+      }
+    }
     if (targetLayer.locked) return;
 
     if (selectedLayerId !== targetLayer.id) {
       setSelectedLayerId(targetLayer.id);
-    }
-
-    // Long-press on overlapping spot reveals "Camadas neste ponto" picker without opening Layers sheet
-    cancelLongPressStackTimer();
-    if (mode === 'move' && activeArt) {
-      const tapXPct = ((e.clientX - rect.left) / rect.width) * 100;
-      const tapYPct = ((e.clientY - rect.top) / rect.height) * 100;
-      const stacked = getLayersAtPointPct(activeArt, tapXPct, tapYPct);
-      if (stacked.length > 1) {
-        const stackedIds = stacked.map((l) => l.id);
-        longPressStackTimerRef.current = window.setTimeout(() => {
-          longPressStackTimerRef.current = null;
-          if (dragRef.current && !dragRef.current.hasMoved) {
-            dragRef.current = null;
-            triggerStudioHaptic('medium');
-            setLayerStackPicker({ layerIds: stackedIds });
-          }
-        }, 420);
-      }
     }
 
     // Only capture immediately for resize/rotate handles; move captures after crossing deadzone
@@ -2078,22 +2110,25 @@ export function MobileStudioTouch({
         className={`relative flex min-h-0 flex-1 bg-studio-bg p-3 ${
           stageZoom > 1 ? 'overflow-auto' : 'overflow-hidden'
         }`}
-        onClick={() => {
+        onClick={(e) => {
+          // Only deselect when tapping the empty dark margin outside the canvas itself
+          if (e.target !== e.currentTarget) return;
           setSelectedLayerId(null);
           setEditingLayerId(null);
           setFloatingOverflowOpen(false);
+          setLayerStackPicker(null);
         }}
       >
         {gestureHud && (
-          <div className="pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 rounded-xl border border-white/15 bg-black/80 px-3 py-1 text-[11px] font-bold text-white shadow-lg tabular-nums">
+          <div className="pointer-events-none fixed left-1/2 top-16 z-[60] -translate-x-1/2 rounded-xl border border-white/15 bg-black/80 px-3 py-1 text-[11px] font-bold text-white shadow-lg tabular-nums">
             {gestureHud}
           </div>
         )}
 
-        {layerStackPicker && activeArt && (
+        {layerStackPicker && !sheet && activeArt && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="fixed left-1/2 top-16 z-40 w-[min(88vw,280px)] -translate-x-1/2 rounded-2xl border border-studio-border bg-studio-surface/95 p-2.5 shadow-2xl backdrop-blur-md"
+            className="fixed left-1/2 top-16 z-[70] w-[min(88vw,280px)] -translate-x-1/2 rounded-2xl border border-studio-border bg-studio-surface/95 p-2.5 shadow-2xl backdrop-blur-md"
           >
             <div className="mb-1.5 flex items-center justify-between px-1">
               <span className="text-xs font-semibold text-studio-text tabular-nums">
@@ -2200,11 +2235,12 @@ export function MobileStudioTouch({
         ) : (
           <div
             ref={stageRef}
+            onClick={(e) => e.stopPropagation()}
             onPointerDown={handleStagePointerDown}
             onPointerMove={handleStagePointerMove}
             onPointerUp={endLayerDrag}
             onPointerCancel={endLayerDrag}
-            className="relative m-auto shrink-0 overflow-hidden rounded-xl border border-studio-border shadow-xl"
+            className="relative isolate m-auto shrink-0 overflow-hidden rounded-xl border border-studio-border shadow-xl"
             style={
               stageDimensions
                 ? {
@@ -2228,7 +2264,7 @@ export function MobileStudioTouch({
               churchName={churchName}
               isPreview
               snapGuides={activeGuides}
-              selectedLayerIds={selectedLayerId ? [selectedLayerId] : undefined}
+              selectedLayerIds={selectedLayerId && !sheet ? [selectedLayerId] : undefined}
               editingLayerId={editingLayerId}
               onFinishInlineEdit={(layerId, nextText) => {
                 updateLayer(layerId, (l) => ({ ...l, text: nextText }), true);
@@ -2238,11 +2274,14 @@ export function MobileStudioTouch({
               renderLayerOverlay={(layer) => {
                 if (!layer.visible || layer.locked) return null;
                 const isSelected = layer.id === selectedLayerId;
+                // Let atmospheric/full-frame PSD overlays pass taps straight through to subjects/text underneath
+                if (!isSelected && isCanvasPassthroughOverlay(layer)) return null;
                 const isThinText =
                   layer.height < 6 &&
                   (layer.kind === 'text' || layer.kind === 'badge' || Boolean(layer.psdTextData));
                 return (
                   <div
+                    onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => startLayerDrag(e, layer, 'move')}
                     onPointerUp={endLayerDrag}
                     onPointerCancel={endLayerDrag}
@@ -2257,6 +2296,8 @@ export function MobileStudioTouch({
                 <>
                   {/* Clamped selection frame + Canva floating quick-actions + reachable handles */}
                   {selectedLayer &&
+                    !sheet &&
+                    !layerStackPicker &&
                     selectedLayer.visible &&
                     !selectedLayer.locked &&
                     editingLayerId !== selectedLayer.id && (() => {
@@ -2797,7 +2838,7 @@ export function MobileStudioTouch({
 
       {/* Bottom Sheet Overlay (Canva-style rounded-t-3xl + drag handle) */}
       {sheet && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/50 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-[90] flex flex-col justify-end bg-black/55 backdrop-blur-[1px]">
           <button
             type="button"
             className="flex-1"

@@ -6,7 +6,7 @@ import {
   type LayerEffectsInfo,
   type Psd,
 } from 'ag-psd';
-import JSZip from 'jszip';
+import { collectPsdEntriesFromFiles, isValidPsdBuffer } from './studioPsdZipExtractor';
 import {
   loadPresentationMediaMeta,
   saveMediaBlob,
@@ -46,6 +46,7 @@ export interface PsdImportResult {
     mediaCount: number;
   }[];
   errors: { fileName: string; message: string }[];
+  discardedCount?: number;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -1416,33 +1417,18 @@ export async function importPsdFilesOrZipToStudio(
   onProgress?: (p: PsdImportProgress) => void,
   importMode: PsdImportMode = 'fidelity'
 ): Promise<PsdImportResult> {
-  const entries: { fileName: string; readBuffer: () => Promise<ArrayBuffer> }[] = [];
-  const errors: { fileName: string; message: string }[] = [];
-
-  for (const file of files) {
-    const lower = file.name.toLowerCase();
-    if (lower.endsWith('.zip')) {
-      onProgress?.({ phase: 'reading', current: 0, total: 0, label: `Extraindo ${file.name}...` });
-      try {
-        const zip = await JSZip.loadAsync(await file.arrayBuffer());
-        for (const key of Object.keys(zip.files).sort()) {
-          const entry = zip.files[key];
-          if (entry.dir) continue;
-          const base = key.split('/').pop() ?? key;
-          if (key.includes('__MACOSX/') || base.startsWith('._')) continue;
-          if (!base.toLowerCase().endsWith('.psd')) continue;
-          entries.push({ fileName: key, readBuffer: () => entry.async('arraybuffer') });
-        }
-      } catch (err) {
-        errors.push({ fileName: file.name, message: err instanceof Error ? err.message : 'ZIP inválido.' });
-      }
-    } else if (lower.endsWith('.psd')) {
-      entries.push({ fileName: file.name, readBuffer: () => file.arrayBuffer() });
-    }
-  }
+  const collected = await collectPsdEntriesFromFiles(files, (label) => {
+    onProgress?.({ phase: 'reading', current: 0, total: 0, label });
+  });
+  const entries = collected.entries;
+  const errors = [...collected.errors];
+  let discardedCount = collected.discardedCount;
 
   if (entries.length === 0) {
-    throw new Error('Nenhum arquivo .PSD encontrado.');
+    if (errors.length > 0) {
+      throw new Error(errors[0].message);
+    }
+    throw new Error('Nenhum arquivo .PSD válido encontrado no ZIP ou seleção.');
   }
 
   const records: StudioArtRecord[] = [];
@@ -1459,6 +1445,10 @@ export async function importPsdFilesOrZipToStudio(
     });
     try {
       const buf = await entry.readBuffer();
+      if (!isValidPsdBuffer(buf)) {
+        discardedCount += 1;
+        continue;
+      }
       const imported = await importSinglePsdBuffer(entry.fileName, buf, metaAcc, importMode, (msg) => {
         onProgress?.({ phase: 'rendering-layers', current: i + 1, total: entries.length, label: msg });
       });
@@ -1489,7 +1479,7 @@ export async function importPsdFilesOrZipToStudio(
   }
 
   if (records.length === 0) {
-    throw new Error('Nenhum PSD pôde ser importado. Verifique se foram salvos em modo RGB com "Maximize Compatibility".');
+    throw new Error('Nenhum PSD válido pôde ser importado. Verifique se os arquivos são .PSD reais salvos em modo RGB com "Maximize Compatibility".');
   }
 
   // Register newly created WebP media items in PresentationMedia metadata
@@ -1514,5 +1504,5 @@ export async function importPsdFilesOrZipToStudio(
   }
 
   onProgress?.({ phase: 'done', current: entries.length, total: entries.length, label: 'Pronto!' });
-  return { records, stats, errors };
+  return { records, stats, errors, discardedCount };
 }

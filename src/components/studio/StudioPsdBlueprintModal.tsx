@@ -90,11 +90,16 @@ export function StudioPsdBlueprintModal({
   };
 
   const processFiles = async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList).filter(
+    const incoming = Array.from(fileList);
+    const files = incoming.filter(
       (f) => f.name.toLowerCase().endsWith('.zip') || f.name.toLowerCase().endsWith('.psd')
     );
+    const topLevelDiscarded = incoming.length - files.length;
+
     if (files.length === 0) {
-      setErrorMsg('Envie arquivo(s) .PSD ou um .ZIP contendo PSDs (ou um pacote lumina-pack.v1.zip).');
+      setErrorMsg(
+        'Envie arquivo(s) .PSD ou um .ZIP contendo PSDs (arquivos de outros formatos dentro do ZIP são descartados automaticamente).'
+      );
       return;
     }
 
@@ -107,31 +112,55 @@ export function StudioPsdBlueprintModal({
     try {
       if (mode === 'import') {
         const packFlags = await Promise.all(files.map((f) => isLuminaTemplatePackZip(f)));
-        const allPacks = packFlags.length > 0 && packFlags.every(Boolean);
-        let res: PsdImportResult;
-        if (allPacks) {
-          const merged: PsdImportResult = { records: [], stats: [], errors: [] };
-          for (let i = 0; i < files.length; i++) {
-            const partRes = await importLuminaTemplatePackZip(files[i], (p) =>
-              setProgress({
-                ...p,
-                label:
-                  files.length > 1
-                    ? `[Parte ${i + 1}/${files.length}] ${p.label}`
-                    : p.label,
-              })
-            );
-            merged.records.push(...partRes.records);
-            merged.stats.push(...partRes.stats);
-            merged.errors.push(...partRes.errors);
-          }
-          res = merged;
-        } else {
-          res = await importPsdFilesOrZipToStudio(files, (p) => setProgress(p), importMode);
+        const packFiles = files.filter((_, idx) => packFlags[idx]);
+        const psdSourceFiles = files.filter((_, idx) => !packFlags[idx]);
+
+        const merged: PsdImportResult = {
+          records: [],
+          stats: [],
+          errors: [],
+          discardedCount: topLevelDiscarded,
+        };
+
+        for (let i = 0; i < packFiles.length; i++) {
+          const partRes = await importLuminaTemplatePackZip(packFiles[i], (p) =>
+            setProgress({
+              ...p,
+              label:
+                packFiles.length > 1
+                  ? `[Parte ${i + 1}/${packFiles.length}] ${p.label}`
+                  : p.label,
+            })
+          );
+          merged.records.push(...partRes.records);
+          merged.stats.push(...partRes.stats);
+          merged.errors.push(...partRes.errors);
         }
-        setImportResult(res);
-        if (onImportedRecords && res.records.length > 0) {
-          onImportedRecords(res.records);
+
+        if (psdSourceFiles.length > 0) {
+          try {
+            const psdRes = await importPsdFilesOrZipToStudio(
+              psdSourceFiles,
+              (p) => setProgress(p),
+              importMode
+            );
+            merged.records.push(...psdRes.records);
+            merged.stats.push(...psdRes.stats);
+            merged.errors.push(...psdRes.errors);
+            merged.discardedCount =
+              (merged.discardedCount ?? 0) + (psdRes.discardedCount ?? 0);
+          } catch (err) {
+            if (merged.records.length > 0) {
+              merged.discardedCount = (merged.discardedCount ?? 0) + psdSourceFiles.length;
+            } else {
+              throw err;
+            }
+          }
+        }
+
+        setImportResult(merged);
+        if (onImportedRecords && merged.records.length > 0) {
+          onImportedRecords(merged.records);
         }
       } else if (mode === 'pack') {
         const pack = await buildLuminaTemplatePack(
@@ -139,11 +168,17 @@ export function StudioPsdBlueprintModal({
           { importMode, category: packCategory },
           (p) => setProgress(p)
         );
-        setPackResult(pack);
+        setPackResult({
+          ...pack,
+          discardedCount: (pack.discardedCount ?? 0) + topLevelDiscarded,
+        });
         downloadAllZipParts(pack);
       } else {
         const batch = await convertPsdZipOrFilesToPdf(files, (p) => setProgress(p));
-        setBlueprintResult(batch);
+        setBlueprintResult({
+          ...batch,
+          discardedCount: (batch.discardedCount ?? 0) + topLevelDiscarded,
+        });
         downloadBlueprintBlob(batch.pdfBlob, batch.pdfFileName);
       }
     } catch (err) {
@@ -350,8 +385,8 @@ export function StudioPsdBlueprintModal({
                 </p>
                 <p className="mt-0.5 text-xs text-studio-muted">
                   {mode === 'pack'
-                    ? '100% offline no PC · divide automaticamente em ZIPs de até 29 MB com fontes exatas do Photoshop'
-                    : '100% offline no navegador · mantém camadas separadas e proporção exata'}
+                    ? 'Usa só os .PSD válidos do ZIP (descarta imagens, fontes e extras) · divide em até 29 MB'
+                    : 'Usa só os .PSD válidos do ZIP (descarta arquivos extras) · mantém camadas e proporção'}
                 </p>
               </div>
               {mode === 'pack' && (
@@ -370,7 +405,7 @@ export function StudioPsdBlueprintModal({
               <input
                 ref={inputRef}
                 type="file"
-                accept=".zip,.psd"
+                accept=".zip,.psd,application/zip,application/x-zip-compressed,image/vnd.adobe.photoshop"
                 multiple
                 className="sr-only"
                 onChange={(e) => {
@@ -437,6 +472,11 @@ export function StudioPsdBlueprintModal({
                   <p className="text-[11px] text-studio-muted">
                     Use o olho na camada &ldquo;Referência Original (PSD)&rdquo; para comparar 1:1.
                   </p>
+                  {(importResult.discardedCount ?? 0) > 0 && (
+                    <p className="mt-0.5 text-[11px] text-emerald-400/90">
+                      {importResult.discardedCount} arquivo(s) não-PSD descartado(s) do ZIP · usado apenas .PSD
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -503,6 +543,11 @@ export function StudioPsdBlueprintModal({
                   <p className="truncate text-[11px] text-studio-muted">
                     Cada ZIP é independente (WebPs, manifest.json com fontes PSD, templates-registry.ts e README)
                   </p>
+                  {(packResult.discardedCount ?? 0) > 0 && (
+                    <p className="mt-0.5 text-[11px] text-emerald-400/90">
+                      {packResult.discardedCount} arquivo(s) não-PSD descartado(s) do ZIP · usado apenas .PSD
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -611,6 +656,11 @@ export function StudioPsdBlueprintModal({
                   <p className="truncate text-[11px] text-studio-muted">
                     Download automático iniciado: {blueprintResult.pdfFileName}
                   </p>
+                  {(blueprintResult.discardedCount ?? 0) > 0 && (
+                    <p className="mt-0.5 text-[11px] text-emerald-400/90">
+                      {blueprintResult.discardedCount} arquivo(s) não-PSD descartado(s) do ZIP · usado apenas .PSD
+                    </p>
+                  )}
                 </div>
               </div>
 

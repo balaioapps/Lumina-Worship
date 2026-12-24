@@ -13,6 +13,7 @@ import {
   type PsdImportMode,
 } from './studioPsdImporter';
 import { sanitizeStudioCatalog } from './studioStore';
+import { collectPsdEntriesFromFiles, isValidPsdBuffer } from './studioPsdZipExtractor';
 import type {
   StudioArt,
   StudioArtCategory,
@@ -131,6 +132,7 @@ export interface TemplatePackBatchResult {
   catalogFileName: string;
   totalSizeBytes: number;
   errors: { fileName: string; message: string }[];
+  discardedCount?: number;
 }
 
 interface RegistryEntrySummary {
@@ -505,44 +507,17 @@ async function collectPsdEntries(
   onProgress?: (p: TemplatePackProgress) => void
 ): Promise<{
   entries: { fileName: string; readBuffer: () => Promise<ArrayBuffer> }[];
+  discardedCount: number;
   errors: { fileName: string; message: string }[];
 }> {
-  const entries: { fileName: string; readBuffer: () => Promise<ArrayBuffer> }[] = [];
-  const errors: { fileName: string; message: string }[] = [];
-
-  for (const file of files) {
-    const relName =
-      (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-    const lower = relName.toLowerCase();
-    if (lower.endsWith('.zip')) {
-      onProgress?.({
-        phase: 'reading',
-        current: 0,
-        total: 0,
-        label: `Abrindo ${file.name}...`,
-      });
-      try {
-        const zip = await JSZip.loadAsync(await file.arrayBuffer());
-        for (const key of Object.keys(zip.files).sort()) {
-          const entry = zip.files[key];
-          if (entry.dir) continue;
-          const base = key.split('/').pop() ?? key;
-          if (key.includes('__MACOSX/') || base.startsWith('._')) continue;
-          if (!base.toLowerCase().endsWith('.psd')) continue;
-          entries.push({ fileName: key, readBuffer: () => entry.async('arraybuffer') });
-        }
-      } catch (err) {
-        errors.push({
-          fileName: relName,
-          message: err instanceof Error ? err.message : 'ZIP inválido.',
-        });
-      }
-    } else if (lower.endsWith('.psd')) {
-      entries.push({ fileName: relName, readBuffer: () => file.arrayBuffer() });
-    }
-  }
-
-  return { entries, errors };
+  return collectPsdEntriesFromFiles(files, (label) => {
+    onProgress?.({
+      phase: 'reading',
+      current: 0,
+      total: 0,
+      label,
+    });
+  });
 }
 
 interface BuiltTemplateChunk {
@@ -664,9 +639,16 @@ export async function buildLuminaTemplatePack(
   options: TemplatePackOptions,
   onProgress?: (p: TemplatePackProgress) => void
 ): Promise<TemplatePackBatchResult> {
-  const { entries, errors } = await collectPsdEntries(files, onProgress);
+  const collected = await collectPsdEntries(files, onProgress);
+  const entries = collected.entries;
+  const errors = [...collected.errors];
+  let discardedCount = collected.discardedCount;
+
   if (entries.length === 0) {
-    throw new Error('Nenhum arquivo .PSD encontrado nos arquivos ou na pasta selecionada.');
+    if (errors.length > 0) {
+      throw new Error(errors[0].message);
+    }
+    throw new Error('Nenhum arquivo .PSD válido encontrado nos arquivos ou na pasta selecionada.');
   }
 
   const maxPartBytes = Math.max(
@@ -691,6 +673,10 @@ export async function buildLuminaTemplatePack(
 
     try {
       const buffer = await entry.readBuffer();
+      if (!isValidPsdBuffer(buffer)) {
+        discardedCount += 1;
+        continue;
+      }
       const extracted = await extractPsdTemplateAssets(
         entry.fileName,
         buffer,
@@ -1058,6 +1044,7 @@ export async function buildLuminaTemplatePack(
     catalogFileName,
     totalSizeBytes,
     errors,
+    discardedCount,
   };
 }
 
