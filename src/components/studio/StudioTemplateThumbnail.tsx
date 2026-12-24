@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createArtFromTemplate } from '../../data/studioTemplates';
+import { resolvePublicAssetUrl } from '../../data/studioAssetPack';
+import { STUDIO_TEMPLATES, createArtFromTemplate } from '../../data/studioTemplates';
 import type { StudioArt, StudioFormat } from '../../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../../types/worship';
 import { getStudioFormatMeta } from '../../lib/studioFormats';
@@ -42,8 +43,16 @@ export function StudioTemplateThumbnail({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
   const meta = getStudioFormatMeta(format);
+  const tplDef = useMemo(
+    () => STUDIO_TEMPLATES.find((t) => t.id === templateId),
+    [templateId]
+  );
+  const staticPreviewUrl = tplDef?.previewImageUrl
+    ? resolvePublicAssetUrl(tplDef.previewImageUrl)
+    : null;
 
   useEffect(() => {
+    if (staticPreviewUrl) return;
     const el = hostRef.current;
     if (!el) return;
 
@@ -73,12 +82,30 @@ export function StudioTemplateThumbnail({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [staticPreviewUrl]);
 
   const previewArt = useMemo(
-    () => (visible ? getCachedTemplateArt(templateId, format) : null),
-    [visible, templateId, format]
+    () => (!staticPreviewUrl && visible ? getCachedTemplateArt(templateId, format) : null),
+    [staticPreviewUrl, visible, templateId, format]
   );
+
+  if (staticPreviewUrl) {
+    const matchesNative = !tplDef?.nativeFormat || tplDef.nativeFormat === format;
+    return (
+      <div
+        ref={hostRef}
+        className={`relative w-full overflow-hidden bg-zinc-950 ${meta.aspectClass}`}
+        style={{ background: fallbackBgCss }}
+      >
+        <img
+          src={staticPreviewUrl}
+          alt={tplDef?.name ?? ''}
+          loading="lazy"
+          className={`h-full w-full ${matchesNative ? 'object-cover' : 'object-contain'}`}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

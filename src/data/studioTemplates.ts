@@ -9,10 +9,7 @@ import {
   type StudioLayerAnim,
 } from '../types/studio';
 import { getStudioGraphicById } from './studioGraphics';
-import { STUDIO_TEMPLATES_EXTRA } from './studioTemplatesExtra';
-import { STUDIO_TEMPLATES_AGENCY } from './studioTemplatesAgency';
-import { STUDIO_TEMPLATES_PRO_FLYERS } from './studioTemplatesProFlyers';
-import { STUDIO_TEMPLATES_ELITE } from './studioTemplatesElite';
+import { STUDIO_TEMPLATES_PACK } from './studioTemplatesPack';
 
 export interface StudioTemplateDef {
   id: string;
@@ -21,6 +18,8 @@ export interface StudioTemplateDef {
   category: StudioArtCategory;
   accentColor: string;
   previewBgCss: string;
+  nativeFormat?: StudioFormat;
+  previewImageUrl?: string;
   build: (format: StudioFormat) => StudioArt;
 }
 
@@ -47,63 +46,25 @@ function makeAnim(
     entrance,
     entranceDelayMs: delay,
     entranceDurationMs,
+    entranceEasing: 'smooth',
     loop,
     loopDurationSec,
   };
 }
 
-function themeBg(themeId: string, scrimOpacity = 0.42, motionSpeed = 0.85): StudioBackground {
-  return {
-    kind: 'theme',
-    themeId,
-    solidColor: '#090d16',
-    gradientColors: ['#060d1f', '#0e2859', '#193d7a'],
-    gradientAngle: 135,
-    gradientStyle: 'linear',
-    gradientAnimated: true,
-    mediaId: null,
-    scrimOpacity,
-    blurPx: 0,
-    motionSpeed,
-  };
-}
-
-function gradientBg(
-  c1: string,
-  c2: string,
-  c3: string,
-  angle = 135,
-  animated = true
-): StudioBackground {
-  return {
-    kind: 'gradient',
-    themeId: 'cmg-cruz-azul-celestial',
-    solidColor: c1,
-    gradientColors: [c1, c2, c3],
-    gradientAngle: angle,
-    gradientStyle: 'linear',
-    gradientAnimated: animated,
-    mediaId: null,
-    scrimOpacity: 0.15,
-    blurPx: 0,
-    motionSpeed: 0.9,
-  };
-}
-
-function baseArt(
+function makeCountdownArt(
   name: string,
-  category: StudioArtCategory,
   format: StudioFormat,
   accentColor: string,
   background: StudioBackground,
   layers: StudioLayer[],
-  defaultDurationSec = 10
+  defaultDurationSec = 30
 ): StudioArt {
   const now = Date.now();
   return {
     id: makeId('art'),
     name,
-    category,
+    category: 'contagem',
     format,
     accentColor,
     background,
@@ -115,11 +76,307 @@ function baseArt(
   };
 }
 
+function makeCountdownGraphic(
+  name: string,
+  graphicId: string,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: string,
+  opacity = 0.9
+): StudioLayer {
+  return {
+    id: makeId('ly'),
+    name,
+    kind: 'graphic',
+    graphicId,
+    x,
+    y,
+    width,
+    height,
+    rotation: 0,
+    opacity,
+    zIndex: 1,
+    visible: true,
+    locked: false,
+    style: {
+      color,
+      graphicFillMode: 'solid',
+    },
+    anim: makeAnim('fade', 40, 'none'),
+  };
+}
+
+const STUDIO_TEMPLATES_COUNTDOWN: StudioTemplateDef[] = [
+  {
+    id: 'tpl-contagem-conferencia',
+    name: 'Contagem Conferência LED',
+    description: 'Cronômetro gigante de palco com neon ciano e cantoneiras futuristas.',
+    category: 'contagem',
+    accentColor: '#22d3ee',
+    previewBgCss: 'linear-gradient(135deg, #030712 0%, #1e1b4b 55%, #0891b2 100%)',
+    build: (format) => {
+      const v = format === '9:16';
+      return makeCountdownArt(
+        'Contagem Conferência LED',
+        format,
+        '#22d3ee',
+        {
+          kind: 'mesh',
+          themeId: 'cmg-cruz-azul-celestial',
+          solidColor: '#020617',
+          gradientColors: ['#020617', '#1e1b4b', '#0891b2'],
+          gradientAngle: 135,
+          gradientStyle: 'linear',
+          gradientAnimated: true,
+          meshColors: ['#020617', '#1e1b4b', '#0891b2', '#4c1d95'],
+          patternId: 'pat-grid-fine',
+          patternColor: '#22d3ee',
+          patternOpacity: 0.12,
+          patternScale: 1,
+          overlayEffect: 'spotlight-duo',
+          overlayColor: '#22d3ee',
+          overlayIntensity: 0.65,
+          textureId: 'none',
+          textureOpacity: 0.2,
+          vignetteStrength: 0.35,
+          mediaId: null,
+          scrimOpacity: 0.14,
+          blurPx: 0,
+          motionSpeed: 0.9,
+        },
+        [
+          makeCountdownGraphic(
+            'Cantoneiras',
+            'frm-cantoneiras-hud',
+            v ? 5 : 4,
+            v ? 8 : 6,
+            v ? 90 : 92,
+            v ? 80 : 88,
+            '#22d3ee',
+            0.45
+          ),
+          {
+            id: makeId('ly'),
+            name: 'Selo',
+            kind: 'badge',
+            guidedRole: 'badge',
+            x: v ? 18 : 32,
+            y: v ? 24 : 18,
+            width: v ? 64 : 36,
+            height: v ? 4.2 : 6.4,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 2,
+            visible: true,
+            locked: false,
+            text: 'PREPARE-SE · COMEÇANDO EM',
+            style: {
+              fontFamily: 'mono',
+              fontSizeCqw: v ? 2.9 : 1.3,
+              fontWeight: 700,
+              uppercase: true,
+              letterSpacingEm: 0.2,
+              textAlign: 'center',
+              color: '#a5f3fc',
+              bgColor: '#06b6d4',
+              bgOpacity: 0.2,
+              borderColor: 'rgba(34,211,238,0.45)',
+              borderWidth: 1,
+              borderRadius: 999,
+            },
+            anim: makeAnim('fade', 0, 'pulse', 3),
+          },
+          {
+            id: makeId('ly'),
+            name: 'Relógio regressivo',
+            kind: 'countdown',
+            guidedRole: 'countdown',
+            x: v ? 6 : 12,
+            y: v ? 36 : 33,
+            width: v ? 88 : 76,
+            height: v ? 20 : 34,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 3,
+            visible: true,
+            locked: false,
+            countdownMode: 'duration',
+            countdownDurationSec: 300,
+            countdownTargetTime: '19:30',
+            countdownFinishText: 'VAMOS COMEÇAR!',
+            style: {
+              fontFamily: 'bebas',
+              fontSizeCqw: v ? 20 : 14,
+              fontWeight: 400,
+              letterSpacingEm: 0.06,
+              textAlign: 'center',
+              color: '#ffffff',
+              textGlowColor: '#22d3ee',
+              textGlowSize: 28,
+              textShadowStyle: 'neon',
+            },
+            anim: makeAnim('zoom', 100, 'breathe', 4.5),
+          },
+          {
+            id: makeId('ly'),
+            name: 'Letreiro',
+            kind: 'ticker',
+            guidedRole: 'ticker',
+            x: 0,
+            y: v ? 88 : 90,
+            width: 100,
+            height: v ? 5.5 : 10,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 4,
+            visible: true,
+            locked: false,
+            text: 'SEJAM BEM-VINDOS  ·  COLOQUE O CELULAR NO SILENCIOSO  ·  PREPARE SEU CORAÇÃO',
+            tickerSpeedSec: 22,
+            tickerDirection: 'left',
+            style: {
+              fontFamily: 'montserrat',
+              fontSizeCqw: v ? 2.9 : 1.35,
+              fontWeight: 700,
+              uppercase: true,
+              letterSpacingEm: 0.18,
+              color: '#020617',
+              bgColor: '#22d3ee',
+              bgOpacity: 0.94,
+            },
+            anim: makeAnim('fade', 0),
+          },
+        ],
+        30
+      );
+    },
+  },
+  {
+    id: 'tpl-contagem-dourada',
+    name: 'Contagem Solene Ouro',
+    description: 'Pré-culto elegante em dourado com halo central e poeira luminosa.',
+    category: 'contagem',
+    accentColor: '#fbbf24',
+    previewBgCss: 'linear-gradient(135deg, #120a02 0%, #452406 55%, #92400e 100%)',
+    build: (format) => {
+      const v = format === '9:16';
+      return makeCountdownArt(
+        'Contagem Solene Ouro',
+        format,
+        '#fbbf24',
+        {
+          kind: 'mesh',
+          themeId: 'cmg-cruz-azul-celestial',
+          solidColor: '#120a02',
+          gradientColors: ['#120a02', '#452406', '#92400e'],
+          gradientAngle: 135,
+          gradientStyle: 'linear',
+          gradientAnimated: true,
+          meshColors: ['#120a02', '#452406', '#92400e', '#0c0803'],
+          patternId: 'none',
+          patternColor: '#ffffff',
+          patternOpacity: 0.14,
+          patternScale: 1,
+          overlayEffect: 'gold-dust',
+          overlayColor: '#fbbf24',
+          overlayIntensity: 0.8,
+          textureId: 'none',
+          textureOpacity: 0.2,
+          vignetteStrength: 0.48,
+          mediaId: null,
+          scrimOpacity: 0.14,
+          blurPx: 0,
+          motionSpeed: 0.9,
+        },
+        [
+          makeCountdownGraphic(
+            'Moldura',
+            'frm-dupla-classica',
+            v ? 5 : 4,
+            v ? 8 : 6,
+            v ? 90 : 92,
+            v ? 82 : 88,
+            '#fbbf24',
+            0.35
+          ),
+          {
+            id: makeId('ly'),
+            name: 'Título',
+            kind: 'text',
+            guidedRole: 'headline',
+            x: v ? 10 : 18,
+            y: v ? 26 : 20,
+            width: v ? 80 : 64,
+            height: v ? 9 : 12,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 2,
+            visible: true,
+            locked: false,
+            text: 'Nosso culto inicia em',
+            style: {
+              fontFamily: 'cormorant',
+              italic: true,
+              fontSizeCqw: v ? 7.2 : 3.6,
+              fontWeight: 600,
+              textAlign: 'center',
+              color: '#fde68a',
+            },
+            anim: makeAnim('fade', 0),
+          },
+          {
+            id: makeId('ly'),
+            name: 'Relógio regressivo',
+            kind: 'countdown',
+            guidedRole: 'countdown',
+            x: v ? 8 : 14,
+            y: v ? 38 : 36,
+            width: v ? 84 : 72,
+            height: v ? 18 : 30,
+            rotation: 0,
+            opacity: 1,
+            zIndex: 3,
+            visible: true,
+            locked: false,
+            countdownMode: 'target-time',
+            countdownDurationSec: 600,
+            countdownTargetTime: '19:00',
+            countdownFinishText: 'SEJAM BEM-VINDOS!',
+            style: {
+              fontFamily: 'classic',
+              fontSizeCqw: v ? 15.5 : 10.5,
+              fontWeight: 700,
+              textAlign: 'center',
+              color: '#fffbeb',
+              textGradient: ['#ffffff', '#fde68a', '#f59e0b'],
+              textGradientAngle: 180,
+              textGlowColor: '#fbbf24',
+              textGlowSize: 16,
+            },
+            anim: makeAnim('zoom', 140),
+          },
+          makeCountdownGraphic(
+            'Divisor',
+            'div-linha-cruz',
+            v ? 24 : 30,
+            v ? 60 : 70,
+            v ? 52 : 40,
+            v ? 4 : 6,
+            '#fbbf24',
+            0.8
+          ),
+        ],
+        30
+      );
+    },
+  },
+];
+
 export const STUDIO_TEMPLATES: StudioTemplateDef[] = [
-  ...STUDIO_TEMPLATES_PRO_FLYERS,
-  ...STUDIO_TEMPLATES_ELITE,
-  ...STUDIO_TEMPLATES_AGENCY,
-  ...STUDIO_TEMPLATES_EXTRA,
+  ...STUDIO_TEMPLATES_PACK,
+  ...STUDIO_TEMPLATES_COUNTDOWN,
 ];
 
 export function createArtFromTemplate(

@@ -1,4 +1,9 @@
-import { isStudioAssetId, resolveStudioAssetUrl } from '../data/studioAssetPack';
+import {
+  isStaticPublicAssetPath,
+  isStudioAssetId,
+  resolvePublicAssetUrl,
+  resolveStudioAssetUrl,
+} from '../data/studioAssetPack';
 import { getThemeById } from '../data/themes';
 import { loadMediaBlob } from './mediaStorage';
 import { drawStudioArtOnLiveCanvas } from './studioCanvas2d';
@@ -87,8 +92,8 @@ async function loadImageFromUrl(url: string | undefined): Promise<HTMLImageEleme
 async function loadStudioImageByMediaId(
   mediaId: string
 ): Promise<{ img: HTMLImageElement | null; urlToRevoke: string | null }> {
-  if (mediaId.startsWith('/assets/') || mediaId.startsWith('./assets/')) {
-    const img = await loadImageFromUrl(mediaId);
+  if (isStaticPublicAssetPath(mediaId)) {
+    const img = await loadImageFromUrl(resolvePublicAssetUrl(mediaId));
     return { img, urlToRevoke: null };
   }
   if (isStudioAssetId(mediaId)) {

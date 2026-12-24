@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { isStudioAssetId, resolveStudioAssetUrl } from '../data/studioAssetPack';
+import {
+  isStaticPublicAssetPath,
+  isStudioAssetId,
+  resolvePublicAssetUrl,
+  resolveStudioAssetUrl,
+} from '../data/studioAssetPack';
 import {
   getCachedMediaKindById,
   loadMediaBlob,
@@ -143,10 +148,9 @@ export function setRemoteAssetResolver(resolver: RemoteAssetResolver | null): vo
 }
 
 export function useCustomMediaUrl(customMediaId: string | null) {
-  const staticPathUrl =
-    customMediaId && (customMediaId.startsWith('/assets/') || customMediaId.startsWith('./assets/'))
-      ? customMediaId
-      : null;
+  const staticPathUrl = isStaticPublicAssetPath(customMediaId)
+    ? resolvePublicAssetUrl(customMediaId)
+    : null;
   const bundledUrl =
     staticPathUrl ?? (isStudioAssetId(customMediaId) ? resolveStudioAssetUrl(customMediaId) : null);
   const [resolverVersion, setResolverVersion] = useState(0);

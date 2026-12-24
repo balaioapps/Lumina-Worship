@@ -608,6 +608,25 @@ export function getStudioAssetById(
   return ASSET_BY_MEDIA_ID.get(idOrMediaId) ?? ASSET_BY_ID.get(idOrMediaId);
 }
 
+export function isStaticPublicAssetPath(mediaId: string | null | undefined): mediaId is string {
+  return Boolean(mediaId && (mediaId.startsWith('/assets/') || mediaId.startsWith('./assets/')));
+}
+
+export function resolvePublicAssetUrl(path: string): string {
+  const rawBase =
+    typeof import.meta !== 'undefined' && import.meta.env && typeof import.meta.env.BASE_URL === 'string'
+      ? import.meta.env.BASE_URL
+      : '/';
+  const base = rawBase.replace(/\/+$/, '');
+  if (path.startsWith('./assets/')) {
+    return `${base}/${path.slice(2)}`;
+  }
+  if (path.startsWith('/assets/')) {
+    return `${base}${path}`;
+  }
+  return path;
+}
+
 export function resolveStudioAssetUrl(mediaId: string | null | undefined): string | null {
   const asset = getStudioAssetById(mediaId);
   return asset ? asset.url : null;

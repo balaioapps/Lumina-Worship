@@ -1351,6 +1351,7 @@ export function StudioWorkspace({
       arts: [record, ...catalog.arts],
     });
     setSelectedArtId(record.id);
+    setFormat(art.format);
     clearSelection();
     setHistoryPast([]);
     setHistoryFuture([]);
