@@ -57,6 +57,7 @@ import {
   Undo2,
   Ungroup,
   Unlock,
+  UserRound,
   Wand2,
   X,
 } from 'lucide-react';
@@ -170,7 +171,13 @@ import { StudioInspector } from './StudioInspector';
 import { StudioLayerThumbnail } from './StudioLayerThumbnail';
 import { StudioMagicResizeModal } from './StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from './StudioPsdBlueprintModal';
+import { StudioSpeakerSwapPanel } from './StudioSpeakerSwapPanel';
 import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
+import { saveCustomMediaFile } from '../../lib/mediaStorage';
+import {
+  applyChurchDataToArt,
+  getLayersAtPointPct,
+} from '../../lib/studioFlyerQuickEdit';
 import { StudioRulersOverlay } from './StudioRulersOverlay';
 import { StudioStylesPanel } from './StudioStylesPanel';
 import { useLongPressAction } from '../../hooks/useLongPressAction';
@@ -313,10 +320,12 @@ export function StudioWorkspace({
   } | null>(null);
   const [renamingLayerId, setRenamingLayerId] = useState<string | null>(null);
   const [renamingLayerName, setRenamingLayerName] = useState('');
+  const [speakerSwapOpen, setSpeakerSwapOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
     layerId: string;
+    overlapIds?: string[];
   } | null>(null);
   const [isInteracting, setIsInteracting] = useState(false);
   const selectedLayerIdRef = useRef<string | null>(null);
@@ -1222,10 +1231,19 @@ export function StudioWorkspace({
       setSelection(activeArt ? expandWithGroup(activeArt, layer.id) : [layer.id]);
     }
     const menuW = 224;
-    const menuH = 420;
+    const menuH = 440;
     const x = Math.min(window.innerWidth - menuW - 10, Math.max(8, e.clientX));
     const y = Math.min(window.innerHeight - menuH - 10, Math.max(8, e.clientY));
-    setContextMenu({ x, y, layerId: layer.id });
+    let overlapIds: string[] = [];
+    if (activeArt && stageRef.current) {
+      const rect = stageRef.current.getBoundingClientRect();
+      if (rect.width > 10 && rect.height > 10) {
+        const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+        const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+        overlapIds = getLayersAtPointPct(activeArt, xPct, yPct).map((l) => l.id);
+      }
+    }
+    setContextMenu({ x, y, layerId: layer.id, overlapIds });
   };
 
   const handleMoveLayerEdge = (layerId: string, edge: 'front' | 'back') => {
@@ -1798,6 +1816,51 @@ export function StudioWorkspace({
       }),
     }));
     flash(`Paleta "${pal.name}" aplicada.`);
+  };
+
+  const handleApplyChurchData = (kit: StudioBrandKit) => {
+    if (!activeArt) return;
+    let updatedCount = 0;
+    updateActiveArt((prev) => {
+      const res = applyChurchDataToArt(prev, kit);
+      updatedCount = res.updatedCount;
+      return res.art;
+    });
+    if (updatedCount > 0) {
+      flash(`${updatedCount} campo${updatedCount > 1 ? 's' : ''} preenchido${updatedCount > 1 ? 's' : ''} com os dados da igreja.`);
+    } else {
+      flash('Nenhum campo de igreja ou endereço detectado nesta arte.');
+    }
+  };
+
+  const handleOpenSpeakerSwap = (layerId?: string) => {
+    if (layerId) {
+      setSelection([layerId]);
+    }
+    setSpeakerSwapOpen(true);
+  };
+
+  const handleUploadSpeakerPhoto = async (layerId: string, file: File) => {
+    try {
+      const saved = await saveCustomMediaFile(file);
+      updateLayer(layerId, (prev) => ({
+        ...prev,
+        mediaId: saved.id,
+        mediaKind: 'image',
+        imageMask:
+          !prev.imageMask || prev.imageMask === 'none' ? 'fade-bottom' : prev.imageMask,
+        imageFadeStart: prev.imageFadeStart ?? 44,
+        imageFadeSoftness: prev.imageFadeSoftness ?? 46,
+        style: {
+          ...prev.style,
+          clipMask: undefined,
+        },
+      }));
+      setSelection([layerId]);
+      flash('Foto do preletor atualizada com degradê na base.');
+    } catch {
+      flash('Não foi possível salvar a foto selecionada.');
+    }
   };
 
   const handleApplyTextStyle = (preset: StudioTextStylePreset) => {
@@ -2436,29 +2499,52 @@ export function StudioWorkspace({
           </div>
 
           {section === 'arts' && (
-            <div className="flex items-center rounded-md border border-studio-border bg-studio-panel p-0.5">
-              <button
-                type="button"
-                onClick={() => setEditMode('guided')}
-                className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                  editMode === 'guided'
-                    ? 'bg-studio-surface text-studio-text shadow-sm'
-                    : 'text-studio-muted hover:text-studio-text'
-                }`}
-              >
-                Modo Guiado
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditMode('free')}
-                className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                  editMode === 'free'
-                    ? 'bg-studio-surface text-studio-text shadow-sm'
-                    : 'text-studio-muted hover:text-studio-text'
-                }`}
-              >
-                Modo Livre
-              </button>
+            <div className="flex items-center gap-1.5">
+              <div className="flex items-center rounded-md border border-studio-border bg-studio-panel p-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSpeakerSwapOpen(false);
+                    setEditMode('guided');
+                  }}
+                  className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                    !speakerSwapOpen && editMode === 'guided'
+                      ? 'bg-studio-surface text-studio-text shadow-sm'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  Modo Guiado
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSpeakerSwapOpen(false);
+                    setEditMode('free');
+                  }}
+                  className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                    !speakerSwapOpen && editMode === 'free'
+                      ? 'bg-studio-surface text-studio-text shadow-sm'
+                      : 'text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  Modo Livre
+                </button>
+              </div>
+              {activeArt && (
+                <button
+                  type="button"
+                  onClick={() => setSpeakerSwapOpen((v) => !v)}
+                  title="Assistente guiado para trocar foto do preletor com recorte e degradê na base"
+                  className={`flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                    speakerSwapOpen
+                      ? 'border-blue-500 bg-blue-600 text-white'
+                      : 'border-studio-border bg-studio-panel text-studio-body hover:border-blue-500 hover:text-studio-text'
+                  }`}
+                >
+                  <UserRound className="h-3.5 w-3.5" />
+                  Preletor
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -2793,6 +2879,7 @@ export function StudioWorkspace({
                   churchName={churchName}
                   hasActiveArt={Boolean(activeArt)}
                   onApplyBrandKit={handleApplyBrandKit}
+                  onApplyChurchData={handleApplyChurchData}
                   onInsertBrandLogo={handleInsertBrandLogo}
                 />
               )}
@@ -3993,24 +4080,58 @@ export function StudioWorkspace({
           {/* Right Inspector */}
           <aside className="w-80 shrink-0 overflow-y-auto border-l border-studio-border bg-studio-panel">
             {activeArt ? (
-              <StudioInspector
-                art={activeArt}
-                editMode={editMode}
-                selectedLayer={selectedLayer}
-                pixConfig={pixConfig}
-                instagramConfig={instagramConfig}
-                availableImages={availableImages}
-                customMedia={customMedia}
-                presentationMedia={presentationMedia}
-                onUpdateArt={updateActiveArt}
-                onUpdateLayer={updateLayer}
-                onApplyPalette={handleApplyPalette}
-                onDuplicateLayer={handleDuplicateLayer}
-                onDeleteLayer={handleDeleteLayer}
-                onMoveLayerZ={handleMoveLayerZ}
-                onUploadMedia={onUploadMedia}
-                onOpenGallery={(galleryTab) => setLeftTab(galleryTab)}
-              />
+              speakerSwapOpen ? (
+                <div className="space-y-4 p-4">
+                  <div className="flex items-center justify-between gap-2 border-b border-studio-border pb-2.5">
+                    <div>
+                      <h2 className="text-xs font-semibold text-studio-text">
+                        Trocar Preletor
+                      </h2>
+                      <p className="mt-0.5 text-[11px] text-studio-muted">
+                        Recorte offline, degradê na base e harmonização
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSpeakerSwapOpen(false)}
+                      className="rounded-md border border-studio-border px-2 py-1 text-[11px] font-medium text-studio-muted hover:text-studio-text"
+                    >
+                      Voltar
+                    </button>
+                  </div>
+                  <StudioSpeakerSwapPanel
+                    art={activeArt}
+                    selectedLayerId={selectedLayerId}
+                    onSelectLayer={(id) => setSelection([id])}
+                    onUpdateLayer={(layerId, updater) => updateLayer(layerId, updater)}
+                    onUploadSpeakerPhoto={handleUploadSpeakerPhoto}
+                    availableImages={availableImages}
+                    variant="desktop"
+                  />
+                </div>
+              ) : (
+                <StudioInspector
+                  art={activeArt}
+                  editMode={editMode}
+                  selectedLayer={selectedLayer}
+                  pixConfig={pixConfig}
+                  instagramConfig={instagramConfig}
+                  availableImages={availableImages}
+                  customMedia={customMedia}
+                  presentationMedia={presentationMedia}
+                  churchName={churchName}
+                  onUpdateArt={updateActiveArt}
+                  onUpdateLayer={updateLayer}
+                  onApplyPalette={handleApplyPalette}
+                  onDuplicateLayer={handleDuplicateLayer}
+                  onDeleteLayer={handleDeleteLayer}
+                  onMoveLayerZ={handleMoveLayerZ}
+                  onUploadMedia={onUploadMedia}
+                  onOpenGallery={(galleryTab) => setLeftTab(galleryTab)}
+                  onSelectLayer={(layerId) => setSelection([layerId])}
+                  onOpenSpeakerSwap={handleOpenSpeakerSwap}
+                />
+              )
             ) : (
               <div className="p-4 text-xs text-studio-muted">
                 Selecione ou crie uma arte para ver as opções de personalização.
@@ -4430,6 +4551,51 @@ export function StudioWorkspace({
             <div className="truncate px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-studio-muted">
               {ctxLayer.name}
             </div>
+            {contextMenu.overlapIds && contextMenu.overlapIds.length > 1 && (
+              <div className="mb-1 border-b border-studio-border pb-1">
+                <div className="px-2.5 py-0.5 text-[10px] font-medium text-studio-muted">
+                  Camadas neste ponto ({contextMenu.overlapIds.length})
+                </div>
+                <div className="max-h-28 overflow-y-auto">
+                  {contextMenu.overlapIds.map((ovId) => {
+                    const ov = activeArt.layers.find((l) => l.id === ovId);
+                    if (!ov) return null;
+                    const isCurrent = ov.id === ctxLayer.id;
+                    return (
+                      <button
+                        key={ov.id}
+                        type="button"
+                        onClick={() => {
+                          setContextMenu(null);
+                          setSelection([ov.id]);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[11px] transition-colors ${
+                          isCurrent
+                            ? 'bg-blue-600/15 font-semibold text-blue-400'
+                            : 'text-studio-body hover:bg-studio-elevated hover:text-studio-text'
+                        }`}
+                      >
+                        <span className="truncate">{ov.name || ov.kind}</span>
+                        {ov.locked && <Lock className="h-3 w-3 shrink-0 opacity-60" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {ctxLayer.kind === 'image' && !ctxLayer.psdTextData && (
+              <button
+                type="button"
+                className={itemCls}
+                onClick={() => {
+                  setContextMenu(null);
+                  handleOpenSpeakerSwap(ctxLayer.id);
+                }}
+              >
+                <UserRound className="h-3.5 w-3.5 text-blue-500" />
+                Trocar preletor (Recorte + Degradê)
+              </button>
+            )}
             {canEditText && (
               <button
                 type="button"

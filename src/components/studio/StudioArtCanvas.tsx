@@ -1578,7 +1578,10 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
 
   const fit = layer.style.mediaFit ?? 'cover';
   const mask = layer.style.clipMask || layer.imageMask || 'none';
-  const maskCss = getImageMaskClipCss(mask);
+  const maskCss = getImageMaskClipCss(mask, {
+    start: layer.imageFadeStart,
+    softness: layer.imageFadeSoftness,
+  });
   const legacyRadius = layer.style.borderRadius
     ? `${(layer.style.borderRadius / 10).toFixed(2)}cqw`
     : undefined;

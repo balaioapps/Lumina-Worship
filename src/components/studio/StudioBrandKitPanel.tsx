@@ -14,6 +14,7 @@ interface StudioBrandKitPanelProps {
   churchName?: string;
   hasActiveArt: boolean;
   onApplyBrandKit: (kit: StudioBrandKit, scope: BrandKitApplyScope) => void;
+  onApplyChurchData?: (kit: StudioBrandKit) => void;
   onInsertBrandLogo: () => void;
 }
 
@@ -76,6 +77,7 @@ export function StudioBrandKitPanel({
   churchName,
   hasActiveArt,
   onApplyBrandKit,
+  onApplyChurchData,
   onInsertBrandLogo,
 }: StudioBrandKitPanelProps) {
   const [kit, setKit] = useState<StudioBrandKit>(() => {
@@ -135,19 +137,66 @@ export function StudioBrandKitPanel({
           )}
         </div>
 
-        {/* Name */}
-        <label className="mt-3 block">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-studio-muted">
-            Nome da igreja / ministério
-          </span>
-          <input
-            type="text"
-            value={kit.brandName}
-            onChange={(e) => updateKit({ brandName: e.target.value })}
-            placeholder="Ex: Igreja Videira"
-            className="mt-1 w-full rounded-md border border-studio-border bg-studio-bg px-2.5 py-1.5 text-xs text-studio-text outline-none focus:border-blue-500"
-          />
-        </label>
+        {/* Church profile fields */}
+        <div className="mt-3 space-y-2">
+          <label className="block">
+            <span className="text-[11px] font-medium text-studio-muted">
+              Nome da igreja / ministério
+            </span>
+            <input
+              type="text"
+              value={kit.brandName}
+              onChange={(e) => updateKit({ brandName: e.target.value })}
+              placeholder="Ex: Igreja Videira"
+              className="mt-1 w-full rounded-md border border-studio-border bg-studio-bg px-2.5 py-1.5 text-xs text-studio-text outline-none focus:border-blue-500"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[11px] font-medium text-studio-muted">
+              Endereço padrão
+            </span>
+            <input
+              type="text"
+              value={kit.churchAddress ?? ''}
+              onChange={(e) => updateKit({ churchAddress: e.target.value })}
+              placeholder="Ex: Av. Brasil, 1200 · Centro"
+              className="mt-1 w-full rounded-md border border-studio-border bg-studio-bg px-2.5 py-1.5 text-xs text-studio-text outline-none focus:border-blue-500"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-1.5">
+            <label className="block">
+              <span className="text-[11px] font-medium text-studio-muted">Instagram</span>
+              <input
+                type="text"
+                value={kit.churchInstagram ?? ''}
+                onChange={(e) => updateKit({ churchInstagram: e.target.value })}
+                placeholder="@suaigreja"
+                className="mt-1 w-full rounded-md border border-studio-border bg-studio-bg px-2 py-1.5 text-xs text-studio-text outline-none focus:border-blue-500"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] font-medium text-studio-muted">Horário padrão</span>
+              <input
+                type="text"
+                value={kit.defaultTime ?? ''}
+                onChange={(e) => updateKit({ defaultTime: e.target.value })}
+                placeholder="Dom · 19h"
+                className="mt-1 w-full rounded-md border border-studio-border bg-studio-bg px-2 py-1.5 text-xs text-studio-text outline-none focus:border-blue-500"
+              />
+            </label>
+          </div>
+          {onApplyChurchData && (
+            <button
+              type="button"
+              disabled={!hasActiveArt}
+              onClick={() => onApplyChurchData(kit)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-blue-500/40 bg-blue-600/15 px-2.5 py-1.5 text-[11px] font-semibold text-blue-500 transition-colors hover:bg-blue-600/25 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Preencher dados da igreja no flyer
+            </button>
+          )}
+        </div>
 
         {/* Visual palette strip preview */}
         <div className="mt-2.5 flex h-7 overflow-hidden rounded-lg border border-studio-border">

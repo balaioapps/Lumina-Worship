@@ -8,6 +8,7 @@ import { buildPixBrCode } from './pixBrCode';
 import { computeBlockJustifiedSizesPx } from './studioBlockText';
 import { buildCutoutCacheKey, ensureCutoutCanvas } from './studioCutout';
 import { getFilmGrainCanvas, getOrganicSmokeCanvas } from './studioFilmGrain';
+import { computeBottomFadeStops } from './studioFormats';
 import {
   CINEMA_EDGE_FLARES,
   CINEMA_MICRO_DOTS,
@@ -1319,12 +1320,9 @@ export function drawStudioArtOnLiveCanvas(
             sctx.globalCompositeOperation = 'destination-in';
             if (mask === 'fade-bottom') {
               const g = sctx.createLinearGradient(0, 0, 0, sh);
-              g.addColorStop(0, 'rgba(0,0,0,1)');
-              g.addColorStop(0.38, 'rgba(0,0,0,1)');
-              g.addColorStop(0.54, 'rgba(0,0,0,0.74)');
-              g.addColorStop(0.72, 'rgba(0,0,0,0.36)');
-              g.addColorStop(0.88, 'rgba(0,0,0,0.08)');
-              g.addColorStop(1, 'rgba(0,0,0,0)');
+              for (const stop of computeBottomFadeStops(layer.imageFadeStart, layer.imageFadeSoftness)) {
+                g.addColorStop(stop.offset, `rgba(0,0,0,${stop.alpha})`);
+              }
               sctx.fillStyle = g;
               sctx.fillRect(0, 0, sw, sh);
             } else if (mask === 'fade-vertical') {

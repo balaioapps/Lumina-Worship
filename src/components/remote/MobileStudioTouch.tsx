@@ -17,6 +17,7 @@ import {
   EyeOff,
   FileUp,
   FolderOpen,
+  Hand,
   Image as ImageIcon,
   Italic,
   Layers,
@@ -48,6 +49,7 @@ import {
   Undo2,
   Unlock,
   Upload,
+  UserRound,
   Wand2,
   X,
 } from 'lucide-react';
@@ -133,7 +135,12 @@ import { StudioArtCanvas } from '../studio/StudioArtCanvas';
 import { StudioFloatingBar } from '../studio/StudioFloatingBar';
 import { StudioLayerThumbnail } from '../studio/StudioLayerThumbnail';
 import { StudioMagicResizeModal } from '../studio/StudioMagicResizeModal';
+import { StudioPrecisionNudgePad } from '../studio/StudioPrecisionNudgePad';
 import { StudioPsdBlueprintModal } from '../studio/StudioPsdBlueprintModal';
+import { StudioQuickFlyerForm } from '../studio/StudioQuickFlyerForm';
+import { StudioSpeakerSwapPanel } from '../studio/StudioSpeakerSwapPanel';
+import { saveCustomMediaFile } from '../../lib/mediaStorage';
+import { getLayersAtPointPct } from '../../lib/studioFlyerQuickEdit';
 import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
 import { useLongPressAction } from '../../hooks/useLongPressAction';
 import { StudioStylesPanel } from '../studio/StudioStylesPanel';
@@ -150,6 +157,8 @@ import {
 
 type StudioSheet =
   | null
+  | 'quick'
+  | 'speaker'
   | 'gallery'
   | 'templates'
   | 'layers'
@@ -602,7 +611,9 @@ export function MobileStudioTouch({
   const [exportingImage, setExportingImage] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
-  const [stageZoom, setStageZoom] = useState<1 | 1.35 | 1.75>(1);
+  const [stageZoom, setStageZoom] = useState<number>(1);
+  const [stagePanMode, setStagePanMode] = useState(false);
+  const [layerStackPicker, setLayerStackPicker] = useState<{ layerIds: string[] } | null>(null);
   const [showSafeZone, setShowSafeZone] = useState(false);
   const [magicResizeOpen, setMagicResizeOpen] = useState(false);
   const [psdBlueprintOpen, setPsdBlueprintOpen] = useState(false);
@@ -626,7 +637,24 @@ export function MobileStudioTouch({
   const pendingPushRef = useRef<(() => void) | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ layerId: string; ts: number } | null>(null);
+  const lastBgTapTsRef = useRef<number>(0);
+  const longPressStackTimerRef = useRef<number | null>(null);
   const pointersRef = useRef<Map<number, { clientX: number; clientY: number }>>(new Map());
+  const stagePinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    startMidX: number;
+    startMidY: number;
+    startScrollLeft: number;
+    startScrollTop: number;
+  } | null>(null);
+  const stagePanDragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startScrollLeft: number;
+    startScrollTop: number;
+  } | null>(null);
   const pinchRef = useRef<{
     layerId: string;
     startDist: number;
@@ -863,15 +891,51 @@ export function MobileStudioTouch({
     [updateActiveArt]
   );
 
-  // Touch drag / resize / 2-finger pinch+rotate handlers inside StudioArtCanvas stage coordinate space
-  const beginPinchIfTwoPointers = (candidateLayer: StudioLayer | null) => {
-    if (pointersRef.current.size !== 2 || !candidateLayer || candidateLayer.locked) return false;
+  const cancelLongPressStackTimer = useCallback(() => {
+    if (longPressStackTimerRef.current !== null) {
+      window.clearTimeout(longPressStackTimerRef.current);
+      longPressStackTimerRef.current = null;
+    }
+  }, []);
+
+  const beginStagePinchIfTwoPointers = () => {
+    if (pointersRef.current.size !== 2) return false;
     const pts = Array.from(pointersRef.current.values());
     const dx = pts[1].clientX - pts[0].clientX;
     const dy = pts[1].clientY - pts[0].clientY;
     const startDist = Math.hypot(dx, dy);
     if (startDist < 8) return false;
+    cancelLongPressStackTimer();
     dragRef.current = null;
+    pinchRef.current = null;
+    stagePanDragRef.current = null;
+    const vp = stageViewportRef.current;
+    stagePinchRef.current = {
+      startDist,
+      startZoom: stageZoom,
+      startMidX: (pts[0].clientX + pts[1].clientX) / 2,
+      startMidY: (pts[0].clientY + pts[1].clientY) / 2,
+      startScrollLeft: vp?.scrollLeft ?? 0,
+      startScrollTop: vp?.scrollTop ?? 0,
+    };
+    setIsInteracting(true);
+    return true;
+  };
+
+  // Touch drag / resize / 2-finger pinch+rotate handlers inside StudioArtCanvas stage coordinate space
+  const beginPinchIfTwoPointers = (candidateLayer: StudioLayer | null) => {
+    if (pointersRef.current.size !== 2) return false;
+    if (stagePanMode || !candidateLayer || candidateLayer.locked) {
+      return beginStagePinchIfTwoPointers();
+    }
+    const pts = Array.from(pointersRef.current.values());
+    const dx = pts[1].clientX - pts[0].clientX;
+    const dy = pts[1].clientY - pts[0].clientY;
+    const startDist = Math.hypot(dx, dy);
+    if (startDist < 8) return false;
+    cancelLongPressStackTimer();
+    dragRef.current = null;
+    stagePinchRef.current = null;
     setIsInteracting(true);
     if (activeRecord) {
       pushHistorySnapshot(activeRecord.draft, true);
@@ -891,14 +955,36 @@ export function MobileStudioTouch({
   };
 
   const handleStagePointerDown = (e: React.PointerEvent) => {
+    setLayerStackPicker(null);
     // Prevent stale phantom touch IDs from locking out all future taps on mobile
     if (e.pointerType === 'mouse' || pointersRef.current.size >= 2) {
       pointersRef.current.clear();
     }
     pointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
-    if (pointersRef.current.size === 2 && selectedLayer) {
-      beginPinchIfTwoPointers(selectedLayer);
+    if (pointersRef.current.size === 2) {
+      beginPinchIfTwoPointers(stagePanMode ? null : selectedLayer);
       return;
+    }
+    if (stagePanMode && stageViewportRef.current) {
+      stagePanDragRef.current = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startScrollLeft: stageViewportRef.current.scrollLeft,
+        startScrollTop: stageViewportRef.current.scrollTop,
+      };
+      return;
+    }
+    // Double-tap empty background resets stage zoom back to 100%
+    const now = Date.now();
+    if (stageZoom > 1 && now - lastBgTapTsRef.current < 340) {
+      lastBgTapTsRef.current = 0;
+      setStageZoom(1);
+      setGestureHud('Zoom 100%');
+      triggerStudioHaptic('light');
+      window.setTimeout(() => setGestureHud(null), 700);
+    } else {
+      lastBgTapTsRef.current = now;
     }
     // Tap reached the stage background (not intercepted by an unlocked layer overlay) → deselect cleanly
     setSelectedLayerId(null);
@@ -911,8 +997,13 @@ export function MobileStudioTouch({
     mode: 'move' | 'resize' | 'rotate',
     corner?: 'nw' | 'ne' | 'sw' | 'se'
   ) => {
+    if (stagePanMode && mode === 'move') {
+      // Allow single-finger pan & 2-finger stage zoom without accidentally moving layers
+      return;
+    }
     if (layer.locked && mode !== 'move') return;
     e.stopPropagation();
+    setLayerStackPicker(null);
 
     if (e.pointerType === 'mouse' || pointersRef.current.size >= 2) {
       pointersRef.current.clear();
@@ -933,6 +1024,25 @@ export function MobileStudioTouch({
 
     if (selectedLayerId !== targetLayer.id) {
       setSelectedLayerId(targetLayer.id);
+    }
+
+    // Long-press on overlapping spot reveals "Camadas neste ponto" picker without opening Layers sheet
+    cancelLongPressStackTimer();
+    if (mode === 'move' && activeArt) {
+      const tapXPct = ((e.clientX - rect.left) / rect.width) * 100;
+      const tapYPct = ((e.clientY - rect.top) / rect.height) * 100;
+      const stacked = getLayersAtPointPct(activeArt, tapXPct, tapYPct);
+      if (stacked.length > 1) {
+        const stackedIds = stacked.map((l) => l.id);
+        longPressStackTimerRef.current = window.setTimeout(() => {
+          longPressStackTimerRef.current = null;
+          if (dragRef.current && !dragRef.current.hasMoved) {
+            dragRef.current = null;
+            triggerStudioHaptic('medium');
+            setLayerStackPicker({ layerIds: stackedIds });
+          }
+        }, 420);
+      }
     }
 
     // Only capture immediately for resize/rotate handles; move captures after crossing deadzone
@@ -972,6 +1082,35 @@ export function MobileStudioTouch({
   const handleStagePointerMove = (e: React.PointerEvent) => {
     if (pointersRef.current.has(e.pointerId)) {
       pointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    }
+
+    // 2-finger stage pinch-to-zoom + pan when no layer is selected or in Pan/Zoom mode
+    const stagePinch = stagePinchRef.current;
+    if (stagePinch && pointersRef.current.size >= 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].clientX - pts[0].clientX, pts[1].clientY - pts[0].clientY);
+      const midX = (pts[0].clientX + pts[1].clientX) / 2;
+      const midY = (pts[0].clientY + pts[1].clientY) / 2;
+      const ratio = dist / Math.max(8, stagePinch.startDist);
+      const nextZoom = Math.max(1, Math.min(3, Math.round(stagePinch.startZoom * ratio * 20) / 20));
+      setStageZoom(nextZoom);
+      setGestureHud(`Zoom ${Math.round(nextZoom * 100)}%`);
+      const vp = stageViewportRef.current;
+      if (vp) {
+        vp.scrollLeft = stagePinch.startScrollLeft - (midX - stagePinch.startMidX);
+        vp.scrollTop = stagePinch.startScrollTop - (midY - stagePinch.startMidY);
+      }
+      return;
+    }
+
+    // Single-finger pan when stagePanMode is active
+    const panDrag = stagePanDragRef.current;
+    if (panDrag && panDrag.pointerId === e.pointerId && stageViewportRef.current) {
+      stageViewportRef.current.scrollLeft =
+        panDrag.startScrollLeft - (e.clientX - panDrag.startClientX);
+      stageViewportRef.current.scrollTop =
+        panDrag.startScrollTop - (e.clientY - panDrag.startClientY);
+      return;
     }
 
     const pinch = pinchRef.current;
@@ -1035,6 +1174,7 @@ export function MobileStudioTouch({
     const moveDistPx = Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY);
     if (!drag.hasMoved) {
       if (moveDistPx < DRAG_DEADZONE_PX) return;
+      cancelLongPressStackTimer();
       drag.hasMoved = true;
       try {
         stageRef.current?.setPointerCapture(e.pointerId);
@@ -1157,11 +1297,21 @@ export function MobileStudioTouch({
   };
 
   const endLayerDrag = (e?: React.PointerEvent) => {
+    cancelLongPressStackTimer();
     const isCancel = e?.type === 'pointercancel';
     if (e) {
       pointersRef.current.delete(e.pointerId);
+      if (stagePanDragRef.current?.pointerId === e.pointerId) {
+        stagePanDragRef.current = null;
+      }
     } else {
       pointersRef.current.clear();
+      stagePanDragRef.current = null;
+    }
+    if (stagePinchRef.current && pointersRef.current.size < 2) {
+      stagePinchRef.current = null;
+      setIsInteracting(false);
+      window.setTimeout(() => setGestureHud(null), 500);
     }
     const hadPinch = Boolean(pinchRef.current && pointersRef.current.size < 2);
     const drag = dragRef.current;
@@ -1355,16 +1505,95 @@ export function MobileStudioTouch({
 
   const handleNudgeLayer = (dx: number, dy: number) => {
     if (!selectedLayer) return;
-    triggerStudioHaptic('light');
+    updateLayer(
+      selectedLayer.id,
+      (l) => {
+        const nextX = Math.max(-95, Math.min(95, Number((l.x + dx).toFixed(1))));
+        const nextY = Math.max(-95, Math.min(95, Number((l.y + dy).toFixed(1))));
+        const cx = nextX + l.width / 2;
+        const cy = nextY + l.height / 2;
+        if (Math.abs(cx - 50) < 0.45 || Math.abs(cy - 50) < 0.45) {
+          triggerStudioHaptic('light');
+        }
+        return { ...l, x: nextX, y: nextY };
+      },
+      true
+    );
+  };
+
+  const handleScaleLayerDelta = (deltaPct: number) => {
+    if (!selectedLayer) return;
+    updateLayer(
+      selectedLayer.id,
+      (l) => {
+        const factor = Math.max(0.5, 1 + deltaPct / 100);
+        const nextW = Math.max(4, Math.min(220, Math.round(l.width * factor * 10) / 10));
+        const nextH = Math.max(4, Math.min(220, Math.round(l.height * factor * 10) / 10));
+        const cx = l.x + l.width / 2;
+        const cy = l.y + l.height / 2;
+        return {
+          ...l,
+          x: Math.round((cx - nextW / 2) * 10) / 10,
+          y: Math.round((cy - nextH / 2) * 10) / 10,
+          width: nextW,
+          height: nextH,
+          style:
+            typeof l.style.fontSizeCqw === 'number'
+              ? {
+                  ...l.style,
+                  fontSizeCqw: Math.max(
+                    1.2,
+                    Math.min(28, Math.round(l.style.fontSizeCqw * factor * 10) / 10)
+                  ),
+                }
+              : l.style,
+        };
+      },
+      true
+    );
+  };
+
+  const handleRotateLayerDelta = (deltaDeg: number) => {
+    if (!selectedLayer) return;
     updateLayer(
       selectedLayer.id,
       (l) => ({
         ...l,
-        x: Math.max(0, Math.min(100 - l.width, Number((l.x + dx).toFixed(1)))),
-        y: Math.max(0, Math.min(100 - l.height, Number((l.y + dy).toFixed(1)))),
+        rotation: Math.round(((l.rotation || 0) + deltaDeg) * 10) / 10,
       }),
       true
     );
+  };
+
+  const handleUploadSpeakerPhoto = async (layerId: string, file: File) => {
+    try {
+      let mediaId: string | null = null;
+      if (standaloneMode && onLocalUploadMedia) {
+        const saved = await onLocalUploadMedia(file, 'layer');
+        mediaId = saved?.id ?? null;
+      } else {
+        const saved = await saveCustomMediaFile(file);
+        mediaId = saved.id;
+      }
+      if (!mediaId) return;
+      updateLayer(
+        layerId,
+        (l) => ({
+          ...l,
+          mediaId,
+          mediaKind: 'image',
+          imageMask: !l.imageMask || l.imageMask === 'none' ? 'fade-bottom' : l.imageMask,
+          imageFadeStart: l.imageFadeStart ?? 44,
+          imageFadeSoftness: l.imageFadeSoftness ?? 46,
+          style: { ...l.style, clipMask: undefined },
+        }),
+        true
+      );
+      setSelectedLayerId(layerId);
+      showSavedFeedback(1800);
+    } catch {
+      setUploadError('Não foi possível salvar a foto selecionada.');
+    }
   };
 
   const handleSetClipMask = (mask: StudioClipMaskType) => {
@@ -1377,7 +1606,7 @@ export function MobileStudioTouch({
         imageMask: mask,
         style: {
           ...l.style,
-          clipMask: mask,
+          clipMask: mask === 'fade-bottom' ? undefined : mask,
         },
       }),
       true
@@ -1797,7 +2026,7 @@ export function MobileStudioTouch({
               <button
                 type="button"
                 onClick={() =>
-                  setStageZoom((z) => (z === 1 ? 1.35 : z === 1.35 ? 1.75 : 1))
+                  setStageZoom((z) => (z < 1.4 ? 1.5 : z < 2 ? 2.2 : 1))
                 }
                 aria-label="Alternar zoom do palco"
                 title="Zoom do palco"
@@ -1807,7 +2036,7 @@ export function MobileStudioTouch({
                     : 'border-studio-border bg-studio-elevated text-studio-text'
                 }`}
               >
-                {stageZoom === 1 ? '1×' : `${stageZoom}×`}
+                {stageZoom === 1 ? '1×' : `${stageZoom.toFixed(1)}×`}
               </button>
               <button
                 type="button"
@@ -1976,6 +2205,59 @@ export function MobileStudioTouch({
           </div>
         )}
 
+        {layerStackPicker && activeArt && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="fixed left-1/2 top-16 z-40 w-[min(88vw,280px)] -translate-x-1/2 rounded-2xl border border-studio-border bg-studio-surface/95 p-2.5 shadow-2xl backdrop-blur-md"
+          >
+            <div className="mb-1.5 flex items-center justify-between px-1">
+              <span className="text-xs font-semibold text-studio-text">
+                Camadas neste ponto · {layerStackPicker.layerIds.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLayerStackPicker(null)}
+                aria-label="Fechar seletor de camadas"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-studio-muted hover:text-studio-text"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="max-h-52 space-y-1 overflow-y-auto">
+              {layerStackPicker.layerIds.map((id) => {
+                const ly = activeArt.layers.find((l) => l.id === id);
+                if (!ly) return null;
+                const isSel = ly.id === selectedLayerId;
+                return (
+                  <button
+                    key={ly.id}
+                    type="button"
+                    onClick={() => {
+                      if (ly.locked) {
+                        updateLayer(ly.id, (p) => ({ ...p, locked: false }), true);
+                      }
+                      setSelectedLayerId(ly.id);
+                      setStagePanMode(false);
+                      setLayerStackPicker(null);
+                      triggerStudioHaptic('light');
+                    }}
+                    className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-xs transition-colors ${
+                      isSel
+                        ? 'border-blue-500 bg-blue-600/15 font-semibold text-blue-400'
+                        : 'border-studio-border bg-studio-bg text-studio-text hover:border-blue-500/60'
+                    }`}
+                  >
+                    <span className="truncate">{ly.name || ly.kind}</span>
+                    <span className="shrink-0 text-[11px] text-studio-muted">
+                      {ly.locked ? 'Destravar' : ly.kind === 'image' ? 'Foto' : ly.kind === 'text' ? 'Texto' : ly.kind}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {!activeArt ? (
           <div className="m-auto flex max-w-xs flex-col items-center gap-3 text-center">
             <Sparkles className="h-8 w-8 text-blue-500" />
@@ -2025,13 +2307,13 @@ export function MobileStudioTouch({
                 ? {
                     width: `${stageDimensions.width}px`,
                     height: `${stageDimensions.height}px`,
-                    touchAction: stageZoom > 1 ? 'pan-x pan-y' : 'none',
+                    touchAction: stagePanMode || stageZoom <= 1 ? 'none' : 'pan-x pan-y',
                   }
                 : {
                     aspectRatio: `${activeFormatMeta.width} / ${activeFormatMeta.height}`,
                     width: activeFormatMeta.ratio >= 1 ? '100%' : 'auto',
                     height: activeFormatMeta.ratio < 1 ? '100%' : 'auto',
-                    touchAction: stageZoom > 1 ? 'pan-x pan-y' : 'none',
+                    touchAction: stagePanMode || stageZoom <= 1 ? 'none' : 'pan-x pan-y',
                   }
             }
           >
@@ -2263,102 +2545,133 @@ export function MobileStudioTouch({
         </div>
       )}
 
-      {/* Precision Nudge / Position D-Pad */}
+      {/* Precision Nudge / Position D-Pad Drawer (Thumb Zone, 44px targets) */}
       {selectedLayer && showNudgePad && (
-        <div className="flex h-11 shrink-0 items-center justify-between gap-1 overflow-x-auto border-t border-cyan-500/30 bg-cyan-950/40 px-3 backdrop-blur animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <div className="flex items-center gap-1">
-            <span className="mr-1 shrink-0 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
-              Mover ±1%:
-            </span>
-            <button
-              type="button"
-              onClick={() => handleNudgeLayer(-1, 0)}
-              className="flex h-7 w-8 shrink-0 items-center justify-center rounded border border-studio-border/50 bg-studio-surface/80 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-              title="Esquerda 1%"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNudgeLayer(1, 0)}
-              className="flex h-7 w-8 shrink-0 items-center justify-center rounded border border-studio-border/50 bg-studio-surface/80 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-              title="Direita 1%"
-            >
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNudgeLayer(0, -1)}
-              className="flex h-7 w-8 shrink-0 items-center justify-center rounded border border-studio-border/50 bg-studio-surface/80 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-              title="Cima 1%"
-            >
-              <ArrowUp className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNudgeLayer(0, 1)}
-              className="flex h-7 w-8 shrink-0 items-center justify-center rounded border border-studio-border/50 bg-studio-surface/80 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-              title="Baixo 1%"
-            >
-              <ArrowDown className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <div className="flex items-center gap-1">
-            <span className="mr-1 font-mono text-[10px] text-cyan-400/80">
-              X:{Math.round(selectedLayer.x)}% Y:{Math.round(selectedLayer.y)}%
+        <div className="shrink-0 border-t border-studio-border bg-studio-panel px-3 py-2.5 backdrop-blur">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-studio-text">
+              Ajuste Fino · {selectedLayer.name}
             </span>
             <button
               type="button"
               onClick={() => setShowNudgePad(false)}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-studio-muted hover:text-white"
+              aria-label="Fechar ajuste fino"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-studio-muted hover:text-studio-text"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
+          <StudioPrecisionNudgePad
+            layer={selectedLayer}
+            variant="mobile"
+            onNudge={handleNudgeLayer}
+            onScaleDelta={handleScaleLayerDelta}
+            onRotateDelta={handleRotateLayerDelta}
+            onResetRotation={() =>
+              updateLayer(selectedLayer.id, (l) => ({ ...l, rotation: 0 }), true)
+            }
+            onCenterH={() => handleAlignLayer('center-h')}
+            onCenterV={() => handleAlignLayer('center-v')}
+            onCenterBoth={() => handleAlignLayer('center-both')}
+          />
         </div>
       )}
 
-      {/* Quick Mask Picker Bar */}
+      {/* Quick Mask Picker Bar + Adjustable Bottom Fade */}
       {selectedLayer && showMaskMenu && (
-        <div className="flex h-11 shrink-0 items-center gap-1.5 overflow-x-auto border-t border-cyan-500/30 bg-cyan-950/40 px-3 backdrop-blur animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <span className="mr-1 shrink-0 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
-            Máscara:
-          </span>
-          {(
-            [
-              { id: 'none', label: 'Nenhum' },
-              { id: 'circle', label: 'Círculo' },
-              { id: 'squircle', label: 'Superelipse' },
-              { id: 'arch', label: 'Arco' },
-              { id: 'diamond', label: 'Losango' },
-              { id: 'hexagon', label: 'Hexágono' },
-              { id: 'fade-bottom', label: 'Base Suave' },
-            ] as const
-          ).map((m) => {
-            const isCur =
-              (selectedLayer.style.clipMask || selectedLayer.imageMask || 'none') === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => handleSetClipMask(m.id)}
-                className={`h-7 shrink-0 rounded px-2.5 text-[11px] font-medium transition-all ${
-                  isCur
-                    ? 'border border-cyan-400 bg-cyan-500/30 font-semibold text-cyan-200 shadow'
-                    : 'border border-studio-border/50 bg-studio-surface/80 text-studio-muted hover:text-white'
-                }`}
-              >
-                {m.label}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setShowMaskMenu(false)}
-            className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-studio-muted hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+        <div className="shrink-0 space-y-2 border-t border-cyan-500/30 bg-studio-panel px-3 py-2 backdrop-blur">
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            <span className="mr-1 shrink-0 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+              Máscara:
+            </span>
+            {(
+              [
+                { id: 'none', label: 'Nenhum' },
+                { id: 'fade-bottom', label: 'Degradê Base' },
+                { id: 'circle', label: 'Círculo' },
+                { id: 'squircle', label: 'Superelipse' },
+                { id: 'arch', label: 'Arco' },
+                { id: 'diamond', label: 'Losango' },
+                { id: 'hexagon', label: 'Hexágono' },
+              ] as const
+            ).map((m) => {
+              const isCur =
+                (selectedLayer.style.clipMask || selectedLayer.imageMask || 'none') === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => handleSetClipMask(m.id)}
+                  className={`min-h-[36px] shrink-0 rounded-lg px-2.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                    isCur
+                      ? 'border border-blue-500 bg-blue-600 font-semibold text-white'
+                      : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setShowMaskMenu(false)}
+              aria-label="Fechar máscaras"
+              className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:text-studio-text"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {(selectedLayer.style.clipMask || selectedLayer.imageMask) === 'fade-bottom' && (
+            <div className="grid grid-cols-2 gap-3 border-t border-studio-border pt-2">
+              <label className="block">
+                <div className="mb-0.5 flex items-center justify-between text-[11px]">
+                  <span className="text-studio-muted">Altura do corte</span>
+                  <span className="font-mono tabular-nums text-studio-text">
+                    {Math.round(selectedLayer.imageFadeStart ?? 38)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={85}
+                  step={1}
+                  value={selectedLayer.imageFadeStart ?? 38}
+                  onChange={(e) =>
+                    updateLayer(
+                      selectedLayer.id,
+                      (l) => ({ ...l, imageFadeStart: Number(e.target.value) }),
+                      true
+                    )
+                  }
+                  className="w-full accent-blue-500"
+                />
+              </label>
+              <label className="block">
+                <div className="mb-0.5 flex items-center justify-between text-[11px]">
+                  <span className="text-studio-muted">Suavidade</span>
+                  <span className="font-mono tabular-nums text-studio-text">
+                    {Math.round(selectedLayer.imageFadeSoftness ?? 52)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={75}
+                  step={1}
+                  value={selectedLayer.imageFadeSoftness ?? 52}
+                  onChange={(e) =>
+                    updateLayer(
+                      selectedLayer.id,
+                      (l) => ({ ...l, imageFadeSoftness: Number(e.target.value) }),
+                      true
+                    )
+                  }
+                  className="w-full accent-blue-500"
+                />
+              </label>
+            </div>
+          )}
         </div>
       )}
 
@@ -2495,6 +2808,31 @@ export function MobileStudioTouch({
                 <ArrowUp className="h-3.5 w-3.5 text-blue-500" /> Frente
               </button>
 
+              {selectedLayer.kind === 'image' && !selectedLayer.psdTextData && (
+                <button
+                  type="button"
+                  onClick={() => setSheet('speaker')}
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+                >
+                  <UserRound className="h-3.5 w-3.5" /> Trocar Preletor
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const cx = selectedLayer.x + selectedLayer.width / 2;
+                  const cy = selectedLayer.y + selectedLayer.height / 2;
+                  const stacked = getLayersAtPointPct(activeArt, cx, cy);
+                  setLayerStackPicker({
+                    layerIds: stacked.length > 0 ? stacked.map((l) => l.id) : [selectedLayer.id],
+                  });
+                }}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Layers className="h-3.5 w-3.5 text-blue-500" /> Sobreposição
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -2581,10 +2919,40 @@ export function MobileStudioTouch({
             <>
               <button
                 type="button"
-                onClick={() => setSheet('elements')}
+                onClick={() => setSheet('quick')}
                 className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
               >
-                <Plus className="h-3.5 w-3.5" /> Elemento
+                <Pencil className="h-3.5 w-3.5" /> Edição Rápida
+              </button>
+              <button
+                type="button"
+                onClick={() => setSheet('speaker')}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-blue-500/45 bg-blue-600/15 px-3 text-xs font-semibold text-blue-400 whitespace-nowrap"
+              >
+                <UserRound className="h-3.5 w-3.5" /> Preletor
+              </button>
+              <button
+                type="button"
+                onClick={() => setSheet('elements')}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5 text-blue-500" /> Elemento
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStagePanMode((v) => !v);
+                  if (!stagePanMode && stageZoom === 1) {
+                    setStageZoom(1.5);
+                  }
+                }}
+                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap ${
+                  stagePanMode
+                    ? 'border-blue-500 bg-blue-600 text-white'
+                    : 'border-studio-border bg-studio-surface text-studio-text'
+                }`}
+              >
+                <Hand className="h-3.5 w-3.5" /> {stagePanMode ? 'Sair Zoom' : 'Mover Palco'}
               </button>
               <button
                 type="button"
@@ -2673,6 +3041,8 @@ export function MobileStudioTouch({
           <div className="flex max-h-[78dvh] flex-col rounded-t-3xl border-t border-studio-border bg-studio-surface shadow-2xl">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-studio-border px-4">
               <h3 className="truncate text-sm font-bold text-studio-text">
+                {sheet === 'quick' && 'Edição Rápida de Flyer'}
+                {sheet === 'speaker' && 'Trocar Preletor (Recorte + Degradê)'}
                 {sheet === 'gallery' && (standaloneMode ? 'Minhas Artes' : 'Artes do PC')}
                 {sheet === 'templates' && 'Nova arte ou template'}
                 {sheet === 'layers' && 'Camadas da arte'}
@@ -2709,6 +3079,39 @@ export function MobileStudioTouch({
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-8">
+              {/* QUICK FLYER EDIT SHEET */}
+              {sheet === 'quick' && activeArt && (
+                <StudioQuickFlyerForm
+                  art={activeArt}
+                  churchName={churchName}
+                  onUpdateArt={(updater) => updateActiveArt(updater, true)}
+                  onUpdateLayer={(layerId, updater) => updateLayer(layerId, updater, true)}
+                  onSelectLayer={(layerId) => setSelectedLayerId(layerId)}
+                  onOpenSpeakerSwap={(layerId) => {
+                    setSelectedLayerId(layerId);
+                    setSheet('speaker');
+                  }}
+                  variant="mobile"
+                />
+              )}
+
+              {/* SPEAKER SWAP + CUTOUT + BOTTOM FADE SHEET */}
+              {sheet === 'speaker' && activeArt && (
+                <StudioSpeakerSwapPanel
+                  art={activeArt}
+                  selectedLayerId={selectedLayerId}
+                  onSelectLayer={(layerId) => setSelectedLayerId(layerId)}
+                  onUpdateLayer={(layerId, updater) => updateLayer(layerId, updater, true)}
+                  onUploadSpeakerPhoto={handleUploadSpeakerPhoto}
+                  availableImages={customMedia.map((m) => ({
+                    id: m.id,
+                    name: m.name,
+                    kind: m.kind,
+                  }))}
+                  variant="mobile"
+                />
+              )}
+
               {/* GALLERY SHEET */}
               {sheet === 'gallery' && (
                 <div className="space-y-3">

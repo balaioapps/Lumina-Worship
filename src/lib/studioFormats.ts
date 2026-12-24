@@ -163,7 +163,40 @@ export function getStudioArtDimensions(
   return { ...base, isCustom: false };
 }
 
-export function getImageMaskClipCss(mask: string | undefined): {
+export interface StudioBottomFadeStop {
+  offset: number; // 0..1
+  alpha: number; // 0..1
+}
+
+/**
+ * Computes smooth cubic-eased alpha stops for the 'fade-bottom' portrait mask.
+ * Shared between CSS live canvas (StudioArtCanvas) and 2D Canvas export (studioCanvas2d)
+ * so preview and exported PNG/JPG match pixel-for-pixel.
+ */
+export function computeBottomFadeStops(
+  fadeStartPct?: number,
+  fadeSoftnessPct?: number
+): StudioBottomFadeStop[] {
+  const start = Math.max(10, Math.min(85, fadeStartPct ?? 38)) / 100;
+  const softness = Math.max(10, Math.min(75, fadeSoftnessPct ?? 52)) / 100;
+  const end = Math.min(1, start + softness);
+  const span = Math.max(0.05, end - start);
+
+  return [
+    { offset: 0, alpha: 1 },
+    { offset: Number(start.toFixed(3)), alpha: 1 },
+    { offset: Number(Math.min(1, start + span * 0.28).toFixed(3)), alpha: 0.74 },
+    { offset: Number(Math.min(1, start + span * 0.56).toFixed(3)), alpha: 0.36 },
+    { offset: Number(Math.min(1, start + span * 0.82).toFixed(3)), alpha: 0.08 },
+    { offset: Number(end.toFixed(3)), alpha: 0 },
+    ...(end < 0.999 ? [{ offset: 1, alpha: 0 }] : []),
+  ];
+}
+
+export function getImageMaskClipCss(
+  mask: string | undefined,
+  fadeOpts?: { start?: number; softness?: number }
+): {
   borderRadius?: string;
   clipPath?: string;
   maskImage?: string;
@@ -181,8 +214,16 @@ export function getImageMaskClipCss(mask: string | undefined): {
     case 'diamond':
       return { clipPath: 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)' };
     case 'fade-bottom': {
-      const grad =
-        'linear-gradient(to bottom, #000 0%, #000 38%, rgba(0,0,0,0.74) 54%, rgba(0,0,0,0.36) 72%, rgba(0,0,0,0.08) 88%, transparent 100%)';
+      const stops = computeBottomFadeStops(fadeOpts?.start, fadeOpts?.softness);
+      const stopStr = stops
+        .map((s) => {
+          const pct = `${(s.offset * 100).toFixed(1)}%`;
+          if (s.alpha >= 0.99) return `#000 ${pct}`;
+          if (s.alpha <= 0.005) return `transparent ${pct}`;
+          return `rgba(0,0,0,${s.alpha}) ${pct}`;
+        })
+        .join(', ');
+      const grad = `linear-gradient(to bottom, ${stopStr})`;
       return { maskImage: grad, WebkitMaskImage: grad };
     }
     case 'fade-vertical': {

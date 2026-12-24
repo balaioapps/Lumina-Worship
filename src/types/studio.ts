@@ -522,6 +522,10 @@ export interface StudioLayer {
   locked: boolean;
   /** Image framing mask & crop focus (used when kind === 'image') */
   imageMask?: StudioImageMask;
+  /** Vertical % (10..85, default 38) where bottom fade begins when imageMask === 'fade-bottom' */
+  imageFadeStart?: number;
+  /** Softness span % (10..75, default 52) controlling transition length of bottom fade */
+  imageFadeSoftness?: number;
   imageScale?: number; // 1..2.5
   imagePosX?: number; // 0..100
   imagePosY?: number; // 0..100
@@ -636,6 +640,10 @@ export interface StudioPlaylist {
 
 export interface StudioBrandKit {
   brandName: string;
+  churchAddress?: string;
+  churchInstagram?: string;
+  defaultTime?: string;
+  defaultSpeaker?: string;
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;

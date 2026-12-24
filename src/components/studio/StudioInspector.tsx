@@ -17,8 +17,11 @@ import {
   Trash2,
   Unlock,
   Upload,
+  UserRound,
 } from 'lucide-react';
 import { CanvaColorGrid } from './CanvaColorPopover';
+import { StudioPrecisionNudgePad } from './StudioPrecisionNudgePad';
+import { StudioQuickFlyerForm } from './StudioQuickFlyerForm';
 import {
   STUDIO_ASSET_CATEGORY_LABELS,
   STUDIO_BACKGROUND_ASSETS,
@@ -107,6 +110,9 @@ interface StudioInspectorProps {
   onMoveLayerZ: (layerId: string, dir: 'up' | 'down') => void;
   onUploadMedia?: (files: FileList) => Promise<void>;
   onOpenGallery?: (tab: 'backgrounds' | 'text' | 'elements') => void;
+  onSelectLayer?: (layerId: string) => void;
+  onOpenSpeakerSwap?: (layerId: string) => void;
+  churchName?: string;
   customMedia: CustomMediaBg[];
   presentationMedia: PresentationMediaItem[];
 }
@@ -195,6 +201,9 @@ export function StudioInspector({
   onMoveLayerZ,
   onUploadMedia,
   onOpenGallery,
+  onSelectLayer,
+  onOpenSpeakerSwap,
+  churchName,
 }: StudioInspectorProps) {
   const updateBg = (patch: Partial<StudioBackground>) => {
     onUpdateArt((prev) => ({
@@ -1113,36 +1122,38 @@ export function StudioInspector({
 
   // ========================== MODO GUIADO ==========================
   if (editMode === 'guided') {
-    const guidedLayers = art.layers
+    const specialLayers = art.layers
       .filter(
         (ly) =>
-          Boolean(ly.guidedRole) ||
           ly.kind === 'pix-qr' ||
           ly.kind === 'instagram-qr' ||
           ly.kind === 'countdown' ||
-          ly.kind === 'agenda' ||
-          ly.kind === 'ticker'
+          ly.kind === 'agenda'
       )
       .sort((a, b) => a.y - b.y);
 
     return (
       <div className="space-y-4 p-4">
         <div>
-          <h2 className="text-xs font-semibold text-studio-text">Edição rápida (Modo Guiado)</h2>
+          <h2 className="text-xs font-semibold text-studio-text">Edição rápida de flyer</h2>
           <p className="mt-0.5 text-[11px] text-studio-muted">
-            Altere textos, datas, QR Codes e fundo sem mexer no alinhamento.
+            Edite textos, dados da igreja e foto do preletor sem mexer no alinhamento.
           </p>
         </div>
 
-        {renderArtMetaControls()}
+        <StudioQuickFlyerForm
+          art={art}
+          churchName={churchName}
+          onUpdateArt={onUpdateArt}
+          onUpdateLayer={onUpdateLayer}
+          onOpenSpeakerSwap={(layerId) => onOpenSpeakerSwap?.(layerId)}
+          onSelectLayer={onSelectLayer}
+          variant="desktop"
+        />
 
-        <Section title="Campos da arte" defaultOpen>
-          {guidedLayers.length === 0 ? (
-            <p className="text-xs text-studio-muted">
-              Esta arte não possui campos guiados. Use o Modo Livre para editar camadas.
-            </p>
-          ) : (
-            guidedLayers.map((ly) => (
+        {specialLayers.length > 0 && (
+          <Section title="Blocos interativos (QR / Contagem / Agenda)" defaultOpen>
+            {specialLayers.map((ly) => (
               <div
                 key={ly.id}
                 className="space-y-1.5 border-b border-studio-border-subtle pb-3 last:border-b-0"
@@ -1161,24 +1172,17 @@ export function StudioInspector({
                     Mostrar
                   </label>
                 </div>
-
-                {(ly.kind === 'text' || ly.kind === 'badge' || ly.kind === 'ticker') && (
-                  <textarea
-                    rows={ly.kind === 'badge' ? 1 : 2}
-                    value={ly.text ?? ''}
-                    onChange={(e) =>
-                      onUpdateLayer(ly.id, (prev) => ({ ...prev, text: e.target.value }))
-                    }
-                    className={`${inputCls} resize-y`}
-                  />
-                )}
                 {ly.kind === 'pix-qr' && renderPixControls(ly)}
                 {ly.kind === 'instagram-qr' && renderInstagramControls(ly)}
                 {ly.kind === 'countdown' && renderCountdownControls(ly)}
                 {ly.kind === 'agenda' && renderAgendaEditor(ly)}
               </div>
-            ))
-          )}
+            ))}
+          </Section>
+        )}
+
+        <Section title="Detalhes da arte" defaultOpen={false}>
+          {renderArtMetaControls()}
         </Section>
 
         {renderBackgroundControls()}
@@ -1373,6 +1377,17 @@ export function StudioInspector({
               </label>
             )}
 
+            {ly.kind === 'image' && !ly.psdTextData && onOpenSpeakerSwap && (
+              <button
+                type="button"
+                onClick={() => onOpenSpeakerSwap(ly.id)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-md border border-blue-500/40 bg-blue-600/15 px-2.5 py-2 text-xs font-semibold text-blue-400 transition-colors hover:bg-blue-600/25"
+              >
+                <UserRound className="h-3.5 w-3.5" />
+                Assistente Trocar Preletor (Recorte + Degradê)
+              </button>
+            )}
+
             {/* Molduras / Máscaras de imagem */}
             <div className="pt-1">
               <Label>Moldura / Corte</Label>
@@ -1387,6 +1402,7 @@ export function StudioInspector({
                         onUpdateLayer(ly.id, (prev) => ({
                           ...prev,
                           imageMask: opt.id as StudioImageMask,
+                          style: { ...prev.style, clipMask: undefined },
                         }))
                       }
                       className={`rounded-md border px-1.5 py-1 text-[10px] font-medium transition-colors ${
@@ -1400,6 +1416,45 @@ export function StudioInspector({
                   );
                 })}
               </div>
+
+              {(ly.style.clipMask || ly.imageMask) === 'fade-bottom' && (
+                <div className="mt-2 grid grid-cols-2 gap-2 rounded-md border border-studio-border bg-studio-bg p-2">
+                  <div>
+                    <Label>{`Início degradê (${Math.round(ly.imageFadeStart ?? 38)}%)`}</Label>
+                    <input
+                      type="range"
+                      min={10}
+                      max={85}
+                      step={1}
+                      value={ly.imageFadeStart ?? 38}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (prev) => ({
+                          ...prev,
+                          imageFadeStart: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <Label>{`Suavidade (${Math.round(ly.imageFadeSoftness ?? 52)}%)`}</Label>
+                    <input
+                      type="range"
+                      min={10}
+                      max={75}
+                      step={1}
+                      value={ly.imageFadeSoftness ?? 52}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (prev) => ({
+                          ...prev,
+                          imageFadeSoftness: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5 pt-1">
@@ -3343,6 +3398,75 @@ export function StudioInspector({
             />
           </div>
         </div>
+      </Section>
+
+      {/* Precision Nudge & Alignment Pad */}
+      <Section title="Ajuste Fino (Posição & Rotação)" defaultOpen={false}>
+        <StudioPrecisionNudgePad
+          layer={ly}
+          variant="desktop"
+          onNudge={(dx, dy) =>
+            onUpdateLayer(ly.id, (p) => ({
+              ...p,
+              x: Math.round((p.x + dx) * 10) / 10,
+              y: Math.round((p.y + dy) * 10) / 10,
+            }))
+          }
+          onScaleDelta={(deltaPct) =>
+            onUpdateLayer(ly.id, (p) => {
+              const factor = Math.max(0.5, 1 + deltaPct / 100);
+              const nextW = Math.max(4, Math.min(220, Math.round(p.width * factor * 10) / 10));
+              const nextH = Math.max(4, Math.min(220, Math.round(p.height * factor * 10) / 10));
+              const cx = p.x + p.width / 2;
+              const cy = p.y + p.height / 2;
+              return {
+                ...p,
+                x: Math.round((cx - nextW / 2) * 10) / 10,
+                y: Math.round((cy - nextH / 2) * 10) / 10,
+                width: nextW,
+                height: nextH,
+                style:
+                  typeof p.style.fontSizeCqw === 'number'
+                    ? {
+                        ...p.style,
+                        fontSizeCqw: Math.max(
+                          1.2,
+                          Math.min(28, Math.round(p.style.fontSizeCqw * factor * 10) / 10)
+                        ),
+                      }
+                    : p.style,
+              };
+            })
+          }
+          onRotateDelta={(deltaDeg) =>
+            onUpdateLayer(ly.id, (p) => ({
+              ...p,
+              rotation: Math.round(((p.rotation || 0) + deltaDeg) * 10) / 10,
+            }))
+          }
+          onResetRotation={() =>
+            onUpdateLayer(ly.id, (p) => ({ ...p, rotation: 0 }))
+          }
+          onCenterH={() =>
+            onUpdateLayer(ly.id, (p) => ({
+              ...p,
+              x: Math.round(((100 - p.width) / 2) * 10) / 10,
+            }))
+          }
+          onCenterV={() =>
+            onUpdateLayer(ly.id, (p) => ({
+              ...p,
+              y: Math.round(((100 - p.height) / 2) * 10) / 10,
+            }))
+          }
+          onCenterBoth={() =>
+            onUpdateLayer(ly.id, (p) => ({
+              ...p,
+              x: Math.round(((100 - p.width) / 2) * 10) / 10,
+              y: Math.round(((100 - p.height) / 2) * 10) / 10,
+            }))
+          }
+        />
       </Section>
 
       {/* Blend Mode & Filters */}

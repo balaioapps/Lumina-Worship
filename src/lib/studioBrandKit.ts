@@ -4,6 +4,10 @@ const BRAND_KIT_STORAGE_KEY = 'lumina_studio_brand_kit_v1';
 
 export const DEFAULT_BRAND_KIT: StudioBrandKit = {
   brandName: 'Nossa Igreja',
+  churchAddress: '',
+  churchInstagram: '',
+  defaultTime: '',
+  defaultSpeaker: '',
   primaryColor: '#0a1628',
   secondaryColor: '#1d4ed8',
   accentColor: '#fbbf24',
