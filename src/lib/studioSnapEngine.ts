@@ -191,8 +191,8 @@ export function computeMagneticSnap(opts: ComputeSnapOptions): SnapResult {
   }
 
   return {
-    x: Math.max(0, Math.min(100 - width, outX)),
-    y: Math.max(0, Math.min(100 - height, outY)),
+    x: outX,
+    y: outY,
     guides,
     didSnapX,
     didSnapY,

@@ -3088,8 +3088,8 @@ export function MobileStudioTouch({
                     ...JSON.parse(JSON.stringify(target)),
                     id: makeId('layer'),
                     name: `${target.name} (cópia)`,
-                    x: Math.min(82, target.x + 4),
-                    y: Math.min(82, target.y + 4),
+                    x: Math.min(200, target.x + 4),
+                    y: Math.min(200, target.y + 4),
                     zIndex: maxZ + 1,
                   };
                   updateActiveArt((art) => ({ ...art, layers: [...art.layers, copy] }), true);
