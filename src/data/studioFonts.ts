@@ -28,7 +28,7 @@ export interface StudioFontEntry {
 }
 
 /**
- * 45 100% Offline Fonts (25 bundled @fontsource WOFF2 + 20 curated native stacks).
+ * 51 100% Offline Fonts (31 bundled @fontsource WOFF2 + 20 curated native stacks).
  */
 export const STUDIO_FONTS: StudioFontEntry[] = [
   // ─── Display & Impacto ──────────────────────────────────────────
@@ -37,6 +37,9 @@ export const STUDIO_FONTS: StudioFontEntry[] = [
   { id: 'oswald', label: 'Oswald', cssFamily: "'Oswald', 'Barlow Condensed', sans-serif", category: 'display', bundled: true, tags: ['condensada', 'moderna', 'culto', 'agenda'] },
   { id: 'archivo-black', label: 'Archivo Black', cssFamily: "'Archivo Black', 'Arial Black', sans-serif", category: 'display', bundled: true, tags: ['forte', 'palco', 'congresso', 'negrito'] },
   { id: 'barlow-condensed', label: 'Barlow Condensed', cssFamily: "'Barlow Condensed', 'Oswald', sans-serif", category: 'display', bundled: true, tags: ['limpa', 'contagem', 'esporte', 'jovens'] },
+  { id: 'big-shoulders', label: 'Big Shoulders Display', cssFamily: "'Big Shoulders Display', 'Bebas Neue', Impact, sans-serif", category: 'display', bundled: true, tags: ['tusker', 'alta', 'condensada', 'impacto', 'culto'] },
+  { id: 'unbounded', label: 'Unbounded', cssFamily: "'Unbounded', 'Syne', 'Archivo Black', sans-serif", category: 'display', bundled: true, tags: ['monument', 'larga', 'extended', 'jovens', 'moderna'] },
+  { id: 'fredoka', label: 'Fredoka', cssFamily: "'Fredoka', 'Righteous', 'Poppins', sans-serif", category: 'display', bundled: true, tags: ['kids', 'infantil', 'arredondada', 'alegre', 'familia'] },
   { id: 'syne', label: 'Syne', cssFamily: "'Syne', 'Plus Jakarta Sans', sans-serif", category: 'display', bundled: true, tags: ['artistica', 'conferencia', 'contemporanea', 'arrojada'] },
   { id: 'righteous', label: 'Righteous', cssFamily: "'Righteous', 'Outfit', sans-serif", category: 'display', bundled: true, tags: ['geometrica', 'retro', 'infantil', 'festa'] },
   { id: 'sys-impact', label: 'Impact', cssFamily: "Impact, 'Haettenschweiler', 'Arial Narrow Bold', sans-serif", category: 'display', bundled: false, tags: ['classica', 'impacto', 'forte'] },
@@ -47,6 +50,7 @@ export const STUDIO_FONTS: StudioFontEntry[] = [
   { id: 'sans', label: 'Plus Jakarta Sans', cssFamily: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif", category: 'sans', bundled: true, tags: ['padrao', 'limpa', 'legivel', 'moderna'] },
   { id: 'montserrat', label: 'Montserrat', cssFamily: "'Montserrat', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['geometrica', 'igreja', 'elegante', 'versatil'] },
   { id: 'poppins', label: 'Poppins', cssFamily: "'Poppins', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['amigavel', 'arredondada', 'pix', 'instagram'] },
+  { id: 'sora', label: 'Sora', cssFamily: "'Sora', 'Outfit', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['jovem', 'moderna', 'geometrica', 'culto'] },
   { id: 'outfit', label: 'Outfit', cssFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['minimalista', 'led', 'moderna', 'limpa'] },
   { id: 'raleway', label: 'Raleway', cssFamily: "'Raleway', 'Montserrat', sans-serif", category: 'sans', bundled: true, tags: ['fina', 'sofisticada', 'culto', 'adoracao'] },
   { id: 'bricolage', label: 'Bricolage Grotesque', cssFamily: "'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['expressiva', 'criativa', 'jovens', 'atual'] },
@@ -80,12 +84,14 @@ export const STUDIO_FONTS: StudioFontEntry[] = [
   // ─── Caligráficas & Manuscritas ─────────────────────────────────
   { id: 'script', label: 'Dancing Script', cssFamily: "'Dancing Script', cursive", category: 'script', bundled: true, tags: ['cursiva', 'acolhedora', 'boas-vindas', 'natal'] },
   { id: 'great-vibes', label: 'Great Vibes', cssFamily: "'Great Vibes', 'Dancing Script', cursive", category: 'script', bundled: true, tags: ['caligrafia', 'casamento', 'casais', 'natal', 'elegante'] },
+  { id: 'alex-brush', label: 'Alex Brush', cssFamily: "'Alex Brush', 'Great Vibes', cursive", category: 'script', bundled: true, tags: ['assinatura', 'signature', 'elegante', 'mulheres', 'agenda'] },
   { id: 'caveat', label: 'Caveat', cssFamily: "'Caveat', cursive", category: 'script', bundled: true, tags: ['anotacao', 'jovens', 'celula', 'espontanea'] },
   { id: 'pacifico', label: 'Pacifico', cssFamily: "'Pacifico', cursive", category: 'script', bundled: true, tags: ['alegre', 'acampamento', 'infantil', 'verao'] },
   { id: 'sys-segoe-script', label: 'Segoe Script', cssFamily: "'Segoe Script', 'Caveat', cursive", category: 'script', bundled: false, tags: ['manuscrita', 'carta', 'pessoal'] },
 
   // ─── Técnicas & Mono ────────────────────────────────────────────
   { id: 'mono', label: 'JetBrains Mono', cssFamily: "'JetBrains Mono', ui-monospace, monospace", category: 'mono', bundled: true, tags: ['contagem', 'relogio', 'pix', 'agenda', 'led'] },
+  { id: 'roboto-mono', label: 'Roboto Mono', cssFamily: "'Roboto Mono', 'JetBrains Mono', ui-monospace, monospace", category: 'mono', bundled: true, tags: ['agenda', 'datas', 'tecnica', 'mono'] },
   { id: 'sys-consolas', label: 'Consolas', cssFamily: "Consolas, 'JetBrains Mono', ui-monospace, monospace", category: 'mono', bundled: false, tags: ['codigo', 'tabular', 'horario'] },
 ];
 

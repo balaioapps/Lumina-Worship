@@ -100,7 +100,7 @@ export type StudioGuidedRole =
   | 'ticker';
 
 /**
- * 45 offline fonts: 5 legacy keys + 20 extra bundled @fontsource WOFF2 + 20 curated offline system stacks.
+ * 51 offline fonts: 5 legacy keys + 26 extra bundled @fontsource WOFF2 + 20 curated offline system stacks.
  */
 export type StudioFontFamily =
   // Legacy 5 (kept intact for 100% backward compatibility)
@@ -115,12 +115,16 @@ export type StudioFontFamily =
   | 'oswald'
   | 'archivo-black'
   | 'barlow-condensed'
+  | 'big-shoulders'
+  | 'unbounded'
+  | 'fredoka'
   | 'syne'
   | 'righteous'
   // Bundled @fontsource Modernas Sans
   | 'montserrat'
   | 'poppins'
   | 'outfit'
+  | 'sora'
   | 'raleway'
   | 'bricolage'
   // Bundled @fontsource Editoriais & Serifadas
@@ -131,8 +135,11 @@ export type StudioFontFamily =
   | 'lora'
   // Bundled @fontsource Caligráficas
   | 'great-vibes'
+  | 'alex-brush'
   | 'caveat'
   | 'pacifico'
+  // Bundled @fontsource Mono
+  | 'roboto-mono'
   // Native Offline System Stacks (20 distinct typographic voices)
   | 'sys-impact'
   | 'sys-arial-black'
@@ -857,10 +864,14 @@ export const STUDIO_FONT_LABELS: Record<StudioFontFamily, string> = {
   oswald: 'Oswald',
   'archivo-black': 'Archivo Black',
   'barlow-condensed': 'Barlow Condensed',
+  'big-shoulders': 'Big Shoulders Display',
+  unbounded: 'Unbounded',
+  fredoka: 'Fredoka',
   syne: 'Syne',
   righteous: 'Righteous',
   montserrat: 'Montserrat',
   poppins: 'Poppins',
+  sora: 'Sora',
   outfit: 'Outfit',
   raleway: 'Raleway',
   bricolage: 'Bricolage Grotesque',
@@ -870,8 +881,10 @@ export const STUDIO_FONT_LABELS: Record<StudioFontFamily, string> = {
   abril: 'Abril Fatface',
   lora: 'Lora',
   'great-vibes': 'Great Vibes',
+  'alex-brush': 'Alex Brush',
   caveat: 'Caveat',
   pacifico: 'Pacifico',
+  'roboto-mono': 'Roboto Mono',
   'sys-impact': 'Impact',
   'sys-arial-black': 'Arial Black',
   'sys-bahnschrift': 'Bahnschrift',

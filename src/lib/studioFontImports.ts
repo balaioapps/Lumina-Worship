@@ -52,6 +52,21 @@ import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800.css';
 
+import '@fontsource/big-shoulders-display/600';
+import '@fontsource/big-shoulders-display/700';
+import '@fontsource/big-shoulders-display/800';
+import '@fontsource/big-shoulders-display/900';
+
+import '@fontsource/unbounded/300.css';
+import '@fontsource/unbounded/400.css';
+import '@fontsource/unbounded/700.css';
+import '@fontsource/unbounded/800.css';
+import '@fontsource/unbounded/900.css';
+
+import '@fontsource/fredoka/500.css';
+import '@fontsource/fredoka/600.css';
+import '@fontsource/fredoka/700.css';
+
 import '@fontsource/syne/400.css';
 import '@fontsource/syne/600.css';
 import '@fontsource/syne/700.css';
@@ -64,12 +79,20 @@ import '@fontsource/montserrat/500.css';
 import '@fontsource/montserrat/600.css';
 import '@fontsource/montserrat/700.css';
 import '@fontsource/montserrat/800.css';
+import '@fontsource/montserrat/800-italic.css';
 import '@fontsource/montserrat/900.css';
 
 import '@fontsource/poppins/400.css';
+import '@fontsource/poppins/500.css';
 import '@fontsource/poppins/600.css';
 import '@fontsource/poppins/700.css';
 import '@fontsource/poppins/800.css';
+import '@fontsource/poppins/900.css';
+
+import '@fontsource/sora/400.css';
+import '@fontsource/sora/600.css';
+import '@fontsource/sora/700.css';
+import '@fontsource/sora/800.css';
 
 import '@fontsource/outfit/400.css';
 import '@fontsource/outfit/600.css';
@@ -105,7 +128,14 @@ import '@fontsource/abril-fatface/400.css';
 
 // Caligráficas & Manuscritas
 import '@fontsource/great-vibes/400.css';
+import '@fontsource/alex-brush/400.css';
 import '@fontsource/pacifico/400.css';
 import '@fontsource/caveat/400.css';
 import '@fontsource/caveat/600.css';
 import '@fontsource/caveat/700.css';
+
+// Técnicas & Mono
+import '@fontsource/roboto-mono/400.css';
+import '@fontsource/roboto-mono/500.css';
+import '@fontsource/roboto-mono/600.css';
+import '@fontsource/roboto-mono/700.css';
