@@ -21,6 +21,7 @@ import {
   getOrganicSmokeDataUrl,
 } from '../../lib/studioFilmGrain';
 import { getImageMaskClipCss, getStudioArtDimensions } from '../../lib/studioFormats';
+import { isCanvasPassthroughOverlay } from '../../lib/studioHitTest';
 import {
   CINEMA_EDGE_FLARES,
   CINEMA_MICRO_DOTS,
@@ -61,6 +62,8 @@ export interface StudioArtCanvasProps {
   isPreview?: boolean;
   /** Optional editor overlay rendered inside the scaled coordinate space */
   renderLayerOverlay?: (layer: StudioLayer) => ReactNode;
+  /** Currently selected layer IDs (keeps selected overlays interactive on canvas) */
+  selectedLayerIds?: string[];
   /** Optional stage-level overlay (e.g. safe zone guides, snap lines) */
   stageOverlay?: ReactNode;
   /** Active magnetic snap guide lines */
@@ -2191,6 +2194,7 @@ export function StudioArtCanvas({
   countdownStartedAt,
   isPreview = false,
   renderLayerOverlay,
+  selectedLayerIds,
   stageOverlay,
   snapGuides = [],
   disableAnimations = false,
@@ -2831,6 +2835,9 @@ export function StudioArtCanvas({
             transformParts.push(`scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`);
           }
           const isEditingThis = editingLayerId === layer.id;
+          const isSelectedThis = Boolean(selectedLayerIds?.includes(layer.id));
+          const isPassthrough =
+            layer.locked || (!isSelectedThis && isCanvasPassthroughOverlay(layer));
 
           return (
             <div
@@ -2849,9 +2856,7 @@ export function StudioArtCanvas({
                 mixBlendMode: layer.style.blendMode ?? 'normal',
                 filter: layerFilter,
                 pointerEvents:
-                  (isPreview && !renderLayerOverlay) || (layer.kind === 'effect' && layer.locked)
-                    ? 'none'
-                    : undefined,
+                  (isPreview && !renderLayerOverlay) || isPassthrough ? 'none' : undefined,
               }}
             >
               <div className="studio-respect-reduced h-full w-full" style={entranceStyle}>
@@ -2859,7 +2864,7 @@ export function StudioArtCanvas({
                   {renderContent()}
                 </div>
               </div>
-              {renderLayerOverlay && !isEditingThis && !(layer.kind === 'effect' && layer.locked)
+              {renderLayerOverlay && !isEditingThis && !isPassthrough
                 ? renderLayerOverlay(layer)
                 : null}
             </div>
@@ -3014,11 +3019,11 @@ export function StudioArtCanvas({
       })()}
 
       {stageOverlay ? (
-        <div className="pointer-events-none absolute inset-0 z-20">{stageOverlay}</div>
+        <div className="pointer-events-none absolute inset-0 z-[500]">{stageOverlay}</div>
       ) : null}
 
       {snapGuides && snapGuides.length > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 z-[520] overflow-hidden">
           {snapGuides.map((guide) =>
             guide.axis === 'x' ? (
               <div

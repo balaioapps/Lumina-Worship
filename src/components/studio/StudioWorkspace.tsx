@@ -3539,6 +3539,7 @@ export function StudioWorkspace({
                       churchLogoId={churchLogoId}
                       churchName={churchName}
                       replayKey={replayKey}
+                      selectedLayerIds={selectedLayerIds}
                       editingLayerId={editingLayerId}
                       onFinishInlineEdit={handleFinishInlineEdit}
                       onCancelInlineEdit={() => setEditingLayerId(null)}

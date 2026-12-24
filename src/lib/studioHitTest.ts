@@ -22,6 +22,34 @@ export interface ClampedLayerBoxPct {
   isClipped: boolean;
 }
 
+const ATMOSPHERIC_OVERLAY_NAME_RE =
+  /(^|[\s\-_()])(sombra|vinheta|vignette|ajuste|luz|flare|brilho|glow|base|degrade|degradê|smoke|fumaca|fumaça|poeira|dust|bokeh|overlay|grain|ruido|ruído|textura|efeito|fx)($|[\s\-_()\d])/i;
+
+/**
+ * Returns true when a layer acts as an atmospheric/visual overlay (light leak, flare,
+ * vignette, full-frame color grading, locked layer) that should pass canvas taps through
+ * to real subjects and text underneath unless the user explicitly selects it via Layers.
+ */
+export function isCanvasPassthroughOverlay(layer: StudioLayer): boolean {
+  if (layer.locked) return true;
+  if (layer.kind === 'effect') return true;
+  if (layer.kind !== 'image') return false;
+  if (layer.psdTextData) return false;
+
+  const blend = layer.style.blendMode ?? 'normal';
+  if (blend !== 'normal') return true;
+
+  // Full-canvas non-text overlay (vignettes, color adjustments, dust/grain textures)
+  if (layer.width >= 90 && layer.height >= 90) return true;
+
+  // Large named shadow / glow / fog / base fade overlays
+  if (layer.width >= 48 && layer.height >= 32 && ATMOSPHERIC_OVERLAY_NAME_RE.test(layer.name)) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Checks whether a normalized stage point (0..100, 0..100) lands inside a layer's
  * bounding box, accounting for rotation in isotropic aspect space.

@@ -2162,7 +2162,7 @@ export const LUMINA_PACK_BASE_ARTS: StudioArt[] = [
       },
       {
         "id": "layer-z12-camada-5",
-        "name": "Camada 5",
+        "name": "Brilho Suave",
         "kind": "image",
         "x": 32.41,
         "y": 18.81,

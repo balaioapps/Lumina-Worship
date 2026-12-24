@@ -2043,6 +2043,7 @@ export function MobileStudioTouch({
               churchName={churchName}
               isPreview
               snapGuides={activeGuides}
+              selectedLayerIds={selectedLayerId ? [selectedLayerId] : undefined}
               editingLayerId={editingLayerId}
               onFinishInlineEdit={(layerId, nextText) => {
                 updateLayer(layerId, (l) => ({ ...l, text: nextText }), true);
@@ -2052,21 +2053,24 @@ export function MobileStudioTouch({
               renderLayerOverlay={(layer) => {
                 if (!layer.visible || layer.locked) return null;
                 const isSelected = layer.id === selectedLayerId;
+                const isThinText =
+                  layer.height < 6 &&
+                  (layer.kind === 'text' || layer.kind === 'badge' || Boolean(layer.psdTextData));
                 return (
                   <div
                     onPointerDown={(e) => startLayerDrag(e, layer, 'move')}
                     onPointerUp={endLayerDrag}
                     onPointerCancel={endLayerDrag}
-                    className={`absolute inset-0 z-10 ${
-                      isSelected ? '' : 'active:ring-1 active:ring-white/60'
-                    }`}
+                    className={`absolute z-10 ${
+                      isThinText ? '-inset-x-1 -inset-y-1.5' : 'inset-0'
+                    } ${isSelected ? '' : 'active:ring-1 active:ring-white/60'}`}
                     style={{ touchAction: 'none' }}
                   />
                 );
               }}
               stageOverlay={
                 <>
-                  {/* Clamped selection frame + reachable 4-corner & rotate handles (even for oversized PSD layers) */}
+                  {/* Clamped selection frame + reachable 4-corner, move & rotate handles */}
                   {selectedLayer &&
                     selectedLayer.visible &&
                     !selectedLayer.locked &&
@@ -2123,20 +2127,35 @@ export function MobileStudioTouch({
                           >
                             <span className={dotCls} />
                           </button>
-                          {/* Reachable Rotation Knob */}
-                          <button
-                            type="button"
-                            aria-label="Girar camada"
-                            onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'rotate')}
-                            className={`pointer-events-auto absolute left-1/2 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full ${
-                              box.bottom > 86 ? 'top-2' : '-bottom-10'
+                          {/* Always-reachable Move + Rotate handles (works even for layers behind others) */}
+                          <div
+                            className={`pointer-events-auto absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5 ${
+                              box.bottom > 86 ? 'top-2' : '-bottom-11'
                             }`}
-                            style={{ touchAction: 'none' }}
                           >
-                            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-white shadow-lg">
-                              <RotateCw className="h-3 w-3" />
-                            </span>
-                          </button>
+                            <button
+                              type="button"
+                              aria-label="Mover camada"
+                              onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'move')}
+                              className="flex h-9 w-9 items-center justify-center rounded-full"
+                              style={{ touchAction: 'none' }}
+                            >
+                              <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-white shadow-lg">
+                                <Move className="h-3.5 w-3.5" />
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Girar camada"
+                              onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'rotate')}
+                              className="flex h-9 w-9 items-center justify-center rounded-full"
+                              style={{ touchAction: 'none' }}
+                            >
+                              <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-white shadow-lg">
+                                <RotateCw className="h-3.5 w-3.5" />
+                              </span>
+                            </button>
+                          </div>
                         </div>
                       );
                     })()}

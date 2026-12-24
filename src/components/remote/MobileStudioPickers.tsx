@@ -723,7 +723,19 @@ export function MobileEffectsSheet({
             const suggestions = suggestDuotonePalettesForArt(
               art ?? {
                 accentColor,
-                background: { solidColor: accentColor, gradientColors: [] },
+                background: {
+                  kind: 'solid',
+                  themeId: '',
+                  solidColor: accentColor,
+                  gradientColors: [accentColor, '#090d16'],
+                  gradientAngle: 135,
+                  gradientStyle: 'linear',
+                  gradientAnimated: false,
+                  mediaId: null,
+                  scrimOpacity: 0,
+                  blurPx: 0,
+                  motionSpeed: 1,
+                },
                 layers: [],
               }
             );
