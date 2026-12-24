@@ -351,6 +351,10 @@ export function StudioWorkspace({
     origY: number;
     origW: number;
     origH: number;
+    origFontSizeCqw?: number;
+    origPaddingCqw?: number;
+    origBorderRadius?: number;
+    origBorderWidth?: number;
     centerX?: number;
     centerY?: number;
     origAngle?: number;
@@ -767,7 +771,7 @@ export function StudioWorkspace({
           updateActiveArt((prev) => ({
             ...prev,
             layers: prev.layers.map((p) =>
-              idSet.has(p.id) ? { ...p, x: Number(Math.max(-20, p.x - step).toFixed(2)) } : p
+              idSet.has(p.id) ? { ...p, x: Number(Math.max(-220, p.x - step).toFixed(2)) } : p
             ),
           }));
         } else if (e.key === 'ArrowRight') {
@@ -775,7 +779,7 @@ export function StudioWorkspace({
           updateActiveArt((prev) => ({
             ...prev,
             layers: prev.layers.map((p) =>
-              idSet.has(p.id) ? { ...p, x: Number(Math.min(98, p.x + step).toFixed(2)) } : p
+              idSet.has(p.id) ? { ...p, x: Number(Math.min(220, p.x + step).toFixed(2)) } : p
             ),
           }));
         } else if (e.key === 'ArrowUp') {
@@ -783,7 +787,7 @@ export function StudioWorkspace({
           updateActiveArt((prev) => ({
             ...prev,
             layers: prev.layers.map((p) =>
-              idSet.has(p.id) ? { ...p, y: Number(Math.max(-20, p.y - step).toFixed(2)) } : p
+              idSet.has(p.id) ? { ...p, y: Number(Math.max(-220, p.y - step).toFixed(2)) } : p
             ),
           }));
         } else if (e.key === 'ArrowDown') {
@@ -791,7 +795,7 @@ export function StudioWorkspace({
           updateActiveArt((prev) => ({
             ...prev,
             layers: prev.layers.map((p) =>
-              idSet.has(p.id) ? { ...p, y: Number(Math.min(98, p.y + step).toFixed(2)) } : p
+              idSet.has(p.id) ? { ...p, y: Number(Math.min(220, p.y + step).toFixed(2)) } : p
             ),
           }));
         } else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -975,8 +979,8 @@ export function StudioWorkspace({
               if (!orig || !movedSet.has(p.id)) return p;
               return {
                 ...p,
-                x: Number(Math.max(-20, Math.min(98, orig.x + totalDx)).toFixed(2)),
-                y: Number(Math.max(-20, Math.min(98, orig.y + totalDy)).toFixed(2)),
+                x: Number(Math.max(-220, Math.min(220, orig.x + totalDx)).toFixed(2)),
+                y: Number(Math.max(-220, Math.min(220, orig.y + totalDy)).toFixed(2)),
               };
             }),
           }),
@@ -987,18 +991,40 @@ export function StudioWorkspace({
         let ny = drag.origY;
         let nw = drag.origW;
         let nh = drag.origH;
-        if (drag.handle.includes('e')) nw = Math.max(4, drag.origW + dxPct);
-        if (drag.handle.includes('s')) nh = Math.max(2, drag.origH + dyPct);
+        if (drag.handle.includes('e')) nw = Math.max(4, Math.min(320, drag.origW + dxPct));
+        if (drag.handle.includes('s')) nh = Math.max(2, Math.min(320, drag.origH + dyPct));
         if (drag.handle.includes('w')) {
-          const delta = Math.min(drag.origW - 4, dxPct);
-          nx = drag.origX + delta;
-          nw = drag.origW - delta;
+          const clampedDx = Math.max(drag.origW - 320, Math.min(drag.origW - 4, dxPct));
+          nx = drag.origX + clampedDx;
+          nw = drag.origW - clampedDx;
         }
         if (drag.handle.includes('n')) {
-          const delta = Math.min(drag.origH - 2, dyPct);
-          ny = drag.origY + delta;
-          nh = drag.origH - delta;
+          const clampedDy = Math.max(drag.origH - 320, Math.min(drag.origH - 2, dyPct));
+          ny = drag.origY + clampedDy;
+          nh = drag.origH - clampedDy;
         }
+        const scaleW = nw / Math.max(1, drag.origW);
+        const scaleH = nh / Math.max(1, drag.origH);
+        const scaleFactor = Math.sqrt(scaleW * scaleH);
+        const nextFontSize =
+          typeof drag.origFontSizeCqw === 'number'
+            ? Math.max(0.8, Math.min(40, Number((drag.origFontSizeCqw * scaleFactor).toFixed(2))))
+            : undefined;
+        const nextPadding =
+          typeof drag.origPaddingCqw === 'number' && drag.origPaddingCqw > 0
+            ? Math.max(0, Number((drag.origPaddingCqw * scaleFactor).toFixed(2)))
+            : undefined;
+        const nextRadius =
+          typeof drag.origBorderRadius === 'number' &&
+          drag.origBorderRadius > 0 &&
+          drag.origBorderRadius < 500
+            ? Math.max(0, Number((drag.origBorderRadius * scaleFactor).toFixed(1)))
+            : undefined;
+        const nextBorderW =
+          typeof drag.origBorderWidth === 'number' && drag.origBorderWidth > 0
+            ? Math.max(0.5, Math.min(48, Number((drag.origBorderWidth * scaleFactor).toFixed(1))))
+            : undefined;
+
         updateLayer(
           drag.layerId,
           (p) => ({
@@ -1007,6 +1033,19 @@ export function StudioWorkspace({
             y: Number(ny.toFixed(2)),
             width: Number(nw.toFixed(2)),
             height: Number(nh.toFixed(2)),
+            style:
+              nextFontSize !== undefined ||
+              nextPadding !== undefined ||
+              nextRadius !== undefined ||
+              nextBorderW !== undefined
+                ? {
+                    ...p.style,
+                    ...(nextFontSize !== undefined ? { fontSizeCqw: nextFontSize } : null),
+                    ...(nextPadding !== undefined ? { paddingCqw: nextPadding } : null),
+                    ...(nextRadius !== undefined ? { borderRadius: nextRadius } : null),
+                    ...(nextBorderW !== undefined ? { borderWidth: nextBorderW } : null),
+                  }
+                : p.style,
           }),
           false
         );
@@ -1163,6 +1202,23 @@ export function StudioWorkspace({
         origLayers[l.id] = { x: l.x, y: l.y, width: l.width, height: l.height };
       }
     }
+    const stageRect = stageRef.current?.getBoundingClientRect();
+    const isVerticalArt = stageRect ? stageRect.width < stageRect.height * 0.9 : activeArt.format === '4:5' || activeArt.format === '9:16';
+    const defaultFontSizeCqw =
+      layer.kind === 'text'
+        ? isVerticalArt
+          ? 5.6
+          : 2.8
+        : layer.kind === 'badge'
+          ? isVerticalArt
+            ? 3
+            : 1.4
+          : layer.kind === 'countdown'
+            ? isVerticalArt
+              ? 5
+              : 2.6
+            : undefined;
+
     dragRef.current = {
       mode,
       handle,
@@ -1175,6 +1231,10 @@ export function StudioWorkspace({
       origY: layer.y,
       origW: layer.width,
       origH: layer.height,
+      origFontSizeCqw: layer.style.fontSizeCqw ?? defaultFontSizeCqw,
+      origPaddingCqw: layer.style.paddingCqw,
+      origBorderRadius: layer.style.borderRadius,
+      origBorderWidth: layer.style.borderWidth,
       hasMoved: false,
       snapshot: activeArt,
     };

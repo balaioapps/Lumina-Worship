@@ -17,6 +17,7 @@ import {
   EyeOff,
   FileUp,
   FolderOpen,
+  Group,
   Hand,
   Home,
   Image as ImageIcon,
@@ -52,6 +53,7 @@ import {
   Type,
   Undo2,
   Unlock,
+  Ungroup,
   Upload,
   UserRound,
   Wand2,
@@ -587,6 +589,9 @@ export function MobileStudioTouch({
   const [exportingImage, setExportingImage] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
+  const preEditPsdSnapshotRef = useRef<{ layerId: string; layer: StudioLayer } | null>(null);
+  const [layerMultiSelectMode, setLayerMultiSelectMode] = useState(false);
+  const [multiSelectedIds, setMultiSelectedIds] = useState<string[]>([]);
   const [stageZoom, setStageZoom] = useState<number>(1);
   const [stagePanMode, setStagePanMode] = useState(false);
   const [layerStackPicker, setLayerStackPicker] = useState<{ layerIds: string[] } | null>(null);
@@ -709,6 +714,21 @@ export function MobileStudioTouch({
     origW: number;
     origH: number;
     origRot: number;
+    origFontSizeCqw?: number;
+    origPaddingCqw?: number;
+    origBorderRadius?: number;
+    origBorderWidth?: number;
+    groupPeers?: Array<{
+      id: string;
+      origX: number;
+      origY: number;
+      origW: number;
+      origH: number;
+      origFontSizeCqw?: number;
+      origPaddingCqw?: number;
+      origBorderRadius?: number;
+      origBorderWidth?: number;
+    }>;
     startAngle: number;
     centerX: number;
     centerY: number;
@@ -742,6 +762,10 @@ export function MobileStudioTouch({
     () => activeArt?.layers.find((l) => l.id === selectedLayerId) ?? null,
     [activeArt, selectedLayerId]
   );
+  const selectedGroupPeers = useMemo(() => {
+    if (!activeArt || !selectedLayer?.groupId) return [];
+    return activeArt.layers.filter((l) => l.groupId === selectedLayer.groupId);
+  }, [activeArt, selectedLayer]);
 
   useEffect(() => {
     onActiveArtChange?.(screenMode === 'home' || Boolean(activeArt));
@@ -755,6 +779,10 @@ export function MobileStudioTouch({
     if (sheet) {
       setLayerStackPicker(null);
       setFloatingOverflowOpen(false);
+    }
+    if (sheet !== 'layers') {
+      setLayerMultiSelectMode(false);
+      setMultiSelectedIds([]);
     }
   }, [sheet]);
 
@@ -1079,6 +1107,54 @@ export function MobileStudioTouch({
     const cx = rect.left + ((targetLayer.x + targetLayer.width / 2) / 100) * rect.width;
     const cy = rect.top + ((targetLayer.y + targetLayer.height / 2) / 100) * rect.height;
 
+    const isVerticalArt = rect.width < rect.height * 0.9;
+    const defaultFontSizeCqw =
+      targetLayer.kind === 'text'
+        ? isVerticalArt
+          ? 5.6
+          : 2.8
+        : targetLayer.kind === 'badge'
+          ? isVerticalArt
+            ? 3
+            : 1.4
+          : targetLayer.kind === 'countdown'
+            ? isVerticalArt
+              ? 5
+              : 2.6
+            : undefined;
+
+    const getDefaultFont = (ly: StudioLayer) =>
+      ly.kind === 'text'
+        ? isVerticalArt
+          ? 5.6
+          : 2.8
+        : ly.kind === 'badge'
+          ? isVerticalArt
+            ? 3
+            : 1.4
+          : ly.kind === 'countdown'
+            ? isVerticalArt
+              ? 5
+              : 2.6
+            : undefined;
+
+    const groupPeers =
+      targetLayer.groupId && activeArt
+        ? activeArt.layers
+            .filter((l) => l.groupId === targetLayer.groupId && !l.locked)
+            .map((l) => ({
+              id: l.id,
+              origX: l.x,
+              origY: l.y,
+              origW: l.width,
+              origH: l.height,
+              origFontSizeCqw: l.style.fontSizeCqw ?? getDefaultFont(l),
+              origPaddingCqw: l.style.paddingCqw,
+              origBorderRadius: l.style.borderRadius,
+              origBorderWidth: l.style.borderWidth,
+            }))
+        : undefined;
+
     dragRef.current = {
       mode,
       corner,
@@ -1090,6 +1166,11 @@ export function MobileStudioTouch({
       origW: targetLayer.width,
       origH: targetLayer.height,
       origRot: targetLayer.rotation || 0,
+      origFontSizeCqw: targetLayer.style.fontSizeCqw ?? defaultFontSizeCqw,
+      origPaddingCqw: targetLayer.style.paddingCqw,
+      origBorderRadius: targetLayer.style.borderRadius,
+      origBorderWidth: targetLayer.style.borderWidth,
+      groupPeers: groupPeers && groupPeers.length > 1 ? groupPeers : undefined,
       startAngle: Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI),
       centerX: cx,
       centerY: cy,
@@ -1167,7 +1248,7 @@ export function MobileStudioTouch({
 
       const nextFontSize =
         typeof pinch.origFontSize === 'number'
-          ? Math.max(1.2, Math.min(28, Math.round(pinch.origFontSize * factor * 10) / 10))
+          ? Math.max(0.8, Math.min(40, Math.round(pinch.origFontSize * factor * 100) / 100))
           : undefined;
 
       setGestureHud(`${nextRot}° · ${Math.round(nextW)}%`);
@@ -1233,8 +1314,8 @@ export function MobileStudioTouch({
     }
 
     if (drag.mode === 'move') {
-      const rawX = Math.max(-95, Math.min(95, drag.origX + dxPct));
-      const rawY = Math.max(-95, Math.min(95, drag.origY + dyPct));
+      const rawX = Math.max(-220, Math.min(220, drag.origX + dxPct));
+      const rawY = Math.max(-220, Math.min(220, drag.origY + dyPct));
 
       let nextX = rawX;
       let nextY = rawY;
@@ -1266,16 +1347,38 @@ export function MobileStudioTouch({
         ly: guides.find((g) => g.axis === 'y' && g.origin === 'sibling')?.posPercent ?? null,
       });
       setGestureHud(`X ${Math.round(nextX)}% · Y ${Math.round(nextY)}%`);
-      updateLayer(
-        drag.layerId,
-        (l) => ({
-          ...l,
-          x: Math.round(nextX * 10) / 10,
-          y: Math.round(nextY * 10) / 10,
-        }),
-        false,
-        true
-      );
+      if (drag.groupPeers && drag.groupPeers.length > 1) {
+        const appliedDx = nextX - drag.origX;
+        const appliedDy = nextY - drag.origY;
+        const peerMap = new Map(drag.groupPeers.map((p) => [p.id, p]));
+        updateActiveArt(
+          (art) => ({
+            ...art,
+            layers: art.layers.map((l) => {
+              const peer = peerMap.get(l.id);
+              if (!peer) return l;
+              return {
+                ...l,
+                x: Math.round(Math.max(-220, Math.min(220, peer.origX + appliedDx)) * 10) / 10,
+                y: Math.round(Math.max(-220, Math.min(220, peer.origY + appliedDy)) * 10) / 10,
+              };
+            }),
+          }),
+          false,
+          true
+        );
+      } else {
+        updateLayer(
+          drag.layerId,
+          (l) => ({
+            ...l,
+            x: Math.round(nextX * 10) / 10,
+            y: Math.round(nextY * 10) / 10,
+          }),
+          false,
+          true
+        );
+      }
     } else {
       const corner = drag.corner ?? 'se';
       let nextX = drag.origX;
@@ -1284,36 +1387,130 @@ export function MobileStudioTouch({
       let nextH = drag.origH;
 
       if (corner === 'se') {
-        nextW = Math.max(6, Math.min(220, drag.origW + dxPct));
-        nextH = Math.max(4, Math.min(220, drag.origH + dyPct));
+        nextW = Math.max(4, Math.min(320, drag.origW + dxPct));
+        nextH = Math.max(2, Math.min(320, drag.origH + dyPct));
       } else if (corner === 'sw') {
-        nextW = Math.max(6, Math.min(220, drag.origW - dxPct));
+        nextW = Math.max(4, Math.min(320, drag.origW - dxPct));
         nextX = drag.origX + (drag.origW - nextW);
-        nextH = Math.max(4, Math.min(220, drag.origH + dyPct));
+        nextH = Math.max(2, Math.min(320, drag.origH + dyPct));
       } else if (corner === 'ne') {
-        nextW = Math.max(6, Math.min(220, drag.origW + dxPct));
-        nextH = Math.max(4, Math.min(220, drag.origH - dyPct));
+        nextW = Math.max(4, Math.min(320, drag.origW + dxPct));
+        nextH = Math.max(2, Math.min(320, drag.origH - dyPct));
         nextY = drag.origY + (drag.origH - nextH);
       } else {
-        nextW = Math.max(6, Math.min(220, drag.origW - dxPct));
+        nextW = Math.max(4, Math.min(320, drag.origW - dxPct));
         nextX = drag.origX + (drag.origW - nextW);
-        nextH = Math.max(4, Math.min(220, drag.origH - dyPct));
+        nextH = Math.max(2, Math.min(320, drag.origH - dyPct));
         nextY = drag.origY + (drag.origH - nextH);
       }
 
-      setGestureHud(`${Math.round(nextW)}% × ${Math.round(nextH)}%`);
-      updateLayer(
-        drag.layerId,
-        (l) => ({
-          ...l,
-          x: Math.round(nextX * 10) / 10,
-          y: Math.round(nextY * 10) / 10,
-          width: Math.round(nextW * 10) / 10,
-          height: Math.round(nextH * 10) / 10,
-        }),
-        false,
-        true
+      const scaleW = nextW / Math.max(1, drag.origW);
+      const scaleH = nextH / Math.max(1, drag.origH);
+      const scaleFactor = Math.sqrt(scaleW * scaleH);
+
+      const nextFontSize =
+        typeof drag.origFontSizeCqw === 'number'
+          ? Math.max(0.8, Math.min(40, Math.round(drag.origFontSizeCqw * scaleFactor * 100) / 100))
+          : undefined;
+      const nextPadding =
+        typeof drag.origPaddingCqw === 'number' && drag.origPaddingCqw > 0
+          ? Math.max(0, Math.round(drag.origPaddingCqw * scaleFactor * 100) / 100)
+          : undefined;
+      const nextRadius =
+        typeof drag.origBorderRadius === 'number' &&
+        drag.origBorderRadius > 0 &&
+        drag.origBorderRadius < 500
+          ? Math.max(0, Math.round(drag.origBorderRadius * scaleFactor * 10) / 10)
+          : undefined;
+      const nextBorderW =
+        typeof drag.origBorderWidth === 'number' && drag.origBorderWidth > 0
+          ? Math.max(0.5, Math.min(48, Math.round(drag.origBorderWidth * scaleFactor * 10) / 10))
+          : undefined;
+
+      setGestureHud(
+        nextFontSize !== undefined
+          ? `${Math.round(nextW)}% × ${Math.round(nextH)}% · ${nextFontSize.toFixed(1)}`
+          : `${Math.round(nextW)}% × ${Math.round(nextH)}%`
       );
+      if (drag.groupPeers && drag.groupPeers.length > 1) {
+        const peerMap = new Map(drag.groupPeers.map((p) => [p.id, p]));
+        updateActiveArt(
+          (art) => ({
+            ...art,
+            layers: art.layers.map((l) => {
+              const peer = peerMap.get(l.id);
+              if (!peer) return l;
+              const px = nextX + (peer.origX - drag.origX) * scaleW;
+              const py = nextY + (peer.origY - drag.origY) * scaleH;
+              const pw = Math.max(2, Math.min(320, peer.origW * scaleW));
+              const ph = Math.max(1.5, Math.min(320, peer.origH * scaleH));
+              const pFont =
+                typeof peer.origFontSizeCqw === 'number'
+                  ? Math.max(0.8, Math.min(40, Math.round(peer.origFontSizeCqw * scaleFactor * 100) / 100))
+                  : undefined;
+              const pPad =
+                typeof peer.origPaddingCqw === 'number' && peer.origPaddingCqw > 0
+                  ? Math.max(0, Math.round(peer.origPaddingCqw * scaleFactor * 100) / 100)
+                  : undefined;
+              const pRad =
+                typeof peer.origBorderRadius === 'number' &&
+                peer.origBorderRadius > 0 &&
+                peer.origBorderRadius < 500
+                  ? Math.max(0, Math.round(peer.origBorderRadius * scaleFactor * 10) / 10)
+                  : undefined;
+              const pBw =
+                typeof peer.origBorderWidth === 'number' && peer.origBorderWidth > 0
+                  ? Math.max(0.5, Math.min(48, Math.round(peer.origBorderWidth * scaleFactor * 10) / 10))
+                  : undefined;
+              return {
+                ...l,
+                x: Math.round(px * 10) / 10,
+                y: Math.round(py * 10) / 10,
+                width: Math.round(pw * 10) / 10,
+                height: Math.round(ph * 10) / 10,
+                style:
+                  pFont !== undefined || pPad !== undefined || pRad !== undefined || pBw !== undefined
+                    ? {
+                        ...l.style,
+                        ...(pFont !== undefined ? { fontSizeCqw: pFont } : null),
+                        ...(pPad !== undefined ? { paddingCqw: pPad } : null),
+                        ...(pRad !== undefined ? { borderRadius: pRad } : null),
+                        ...(pBw !== undefined ? { borderWidth: pBw } : null),
+                      }
+                    : l.style,
+              };
+            }),
+          }),
+          false,
+          true
+        );
+      } else {
+        updateLayer(
+          drag.layerId,
+          (l) => ({
+            ...l,
+            x: Math.round(nextX * 10) / 10,
+            y: Math.round(nextY * 10) / 10,
+            width: Math.round(nextW * 10) / 10,
+            height: Math.round(nextH * 10) / 10,
+            style:
+              nextFontSize !== undefined ||
+              nextPadding !== undefined ||
+              nextRadius !== undefined ||
+              nextBorderW !== undefined
+                ? {
+                    ...l.style,
+                    ...(nextFontSize !== undefined ? { fontSizeCqw: nextFontSize } : null),
+                    ...(nextPadding !== undefined ? { paddingCqw: nextPadding } : null),
+                    ...(nextRadius !== undefined ? { borderRadius: nextRadius } : null),
+                    ...(nextBorderW !== undefined ? { borderWidth: nextBorderW } : null),
+                  }
+                : l.style,
+          }),
+          false,
+          true
+        );
+      }
     }
   };
 
@@ -1361,11 +1558,7 @@ export function MobileStudioTouch({
 
       if (isFastDoubleTap && tapped) {
         lastTapRef.current = null;
-        if (isPsdTextImg) {
-          updateLayer(tapped.id, (l) => convertPsdImageLayerToTextLayer(l), true);
-        }
-        setEditingLayerId(tapped.id);
-        triggerStudioHaptic('light');
+        handleStartEditText(tapped);
       } else if (tapped) {
         setSelectedLayerId(tapped.id);
         lastTapRef.current = { layerId: tapped.id, ts: now };
@@ -1385,6 +1578,9 @@ export function MobileStudioTouch({
 
   const handleGoHome = () => {
     flushPendingPush();
+    preEditPsdSnapshotRef.current = null;
+    setLayerMultiSelectMode(false);
+    setMultiSelectedIds([]);
     setSelectedLayerId(null);
     setEditingLayerId(null);
     setFloatingOverflowOpen(false);
@@ -1394,6 +1590,9 @@ export function MobileStudioTouch({
   };
 
   const handleOpenArtInEditor = (artId: string) => {
+    preEditPsdSnapshotRef.current = null;
+    setLayerMultiSelectMode(false);
+    setMultiSelectedIds([]);
     setActiveArtId(artId);
     setSelectedLayerId(null);
     setEditingLayerId(null);
@@ -1517,22 +1716,109 @@ export function MobileStudioTouch({
     setSheet(null);
   };
 
+  const handleGroupLayers = (layerIds: string[]) => {
+    if (!activeArt) return;
+    const unique = Array.from(new Set(layerIds)).filter((id) =>
+      activeArt.layers.some((l) => l.id === id)
+    );
+    if (unique.length < 2) return;
+    const idSet = new Set(unique);
+    const gid = `grp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    updateActiveArt(
+      (art) => ({
+        ...art,
+        layers: art.layers.map((l) => (idSet.has(l.id) ? { ...l, groupId: gid } : l)),
+      }),
+      true
+    );
+    setSelectedLayerId(unique[0]);
+    setLayerMultiSelectMode(false);
+    setMultiSelectedIds([]);
+    triggerStudioHaptic('light');
+    showSavedFeedback(1200);
+  };
+
+  const handleUngroupLayers = (layerIds: string[]) => {
+    if (!activeArt) return;
+    const targetIdSet = new Set(layerIds);
+    const gids = new Set(
+      activeArt.layers
+        .filter((l) => targetIdSet.has(l.id) && l.groupId)
+        .map((l) => l.groupId as string)
+    );
+    if (gids.size === 0) return;
+    updateActiveArt(
+      (art) => ({
+        ...art,
+        layers: art.layers.map((l) =>
+          l.groupId && gids.has(l.groupId) ? { ...l, groupId: undefined } : l
+        ),
+      }),
+      true
+    );
+    setLayerMultiSelectMode(false);
+    setMultiSelectedIds([]);
+    triggerStudioHaptic('light');
+    showSavedFeedback(1200);
+  };
+
   const handleDuplicateSelectedLayer = () => {
     if (!activeArt || !selectedLayer) return;
     const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    if (selectedLayer.groupId) {
+      const peers = activeArt.layers.filter((l) => l.groupId === selectedLayer.groupId);
+      const newGid = `grp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const copies: StudioLayer[] = peers.map((src, idx) => ({
+        ...JSON.parse(JSON.stringify(src)),
+        id: makeId('layer'),
+        name: `${src.name} (cópia)`,
+        groupId: newGid,
+        x: Math.min(200, src.x + 4),
+        y: Math.min(200, src.y + 4),
+        zIndex: maxZ + idx + 1,
+      }));
+      updateActiveArt((art) => ({ ...art, layers: [...art.layers, ...copies] }), true);
+      if (copies[0]) setSelectedLayerId(copies[0].id);
+      return;
+    }
     const copy: StudioLayer = {
       ...JSON.parse(JSON.stringify(selectedLayer)),
       id: makeId('layer'),
       name: `${selectedLayer.name} (cópia)`,
-      x: Math.min(82, selectedLayer.x + 4),
-      y: Math.min(82, selectedLayer.y + 4),
+      x: Math.min(200, selectedLayer.x + 4),
+      y: Math.min(200, selectedLayer.y + 4),
       zIndex: maxZ + 1,
     };
     updateActiveArt((art) => ({ ...art, layers: [...art.layers, copy] }), true);
     setSelectedLayerId(copy.id);
   };
 
+  const handleStartEditText = (layer: StudioLayer) => {
+    if (layer.locked) return;
+    const isPsdTextImg = layer.kind === 'image' && Boolean(layer.psdTextData);
+    if (layer.kind !== 'text' && layer.kind !== 'badge' && !isPsdTextImg) return;
+    if (isPsdTextImg) {
+      // Save deep snapshot so Cancelar restores the exact original PSD image layer
+      preEditPsdSnapshotRef.current = {
+        layerId: layer.id,
+        layer: JSON.parse(JSON.stringify(layer)) as StudioLayer,
+      };
+      updateLayer(layer.id, (l) => convertPsdImageLayerToTextLayer(l), false);
+    } else {
+      preEditPsdSnapshotRef.current = null;
+    }
+    setFloatingOverflowOpen(false);
+    setSelectedLayerId(layer.id);
+    setEditingLayerId(layer.id);
+    triggerStudioHaptic('light');
+  };
+
   const handleConvertPsdTextLayer = (layerId: string) => {
+    const target = activeArt?.layers.find((l) => l.id === layerId);
+    if (target) {
+      handleStartEditText(target);
+      return;
+    }
     updateLayer(layerId, (l) => convertPsdImageLayerToTextLayer(l), true);
     setSelectedLayerId(layerId);
     setEditingLayerId(layerId);
@@ -1562,12 +1848,30 @@ export function MobileStudioTouch({
   };
 
   const handleNudgeLayer = (dx: number, dy: number) => {
-    if (!selectedLayer) return;
+    if (!selectedLayer || !activeArt) return;
+    if (selectedLayer.groupId) {
+      const gid = selectedLayer.groupId;
+      updateActiveArt(
+        (art) => ({
+          ...art,
+          layers: art.layers.map((l) => {
+            if (l.groupId !== gid || l.locked) return l;
+            return {
+              ...l,
+              x: Math.max(-220, Math.min(220, Number((l.x + dx).toFixed(1)))),
+              y: Math.max(-220, Math.min(220, Number((l.y + dy).toFixed(1)))),
+            };
+          }),
+        }),
+        true
+      );
+      return;
+    }
     updateLayer(
       selectedLayer.id,
       (l) => {
-        const nextX = Math.max(-95, Math.min(95, Number((l.x + dx).toFixed(1))));
-        const nextY = Math.max(-95, Math.min(95, Number((l.y + dy).toFixed(1))));
+        const nextX = Math.max(-220, Math.min(220, Number((l.x + dx).toFixed(1))));
+        const nextY = Math.max(-220, Math.min(220, Number((l.y + dy).toFixed(1))));
         const cx = nextX + l.width / 2;
         const cy = nextY + l.height / 2;
         if (Math.abs(cx - 50) < 0.45 || Math.abs(cy - 50) < 0.45) {
@@ -1585,26 +1889,49 @@ export function MobileStudioTouch({
       selectedLayer.id,
       (l) => {
         const factor = Math.max(0.5, 1 + deltaPct / 100);
-        const nextW = Math.max(4, Math.min(220, Math.round(l.width * factor * 10) / 10));
-        const nextH = Math.max(4, Math.min(220, Math.round(l.height * factor * 10) / 10));
+        const nextW = Math.max(4, Math.min(320, Math.round(l.width * factor * 10) / 10));
+        const nextH = Math.max(2, Math.min(320, Math.round(l.height * factor * 10) / 10));
+        const effFactor = Math.sqrt((nextW / Math.max(1, l.width)) * (nextH / Math.max(1, l.height)));
         const cx = l.x + l.width / 2;
         const cy = l.y + l.height / 2;
+        const nextStyle = { ...l.style };
+        let styleChanged = false;
+        if (typeof l.style.fontSizeCqw === 'number') {
+          nextStyle.fontSizeCqw = Math.max(
+            0.8,
+            Math.min(40, Math.round(l.style.fontSizeCqw * effFactor * 100) / 100)
+          );
+          styleChanged = true;
+        }
+        if (typeof l.style.paddingCqw === 'number' && l.style.paddingCqw > 0) {
+          nextStyle.paddingCqw = Math.max(0, Math.round(l.style.paddingCqw * effFactor * 100) / 100);
+          styleChanged = true;
+        }
+        if (
+          typeof l.style.borderRadius === 'number' &&
+          l.style.borderRadius > 0 &&
+          l.style.borderRadius < 500
+        ) {
+          nextStyle.borderRadius = Math.max(
+            0,
+            Math.round(l.style.borderRadius * effFactor * 10) / 10
+          );
+          styleChanged = true;
+        }
+        if (typeof l.style.borderWidth === 'number' && l.style.borderWidth > 0) {
+          nextStyle.borderWidth = Math.max(
+            0.5,
+            Math.min(48, Math.round(l.style.borderWidth * effFactor * 10) / 10)
+          );
+          styleChanged = true;
+        }
         return {
           ...l,
           x: Math.round((cx - nextW / 2) * 10) / 10,
           y: Math.round((cy - nextH / 2) * 10) / 10,
           width: nextW,
           height: nextH,
-          style:
-            typeof l.style.fontSizeCqw === 'number'
-              ? {
-                  ...l.style,
-                  fontSizeCqw: Math.max(
-                    1.2,
-                    Math.min(28, Math.round(l.style.fontSizeCqw * factor * 10) / 10)
-                  ),
-                }
-              : l.style,
+          style: styleChanged ? nextStyle : l.style,
         };
       },
       true
@@ -2307,10 +2634,26 @@ export function MobileStudioTouch({
               selectedLayerIds={selectedLayerId && !sheet ? [selectedLayerId] : undefined}
               editingLayerId={editingLayerId}
               onFinishInlineEdit={(layerId, nextText) => {
-                updateLayer(layerId, (l) => ({ ...l, text: nextText }), true);
+                preEditPsdSnapshotRef.current = null;
+                updateLayer(
+                  layerId,
+                  (l) => ({
+                    ...l,
+                    text: nextText,
+                    name: nextText.split('\n')[0]?.trim().slice(0, 32) || l.name,
+                  }),
+                  true
+                );
                 setEditingLayerId(null);
               }}
-              onCancelInlineEdit={() => setEditingLayerId(null)}
+              onCancelInlineEdit={() => {
+                const snap = preEditPsdSnapshotRef.current;
+                preEditPsdSnapshotRef.current = null;
+                if (snap) {
+                  updateLayer(snap.layerId, () => snap.layer, false);
+                }
+                setEditingLayerId(null);
+              }}
               renderLayerOverlay={(layer) => {
                 if (!layer.visible || layer.locked) return null;
                 const isSelected = layer.id === selectedLayerId;
@@ -2347,32 +2690,54 @@ export function MobileStudioTouch({
                       const dotCls =
                         'flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-blue-600 shadow-lg';
                       const placeQuickBarBelow = box.top < 15;
+                      const canEditText =
+                        selectedLayer.kind === 'text' ||
+                        selectedLayer.kind === 'badge' ||
+                        Boolean(selectedLayer.psdTextData);
+                      const spansFullHeight = box.top < 15 && box.bottom > 85;
+                      const barCenterX = Math.max(
+                        canEditText ? 34 : 20,
+                        Math.min(canEditText ? 66 : 80, box.left + box.width / 2)
+                      );
+                      const barTopPct = spansFullHeight
+                        ? 2.5
+                        : placeQuickBarBelow
+                          ? Math.min(89, box.bottom + 2)
+                          : Math.max(2.5, box.top - 2);
+                      const barTranslateY = spansFullHeight || placeQuickBarBelow ? '0%' : '-100%';
                       return (
-                        <div
-                          className="pointer-events-none absolute border-2 border-blue-500 shadow-[0_0_0_1px_rgba(0,0,0,0.45)]"
-                          style={{
-                            left: `${box.left}%`,
-                            top: `${box.top}%`,
-                            width: `${box.width}%`,
-                            height: `${box.height}%`,
-                            zIndex: 45,
-                          }}
-                        >
-                          {/* Canva-style Floating Mini-Bar: Duplicate · Delete · More */}
+                        <>
+                          {/* Canva-style Floating Mini-Bar (canvas-clamped so it never clips off-edge) */}
                           {!isInteracting && (
                             <div
                               onPointerDown={(e) => e.stopPropagation()}
                               onClick={(e) => e.stopPropagation()}
-                              className={`pointer-events-auto absolute left-1/2 z-50 -translate-x-1/2 ${
-                                placeQuickBarBelow ? 'top-2' : '-top-12'
-                              }`}
+                              style={{
+                                left: `${barCenterX}%`,
+                                top: `${barTopPct}%`,
+                                transform: `translate(-50%, ${barTranslateY})`,
+                                maxWidth: 'calc(100% - 12px)',
+                                zIndex: 55,
+                              }}
+                              className="pointer-events-auto absolute"
                             >
                               <div className="flex items-center gap-0.5 rounded-2xl border border-studio-border bg-studio-surface/95 p-1 shadow-xl backdrop-blur-md">
+                                {canEditText && (
+                                  <button
+                                    type="button"
+                                    aria-label="Editar texto"
+                                    onClick={() => handleStartEditText(selectedLayer)}
+                                    className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-500 active:scale-[0.97]"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                    <span>Editar texto</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   aria-label="Duplicar camada"
                                   onClick={handleDuplicateSelectedLayer}
-                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated"
+                                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated"
                                 >
                                   <Copy className="h-4 w-4" />
                                 </button>
@@ -2380,16 +2745,19 @@ export function MobileStudioTouch({
                                   type="button"
                                   aria-label="Excluir camada"
                                   onClick={() => {
+                                    const gid = selectedLayer.groupId;
                                     updateActiveArt(
                                       (art) => ({
                                         ...art,
-                                        layers: art.layers.filter((l) => l.id !== selectedLayer.id),
+                                        layers: art.layers.filter((l) =>
+                                          gid ? l.groupId !== gid : l.id !== selectedLayer.id
+                                        ),
                                       }),
                                       true
                                     );
                                     setSelectedLayerId(null);
                                   }}
-                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-rose-500 transition-colors hover:bg-rose-500/12"
+                                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-rose-500 transition-colors hover:bg-rose-500/12"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </button>
@@ -2397,7 +2765,7 @@ export function MobileStudioTouch({
                                   type="button"
                                   aria-label="Mais ações da camada"
                                   onClick={() => setFloatingOverflowOpen((v) => !v)}
-                                  className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+                                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
                                     floatingOverflowOpen
                                       ? 'bg-blue-600 text-white'
                                       : 'text-studio-text hover:bg-studio-elevated'
@@ -2408,7 +2776,11 @@ export function MobileStudioTouch({
                               </div>
 
                               {floatingOverflowOpen && (
-                                <div className="mt-1.5 w-48 rounded-2xl border border-studio-border bg-studio-surface/98 p-1.5 shadow-2xl backdrop-blur-md">
+                                <div
+                                  className={`absolute right-0 w-48 rounded-2xl border border-studio-border bg-studio-surface/98 p-1.5 shadow-2xl backdrop-blur-md ${
+                                    barTopPct > 60 ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+                                  }`}
+                                >
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -2447,6 +2819,33 @@ export function MobileStudioTouch({
                                   >
                                     <Layers className="h-4 w-4 text-blue-500" /> Camadas neste ponto
                                   </button>
+                                  {selectedLayer.groupId && selectedGroupPeers.length > 1 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        handleUngroupLayers([selectedLayer.id]);
+                                        setFloatingOverflowOpen(false);
+                                      }}
+                                      className="flex h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-studio-text hover:bg-studio-elevated"
+                                    >
+                                      <Ungroup className="h-4 w-4 text-blue-500" />
+                                      Desagrupar ({selectedGroupPeers.length})
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setFloatingOverflowOpen(false);
+                                        setMultiSelectedIds([selectedLayer.id]);
+                                        setLayerMultiSelectMode(true);
+                                        setSheet('layers');
+                                      }}
+                                      className="flex h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-studio-text hover:bg-studio-elevated"
+                                    >
+                                      <Group className="h-4 w-4 text-blue-500" />
+                                      Agrupar com outro...
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -2466,6 +2865,38 @@ export function MobileStudioTouch({
                               )}
                             </div>
                           )}
+
+                          {/* Dashed peer outlines for other members of the same group */}
+                          {selectedGroupPeers.length > 1 &&
+                            selectedGroupPeers
+                              .filter((peer) => peer.id !== selectedLayer.id && peer.visible)
+                              .map((peer) => {
+                                const pbox = getClampedLayerBoxPct(peer);
+                                return (
+                                  <div
+                                    key={peer.id}
+                                    className="pointer-events-none absolute border border-dashed border-cyan-400/85"
+                                    style={{
+                                      left: `${pbox.left}%`,
+                                      top: `${pbox.top}%`,
+                                      width: `${pbox.width}%`,
+                                      height: `${pbox.height}%`,
+                                      zIndex: 43,
+                                    }}
+                                  />
+                                );
+                              })}
+
+                          <div
+                            className="pointer-events-none absolute border-2 border-blue-500 shadow-[0_0_0_1px_rgba(0,0,0,0.45)]"
+                            style={{
+                              left: `${box.left}%`,
+                              top: `${box.top}%`,
+                              width: `${box.width}%`,
+                              height: `${box.height}%`,
+                              zIndex: 45,
+                            }}
+                          >
 
                           <button
                             type="button"
@@ -2533,7 +2964,8 @@ export function MobileStudioTouch({
                               </span>
                             </button>
                           </div>
-                        </div>
+                          </div>
+                        </>
                       );
                     })()}
                   {showSafeZone && (
@@ -3386,77 +3818,170 @@ export function MobileStudioTouch({
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <span className="text-xs font-semibold text-studio-muted">Ordem (topo → fundo)</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-studio-muted">
+                        Ordem (topo → fundo)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (layerMultiSelectMode) {
+                            setLayerMultiSelectMode(false);
+                            setMultiSelectedIds([]);
+                          } else {
+                            setLayerMultiSelectMode(true);
+                            setMultiSelectedIds(selectedLayerId ? [selectedLayerId] : []);
+                          }
+                        }}
+                        className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                          layerMultiSelectMode
+                            ? 'border-blue-500 bg-blue-600/12 text-blue-600 dark:text-blue-400'
+                            : 'border-studio-border bg-studio-surface text-studio-text'
+                        }`}
+                      >
+                        <Group className="h-3.5 w-3.5" />
+                        {layerMultiSelectMode ? 'Cancelar' : 'Agrupar / Vários'}
+                      </button>
+                    </div>
+
+                    {layerMultiSelectMode && (() => {
+                      const hasGroupedInMulti = multiSelectedIds.some((id) =>
+                        Boolean(activeArt.layers.find((l) => l.id === id)?.groupId)
+                      );
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/35 bg-blue-600/8 p-2">
+                          <span className="text-xs font-semibold tabular-nums text-studio-text">
+                            {multiSelectedIds.length} selecionado{multiSelectedIds.length === 1 ? '' : 's'}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={multiSelectedIds.length < 2}
+                              onClick={() => handleGroupLayers(multiSelectedIds)}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-opacity disabled:opacity-40"
+                            >
+                              <Group className="h-3.5 w-3.5" />
+                              Agrupar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!hasGroupedInMulti}
+                              onClick={() => handleUngroupLayers(multiSelectedIds)}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text transition-opacity disabled:opacity-40"
+                            >
+                              <Ungroup className="h-3.5 w-3.5" />
+                              Desagrupar
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     {[...activeArt.layers]
                       .sort((a, b) => b.zIndex - a.zIndex)
                       .map((layer) => {
                         const isSel = layer.id === selectedLayerId;
+                        const isChecked = multiSelectedIds.includes(layer.id);
                         return (
                           <div
                             key={layer.id}
                             className={`flex items-center gap-2 rounded-xl border p-2.5 ${
-                              isSel
-                                ? 'border-blue-500/60 bg-blue-600/10'
-                                : 'border-studio-border bg-studio-bg'
+                              layerMultiSelectMode && isChecked
+                                ? 'border-blue-500 bg-blue-600/12'
+                                : isSel
+                                  ? 'border-blue-500/60 bg-blue-600/10'
+                                  : 'border-studio-border bg-studio-bg'
                             }`}
                           >
                             <button
                               type="button"
-                              onClick={() => setSelectedLayerId(layer.id)}
+                              onClick={() => {
+                                if (layerMultiSelectMode) {
+                                  setMultiSelectedIds((prev) =>
+                                    prev.includes(layer.id)
+                                      ? prev.filter((id) => id !== layer.id)
+                                      : [...prev, layer.id]
+                                  );
+                                } else {
+                                  setSelectedLayerId(layer.id);
+                                }
+                              }}
                               className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                             >
+                              {layerMultiSelectMode && (
+                                <span
+                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                                    isChecked
+                                      ? 'border-blue-600 bg-blue-600 text-white'
+                                      : 'border-studio-muted/50 bg-studio-surface'
+                                  }`}
+                                >
+                                  {isChecked && <Check className="h-3.5 w-3.5" />}
+                                </span>
+                              )}
                               <StudioLayerThumbnail layer={layer} size="md" />
                               <div className="min-w-0 flex-1">
                                 <div className="truncate text-xs font-semibold text-studio-text">
                                   {layer.name}
                                 </div>
-                                <div className="text-[11px] text-studio-muted">{layer.kind}</div>
+                                <div className="flex items-center gap-1.5 text-[11px] text-studio-muted">
+                                  <span>{layer.kind}</span>
+                                  {layer.groupId && (
+                                    <span className="inline-flex items-center gap-0.5 rounded bg-blue-600/12 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                                      <Group className="h-2.5 w-2.5" /> Grupo
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleReorderLayer(layer.id, 'up')}
-                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
-                              aria-label="Subir camada"
-                            >
-                              <ArrowUp className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleReorderLayer(layer.id, 'down')}
-                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
-                              aria-label="Descer camada"
-                            >
-                              <ArrowDown className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateLayer(layer.id, (l) => ({ ...l, visible: !l.visible }), true)
-                              }
-                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
-                              aria-label={layer.visible ? 'Ocultar' : 'Mostrar'}
-                            >
-                              {layer.visible ? (
-                                <Eye className="h-4 w-4" />
-                              ) : (
-                                <EyeOff className="h-4 w-4 text-studio-muted" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateLayer(layer.id, (l) => ({ ...l, locked: !l.locked }), true)
-                              }
-                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
-                              aria-label={layer.locked ? 'Desbloquear' : 'Bloquear'}
-                            >
-                              {layer.locked ? (
-                                <Lock className="h-4 w-4 text-amber-500" />
-                              ) : (
-                                <Unlock className="h-4 w-4" />
-                              )}
-                            </button>
+                            {!layerMultiSelectMode && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReorderLayer(layer.id, 'up')}
+                                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+                                  aria-label="Subir camada"
+                                >
+                                  <ArrowUp className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReorderLayer(layer.id, 'down')}
+                                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+                                  aria-label="Descer camada"
+                                >
+                                  <ArrowDown className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateLayer(layer.id, (l) => ({ ...l, visible: !l.visible }), true)
+                                  }
+                                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+                                  aria-label={layer.visible ? 'Ocultar' : 'Mostrar'}
+                                >
+                                  {layer.visible ? (
+                                    <Eye className="h-4 w-4" />
+                                  ) : (
+                                    <EyeOff className="h-4 w-4 text-studio-muted" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateLayer(layer.id, (l) => ({ ...l, locked: !l.locked }), true)
+                                  }
+                                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-studio-border bg-studio-surface"
+                                  aria-label={layer.locked ? 'Desbloquear' : 'Bloquear'}
+                                >
+                                  {layer.locked ? (
+                                    <Lock className="h-4 w-4 text-amber-500" />
+                                  ) : (
+                                    <Unlock className="h-4 w-4" />
+                                  )}
+                                </button>
+                              </>
+                            )}
                           </div>
                         );
                       })}

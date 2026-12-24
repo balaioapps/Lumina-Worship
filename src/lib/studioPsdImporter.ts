@@ -235,7 +235,7 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'roboto-mono', weight: Math.max(400, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
   if (raw.includes('anton')) return { fontFamily: 'anton', weight: 400, italic };
-  if (raw.includes('bebas')) return { fontFamily: 'bebas', weight: 400, italic };
+  if (raw.includes('bebas') || raw.includes('guldenz')) return { fontFamily: 'bebas', weight: 400, italic };
   if (raw.includes('oswald')) return { fontFamily: 'oswald', weight: weight >= 600 ? 700 : 500, italic };
   if (raw.includes('archivo')) return { fontFamily: 'archivo-black', weight: 400, italic };
   if (raw.includes('barlow')) return { fontFamily: 'barlow-condensed', weight: Math.max(400, Math.min(800, weight)) as StudioLayerStyle['fontWeight'], italic };
@@ -252,9 +252,10 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'fredoka', weight: raw.includes('black') ? 700 : 600, italic };
   }
 
-  // Real uploaded modern sans (Gotham, Urbane, Myriad Pro)
+  // Real uploaded modern sans (Urbane, Myriad Pro). Gotham subset lacks digits & PT accents,
+  // so map it to Montserrat to prevent mid-word font substitution.
   if (raw.includes('gotham')) {
-    return { fontFamily: 'gotham', weight: Math.max(400, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+    return { fontFamily: 'montserrat', weight: Math.max(400, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
   if (raw.includes('urbane')) {
     const w: StudioLayerStyle['fontWeight'] = italic
@@ -273,11 +274,13 @@ export function mapPsdFontToStudio(
   if (raw.includes('graphik') || raw.includes('neuemontreal') || raw.includes('stara')) {
     return { fontFamily: 'montserrat', weight: Math.max(400, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
+  if (raw.includes('kilura')) {
+    return { fontFamily: 'dm-serif', weight: 400, italic };
+  }
   if (
     raw.includes('aktvariable') ||
     raw.includes('rooftop') ||
     raw.includes('carbona') ||
-    raw.includes('kilura') ||
     raw.includes('exotic') ||
     raw.includes('fanlste') ||
     raw.includes('segoe')
@@ -329,7 +332,7 @@ export function mapPsdFontToStudio(
   if (raw.includes('cormorant') || raw.includes('garamond') || raw.includes('bookman') || raw.includes('berliana')) {
     return { fontFamily: 'cormorant', weight: weight >= 600 ? 700 : 600, italic };
   }
-  if (raw.includes('bekind') || raw.includes('fraunces') || raw.includes('serif') || raw.includes('cooper') || raw.includes('guldenz') || raw.includes('raks')) {
+  if (raw.includes('bekind') || raw.includes('fraunces') || raw.includes('serif') || raw.includes('cooper') || raw.includes('raks')) {
     return { fontFamily: 'fraunces', weight: weight >= 500 ? Math.min(800, weight) as StudioLayerStyle['fontWeight'] : 700, italic };
   }
   if (raw.includes('lora')) return { fontFamily: 'lora', weight: Math.max(400, weight) as StudioLayerStyle['fontWeight'], italic };

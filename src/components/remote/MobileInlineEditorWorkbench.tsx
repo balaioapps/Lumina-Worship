@@ -51,6 +51,7 @@ import {
   type StudioLayer,
 } from '../../types/studio';
 import { StudioLayerThumbnail } from '../studio/StudioLayerThumbnail';
+import { detectFontGlyphIssue } from '../../lib/studioFontCoverage';
 import { MobileColorSheet, MobileEffectsSheet } from './MobileStudioPickers';
 import { MobileCutoutMaskSheetContent, MobilePositionSheetContent } from './MobileStudioCanvaSheets';
 
@@ -704,6 +705,42 @@ export function MobileInlineEditorWorkbench({
                       A fonte {activeFontLabel} usa detalhes que mudam entre maiúsculas e minúsculas. Use Original para preservar o desenho.
                     </p>
                   )}
+                  {(() => {
+                    const glyphIssue = detectFontGlyphIssue(
+                      activeFontId,
+                      selectedLayer.text ?? selectedLayer.psdTextData?.text,
+                      selectedLayer.style.uppercase
+                    );
+                    if (!glyphIssue) return null;
+                    return (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-2">
+                        <p className="min-w-0 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+                          {glyphIssue.message}
+                        </p>
+                        {glyphIssue.fallbackFont && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateLayer(
+                                selectedLayer.id,
+                                (l) => ({
+                                  ...l,
+                                  style: {
+                                    ...l.style,
+                                    fontFamily: glyphIssue.fallbackFont!,
+                                  },
+                                }),
+                                true
+                              )
+                            }
+                            className="h-8 shrink-0 whitespace-nowrap rounded-lg bg-amber-600 px-2.5 text-[11px] font-semibold text-white hover:bg-amber-500"
+                          >
+                            Usar {glyphIssue.fallbackLabel}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Font Size Slider + Step Buttons */}

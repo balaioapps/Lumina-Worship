@@ -101,39 +101,20 @@ function getFormatPreviewBoxClass(fmt: StudioFormat): string {
   }
 }
 
-function pickFeaturedTemplates(
-  filter: 'all' | StudioFormat,
-  limit: number
-): StudioTemplateDef[] {
-  const pool =
-    filter === 'all'
-      ? STUDIO_TEMPLATES
-      : STUDIO_TEMPLATES.filter((t) =>
-          t.nativeFormat ? t.nativeFormat === filter : true
-        );
-
-  if (filter === 'all') {
-    const byId = new Map(pool.map((t) => [t.id, t]));
-    const curated: StudioTemplateDef[] = [];
-    for (const id of CURATED_FEATURED_IDS) {
-      const hit = byId.get(id);
-      if (hit) curated.push(hit);
-    }
-    for (const tpl of pool) {
-      if (curated.length >= limit) break;
-      if (!curated.some((c) => c.id === tpl.id)) {
-        curated.push(tpl);
-      }
-    }
-    return curated.slice(0, limit);
+function pickFeaturedTemplates(limit: number): StudioTemplateDef[] {
+  const byId = new Map(STUDIO_TEMPLATES.map((t) => [t.id, t]));
+  const curated: StudioTemplateDef[] = [];
+  for (const id of CURATED_FEATURED_IDS) {
+    const hit = byId.get(id);
+    if (hit) curated.push(hit);
   }
-
-  // Prefer native matching PSD-backed templates first for this format
-  const nativeWithPreview = pool.filter(
-    (t) => t.nativeFormat === filter && Boolean(t.previewImageUrl)
-  );
-  const rest = pool.filter((t) => !nativeWithPreview.includes(t));
-  return [...nativeWithPreview, ...rest].slice(0, limit);
+  for (const tpl of STUDIO_TEMPLATES) {
+    if (curated.length >= limit) break;
+    if (!curated.some((c) => c.id === tpl.id)) {
+      curated.push(tpl);
+    }
+  }
+  return curated.slice(0, limit);
 }
 
 export function StudioHomeScreen({
@@ -163,7 +144,7 @@ export function StudioHomeScreen({
 }: StudioHomeScreenProps) {
   const isMobile = variant === 'mobile';
   const [searchQuery, setSearchQuery] = useState('');
-  const [templateFilter, setTemplateFilter] = useState<'all' | StudioFormat>('all');
+  const [newArtModalOpen, setNewArtModalOpen] = useState(false);
   const [menuArtId, setMenuArtId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -171,9 +152,13 @@ export function StudioHomeScreen({
   const menuHostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!menuArtId && !confirmDeleteId) return;
+    if (!menuArtId && !confirmDeleteId && !newArtModalOpen) return;
     const handlePointerDown = (e: PointerEvent) => {
-      if (menuHostRef.current && !menuHostRef.current.contains(e.target as Node)) {
+      if (
+        (menuArtId || confirmDeleteId) &&
+        menuHostRef.current &&
+        !menuHostRef.current.contains(e.target as Node)
+      ) {
         setMenuArtId(null);
         setConfirmDeleteId(null);
       }
@@ -182,6 +167,7 @@ export function StudioHomeScreen({
       if (e.key === 'Escape') {
         setMenuArtId(null);
         setConfirmDeleteId(null);
+        setNewArtModalOpen(false);
       }
     };
     window.addEventListener('pointerdown', handlePointerDown);
@@ -190,7 +176,7 @@ export function StudioHomeScreen({
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [menuArtId, confirmDeleteId]);
+  }, [menuArtId, confirmDeleteId, newArtModalOpen]);
 
   const sortedFilteredArts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -208,8 +194,8 @@ export function StudioHomeScreen({
     : FEATURED_TEMPLATE_LIMIT_DESKTOP;
 
   const featuredTemplates = useMemo(
-    () => pickFeaturedTemplates(templateFilter, featuredLimit),
-    [templateFilter, featuredLimit]
+    () => pickFeaturedTemplates(featuredLimit),
+    [featuredLimit]
   );
 
   const commitRename = () => {
@@ -315,7 +301,7 @@ export function StudioHomeScreen({
             )}
             <button
               type="button"
-              onClick={() => onCreateBlank(defaultFormat)}
+              onClick={() => setNewArtModalOpen(true)}
               className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-600 font-semibold text-white shadow-sm transition-transform hover:bg-blue-500 active:scale-[0.98] ${
                 isMobile ? 'h-10 px-3.5 text-xs' : 'h-9 px-4 text-xs'
               }`}
@@ -359,21 +345,26 @@ export function StudioHomeScreen({
             </div>
           )}
 
-          {/* Block 1: Create New by Format */}
-          <section aria-labelledby="studio-home-formats-heading" className="space-y-3.5">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
+          {/* Block 1: Recent Saved Designs */}
+          <section aria-labelledby="studio-home-recents-heading" className="space-y-3.5">
+            <div className="flex flex-wrap items-end justify-between gap-2.5">
+              <div className="min-w-0">
                 <h2
-                  id="studio-home-formats-heading"
+                  id="studio-home-recents-heading"
                   className="text-base font-bold tracking-tight text-studio-text sm:text-lg"
                 >
-                  Criar novo
+                  Designs recentes
+                  {arts.length > 0 && (
+                    <span className="ml-2 text-xs font-medium tabular-nums text-studio-muted">
+                      {sortedFilteredArts.length}
+                    </span>
+                  )}
                 </h2>
                 <p className="text-xs text-studio-muted">
-                  Comece do zero no formato certo para redes sociais ou projeção.
+                  Toque para continuar editando. Tudo fica salvo localmente neste aparelho.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {onOpenPsdImport && (
                   <button
                     type="button"
@@ -406,67 +397,16 @@ export function StudioHomeScreen({
                     />
                   </label>
                 )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-              {STUDIO_FORMAT_ORDER.map((fmt) => {
-                const meta = getStudioFormatMeta(fmt);
-                const boxClass = getFormatPreviewBoxClass(fmt);
-                return (
+                {arts.length > 0 && onResumeActiveArt && activeArtName && isMobile && (
                   <button
-                    key={fmt}
                     type="button"
-                    onClick={() => onCreateBlank(fmt)}
-                    className="group flex flex-col items-start rounded-2xl border border-studio-border bg-studio-surface p-3.5 text-left transition-all hover:border-blue-500/60 hover:bg-studio-elevated active:scale-[0.99] sm:p-4"
+                    onClick={onResumeActiveArt}
+                    className="inline-flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-blue-600 transition-colors hover:bg-blue-600/10 dark:text-blue-400"
                   >
-                    <div className="mb-3 flex h-20 w-full items-center justify-center rounded-xl bg-studio-bg transition-colors group-hover:bg-blue-600/[0.06]">
-                      <div
-                        className={`flex items-center justify-center rounded-md border-2 border-dashed border-studio-muted/45 bg-studio-surface transition-all group-hover:border-blue-500 group-hover:bg-blue-600/10 ${boxClass}`}
-                      >
-                        <Plus className="h-4 w-4 text-studio-muted transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400" />
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold leading-tight text-studio-text">
-                      {meta.label}
-                    </span>
-                    <span className="mt-0.5 text-[11px] tabular-nums text-studio-muted">
-                      {meta.width}×{meta.height}
-                    </span>
+                    Continuar <ArrowRight className="h-3.5 w-3.5" />
                   </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Block 2: Recent Saved Designs */}
-          <section aria-labelledby="studio-home-recents-heading" className="space-y-3.5">
-            <div className="flex items-end justify-between gap-2">
-              <div>
-                <h2
-                  id="studio-home-recents-heading"
-                  className="text-base font-bold tracking-tight text-studio-text sm:text-lg"
-                >
-                  Designs recentes
-                  {arts.length > 0 && (
-                    <span className="ml-2 text-xs font-medium tabular-nums text-studio-muted">
-                      {sortedFilteredArts.length}
-                    </span>
-                  )}
-                </h2>
-                <p className="text-xs text-studio-muted">
-                  Toque para continuar editando. Tudo fica salvo localmente neste aparelho.
-                </p>
+                )}
               </div>
-              {arts.length > 0 && onResumeActiveArt && activeArtName && isMobile && (
-                <button
-                  type="button"
-                  onClick={onResumeActiveArt}
-                  className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-blue-600 transition-colors hover:bg-blue-600/10 dark:text-blue-400"
-                >
-                  Continuar <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              )}
             </div>
 
             {arts.length === 0 ? (
@@ -478,7 +418,7 @@ export function StudioHomeScreen({
                   Nenhum design salvo ainda
                 </p>
                 <p className="mt-1 max-w-sm text-xs leading-relaxed text-studio-muted">
-                  Escolha um formato acima para criar sua primeira arte ou selecione um dos modelos prontos em destaque logo abaixo.
+                  Clique em + Nova arte para criar do zero ou selecione um dos modelos prontos em destaque logo abaixo.
                 </p>
               </div>
             ) : sortedFilteredArts.length === 0 ? (
@@ -688,37 +628,9 @@ export function StudioHomeScreen({
               </button>
             </div>
 
-            {/* Subtle inline format filter (no pill soup) */}
-            <div className="flex items-center gap-1 overflow-x-auto border-b border-studio-border pb-px">
-              {(['all', ...STUDIO_FORMAT_ORDER] as Array<'all' | StudioFormat>).map((fmt) => {
-                const active = templateFilter === fmt;
-                const label = fmt === 'all' ? 'Todos' : getStudioFormatMeta(fmt).shortLabel;
-                return (
-                  <button
-                    key={fmt}
-                    type="button"
-                    onClick={() => setTemplateFilter(fmt)}
-                    className={`relative whitespace-nowrap px-3 py-2 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'text-blue-600 dark:text-blue-400'
-                        : 'text-studio-muted hover:text-studio-text'
-                    }`}
-                  >
-                    {label}
-                    {active && (
-                      <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-blue-600 dark:bg-blue-400" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {featuredTemplates.map((tpl) => {
-                const targetFmt: StudioFormat =
-                  templateFilter === 'all'
-                    ? tpl.nativeFormat ?? defaultFormat
-                    : templateFilter;
+                const targetFmt: StudioFormat = tpl.nativeFormat ?? defaultFormat;
                 const isPsdPack = Boolean(tpl.previewImageUrl);
                 const metaLabel = `${targetFmt} · ${isPsdPack ? 'Modelo PSD' : 'Modelo pronto'}`;
 
@@ -770,6 +682,90 @@ export function StudioHomeScreen({
           </section>
         </div>
       </main>
+
+      {/* Clean Format Picker Modal (Desktop) / Bottom Sheet (Mobile) */}
+      {newArtModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="studio-new-art-modal-title"
+          className={
+            isMobile
+              ? 'fixed inset-0 z-50 flex flex-col justify-end bg-black/55 backdrop-blur-[1px]'
+              : 'fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[1px]'
+          }
+          onClick={() => setNewArtModalOpen(false)}
+        >
+          <div
+            className={
+              isMobile
+                ? 'w-full rounded-t-3xl border-t border-studio-border bg-studio-surface px-4 pb-6 pt-3 shadow-2xl'
+                : 'w-full max-w-2xl rounded-2xl border border-studio-border bg-studio-surface p-6 shadow-2xl'
+            }
+            onClick={(e) => e.stopPropagation()}
+          >
+            {isMobile && (
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-studio-border" />
+            )}
+
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="studio-new-art-modal-title"
+                  className="text-base font-bold tracking-tight text-studio-text sm:text-lg"
+                >
+                  Escolha o formato
+                </h2>
+                <p className="mt-0.5 text-xs text-studio-muted">
+                  Comece do zero no tamanho certo para redes sociais ou projeção.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewArtModalOpen(false)}
+                aria-label="Fechar seleção de formato"
+                className={`flex shrink-0 items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text ${
+                  isMobile ? 'h-11 w-11' : 'h-9 w-9'
+                }`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-3.5">
+              {STUDIO_FORMAT_ORDER.map((fmt) => {
+                const meta = getStudioFormatMeta(fmt);
+                const boxClass = getFormatPreviewBoxClass(fmt);
+                return (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => {
+                      setNewArtModalOpen(false);
+                      onCreateBlank(fmt);
+                    }}
+                    className="group flex flex-col items-start rounded-2xl border border-studio-border bg-studio-bg/60 p-3.5 text-left transition-all hover:border-blue-500/60 hover:bg-studio-elevated active:scale-[0.98]"
+                  >
+                    <div className="mb-3 flex h-20 w-full items-center justify-center rounded-xl bg-studio-surface transition-colors group-hover:bg-blue-600/[0.06]">
+                      <div
+                        className={`flex items-center justify-center rounded-md border-2 border-dashed border-studio-muted/45 bg-studio-bg transition-all group-hover:border-blue-500 group-hover:bg-blue-600/10 ${boxClass}`}
+                      >
+                        <Plus className="h-4 w-4 text-studio-muted transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400" />
+                      </div>
+                    </div>
+                    <span className="text-sm font-bold leading-tight text-studio-text">
+                      {meta.label}
+                    </span>
+                    <span className="mt-0.5 text-[11px] tabular-nums text-studio-muted">
+                      {meta.width}×{meta.height}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

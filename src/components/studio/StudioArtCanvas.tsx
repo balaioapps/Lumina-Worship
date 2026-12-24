@@ -1780,87 +1780,94 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
 }
 
 function InlineLayerEditor({
-  initialText,
+  value,
   singleLine,
   style,
+  textareaRef,
+  onChange,
+  onBlur,
   onCommit,
   onCancel,
 }: {
-  initialText: string;
+  value: string;
   singleLine: boolean;
   style: CSSProperties;
-  onCommit: (nextText: string) => void;
+  textareaRef: { current: HTMLTextAreaElement | null };
+  onChange: (nextText: string) => void;
+  onBlur: () => void;
+  onCommit: () => void;
   onCancel: () => void;
 }) {
-  const [value, setValue] = useState(initialText);
-  const doneRef = useRef(false);
-
-  const commitOnce = (next: string) => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    onCommit(next);
+  const autoResize = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    const nextHeight = Math.max(el.scrollHeight + 4, 28);
+    el.style.height = `${nextHeight}px`;
   };
 
-  const cancelOnce = () => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    onCancel();
-  };
+  useEffect(() => {
+    autoResize(textareaRef.current);
+  }, [value, singleLine, textareaRef]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // Place cursor comfortably at the end or allow immediate typing without losing text visibility
+    const len = el.value.length;
+    try {
+      el.setSelectionRange(0, len);
+    } catch {
+      // Ignore unsupported input types
+    }
+    const raf = window.requestAnimationFrame(() => {
+      autoResize(el);
+      try {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch {
+        // Ignore older browsers
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [textareaRef]);
 
   return (
     <div
-      className="relative h-full w-full"
+      className="relative flex min-h-full w-full items-center overflow-visible"
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      {/* Floating commit/cancel bar visible cleanly above mobile virtual keyboards */}
-      <div
-        className="absolute -top-11 left-1/2 z-[1000] flex -translate-x-1/2 items-center gap-1 rounded-xl border border-white/20 bg-zinc-950/95 p-1 shadow-2xl backdrop-blur-md"
-        onMouseDown={(e) => e.preventDefault()}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => commitOnce(value)}
-          className="flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500 active:scale-95"
-        >
-          <Check className="h-3.5 w-3.5" /> Concluir
-        </button>
-        <button
-          type="button"
-          aria-label="Cancelar edição"
-          onClick={cancelOnce}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white active:scale-95"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
       <textarea
-        autoFocus
-        value={value}
-        onChange={(e) => setValue(singleLine ? e.target.value.replace(/\n/g, ' ') : e.target.value)}
-        onFocus={(e) => {
-          const el = e.currentTarget;
-          el.select();
+        ref={(node) => {
+          textareaRef.current = node;
         }}
-        onBlur={() => commitOnce(value)}
+        rows={singleLine ? 1 : Math.max(1, value.split('\n').length)}
+        value={value}
+        onChange={(e) => {
+          const next = singleLine ? e.target.value.replace(/\n/g, ' ') : e.target.value;
+          onChange(next);
+        }}
+        onBlur={onBlur}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === 'Escape') {
             e.preventDefault();
-            cancelOnce();
+            onCancel();
           } else if (e.key === 'Enter' && singleLine) {
             e.preventDefault();
-            commitOnce(value);
+            onCommit();
           }
         }}
-        className="h-full min-h-[1.6em] w-full min-w-[2.5em] resize-none rounded-sm border-none bg-black/25 p-0.5 outline-none ring-2 ring-blue-400"
+        className="w-full min-w-[4.5ch] max-w-full resize-none overflow-y-auto rounded-md border-none bg-black/45 px-1.5 py-0.5 shadow-xl outline-none ring-2 ring-blue-400 backdrop-blur-[2px]"
         style={{
           ...style,
+          minHeight: '1.45em',
+          maxHeight: '62vh',
           cursor: 'text',
+          whiteSpace: singleLine ? 'nowrap' : 'pre-wrap',
+          overflowWrap: 'anywhere',
+          wordBreak: 'break-word',
         }}
       />
     </div>
@@ -2208,6 +2215,87 @@ export function StudioArtCanvas({
   const isVertical = getStudioArtDimensions(art).ratio < 0.9;
   const [mountTime] = useState<number>(() => Date.now());
   const effectiveCountdownStart = countdownStartedAt ?? mountTime;
+
+  const [inlineDraft, setInlineDraft] = useState<{
+    layerId: string;
+    text: string;
+    singleLine: boolean;
+  } | null>(null);
+  const inlineActionRef = useRef<'commit' | 'cancel' | null>(null);
+  const inlineDoneRef = useRef(false);
+  const inlineBlurTimerRef = useRef<number | null>(null);
+  const inlineTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const inlineDraftRef = useRef<{ layerId: string; text: string } | null>(null);
+
+  const clearInlineBlurTimer = () => {
+    if (inlineBlurTimerRef.current !== null) {
+      window.clearTimeout(inlineBlurTimerRef.current);
+      inlineBlurTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    clearInlineBlurTimer();
+    inlineActionRef.current = null;
+    inlineDoneRef.current = false;
+    if (!editingLayerId || !onFinishInlineEdit) {
+      setInlineDraft(null);
+      inlineDraftRef.current = null;
+      return;
+    }
+    const target = art.layers.find((l) => l.id === editingLayerId);
+    if (!target || (target.kind !== 'text' && target.kind !== 'badge')) {
+      setInlineDraft(null);
+      inlineDraftRef.current = null;
+      return;
+    }
+    const nextDraft = {
+      layerId: target.id,
+      text: target.text ?? '',
+      singleLine: target.kind === 'badge',
+    };
+    setInlineDraft(nextDraft);
+    inlineDraftRef.current = { layerId: nextDraft.layerId, text: nextDraft.text };
+    return () => clearInlineBlurTimer();
+    // Only re-initialize when switching which layer is being edited
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingLayerId, Boolean(onFinishInlineEdit)]);
+
+  const commitInlineEdit = () => {
+    clearInlineBlurTimer();
+    if (inlineDoneRef.current) return;
+    const current = inlineDraftRef.current;
+    if (!current || !onFinishInlineEdit) return;
+    inlineDoneRef.current = true;
+    inlineActionRef.current = 'commit';
+    onFinishInlineEdit(current.layerId, current.text);
+  };
+
+  const cancelInlineEdit = () => {
+    clearInlineBlurTimer();
+    if (inlineDoneRef.current) return;
+    inlineDoneRef.current = true;
+    inlineActionRef.current = 'cancel';
+    onCancelInlineEdit?.();
+  };
+
+  const handleInlineBlur = () => {
+    clearInlineBlurTimer();
+    if (inlineDoneRef.current || inlineActionRef.current !== null) return;
+    // Defer briefly so touch pointerdown/click on Cancelar or Concluir wins cleanly on iOS/Android
+    inlineBlurTimerRef.current = window.setTimeout(() => {
+      inlineBlurTimerRef.current = null;
+      if (inlineDoneRef.current || inlineActionRef.current !== null) return;
+      commitInlineEdit();
+    }, 120);
+  };
+
+  const editingLayerObj =
+    editingLayerId && onFinishInlineEdit
+      ? art.layers.find(
+          (l) => l.id === editingLayerId && (l.kind === 'text' || l.kind === 'badge')
+        ) ?? null
+      : null;
 
   const bg = art.background;
   const bgTheme = useMemo(() => getThemeById(bg.themeId), [bg.themeId]);
@@ -2584,8 +2672,13 @@ export function StudioArtCanvas({
                   >
                     {editingLayerId === layer.id && onFinishInlineEdit ? (
                       <InlineLayerEditor
-                        initialText={layer.text ?? ''}
+                        value={
+                          inlineDraft?.layerId === layer.id
+                            ? inlineDraft.text
+                            : layer.text ?? ''
+                        }
                         singleLine
+                        textareaRef={inlineTextareaRef}
                         style={{
                           fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
                           fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 3 : 1.4)).toFixed(2)}cqw`,
@@ -2596,8 +2689,13 @@ export function StudioArtCanvas({
                           color: layer.style.color ?? '#bfdbfe',
                           lineHeight: 1.4,
                         }}
-                        onCommit={(next) => onFinishInlineEdit(layer.id, next)}
-                        onCancel={() => onCancelInlineEdit?.()}
+                        onChange={(nextText) => {
+                          setInlineDraft({ layerId: layer.id, text: nextText, singleLine: true });
+                          inlineDraftRef.current = { layerId: layer.id, text: nextText };
+                        }}
+                        onBlur={handleInlineBlur}
+                        onCommit={commitInlineEdit}
+                        onCancel={cancelInlineEdit}
                       />
                     ) : (
                       <span
@@ -2646,8 +2744,13 @@ export function StudioArtCanvas({
                   >
                     {editingLayerId === layer.id && onFinishInlineEdit ? (
                       <InlineLayerEditor
-                        initialText={layer.text ?? ''}
+                        value={
+                          inlineDraft?.layerId === layer.id
+                            ? inlineDraft.text
+                            : layer.text ?? ''
+                        }
                         singleLine={false}
+                        textareaRef={inlineTextareaRef}
                         style={{
                           fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
                           fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)).toFixed(2)}cqw`,
@@ -2657,15 +2760,20 @@ export function StudioArtCanvas({
                           letterSpacing: layer.style.letterSpacingEm
                             ? `${layer.style.letterSpacingEm}em`
                             : undefined,
-                          lineHeight: layer.style.lineHeight ?? 1.18,
+                          lineHeight: Math.max(1.08, layer.style.lineHeight ?? 1.18),
                           textAlign: layer.style.textAlign ?? 'center',
                           color:
                             layer.style.color && layer.style.color !== 'transparent'
                               ? layer.style.color
                               : layer.style.textGradient?.[0] ?? '#ffffff',
                         }}
-                        onCommit={(next) => onFinishInlineEdit(layer.id, next)}
-                        onCancel={() => onCancelInlineEdit?.()}
+                        onChange={(nextText) => {
+                          setInlineDraft({ layerId: layer.id, text: nextText, singleLine: false });
+                          inlineDraftRef.current = { layerId: layer.id, text: nextText };
+                        }}
+                        onBlur={handleInlineBlur}
+                        onCommit={commitInlineEdit}
+                        onCancel={cancelInlineEdit}
                       />
                     ) : isCurved ? (
                       <StudioCurvedText layer={layer} isVertical={isVertical} />
@@ -2856,10 +2964,13 @@ export function StudioArtCanvas({
                 opacity: layer.opacity,
                 transform: transformParts.length ? transformParts.join(' ') : undefined,
                 zIndex: isEditingThis ? 999 : layer.zIndex,
-                mixBlendMode: layer.style.blendMode ?? 'normal',
-                filter: layerFilter,
+                mixBlendMode: isEditingThis ? 'normal' : layer.style.blendMode ?? 'normal',
+                overflow: isEditingThis ? 'visible' : undefined,
+                filter: isEditingThis ? undefined : layerFilter,
                 pointerEvents:
-                  (isPreview && !renderLayerOverlay) || isPassthrough ? 'none' : undefined,
+                  (isPreview && !renderLayerOverlay && !isEditingThis) || isPassthrough
+                    ? 'none'
+                    : undefined,
               }}
             >
               <div className="studio-respect-reduced h-full w-full" style={entranceStyle}>
@@ -3024,6 +3135,78 @@ export function StudioArtCanvas({
       {stageOverlay ? (
         <div className="pointer-events-none absolute inset-0 z-[500]">{stageOverlay}</div>
       ) : null}
+
+      {/* Unrotated, canvas-clamped Concluir / Cancelar toolbar for inline text editing */}
+      {editingLayerObj && onFinishInlineEdit && (() => {
+        const clampedCenterX = Math.max(
+          26,
+          Math.min(74, editingLayerObj.x + editingLayerObj.width / 2)
+        );
+        const layerBottom = editingLayerObj.y + editingLayerObj.height;
+        const nearTop = editingLayerObj.y < 14;
+        const spansFullHeight = nearTop && layerBottom > 86;
+        const topPct = spansFullHeight
+          ? 2.5
+          : nearTop
+            ? Math.min(89, layerBottom + 2)
+            : Math.max(2.5, editingLayerObj.y - 2);
+        const translateY = spansFullHeight || nearTop ? '0%' : '-100%';
+
+        return (
+          <div
+            className="pointer-events-auto absolute z-[560] flex max-w-[calc(100%-16px)] items-center gap-1 rounded-2xl border border-white/20 bg-zinc-950/95 p-1 shadow-2xl backdrop-blur-md"
+            style={{
+              left: `${clampedCenterX}%`,
+              top: `${topPct}%`,
+              transform: `translate(-50%, ${translateY})`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                inlineActionRef.current = 'commit';
+                clearInlineBlurTimer();
+              }}
+              onTouchStart={(e) => {
+                e.stopPropagation();
+                inlineActionRef.current = 'commit';
+                clearInlineBlurTimer();
+              }}
+              onClick={commitInlineEdit}
+              className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-500 active:scale-[0.97]"
+            >
+              <Check className="h-4 w-4" />
+              <span>Concluir</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Cancelar edição"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                inlineActionRef.current = 'cancel';
+                clearInlineBlurTimer();
+              }}
+              onTouchStart={(e) => {
+                e.stopPropagation();
+                inlineActionRef.current = 'cancel';
+                clearInlineBlurTimer();
+              }}
+              onClick={cancelInlineEdit}
+              className="flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-white/15 bg-white/8 px-3 text-xs font-medium text-white/90 hover:bg-white/15 active:scale-[0.97]"
+            >
+              <X className="h-4 w-4" />
+              <span>Cancelar</span>
+            </button>
+          </div>
+        );
+      })()}
 
       {snapGuides && snapGuides.length > 0 ? (
         <div className="pointer-events-none absolute inset-0 z-[520] overflow-hidden">
