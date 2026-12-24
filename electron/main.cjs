@@ -186,7 +186,14 @@ async function startEmbeddedServer() {
     res.setHeader('Permissions-Policy', 'geolocation=(), payment=(), usb=()');
     next();
   });
-  serverApp.use(express.json({ limit: '2mb' }));
+  const defaultJsonParser = express.json({ limit: '2mb' });
+  serverApp.use((req, res, next) => {
+    if (req.path === '/api/remote/workspace') {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   serverApp.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', desktop: true });
@@ -624,6 +631,10 @@ async function startEmbeddedServer() {
   const remoteStreams = new Set();
   const advancedRemoteStreams = new Set();
   const stageStreams = new Set();
+  const MAX_OPERATOR_STREAMS = 8;
+  const MAX_REMOTE_STREAMS = 32;
+  const MAX_STAGE_STREAMS = 24;
+  const MAX_MJPEG_CLIENTS = 24;
   const WORKSPACE_SLICES = new Set(['library', 'media', 'studio', 'operations', 'settings']);
   const latestWorkspaceSlices = {};
 
@@ -746,11 +757,17 @@ async function startEmbeddedServer() {
       return;
     }
     remotePin = String(crypto.randomInt(1000, 10000));
-    for (const client of remoteStreams) {
+    const disconnected = new Set([...remoteStreams, ...advancedRemoteStreams]);
+    for (const client of disconnected) {
       sendSse(client, 'auth_error', { reason: 'pin_rotated' });
-      client.end();
+      try {
+        client.end();
+      } catch {
+        // ignore
+      }
     }
     remoteStreams.clear();
+    advancedRemoteStreams.clear();
     broadcastPresence();
     res.json({ pin: remotePin });
   });
@@ -779,6 +796,17 @@ async function startEmbeddedServer() {
     }
 
     const mode = String(req.query.mode || 'control');
+    if (role === 'operator') {
+      if (operatorStreams.size >= MAX_OPERATOR_STREAMS) {
+        sendSse(res, 'auth_error', { reason: 'too_many_connections' });
+        res.end();
+        return;
+      }
+    } else if (remoteStreams.size >= MAX_REMOTE_STREAMS) {
+      sendSse(res, 'auth_error', { reason: 'too_many_connections' });
+      res.end();
+      return;
+    }
     const pool = role === 'operator' ? operatorStreams : remoteStreams;
     pool.add(res);
     if (role !== 'operator' && mode === 'advanced') {
@@ -872,6 +900,10 @@ async function startEmbeddedServer() {
   });
 
   serverApp.get('/api/stage/events', (req, res) => {
+    if (stageStreams.size >= MAX_STAGE_STREAMS) {
+      res.status(503).json({ error: 'Limite de telas de palco simultâneas atingido.' });
+      return;
+    }
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -1128,6 +1160,7 @@ async function startEmbeddedServer() {
     if (slotState.meta.active && !rtc && Date.now() - slotState.meta.updatedAt > 6000) {
       slotState.meta.active = false;
       slotState.meta.hasAudio = false;
+      slotState.latestFrame = null;
       return true;
     }
     return false;
@@ -1319,6 +1352,14 @@ async function startEmbeddedServer() {
   });
 
   serverApp.get('/api/camera/stream', (req, res) => {
+    const rawSlot = req.query.slot || req.query.source;
+    const targetPool = rawSlot
+      ? cameraSlots[normalizeCameraSlot(rawSlot)].streamClients
+      : legacyCameraStreamClients;
+    if (targetPool.size >= MAX_MJPEG_CLIENTS) {
+      res.status(503).json({ error: 'Limite de visualizações simultâneas de câmera atingido.' });
+      return;
+    }
     if (req.socket && typeof req.socket.setNoDelay === 'function') req.socket.setNoDelay(true);
     if (res.socket && typeof res.socket.setNoDelay === 'function') res.socket.setNoDelay(true);
     res.setHeader('Content-Type', 'multipart/x-mixed-replace; boundary=lumina-frame');
@@ -1327,7 +1368,10 @@ async function startEmbeddedServer() {
     res.setHeader('Connection', 'keep-alive');
     if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
-    const rawSlot = req.query.slot || req.query.source;
+    const detach = () => {
+      targetPool.delete(res);
+    };
+
     if (rawSlot) {
       const slot = normalizeCameraSlot(rawSlot);
       const slotState = cameraSlots[slot];
@@ -1337,13 +1381,12 @@ async function startEmbeddedServer() {
         try {
           writeMjpegFrame(res, slotState.latestFrame);
         } catch {
-          slotState.streamClients.delete(res);
+          detach();
           return;
         }
       }
-      req.on('close', () => {
-        slotState.streamClients.delete(res);
-      });
+      req.on('close', detach);
+      res.on('error', detach);
       return;
     }
 
@@ -1353,13 +1396,12 @@ async function startEmbeddedServer() {
       try {
         writeMjpegFrame(res, cameraSlots[primaryId].latestFrame);
       } catch {
-        legacyCameraStreamClients.delete(res);
+        detach();
         return;
       }
     }
-    req.on('close', () => {
-      legacyCameraStreamClients.delete(res);
-    });
+    req.on('close', detach);
+    res.on('error', detach);
   });
 
   serverApp.post('/api/camera/rtc/broadcaster', (req, res) => {
@@ -2524,10 +2566,12 @@ function openOutputWindow(kind, requestedDisplayId) {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   });
 
+  attachWindowNavigationGuards(win);
   win.__luminaIsSecondary = isSecondary;
   win.__luminaBounds = bounds;
   win.__luminaKind = kind;
@@ -2743,10 +2787,12 @@ function openModuleWindow(moduleId, options = {}) {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   });
 
+  attachWindowNavigationGuards(win);
   win.setMenuBarVisibility(false);
 
   const params = new URLSearchParams({ mode: key });
@@ -2783,6 +2829,41 @@ function closeModuleWindow(moduleId) {
   return getOpenModulesStatus();
 }
 
+function attachWindowNavigationGuards(win) {
+  if (!win || win.isDestroyed() || !win.webContents) return;
+  let allowedOrigin = '';
+  try {
+    allowedOrigin = new URL(appBaseUrl).origin;
+  } catch {
+    allowedOrigin = '';
+  }
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'https:') {
+        void shell.openExternal(parsed.toString());
+      }
+    } catch {
+      // ignore invalid URLs
+    }
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!allowedOrigin) return;
+    try {
+      const parsed = new URL(targetUrl);
+      if (parsed.origin !== allowedOrigin) {
+        event.preventDefault();
+        if (parsed.protocol === 'https:') {
+          void shell.openExternal(parsed.toString());
+        }
+      }
+    } catch {
+      event.preventDefault();
+    }
+  });
+}
+
 function focusMainWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) {
@@ -2817,9 +2898,12 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   });
+
+  attachWindowNavigationGuards(mainWindow);
 
   const ses = mainWindow.webContents.session;
   ses.setPermissionCheckHandler((_webContents, permission) => {

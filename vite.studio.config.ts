@@ -85,6 +85,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,mjs,css,html,ico,png,jpg,jpeg,webp,svg,woff,woff2}'],
           globIgnores: [
             '**/emet-data/**',
+            '**/assets/aistudio/**',
             '**/pwa-*.png',
             '**/apple-touch-icon.png',
             '**/icon.svg',
@@ -116,6 +117,7 @@ export default defineConfig(() => {
         closeBundle(): void {
           const unusedPaths = [
             path.join(outDir, 'emet-data'),
+            path.join(outDir, 'assets', 'aistudio'),
             path.join(outDir, 'pwa-192x192.png'),
             path.join(outDir, 'pwa-512x512.png'),
             path.join(outDir, 'pwa-maskable-512x512.png'),

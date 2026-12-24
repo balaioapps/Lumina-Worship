@@ -178,24 +178,6 @@ function stripHtml(raw: string): string {
     .trim();
 }
 
-function decodeHtmlEntities(raw: string): string {
-  return raw
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_m, code) => {
-      const n = Number(code);
-      return Number.isFinite(n) && n > 0 && n < 0x10ffff ? String.fromCodePoint(n) : '';
-    })
-    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
-      const n = parseInt(hex, 16);
-      return Number.isFinite(n) && n > 0 && n < 0x10ffff ? String.fromCodePoint(n) : '';
-    });
-}
-
 function normalizeSearch(raw: string): string {
   return raw
     .toLowerCase()
@@ -222,7 +204,14 @@ async function startServer() {
     res.setHeader('Permissions-Policy', 'geolocation=(), payment=(), usb=()');
     next();
   });
-  app.use(express.json({ limit: '2mb' }));
+  const defaultJsonParser = express.json({ limit: '2mb' });
+  app.use((req: Request, res: Response, next) => {
+    if (req.path === '/api/remote/workspace') {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   // Health check
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -996,6 +985,28 @@ async function startServer() {
   const SAFE_SONG_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
 
   app.post('/api/stage/transpose', (req: Request, res: Response) => {
+    const rawPin = String(req.headers['x-lumina-pin'] ?? req.query.pin ?? '').trim();
+    const secFetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
+    const origin = String(req.headers.origin ?? '');
+    const host = String(req.headers.host ?? '');
+    let sameOrigin = secFetchSite === 'same-origin' || secFetchSite === 'none';
+    if (!sameOrigin && origin && host) {
+      try {
+        sameOrigin = new URL(origin).host === host;
+      } catch {
+        sameOrigin = false;
+      }
+    }
+    const remoteAddr = String(req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+    const isPrivateLan =
+      !IS_CLOUD_HOSTED &&
+      (/^(10\.|192\.168\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(remoteAddr) || remoteAddr === '::1');
+    const pinAllowed = rawPin ? verifyRemotePin(req, rawPin).ok : false;
+    if (!isOperatorCaller(req) && !pinAllowed && !isPrivateLan && !sameOrigin) {
+      res.status(403).json({ error: 'Acesso não autorizado para alterar o tom.' });
+      return;
+    }
+
     const ipKey = getRateLimitKey(req);
     const now = Date.now();
     const bucket = stageTransposeRateMap.get(ipKey);
@@ -1423,11 +1434,35 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.get('/api/camera/status', (_req: Request, res: Response) => {
+  const isAuthorizedCameraOrOperator = (
+    req: Request,
+    explicitPin?: string
+  ): { ok: boolean; rateLimited: boolean } => {
+    if (isOperatorCaller(req)) return { ok: true, rateLimited: false };
+    const candidatePin = String(
+      explicitPin ?? req.query.pin ?? req.headers['x-lumina-pin'] ?? ''
+    ).trim();
+    if (candidatePin) {
+      return verifyRemotePin(req, candidatePin);
+    }
+    return { ok: false, rateLimited: false };
+  };
+
+  app.get('/api/camera/status', (req: Request, res: Response) => {
+    const auth = isAuthorizedCameraOrOperator(req);
+    if (!auth.ok) {
+      res.status(auth.rateLimited ? 429 : 401).json({ error: 'Acesso à câmera requer operador ou PIN válido.' });
+      return;
+    }
     res.json(getCameraStatusPayload());
   });
 
   app.get('/api/camera/latest.jpg', (req: Request, res: Response) => {
+    const auth = isAuthorizedCameraOrOperator(req);
+    if (!auth.ok) {
+      res.status(auth.rateLimited ? 429 : 401).json({ error: 'Acesso à câmera requer operador ou PIN válido.' });
+      return;
+    }
     const rawSlot = req.query.slot ?? req.query.source;
     const targetSlot = rawSlot
       ? normalizeCameraSlot(rawSlot)
@@ -1448,6 +1483,11 @@ async function startServer() {
   });
 
   app.get('/api/camera/stream', (req: Request, res: Response) => {
+    const auth = isAuthorizedCameraOrOperator(req);
+    if (!auth.ok) {
+      res.status(auth.rateLimited ? 429 : 401).json({ error: 'Acesso à câmera requer operador ou PIN válido.' });
+      return;
+    }
     const rawSlot = req.query.slot ?? req.query.source;
     const targetPool = rawSlot
       ? cameraSlots[normalizeCameraSlot(rawSlot)].streamClients
@@ -1561,7 +1601,16 @@ async function startServer() {
         ? normalizeCameraSlot(rawSlot)
         : matchedBySession;
 
-    const pinOk = body.pin ? safeEqualSecret(String(body.pin), remotePin) : false;
+    const rawPin = String(body.pin ?? '');
+    let pinOk = false;
+    if (rawPin) {
+      const check = verifyRemotePin(req, rawPin);
+      if (check.rateLimited) {
+        res.status(429).json({ error: 'Muitas tentativas de PIN. Aguarde alguns minutos.' });
+        return;
+      }
+      pinOk = check.ok;
+    }
     const matchesActiveSession = Boolean(matchedBySession);
     if (!isOperatorCaller(req) && !pinOk && !matchesActiveSession) {
       res.status(403).json({ error: 'Não autorizado.' });
@@ -1592,6 +1641,11 @@ async function startServer() {
 
   app.post('/api/camera/rtc/viewer-join', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
+    const auth = isAuthorizedCameraOrOperator(req, String(body.pin ?? ''));
+    if (!auth.ok) {
+      res.status(auth.rateLimited ? 429 : 401).json({ error: 'Acesso à câmera requer operador ou PIN válido.' });
+      return;
+    }
     const viewerId = String(body.viewerId ?? '').slice(0, 64);
     if (!viewerId) {
       res.status(400).json({ error: 'viewerId obrigatório.' });
@@ -1664,6 +1718,11 @@ async function startServer() {
       slotState.rtcToViewer.set(viewerId, queue);
       slotState.rtcViewerSeen.set(viewerId, Date.now());
     } else if (active && (!sessionId || active.sessionId === sessionId)) {
+      const auth = isAuthorizedCameraOrOperator(req, String(body.pin ?? ''));
+      if (!auth.ok) {
+        res.status(auth.rateLimited ? 429 : 401).json({ error: 'Acesso à câmera requer operador ou PIN válido.' });
+        return;
+      }
       slotState.rtcViewerSeen.set(viewerId, Date.now());
       slotState.rtcToBroadcaster.push({ from: viewerId, type, payload });
       if (slotState.rtcToBroadcaster.length > 200) slotState.rtcToBroadcaster.shift();
@@ -1704,6 +1763,11 @@ async function startServer() {
       return;
     }
 
+    const auth = isAuthorizedCameraOrOperator(req);
+    if (!auth.ok) {
+      res.status(auth.rateLimited ? 429 : 401).json({ error: 'Acesso à câmera requer operador ou PIN válido.' });
+      return;
+    }
     const targetSlot: CameraSlotId = rawSlot
       ? normalizeCameraSlot(rawSlot)
       : (pickPrimaryActiveSlot() ?? 'remote-1');
@@ -2182,7 +2246,28 @@ async function startServer() {
     res.json(buildDiscoveryPayload(client));
   });
 
+  const emetPairRateMap = new Map<string, { count: number; resetAt: number }>();
+  const EMET_PAIR_WINDOW_MS = 5 * 60 * 1000;
+  const EMET_PAIR_MAX_REQUESTS = 10;
+
   app.post('/api/emet/pair', (req: Request, res: Response) => {
+    const ipKey = getRateLimitKey(req);
+    const now = Date.now();
+    const bucket = emetPairRateMap.get(ipKey);
+    if (bucket && bucket.resetAt > now && bucket.count >= EMET_PAIR_MAX_REQUESTS) {
+      res.status(429).json({ error: 'Muitas solicitações de pareamento. Aguarde alguns minutos.' });
+      return;
+    }
+    if (!bucket || bucket.resetAt <= now) {
+      if (emetPairRateMap.size >= 200) {
+        const oldest = emetPairRateMap.keys().next().value;
+        if (oldest !== undefined) emetPairRateMap.delete(oldest);
+      }
+      emetPairRateMap.set(ipKey, { count: 1, resetAt: now + EMET_PAIR_WINDOW_MS });
+    } else {
+      bucket.count += 1;
+    }
+
     const body = (req.body ?? {}) as { clientId?: string; deviceName?: string };
     const ip = extractClientIp(req);
     const clientId =

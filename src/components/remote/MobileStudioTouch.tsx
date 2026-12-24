@@ -163,6 +163,11 @@ import {
   extractDocumentColors,
   type MobileColorTarget,
 } from './MobileStudioPickers';
+import {
+  MobileInlineEditorWorkbench,
+  type InlineEditorTab,
+} from './MobileInlineEditorWorkbench';
+import { PWAInstallButton } from '../pwa/PWAInstallButton';
 
 type StudioSheet =
   | null
@@ -643,6 +648,8 @@ export function MobileStudioTouch({
     onTrigger: () => setPsdBlueprintOpen(true),
   });
   const [colorTarget, setColorTarget] = useState<MobileColorTarget>('text');
+  const [inlineTab, setInlineTab] = useState<InlineEditorTab | null>(null);
+  const [inlineShowAllEffects, setInlineShowAllEffects] = useState(false);
   const [gestureHud, setGestureHud] = useState<string | null>(null);
   const [isInteracting, setIsInteracting] = useState(false);
   const [historyState, setHistoryState] = useState<{ canUndo: boolean; canRedo: boolean }>({
@@ -2082,25 +2089,28 @@ export function MobileStudioTouch({
             </button>
           </div>
 
-          {/* Right: Single Primary Action */}
-          <button
-            type="button"
-            onClick={() => {
-              setExportNotice(null);
-              setSheet('output');
-            }}
-            className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white whitespace-nowrap shadow-sm transition-transform active:scale-[0.97]"
-          >
-            {standaloneMode ? (
-              <>
-                <Download className="h-3.5 w-3.5" /> Exportar
-              </>
-            ) : (
-              <>
-                <Monitor className="h-3.5 w-3.5" /> Projetar
-              </>
-            )}
-          </button>
+          {/* Right: Install Icon (standalone) + Single Primary Action */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {standaloneMode && <PWAInstallButton iconOnly showFallbackGuide />}
+            <button
+              type="button"
+              onClick={() => {
+                setExportNotice(null);
+                setSheet('output');
+              }}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white whitespace-nowrap shadow-sm transition-transform active:scale-[0.97]"
+            >
+              {standaloneMode ? (
+                <>
+                  <Download className="h-3.5 w-3.5" /> Exportar
+                </>
+              ) : (
+                <>
+                  <Monitor className="h-3.5 w-3.5" /> Projetar
+                </>
+              )}
+            </button>
+          </div>
         </div>
       )}
 
@@ -2567,202 +2577,102 @@ export function MobileStudioTouch({
       {activeArt && (
         <div className="shrink-0 border-t border-studio-border bg-studio-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
           {selectedLayer ? (
-            /* CONTEXTUAL SELECTION DOCK (tailored strictly to selected layer kind) */
-            <div className="flex h-16 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <button
-                type="button"
-                onClick={() => {
+            /* EXPANDABLE INLINE EDITOR WORKBENCH (rich horizontal bar + balanced inline panel) */
+            <MobileInlineEditorWorkbench
+              art={activeArt}
+              selectedLayer={selectedLayer}
+              activeTab={inlineTab}
+              onChangeTab={(next) => {
+                setInlineTab(next);
+                if (next !== 'effects') setInlineShowAllEffects(false);
+              }}
+              onCloseSelection={() => {
+                setSelectedLayerId(null);
+                setEditingLayerId(null);
+                setFloatingOverflowOpen(false);
+                setInlineTab(null);
+                setInlineShowAllEffects(false);
+              }}
+              onSelectLayer={(layerId) => {
+                setSelectedLayerId(layerId);
+                setEditingLayerId(null);
+                setFloatingOverflowOpen(false);
+              }}
+              onUpdateLayer={(layerId, updater, commit) =>
+                updateLayer(layerId, updater, Boolean(commit))
+              }
+              onEnsureEditableText={(layerId) => {
+                updateLayer(layerId, (l) => convertPsdImageLayerToTextLayer(l), true);
+              }}
+              onDuplicateLayer={(layerId) => {
+                if (selectedLayer.id === layerId) {
+                  handleDuplicateSelectedLayer();
+                } else {
+                  const target = activeArt.layers.find((l) => l.id === layerId);
+                  if (!target) return;
+                  const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+                  const copy: StudioLayer = {
+                    ...JSON.parse(JSON.stringify(target)),
+                    id: makeId('layer'),
+                    name: `${target.name} (cópia)`,
+                    x: Math.min(82, target.x + 4),
+                    y: Math.min(82, target.y + 4),
+                    zIndex: maxZ + 1,
+                  };
+                  updateActiveArt((art) => ({ ...art, layers: [...art.layers, copy] }), true);
+                  setSelectedLayerId(copy.id);
+                }
+              }}
+              onDeleteLayer={(layerId) => {
+                updateActiveArt(
+                  (art) => ({ ...art, layers: art.layers.filter((l) => l.id !== layerId) }),
+                  true
+                );
+                if (selectedLayerId === layerId) {
                   setSelectedLayerId(null);
                   setEditingLayerId(null);
-                  setFloatingOverflowOpen(false);
-                }}
-                aria-label="Concluir seleção"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-studio-text transition-transform active:scale-95"
-              >
-                <X className="h-5 w-5" />
-              </button>
-
-              <div className="mx-0.5 h-7 w-px shrink-0 bg-studio-border" />
-
-              {(selectedLayer.kind === 'text' ||
-                selectedLayer.kind === 'badge' ||
-                Boolean(selectedLayer.psdTextData)) && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedLayer.psdTextData && selectedLayer.kind === 'image') {
-                        handleConvertPsdTextLayer(selectedLayer.id);
-                      } else {
-                        setEditingLayerId(selectedLayer.id);
-                      }
-                    }}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold text-blue-600 dark:text-blue-400 active:bg-studio-elevated"
-                  >
-                    <Pencil className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Editar</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedLayer.psdTextData && selectedLayer.kind === 'image') {
-                        updateLayer(
-                          selectedLayer.id,
-                          (l) => convertPsdImageLayerToTextLayer(l),
-                          true
-                        );
-                      }
-                      setSheet('font');
-                    }}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                  >
-                    <Type className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Fonte</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedLayer.psdTextData && selectedLayer.kind === 'image') {
-                        updateLayer(
-                          selectedLayer.id,
-                          (l) => convertPsdImageLayerToTextLayer(l),
-                          true
-                        );
-                      }
-                      setColorTarget('text');
-                      setSheet('color');
-                    }}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                  >
-                    <Palette className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Cor</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSheet('effects')}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                  >
-                    <Sparkles className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Efeitos</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSheet('position')}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                  >
-                    <Move className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Posição</span>
-                  </button>
-                </>
-              )}
-
-              {selectedLayer.kind === 'image' && !selectedLayer.psdTextData && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setSheet('speaker')}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold text-blue-600 dark:text-blue-400 active:bg-studio-elevated"
-                  >
-                    <UserRound className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Trocar</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSheet('cutout')}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                  >
-                    <Scissors className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Recorte</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSheet('effects')}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                  >
-                    <Sparkles className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Filtros</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSheet('position')}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                  >
-                    <Move className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Posição</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSheet('edit')}
-                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                  >
-                    <Sliders className="h-[18px] w-[18px]" />
-                    <span className="whitespace-nowrap">Ajustes</span>
-                  </button>
-                </>
-              )}
-
-              {selectedLayer.kind !== 'text' &&
-                selectedLayer.kind !== 'badge' &&
-                selectedLayer.kind !== 'image' && (
-                  <>
-                    {(selectedLayer.kind === 'countdown' ||
-                      selectedLayer.kind === 'ticker' ||
-                      selectedLayer.kind === 'agenda') && (
-                      <button
-                        type="button"
-                        onClick={() => setSheet('font')}
-                        className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                      >
-                        <Type className="h-[18px] w-[18px]" />
-                        <span className="whitespace-nowrap">Fonte</span>
-                      </button>
-                    )}
-                    {selectedLayer.kind !== 'effect' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setColorTarget(
-                            selectedLayer.kind === 'shape' ||
-                              selectedLayer.kind === 'pix-qr' ||
-                              selectedLayer.kind === 'instagram-qr'
-                              ? 'bg'
-                              : 'text'
-                          );
-                          setSheet('color');
-                        }}
-                        className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                      >
-                        <Palette className="h-[18px] w-[18px]" />
-                        <span className="whitespace-nowrap">Cor</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setSheet('effects')}
-                      className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                    >
-                      <Sparkles className="h-[18px] w-[18px]" />
-                      <span className="whitespace-nowrap">Efeitos</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSheet('position')}
-                      className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                    >
-                      <Move className="h-[18px] w-[18px]" />
-                      <span className="whitespace-nowrap">Posição</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSheet('edit')}
-                      className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
-                    >
-                      <Sliders className="h-[18px] w-[18px]" />
-                      <span className="whitespace-nowrap">Ajustes</span>
-                    </button>
-                  </>
-                )}
-            </div>
+                  setInlineTab(null);
+                }
+              }}
+              onReorderLayer={(layerId, dir) => handleReorderLayer(layerId, dir)}
+              onAlignLayer={(_layerId, action) => handleAlignLayer(action)}
+              onNudgeLayer={(_layerId, dx, dy) => handleNudgeLayer(dx, dy)}
+              onScaleDelta={handleScaleLayerDelta}
+              onRotateDelta={handleRotateLayerDelta}
+              onResetRotation={() =>
+                updateLayer(selectedLayer.id, (l) => ({ ...l, rotation: 0 }), true)
+              }
+              onSetClipMask={handleSetClipMask}
+              onOpenFullFontPicker={() => {
+                if (selectedLayer.psdTextData && selectedLayer.kind === 'image') {
+                  updateLayer(
+                    selectedLayer.id,
+                    (l) => convertPsdImageLayerToTextLayer(l),
+                    true
+                  );
+                }
+                setSheet('font');
+              }}
+              onOpenSpeakerSwap={() => setSheet('speaker')}
+              onOpenMediaForLayer={() => {
+                setMediaTarget('layer');
+                setSheet('media');
+              }}
+              colorTarget={colorTarget}
+              onChangeColorTarget={setColorTarget}
+              onOpenLayerStackPicker={() => {
+                const cx = selectedLayer.x + selectedLayer.width / 2;
+                const cy = selectedLayer.y + selectedLayer.height / 2;
+                const stacked = getLayersAtPointPct(activeArt, cx, cy);
+                setLayerStackPicker({
+                  layerIds:
+                    stacked.length > 0 ? stacked.map((l) => l.id) : [selectedLayer.id],
+                });
+              }}
+              showAllEffects={inlineShowAllEffects}
+              onToggleShowAllEffects={setInlineShowAllEffects}
+              documentColors={documentColors}
+            />
           ) : (
             /* MAIN CANVAS DOCK (Canva-style 5 destinations with elevated center +) */
             <div className="grid h-16 grid-cols-5 items-center px-1.5">

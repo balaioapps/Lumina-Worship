@@ -415,7 +415,7 @@ export function StandaloneMobileStudioWindow() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <PWAInstallButton compact />
+            <PWAInstallButton compact showFallbackGuide />
             <button
               type="button"
               onClick={toggleTheme}
@@ -449,7 +449,7 @@ export function StandaloneMobileStudioWindow() {
           brandPanelContent={brandPanelContent}
           themeMode={prefs.theme}
           onToggleTheme={toggleTheme}
-          installActionSlot={<PWAInstallButton compact />}
+          installActionSlot={<PWAInstallButton compact showFallbackGuide />}
           onActiveArtChange={setHasActiveArt}
         />
       </div>

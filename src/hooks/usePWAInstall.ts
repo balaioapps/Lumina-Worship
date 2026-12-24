@@ -5,57 +5,118 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+declare global {
+  interface Window {
+    __luminaDeferredInstallPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
+interface PWAState {
+  deferredPrompt: BeforeInstallPromptEvent | null;
+  isInstalled: boolean;
+  isIOS: boolean;
+}
+
+const listeners = new Set<() => void>();
+let initialized = false;
+let state: PWAState = {
+  deferredPrompt: null,
+  isInstalled: false,
+  isIOS: false,
+};
+
+function detectStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const isDesktopElectron = Boolean(window.luminaDesktop?.isDesktop);
+  return (
+    isDesktopElectron ||
+    window.matchMedia?.('(display-mode: standalone)').matches === true ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
+
+function detectIOS(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ua = window.navigator.userAgent.toLowerCase();
+  const isTouchMac =
+    window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1;
+  return /iphone|ipad|ipod/.test(ua) || isTouchMac;
+}
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+function ensureInitialized() {
+  if (initialized || typeof window === 'undefined') return;
+  initialized = true;
+
+  state = {
+    deferredPrompt: window.__luminaDeferredInstallPrompt ?? null,
+    isInstalled: detectStandalone(),
+    isIOS: detectIOS(),
+  };
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    const promptEvent = e as BeforeInstallPromptEvent;
+    window.__luminaDeferredInstallPrompt = promptEvent;
+    state = { ...state, deferredPrompt: promptEvent };
+    emit();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    window.__luminaDeferredInstallPrompt = null;
+    state = { ...state, deferredPrompt: null, isInstalled: true };
+    emit();
+  });
+
+  const mediaQuery = window.matchMedia?.('(display-mode: standalone)');
+  if (mediaQuery) {
+    const handleChange = () => {
+      state = { ...state, isInstalled: detectStandalone() };
+      emit();
+    };
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleChange);
+    } else if (typeof mediaQuery.addListener === 'function') {
+      mediaQuery.addListener(handleChange);
+    }
+  }
+}
+
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const [, setVersion] = useState(0);
 
   useEffect(() => {
-    const isDesktopElectron = Boolean(window.luminaDesktop?.isDesktop);
-    const isStandalone =
-      isDesktopElectron ||
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(isStandalone);
-
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    setIsIOS(/iphone|ipad|ipod/.test(userAgent));
-
-    const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-
-    const handleAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('appinstalled', handleAppInstalled);
-
+    ensureInitialized();
+    const listener = () => setVersion((v) => v + 1);
+    listeners.add(listener);
+    listener();
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstalled);
+      listeners.delete(listener);
     };
   }, []);
 
-  const install = async () => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
+  const install = async (): Promise<boolean> => {
+    ensureInitialized();
+    const prompt = state.deferredPrompt || window.__luminaDeferredInstallPrompt;
+    if (!prompt) return false;
+    await prompt.prompt();
+    const { outcome } = await prompt.userChoice;
     if (outcome === 'accepted') {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
+      window.__luminaDeferredInstallPrompt = null;
+      state = { ...state, deferredPrompt: null, isInstalled: true };
+      emit();
       return true;
     }
     return false;
   };
 
   return {
-    isInstallable: Boolean(deferredPrompt),
-    isInstalled,
-    isIOS,
+    isInstallable: Boolean(state.deferredPrompt),
+    isInstalled: state.isInstalled,
+    isIOS: state.isIOS,
     install,
   };
 }

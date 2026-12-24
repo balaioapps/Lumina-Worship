@@ -41,6 +41,13 @@
         }
       })();
     </script>
+    <script>
+      window.__luminaDeferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__luminaDeferredInstallPrompt = e;
+      });
+    </script>
   </head>
   <body class="bg-studio-bg text-studio-text antialiased selection:bg-blue-500/25 selection:text-blue-900 dark:selection:text-blue-100">
     <div id="root"></div>

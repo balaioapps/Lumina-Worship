@@ -34,6 +34,7 @@ import {
 import type { StudioArt, StudioArtPage, StudioFormat, StudioLayer, StudioLayerKind } from '../../types/studio';
 import type { StudioCutoutMode } from '../../lib/studioCutout';
 import { StudioPrecisionNudgePad } from '../studio/StudioPrecisionNudgePad';
+import { usePWAInstall } from '../../hooks/usePWAInstall';
 
 export type CanvaAddTab = 'text' | 'speaker' | 'media' | 'elements' | 'background';
 export type CanvaPositionTab = 'align' | 'nudge';
@@ -840,6 +841,7 @@ export function MobileMoreSheetContent({
   onOpenMagicResize,
   onOpenPlaylists,
 }: MobileMoreSheetContentProps) {
+  const { isInstalled } = usePWAInstall();
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2.5">
@@ -977,7 +979,7 @@ export function MobileMoreSheetContent({
         )}
       </div>
 
-      {installActionSlot && (
+      {installActionSlot && !isInstalled && (
         <div className="flex items-center justify-between rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5">
           <div>
             <div className="text-xs font-bold text-studio-text">Instalar no celular</div>
