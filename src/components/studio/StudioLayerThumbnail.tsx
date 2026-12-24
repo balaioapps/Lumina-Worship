@@ -50,7 +50,7 @@ function MediaThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
       ) : (
         <img src={media.url} alt="" loading="lazy" className="h-full w-full object-contain" />
       )}
-      {tint.hasDuotone && (
+      {tint.hasDuotone ? (
         <div
           className="pointer-events-none absolute inset-0"
           style={{
@@ -59,6 +59,18 @@ function MediaThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
             mixBlendMode: 'color',
           }}
         />
+      ) : (
+        tint.tintOpacity > 0 &&
+        tint.tintColor && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundColor: tint.tintColor,
+              opacity: Math.min(0.75, tint.tintOpacity),
+              mixBlendMode: 'color',
+            }}
+          />
+        )
       )}
       {isVideo && (
         <span className="absolute right-0.5 bottom-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-black/75 text-white">

@@ -88,7 +88,6 @@ import {
 import {
   DRAG_DEADZONE_PX,
   extractArtQuickPalette,
-  type TapCycleState,
 } from '../../lib/studioHitTest';
 import {
   createStudioFolder,
@@ -319,10 +318,7 @@ export function StudioWorkspace({
     y: number;
     layerId: string;
   } | null>(null);
-  const [tapCycle, setTapCycle] = useState<TapCycleState | null>(null);
   const [isInteracting, setIsInteracting] = useState(false);
-  const tapCycleRef = useRef<TapCycleState | null>(null);
-  tapCycleRef.current = tapCycle;
   const selectedLayerIdRef = useRef<string | null>(null);
   selectedLayerIdRef.current = selectedLayerId;
 
@@ -1036,7 +1032,6 @@ export function StudioWorkspace({
         setHistoryFuture([]);
       } else if (drag.mode === 'move') {
         // Keep the layer selected directly on pointerdown — do not re-run alpha hit testing
-        setTapCycle(null);
       }
       if (drag.mode === 'rotate') {
         setRotatingAngle(null);
@@ -1087,7 +1082,6 @@ export function StudioWorkspace({
       // 1-click selects immediately; use Layers panel to pick elements behind
       nextSelectedIds = groupIds;
       setSelection(nextSelectedIds);
-      setTapCycle(null);
     }
 
     if (layer.locked) return;
@@ -4766,8 +4760,6 @@ export function StudioWorkspace({
             layer={selectedLayer}
             stageElement={stageRef.current}
             isInteracting={isInteracting}
-            stackCount={1}
-            stackIndex={1}
             quickPalette={extractArtQuickPalette(activeArt)}
             safeTopPx={62}
             safeBottomPx={48}

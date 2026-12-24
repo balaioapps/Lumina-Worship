@@ -89,7 +89,6 @@ import {
   TAP_CYCLE_DOUBLE_MS,
   extractArtQuickPalette,
   getClampedLayerBoxPct,
-  type TapCycleState,
 } from '../../lib/studioHitTest';
 import { magicResizeArt } from '../../lib/studioMagicResize';
 import {
@@ -614,7 +613,6 @@ export function MobileStudioTouch({
   });
   const [colorTarget, setColorTarget] = useState<MobileColorTarget>('text');
   const [gestureHud, setGestureHud] = useState<string | null>(null);
-  const [tapCycle, setTapCycle] = useState<TapCycleState | null>(null);
   const [isInteracting, setIsInteracting] = useState(false);
   const [historyState, setHistoryState] = useState<{ canUndo: boolean; canRedo: boolean }>({
     canUndo: false,
@@ -904,7 +902,6 @@ export function MobileStudioTouch({
     }
     // Tap reached the stage background (not intercepted by an unlocked layer overlay) → deselect cleanly
     setSelectedLayerId(null);
-    setTapCycle(null);
     lastTapRef.current = null;
   };
 
@@ -936,7 +933,6 @@ export function MobileStudioTouch({
 
     if (selectedLayerId !== targetLayer.id) {
       setSelectedLayerId(targetLayer.id);
-      setTapCycle(null);
     }
 
     // Only capture immediately for resize/rotate handles; move captures after crossing deadzone
@@ -2095,7 +2091,7 @@ export function MobileStudioTouch({
                             type="button"
                             aria-label="Redimensionar topo esquerdo"
                             onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'resize', 'nw')}
-                            className={`${handleBtnCls} -left-5 -top-5`}
+                            className={`${handleBtnCls} ${box.left < 6 ? 'left-0' : '-left-5'} ${box.top < 6 ? 'top-0' : '-top-5'}`}
                             style={{ touchAction: 'none' }}
                           >
                             <span className={dotCls} />
@@ -2104,7 +2100,7 @@ export function MobileStudioTouch({
                             type="button"
                             aria-label="Redimensionar topo direito"
                             onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'resize', 'ne')}
-                            className={`${handleBtnCls} -right-5 -top-5`}
+                            className={`${handleBtnCls} ${box.right > 94 ? 'right-0' : '-right-5'} ${box.top < 6 ? 'top-0' : '-top-5'}`}
                             style={{ touchAction: 'none' }}
                           >
                             <span className={dotCls} />
@@ -2113,7 +2109,7 @@ export function MobileStudioTouch({
                             type="button"
                             aria-label="Redimensionar base esquerda"
                             onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'resize', 'sw')}
-                            className={`${handleBtnCls} -bottom-5 -left-5`}
+                            className={`${handleBtnCls} ${box.bottom > 94 ? 'bottom-0' : '-bottom-5'} ${box.left < 6 ? 'left-0' : '-left-5'}`}
                             style={{ touchAction: 'none' }}
                           >
                             <span className={dotCls} />
@@ -2122,7 +2118,7 @@ export function MobileStudioTouch({
                             type="button"
                             aria-label="Redimensionar base direita"
                             onPointerDown={(e) => startLayerDrag(e, selectedLayer, 'resize', 'se')}
-                            className={`${handleBtnCls} -bottom-5 -right-5`}
+                            className={`${handleBtnCls} ${box.bottom > 94 ? 'bottom-0' : '-bottom-5'} ${box.right > 94 ? 'right-0' : '-right-5'}`}
                             style={{ touchAction: 'none' }}
                           >
                             <span className={dotCls} />
@@ -2779,7 +2775,6 @@ export function MobileStudioTouch({
                             onClick={() => {
                               setActiveArtId(rec.id);
                               setSelectedLayerId(null);
-                              setTapCycle(null);
                               setSheet(null);
                             }}
                             className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
@@ -4498,7 +4493,6 @@ export function MobileStudioTouch({
           const first = records[0];
           setActiveArtId(first.id);
           setSelectedLayerId(null);
-          setTapCycle(null);
           setSheet(null);
           showSavedFeedback(2200);
         }}
@@ -4508,8 +4502,6 @@ export function MobileStudioTouch({
           layer={selectedLayer}
           stageElement={stageRef.current}
           isInteracting={isInteracting}
-          stackCount={1}
-          stackIndex={1}
           quickPalette={extractArtQuickPalette(activeArt)}
           safeTopPx={50}
           safeBottomPx={126}
@@ -4587,7 +4579,6 @@ export function MobileStudioTouch({
               true
             );
             setSelectedLayerId(null);
-            setTapCycle(null);
           }}
           onOpenMask={() => {
             setShowMaskMenu(true);

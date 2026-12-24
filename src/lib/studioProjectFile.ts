@@ -178,20 +178,28 @@ export async function importStudioProjectFile(
     const existingMetaIds = new Set(existingMeta.map((m) => m.id));
     const addedMeta = [...existingMeta];
 
+    const SAFE_DATA_URL_RE =
+      /^data:(image\/(png|jpe?g|webp|gif)|video\/(mp4|webm|quicktime));base64,/i;
+
     for (const item of obj.mediaBlobs) {
       if (!item || typeof item.id !== 'string' || typeof item.dataUrl !== 'string') continue;
-      if (!item.dataUrl.startsWith('data:')) continue;
+      const trimmedId = item.id.trim();
+      if (!trimmedId || trimmedId.startsWith('/assets/') || trimmedId.startsWith('./assets/')) {
+        continue;
+      }
+      if (!SAFE_DATA_URL_RE.test(item.dataUrl)) continue;
       try {
         const blob = await dataUrlToBlob(item.dataUrl);
-        await saveMediaBlob(item.id, blob);
+        await saveMediaBlob(trimmedId, blob);
         restoredMediaCount += 1;
-        if (!existingMetaIds.has(item.id)) {
-          existingMetaIds.add(item.id);
+        if (!existingMetaIds.has(trimmedId)) {
+          existingMetaIds.add(trimmedId);
+          const safeMime = blob.type || (item.kind === 'video' ? 'video/mp4' : 'image/png');
           addedMeta.unshift({
-            id: item.id,
-            name: item.name || 'Mídia importada',
+            id: trimmedId,
+            name: typeof item.name === 'string' && item.name.trim() ? item.name : 'Mídia importada',
             kind: item.kind === 'video' ? 'video' : 'image',
-            mimeType: item.mimeType || blob.type || 'image/png',
+            mimeType: safeMime,
             fit: 'contain',
             includeInCarousel: false,
             createdAt: Date.now(),

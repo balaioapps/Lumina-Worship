@@ -10,7 +10,6 @@ import {
   Palette,
   Pencil,
   Plus,
-  Repeat2,
   Sliders,
   Sparkles,
   Square,
@@ -38,9 +37,6 @@ export interface StudioFloatingBarProps {
   stageElement: HTMLElement | null;
   /** True while user is dragging, resizing, rotating or pinch-scaling */
   isInteracting: boolean;
-  /** Current position inside overlapping stack under last tap (1-based) */
-  stackIndex?: number;
-  stackCount?: number;
   /** Palette swatches extracted from current art + brand */
   quickPalette: string[];
   /** Compact sizing for desktop mouse users vs 44px touch targets on mobile */
@@ -58,7 +54,6 @@ export interface StudioFloatingBarProps {
   onReplaceImage?: () => void;
   onToggleCutout?: () => void;
   onUpdateCutout?: (patch: StudioCutoutPatch) => void;
-  onCycleLayer?: () => void;
   onMoveOrder?: (dir: 'up' | 'down') => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
@@ -71,8 +66,6 @@ export function StudioFloatingBar({
   layer,
   stageElement,
   isInteracting,
-  stackIndex = 1,
-  stackCount = 1,
   quickPalette,
   compact = false,
   safeBottomPx = 76,
@@ -86,7 +79,6 @@ export function StudioFloatingBar({
   onReplaceImage,
   onToggleCutout,
   onUpdateCutout,
-  onCycleLayer,
   onMoveOrder,
   onDuplicate,
   onDelete,
@@ -349,20 +341,6 @@ export function StudioFloatingBar({
             }`}
           >
             <span className="font-mono text-[11px] tabular-nums">{Math.round(layer.opacity * 100)}%</span>
-          </button>
-        )}
-
-        {stackCount > 1 && onCycleLayer && (
-          <button
-            type="button"
-            title="Alternar para camada abaixo"
-            onClick={onCycleLayer}
-            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-amber-500/20 font-semibold text-amber-200 transition-colors hover:bg-amber-500/30 active:scale-[0.97] ${btnH}`}
-          >
-            <Repeat2 className="h-3.5 w-3.5" />
-            <span className="font-mono tabular-nums">
-              {stackIndex}/{stackCount}
-            </span>
           </button>
         )}
 

@@ -12,6 +12,7 @@ import {
   slugifyTemplateName,
   type PsdImportMode,
 } from './studioPsdImporter';
+import { sanitizeStudioCatalog } from './studioStore';
 import type {
   StudioArt,
   StudioArtCategory,
@@ -765,6 +766,16 @@ export async function buildLuminaTemplatePack(
   };
 }
 
+function isSafeRelativeZipPath(p: unknown): p is string {
+  if (typeof p !== 'string') return false;
+  const trimmed = p.trim();
+  if (!trimmed || trimmed.startsWith('/') || trimmed.includes('\\') || trimmed.includes('\0')) {
+    return false;
+  }
+  if (/^[a-zA-Z]:/.test(trimmed)) return false;
+  return !trimmed.split('/').some((seg) => seg === '..' || seg === '');
+}
+
 export async function isLuminaTemplatePackZip(file: File): Promise<boolean> {
   if (!file.name.toLowerCase().endsWith('.zip')) return false;
   try {
@@ -808,8 +819,17 @@ export async function importLuminaTemplatePackZip(
     throw new Error('Pacote inválido: catalog.json não encontrado.');
   }
 
-  const catalog = JSON.parse(await catalogFile.async('string')) as LuminaPackCatalog;
-  if (catalog.schema !== LUMINA_PACK_SCHEMA || !Array.isArray(catalog.templates)) {
+  let catalog: LuminaPackCatalog;
+  try {
+    catalog = JSON.parse(await catalogFile.async('string')) as LuminaPackCatalog;
+  } catch {
+    throw new Error('Pacote inválido: catalog.json está corrompido.');
+  }
+  if (
+    !catalog ||
+    catalog.schema !== LUMINA_PACK_SCHEMA ||
+    !Array.isArray(catalog.templates)
+  ) {
     throw new Error('Formato de pacote não reconhecido (esperado lumina-pack.v1).');
   }
 
@@ -836,9 +856,17 @@ export async function importLuminaTemplatePackZip(
     });
 
     try {
+      const sanitizedArt = sanitizeStudioCatalog({
+        arts: [{ id: tpl.art?.id ?? `pack-tmp-${i}`, draft: tpl.art }],
+        playlists: [],
+      }).arts[0]?.draft;
+      if (!sanitizedArt) {
+        throw new Error('Dados da arte ausentes ou em formato inválido.');
+      }
+
       const startMedia = metaAcc.length;
       let bgMediaId: string | null = null;
-      if (tpl.backgroundPath) {
+      if (isSafeRelativeZipPath(tpl.backgroundPath)) {
         const bgEntry = zip.file(tpl.backgroundPath);
         if (bgEntry) {
           const blob = await bgEntry.async('blob');
@@ -849,9 +877,11 @@ export async function importLuminaTemplatePackZip(
       }
 
       const layers: StudioLayer[] = [];
-      for (const entry of tpl.layers) {
+      const rawEntries = Array.isArray(tpl.layers) ? tpl.layers : [];
+      for (const entry of rawEntries) {
+        if (!entry || !entry.layer) continue;
         let mappedMedia = entry.layer.mediaId;
-        if (entry.assetPath) {
+        if (isSafeRelativeZipPath(entry.assetPath)) {
           const imgEntry = zip.file(entry.assetPath);
           if (imgEntry) {
             const blob = await imgEntry.async('blob');
@@ -869,46 +899,48 @@ export async function importLuminaTemplatePackZip(
       }
 
       // Include flattened preview as hidden reference layer for 1:1 visual check
-      const prevEntry = zip.file(tpl.previewPath);
-      if (prevEntry) {
-        const prevBlob = await prevEntry.async('blob');
-        const refId = uid('pack-ref');
-        await saveMediaBlob(refId, new Blob([prevBlob], { type: 'image/webp' }));
-        metaAcc.push({ id: refId, name: `${tpl.title} · Referência`, mimeType: 'image/webp' });
-        layers.push({
-          id: uid('psd-ref'),
-          name: 'Referência Original (PSD)',
-          kind: 'image',
-          x: 0,
-          y: 0,
-          width: 100,
-          height: 100,
-          rotation: 0,
-          opacity: 1,
-          zIndex: layers.length + 1,
-          visible: false,
-          locked: true,
-          mediaId: refId,
-          mediaKind: 'image',
-          imageMask: 'none',
-          style: { mediaFit: 'cover', blendMode: 'normal' },
-          anim: {
-            entrance: 'none',
-            entranceDelayMs: 0,
-            entranceDurationMs: 0,
-            entranceEasing: 'smooth',
-            loop: 'none',
-            loopDurationSec: 5,
-          },
-        });
+      if (isSafeRelativeZipPath(tpl.previewPath)) {
+        const prevEntry = zip.file(tpl.previewPath);
+        if (prevEntry) {
+          const prevBlob = await prevEntry.async('blob');
+          const refId = uid('pack-ref');
+          await saveMediaBlob(refId, new Blob([prevBlob], { type: 'image/webp' }));
+          metaAcc.push({ id: refId, name: `${tpl.title} · Referência`, mimeType: 'image/webp' });
+          layers.push({
+            id: uid('psd-ref'),
+            name: 'Referência Original (PSD)',
+            kind: 'image',
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 100,
+            rotation: 0,
+            opacity: 1,
+            zIndex: layers.length + 1,
+            visible: false,
+            locked: true,
+            mediaId: refId,
+            mediaKind: 'image',
+            imageMask: 'none',
+            style: { mediaFit: 'cover', blendMode: 'normal' },
+            anim: {
+              entrance: 'none',
+              entranceDelayMs: 0,
+              entranceDurationMs: 0,
+              entranceEasing: 'smooth',
+              loop: 'none',
+              loopDurationSec: 5,
+            },
+          });
+        }
       }
 
       const now = Date.now();
       const art: StudioArt = {
-        ...tpl.art,
+        ...sanitizedArt,
         id: uid('art-pack'),
         background: {
-          ...tpl.art.background,
+          ...sanitizedArt.background,
           kind: bgMediaId ? 'media' : 'solid',
           mediaId: bgMediaId,
         },
