@@ -191,13 +191,20 @@ export function mapPsdFontToStudio(
   else if (raw.includes('medium')) weight = 500;
   else if (raw.includes('light') || raw.includes('thin') || raw.includes('book')) weight = 300;
 
-  // Ultra-condensed heavy display (TuskerGrotesk, Humane, Akhand, Bonwick, etc.)
-  if (
-    raw.includes('tusker') ||
-    raw.includes('humane') ||
-    raw.includes('akhand') ||
-    raw.includes('bonwick')
-  ) {
+  // Real uploaded ultra-condensed display (TuskerGrotesk, Akhand)
+  if (raw.includes('tusker')) {
+    if (raw.includes('2800')) return { fontFamily: 'tusker-narrow', weight: 800, italic };
+    if (raw.includes('3800')) return { fontFamily: 'tusker-narrow', weight: 900, italic };
+    if (raw.includes('5800')) return { fontFamily: 'tusker-wide', weight: 900, italic };
+    if (raw.includes('5500') || raw.includes('medium')) return { fontFamily: 'tusker-4800', weight: 500, italic };
+    if (raw.includes('3600') || raw.includes('semi')) return { fontFamily: 'tusker-4800', weight: 600, italic };
+    if (raw.includes('3700') || raw.includes('bold')) return { fontFamily: 'tusker-4800', weight: 700, italic };
+    return { fontFamily: 'tusker-4800', weight: 900, italic };
+  }
+  if (raw.includes('akhand')) {
+    return { fontFamily: 'akhand', weight: 900, italic };
+  }
+  if (raw.includes('humane') || raw.includes('bonwick')) {
     const w: StudioLayerStyle['fontWeight'] =
       raw.includes('super') || raw.includes('black') || raw.includes('bold')
         ? 900
@@ -207,22 +214,17 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'big-shoulders', weight: w, italic };
   }
 
-  // Ultra-wide extended geometric display (MonumentExtended, StretchPro, StrretchSans)
-  if (
-    raw.includes('monument') ||
-    raw.includes('stretch') ||
-    raw.includes('strretch') ||
-    raw.includes('unbounded')
-  ) {
+  // Real uploaded ultra-wide extended geometric display (MonumentExtended, StretchPro, StrretchSans)
+  if (raw.includes('monument')) {
     const w: StudioLayerStyle['fontWeight'] =
-      raw.includes('ultra') || raw.includes('black')
-        ? 900
-        : raw.includes('bold')
-          ? 700
-          : raw.includes('light')
-            ? 300
-            : 400;
-    return { fontFamily: 'unbounded', weight: w, italic };
+      raw.includes('ultra') || raw.includes('black') || raw.includes('bold') ? 900 : 400;
+    return { fontFamily: 'monument', weight: w, italic };
+  }
+  if (raw.includes('stretch') || raw.includes('strretch')) {
+    return { fontFamily: 'stretch-pro', weight: 400, italic };
+  }
+  if (raw.includes('unbounded')) {
+    return { fontFamily: 'unbounded', weight: raw.includes('light') ? 300 : raw.includes('ultra') || raw.includes('black') ? 900 : 400, italic };
   }
 
   // Exact bundled Google Fonts present in PSDs
@@ -242,36 +244,56 @@ export function mapPsdFontToStudio(
   if (raw.includes('raleway')) return { fontFamily: 'raleway', weight: Math.max(400, Math.min(800, weight)) as StudioLayerStyle['fontWeight'], italic };
   if (raw.includes('outfit')) return { fontFamily: 'outfit', weight: Math.max(400, Math.min(800, weight)) as StudioLayerStyle['fontWeight'], italic };
 
-  // Kids / playful rounded display (KomikaTitle, HappySeason, Kidsco)
-  if (raw.includes('komika') || raw.includes('happyseason') || raw.includes('kidsco') || raw.includes('fredoka')) {
-    return { fontFamily: 'fredoka', weight: raw.includes('black') || raw.includes('komika') ? 700 : 600, italic };
+  // Kids / playful rounded display (real KomikaTitle-Axis + HappySeason/Kidsco fallback)
+  if (raw.includes('komika')) {
+    return { fontFamily: 'komika-title', weight: 400, italic };
+  }
+  if (raw.includes('happyseason') || raw.includes('kidsco') || raw.includes('fredoka')) {
+    return { fontFamily: 'fredoka', weight: raw.includes('black') ? 700 : 600, italic };
   }
 
-  // Modern geometric sans (Gotham, Urbane, Graphik, NeueMontreal, AktVariable, Stara, Rooftop, Carbona, Exotic, Kilura, Myriad, Segoe)
-  if (raw.includes('gotham') || raw.includes('graphik') || raw.includes('neuemontreal') || raw.includes('stara')) {
+  // Real uploaded modern sans (Gotham, Urbane, Myriad Pro)
+  if (raw.includes('gotham')) {
+    return { fontFamily: 'gotham', weight: Math.max(400, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('urbane')) {
+    const w: StudioLayerStyle['fontWeight'] = italic
+      ? 300
+      : raw.includes('bold') && !raw.includes('demi')
+        ? 700
+        : raw.includes('demi') || raw.includes('semi')
+          ? 600
+          : 500;
+    return { fontFamily: 'urbane', weight: w, italic };
+  }
+  if (raw.includes('myriad')) {
+    const w: StudioLayerStyle['fontWeight'] = raw.includes('bold') && !raw.includes('semi') ? 700 : raw.includes('semi') ? 600 : 400;
+    return { fontFamily: 'myriad-pro', weight: w, italic };
+  }
+  if (raw.includes('graphik') || raw.includes('neuemontreal') || raw.includes('stara')) {
     return { fontFamily: 'montserrat', weight: Math.max(400, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
   if (
-    raw.includes('urbane') ||
     raw.includes('aktvariable') ||
     raw.includes('rooftop') ||
     raw.includes('carbona') ||
     raw.includes('kilura') ||
     raw.includes('exotic') ||
     raw.includes('fanlste') ||
-    raw.includes('myriad') ||
     raw.includes('segoe')
   ) {
     return { fontFamily: 'outfit', weight: Math.max(400, Math.min(800, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
 
-  // Classic / sacred / titling serifs (PerpetuaTitling, Alstoria, Cinzel, Trajan, Bookman, BakerStreet)
+  // Classic / sacred / titling serifs (real Perpetua + Cinzel fallback)
+  if (raw.includes('perpetua')) {
+    return { fontFamily: 'perpetua', weight: weight >= 700 ? 700 : 400, italic };
+  }
   if (
     raw.includes('cinzel') ||
     raw.includes('trajan') ||
     raw.includes('optim') ||
-    raw.includes('roman') && !raw.includes('montserrat') ||
-    raw.includes('perpetua') ||
+    (raw.includes('roman') && !raw.includes('montserrat')) ||
     raw.includes('alstoria') ||
     raw.includes('bakerstreet')
   ) {
@@ -279,10 +301,18 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'classic', weight: weight >= 700 ? 900 : weight <= 300 ? 400 : 700, italic };
   }
 
-  // High-contrast editorial serifs (ClassyVogue, Vogue, CHELON, Dahirus, Brume, Dirtyline, Playfair, Bodoni, Didot)
+  // Real uploaded high-contrast editorial & display fonts (Dirtyline, Classy Vogue, Vogue)
+  if (raw.includes('dirtyline')) {
+    return { fontFamily: 'dirtyline', weight: 400, italic };
+  }
+  if (raw.includes('classyvogue')) {
+    return { fontFamily: 'classy-vogue', weight: 400, italic };
+  }
+  if (raw.includes('vogue')) {
+    return { fontFamily: 'vogue', weight: 400, italic };
+  }
   if (
     raw.includes('playfair') ||
-    raw.includes('vogue') ||
     raw.includes('chelon') ||
     raw.includes('dahirus') ||
     raw.includes('brume') ||
@@ -295,9 +325,6 @@ export function mapPsdFontToStudio(
     raw.includes('merriweather')
   ) {
     return { fontFamily: 'serif', weight: weight >= 600 ? Math.min(800, weight) as StudioLayerStyle['fontWeight'] : 600, italic };
-  }
-  if (raw.includes('dirtyline')) {
-    return { fontFamily: 'dm-serif', weight: 400, italic };
   }
   if (raw.includes('cormorant') || raw.includes('garamond') || raw.includes('bookman') || raw.includes('berliana')) {
     return { fontFamily: 'cormorant', weight: weight >= 600 ? 700 : 600, italic };

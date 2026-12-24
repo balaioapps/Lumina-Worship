@@ -28,10 +28,18 @@ export interface StudioFontEntry {
 }
 
 /**
- * 51 100% Offline Fonts (31 bundled @fontsource WOFF2 + 20 curated native stacks).
+ * 65 100% Offline Fonts (31 @fontsource WOFF2 + 14 real PSD fonts + 20 native stacks).
  */
 export const STUDIO_FONTS: StudioFontEntry[] = [
   // ─── Display & Impacto ──────────────────────────────────────────
+  { id: 'tusker-4800', label: 'Tusker Grotesk', cssFamily: "'Tusker Grotesk', 'Big Shoulders Display', Impact, sans-serif", category: 'display', bundled: true, tags: ['tusker', 'original', 'alta', 'condensada', 'impacto'] },
+  { id: 'tusker-narrow', label: 'Tusker Grotesk Narrow', cssFamily: "'Tusker Grotesk Narrow', 'Tusker Grotesk', 'Big Shoulders Display', sans-serif", category: 'display', bundled: true, tags: ['tusker', 'estreita', 'condensada', 'impacto'] },
+  { id: 'tusker-wide', label: 'Tusker Grotesk Wide', cssFamily: "'Tusker Grotesk Wide', 'Tusker Grotesk', 'Big Shoulders Display', sans-serif", category: 'display', bundled: true, tags: ['tusker', 'larga', 'impacto'] },
+  { id: 'akhand', label: 'Akhand Soft', cssFamily: "'Akhand Soft', 'Big Shoulders Display', Impact, sans-serif", category: 'display', bundled: true, tags: ['akhand', 'condensada', 'forte', 'titulo'] },
+  { id: 'monument', label: 'Monument Extended', cssFamily: "'Monument Extended', 'Unbounded', 'Syne', sans-serif", category: 'display', bundled: true, tags: ['monument', 'extended', 'larga', 'jovens', 'original'] },
+  { id: 'stretch-pro', label: 'Stretch Pro', cssFamily: "'Stretch Pro', 'Monument Extended', 'Unbounded', sans-serif", category: 'display', bundled: true, tags: ['stretch', 'extended', 'larga', 'jovens', 'original'] },
+  { id: 'dirtyline', label: 'Dirtyline 36Daysoftype', cssFamily: "'Dirtyline 36Daysoftype 2022', 'DM Serif Display', serif", category: 'display', bundled: true, tags: ['dirtyline', 'curadas', 'artistica', 'mulheres', 'original'] },
+  { id: 'komika-title', label: 'Komika Title Axis', cssFamily: "'Komika Title Axis', 'Fredoka', sans-serif", category: 'display', bundled: true, tags: ['komika', 'kids', 'infantil', 'original'] },
   { id: 'bebas', label: 'Bebas Neue', cssFamily: "'Bebas Neue', 'Oswald', Impact, sans-serif", category: 'display', bundled: true, tags: ['impacto', 'conferencia', 'jovens', 'condensada', 'telao'] },
   { id: 'anton', label: 'Anton', cssFamily: "'Anton', Impact, 'Arial Black', sans-serif", category: 'display', bundled: true, tags: ['pesada', 'titulo', 'jovens', 'destaque', 'evento'] },
   { id: 'oswald', label: 'Oswald', cssFamily: "'Oswald', 'Barlow Condensed', sans-serif", category: 'display', bundled: true, tags: ['condensada', 'moderna', 'culto', 'agenda'] },
@@ -47,6 +55,9 @@ export const STUDIO_FONTS: StudioFontEntry[] = [
   { id: 'sys-rockwell', label: 'Rockwell Slab', cssFamily: "'Rockwell', 'Fraunces', Georgia, serif", category: 'display', bundled: false, tags: ['slab', 'homens', 'solida'] },
 
   // ─── Modernas Sans ──────────────────────────────────────────────
+  { id: 'gotham', label: 'Gotham', cssFamily: "'Gotham', 'Montserrat', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['gotham', 'moderna', 'geometrica', 'original'] },
+  { id: 'urbane', label: 'Urbane', cssFamily: "'Urbane', 'Outfit', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['urbane', 'limpa', 'moderna', 'original'] },
+  { id: 'myriad-pro', label: 'Myriad Pro', cssFamily: "'Myriad Pro', 'Outfit', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['myriad', 'editorial', 'legivel', 'original'] },
   { id: 'sans', label: 'Plus Jakarta Sans', cssFamily: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif", category: 'sans', bundled: true, tags: ['padrao', 'limpa', 'legivel', 'moderna'] },
   { id: 'montserrat', label: 'Montserrat', cssFamily: "'Montserrat', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['geometrica', 'igreja', 'elegante', 'versatil'] },
   { id: 'poppins', label: 'Poppins', cssFamily: "'Poppins', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: true, tags: ['amigavel', 'arredondada', 'pix', 'instagram'] },
@@ -62,6 +73,8 @@ export const STUDIO_FONTS: StudioFontEntry[] = [
   { id: 'sys-corbel', label: 'Corbel', cssFamily: "'Corbel', 'Plus Jakarta Sans', sans-serif", category: 'sans', bundled: false, tags: ['neutra', 'clara', 'aviso'] },
 
   // ─── Editoriais & Serifadas ─────────────────────────────────────
+  { id: 'vogue', label: 'Vogue', cssFamily: "'Vogue', 'Playfair Display', Georgia, serif", category: 'serif', bundled: true, tags: ['vogue', 'editorial', 'elegante', 'mulheres', 'original'] },
+  { id: 'classy-vogue', label: 'Classy Vogue', cssFamily: "'Classy Vogue', 'Vogue', 'Playfair Display', serif", category: 'serif', bundled: true, tags: ['vogue', 'classy', 'luxo', 'editorial', 'original'] },
   { id: 'serif', label: 'Playfair Display', cssFamily: "'Playfair Display', Georgia, serif", category: 'serif', bundled: true, tags: ['editorial', 'elegante', 'versiculo', 'mulheres'] },
   { id: 'cormorant', label: 'Cormorant Garamond', cssFamily: "'Cormorant Garamond', Georgia, serif", category: 'serif', bundled: true, tags: ['poetica', 'luxo', 'adoracao', 'casais'] },
   { id: 'fraunces', label: 'Fraunces', cssFamily: "'Fraunces', Georgia, serif", category: 'serif', bundled: true, tags: ['calorosa', 'moderna', 'boas-vindas', 'retiro'] },
@@ -77,6 +90,7 @@ export const STUDIO_FONTS: StudioFontEntry[] = [
   { id: 'sys-baskerville', label: 'Baskerville', cssFamily: "'Baskerville Old Face', 'Baskerville', Georgia, serif", category: 'serif', bundled: false, tags: ['refinada', 'solene', 'culto'] },
 
   // ─── Clássicas & Sacras ─────────────────────────────────────────
+  { id: 'perpetua', label: 'Perpetua', cssFamily: "'Perpetua', 'Cinzel', Georgia, serif", category: 'classic', bundled: true, tags: ['perpetua', 'sacra', 'titling', 'solene', 'original'] },
   { id: 'classic', label: 'Cinzel', cssFamily: "'Cinzel', Georgia, serif", category: 'classic', bundled: true, tags: ['sacra', 'santa-ceia', 'pascoa', 'gloria', 'real'] },
   { id: 'sys-copperplate', label: 'Copperplate', cssFamily: "'Copperplate Gothic Light', Copperplate, 'Cinzel', serif", category: 'classic', bundled: false, tags: ['gravada', 'monumento', 'solene'] },
   { id: 'sys-book-antiqua', label: 'Book Antiqua', cssFamily: "'Book Antiqua', 'Palatino Linotype', serif", category: 'classic', bundled: false, tags: ['antiga', 'escritura', 'tradicional'] },

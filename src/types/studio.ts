@@ -140,6 +140,21 @@ export type StudioFontFamily =
   | 'pacifico'
   // Bundled @fontsource Mono
   | 'roboto-mono'
+  // Real Uploaded PSD Fonts (100% offline bundled)
+  | 'dirtyline'
+  | 'monument'
+  | 'stretch-pro'
+  | 'tusker-4800'
+  | 'tusker-narrow'
+  | 'tusker-wide'
+  | 'akhand'
+  | 'urbane'
+  | 'gotham'
+  | 'myriad-pro'
+  | 'vogue'
+  | 'classy-vogue'
+  | 'perpetua'
+  | 'komika-title'
   // Native Offline System Stacks (20 distinct typographic voices)
   | 'sys-impact'
   | 'sys-arial-black'
@@ -885,6 +900,20 @@ export const STUDIO_FONT_LABELS: Record<StudioFontFamily, string> = {
   caveat: 'Caveat',
   pacifico: 'Pacifico',
   'roboto-mono': 'Roboto Mono',
+  dirtyline: 'Dirtyline 36Daysoftype',
+  monument: 'Monument Extended',
+  'stretch-pro': 'Stretch Pro',
+  'tusker-4800': 'Tusker Grotesk',
+  'tusker-narrow': 'Tusker Grotesk Narrow',
+  'tusker-wide': 'Tusker Grotesk Wide',
+  akhand: 'Akhand Soft',
+  urbane: 'Urbane',
+  gotham: 'Gotham',
+  'myriad-pro': 'Myriad Pro',
+  vogue: 'Vogue',
+  'classy-vogue': 'Classy Vogue',
+  perpetua: 'Perpetua',
+  'komika-title': 'Komika Title Axis',
   'sys-impact': 'Impact',
   'sys-arial-black': 'Arial Black',
   'sys-bahnschrift': 'Bahnschrift',
