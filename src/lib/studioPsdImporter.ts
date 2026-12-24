@@ -1048,6 +1048,20 @@ export function convertPsdImageLayerToTextLayer(layer: StudioLayer): StudioLayer
   const nextH = Math.max(layer.height, data.height);
   const preservedFontName = data.psdFontName ?? data.style.psdFontName;
   const preservedFonts = data.psdFonts ?? data.style.psdFonts;
+  const originSnapshot =
+    layer.psdOriginSnapshot ??
+    ({
+      mediaId: layer.mediaId ?? null,
+      mediaKind: layer.mediaKind,
+      imageMask: layer.imageMask,
+      x: layer.x,
+      y: layer.y,
+      width: layer.width,
+      height: layer.height,
+      rotation: layer.rotation,
+      style: JSON.parse(JSON.stringify(layer.style)),
+      psdTextData: JSON.parse(JSON.stringify(data)),
+    });
   return {
     ...layer,
     kind: 'text',
@@ -1061,11 +1075,57 @@ export function convertPsdImageLayerToTextLayer(layer: StudioLayer): StudioLayer
     mediaKind: undefined,
     imageMask: undefined,
     psdTextData: undefined,
+    psdOriginSnapshot: originSnapshot,
     style: {
       ...data.style,
       ...(preservedFontName ? { psdFontName: preservedFontName } : {}),
       ...(preservedFonts && preservedFonts.length > 0 ? { psdFonts: preservedFonts } : {}),
       blendMode: layer.style.blendMode ?? data.style.blendMode ?? 'normal',
+    },
+  };
+}
+
+/**
+ * Restores a previously converted PSD text layer back to its original pixel-faithful
+ * Photoshop rendering without losing layer id, visibility, lock, or zIndex.
+ */
+export function restorePsdLayerToOriginalImage(layer: StudioLayer): StudioLayer {
+  const snap = layer.psdOriginSnapshot;
+  if (!snap || !snap.mediaId) return layer;
+  return {
+    ...layer,
+    kind: 'image',
+    text: undefined,
+    mediaId: snap.mediaId,
+    mediaKind: snap.mediaKind ?? 'image',
+    imageMask: snap.imageMask,
+    x: snap.x,
+    y: snap.y,
+    width: snap.width,
+    height: snap.height,
+    rotation: snap.rotation,
+    style: JSON.parse(JSON.stringify(snap.style)),
+    psdTextData: JSON.parse(JSON.stringify(snap.psdTextData)),
+    psdOriginSnapshot: undefined,
+  };
+}
+
+/**
+ * Reapplies the original PSD typography style (font, size, color, spacing, case, effects)
+ * while preserving the user's edited text content.
+ */
+export function restorePsdLayerStyle(layer: StudioLayer): StudioLayer {
+  const baseData = layer.psdOriginSnapshot?.psdTextData ?? layer.psdTextData;
+  if (!baseData) return layer;
+  const preservedFontName = baseData.psdFontName ?? baseData.style.psdFontName;
+  const preservedFonts = baseData.psdFonts ?? baseData.style.psdFonts;
+  return {
+    ...layer,
+    style: {
+      ...JSON.parse(JSON.stringify(baseData.style)),
+      ...(preservedFontName ? { psdFontName: preservedFontName } : {}),
+      ...(preservedFonts && preservedFonts.length > 0 ? { psdFonts: preservedFonts } : {}),
+      blendMode: layer.style.blendMode ?? baseData.style.blendMode ?? 'normal',
     },
   };
 }

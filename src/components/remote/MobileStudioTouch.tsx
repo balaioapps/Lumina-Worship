@@ -18,6 +18,7 @@ import {
   FileUp,
   FolderOpen,
   Hand,
+  Home,
   Image as ImageIcon,
   Italic,
   Layers,
@@ -136,11 +137,13 @@ import type {
   RemoteCommandPayload,
 } from '../../types/worship';
 import { StudioArtCanvas } from '../studio/StudioArtCanvas';
+import { StudioHomeScreen } from '../studio/StudioHomeScreen';
 import { StudioLayerThumbnail } from '../studio/StudioLayerThumbnail';
 import { StudioMagicResizeModal } from '../studio/StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from '../studio/StudioPsdBlueprintModal';
 import { StudioQuickFlyerForm } from '../studio/StudioQuickFlyerForm';
 import { StudioSpeakerSwapPanel } from '../studio/StudioSpeakerSwapPanel';
+import { createBlankStudioArt } from '../../lib/studioBlankArt';
 import {
   MobileAddSheetContent,
   MobileCutoutMaskSheetContent,
@@ -150,7 +153,11 @@ import {
 } from './MobileStudioCanvaSheets';
 import { saveCustomMediaFile } from '../../lib/mediaStorage';
 import { getLayersAtPointPct } from '../../lib/studioFlyerQuickEdit';
-import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
+import {
+  convertPsdImageLayerToTextLayer,
+  restorePsdLayerStyle,
+  restorePsdLayerToOriginalImage,
+} from '../../lib/studioPsdImporter';
 import { useLongPressAction } from '../../hooks/useLongPressAction';
 import { StudioStylesPanel } from '../studio/StudioStylesPanel';
 import { StudioTemplateThumbnail } from '../studio/StudioTemplateThumbnail';
@@ -248,64 +255,7 @@ function makeId(prefix: string): string {
 }
 
 function createBlankArt(format: StudioFormat): StudioArt {
-  const now = Date.now();
-  return {
-    id: makeId('art'),
-    name: `Arte ${format}`,
-    category: 'aviso',
-    format,
-    accentColor: '#3b82f6',
-    background: {
-      kind: 'gradient',
-      themeId: 'aurora-royal',
-      solidColor: '#0b1220',
-      gradientColors: ['#091224', '#16356b', '#0b1220'],
-      gradientAngle: 135,
-      gradientStyle: 'linear',
-      gradientAnimated: false,
-      mediaId: null,
-      scrimOpacity: 0.25,
-      blurPx: 0,
-      motionSpeed: 0.85,
-    },
-    layers: [
-      {
-        id: makeId('layer'),
-        name: 'Título Principal',
-        kind: 'text',
-        x: 10,
-        y: 36,
-        width: 80,
-        height: 22,
-        rotation: 0,
-        opacity: 1,
-        zIndex: 1,
-        visible: true,
-        locked: false,
-        text: 'Seu título aqui',
-        style: {
-          fontFamily: 'montserrat',
-          fontWeight: 700,
-          fontSizeCqw: format === '9:16' ? 7.5 : 5.5,
-          textAlign: 'center',
-          color: '#ffffff',
-          textShadow: true,
-          lineHeight: 1.15,
-        },
-        anim: {
-          entrance: 'fade',
-          entranceDelayMs: 0,
-          entranceDurationMs: 550,
-          loop: 'none',
-          loopDurationSec: 4,
-        },
-      },
-    ],
-    defaultDurationSec: 8,
-    transition: 'fade',
-    createdAt: now,
-    updatedAt: now,
-  };
+  return createBlankStudioArt(format);
 }
 
 function createDefaultLayer(kind: StudioLayerKind, nextZ: number): StudioLayer {
@@ -601,6 +551,7 @@ export function MobileStudioTouch({
   installActionSlot,
   onActiveArtChange,
 }: MobileStudioTouchProps) {
+  const [screenMode, setScreenMode] = useState<'home' | 'editor'>('home');
   const [activeArtId, setActiveArtId] = useState<string | null>(() => catalog.arts[0]?.id ?? null);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<StudioSheet>(null);
@@ -722,6 +673,7 @@ export function MobileStudioTouch({
   }, []);
 
   useEffect(() => {
+    if (screenMode !== 'editor') return;
     const el = stageViewportRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
@@ -735,7 +687,7 @@ export function MobileStudioTouch({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [screenMode]);
 
   useEffect(() => {
     return () => {
@@ -792,8 +744,8 @@ export function MobileStudioTouch({
   );
 
   useEffect(() => {
-    onActiveArtChange?.(Boolean(activeArt));
-  }, [activeArt, onActiveArtChange]);
+    onActiveArtChange?.(screenMode === 'home' || Boolean(activeArt));
+  }, [screenMode, activeArt, onActiveArtChange]);
 
   useEffect(() => {
     setFloatingOverflowOpen(false);
@@ -1431,6 +1383,38 @@ export function MobileStudioTouch({
     }
   };
 
+  const handleGoHome = () => {
+    flushPendingPush();
+    setSelectedLayerId(null);
+    setEditingLayerId(null);
+    setFloatingOverflowOpen(false);
+    setLayerStackPicker(null);
+    setSheet(null);
+    setScreenMode('home');
+  };
+
+  const handleOpenArtInEditor = (artId: string) => {
+    setActiveArtId(artId);
+    setSelectedLayerId(null);
+    setEditingLayerId(null);
+    setSheet(null);
+    setScreenMode('editor');
+  };
+
+  const handleRenameArt = (artId: string, nextName: string) => {
+    const target = catalog.arts.find((a) => a.id === artId);
+    if (!target) return;
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    commitArtRecord(
+      {
+        ...target,
+        draft: { ...target.draft, name: trimmed, updatedAt: Date.now() },
+      },
+      true
+    );
+  };
+
   const handleCreateBlank = (format: StudioFormat) => {
     const art = createBlankArt(format);
     const record: StudioArtRecord = {
@@ -1444,6 +1428,7 @@ export function MobileStudioTouch({
     setActiveArtId(record.id);
     setSelectedLayerId(art.layers[0]?.id ?? null);
     setSheet(null);
+    setScreenMode('editor');
   };
 
   const handleCreateFromTemplate = (templateId: string, format: StudioFormat) => {
@@ -1462,9 +1447,10 @@ export function MobileStudioTouch({
     setSelectedLayerId(art.layers[0]?.id ?? null);
     setPreviewTemplateId(null);
     setSheet(null);
+    setScreenMode('editor');
   };
 
-  const handleDuplicateArt = (rec: StudioArtRecord) => {
+  const handleDuplicateArt = (rec: StudioArtRecord, openInEditor = true) => {
     const now = Date.now();
     const copyDraft: StudioArt = {
       ...JSON.parse(JSON.stringify(rec.draft)),
@@ -1481,7 +1467,10 @@ export function MobileStudioTouch({
       updatedAt: now,
     };
     commitArtRecord(nextRec, true);
-    setActiveArtId(nextRec.id);
+    if (openInEditor) {
+      setActiveArtId(nextRec.id);
+      setScreenMode('editor');
+    }
   };
 
   const handleDeleteArt = (artId: string) => {
@@ -1822,6 +1811,7 @@ export function MobileStudioTouch({
       setActiveArtId(record.id);
       setSelectedLayerId(record.draft.layers[0]?.id ?? null);
       setSheet(null);
+      setScreenMode('editor');
       showSavedFeedback(2200);
     } catch (err) {
       setExportNotice(
@@ -2044,18 +2034,58 @@ export function MobileStudioTouch({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-studio-bg text-studio-text">
+      {screenMode === 'home' ? (
+        <StudioHomeScreen
+          variant="mobile"
+          arts={catalog.arts}
+          defaultFormat={newArtFormat}
+          pixConfig={pixConfig}
+          instagramConfig={instagramConfig}
+          churchLogoId={churchLogoId}
+          churchName={churchName}
+          themeMode={themeMode}
+          onToggleTheme={onToggleTheme}
+          installActionSlot={standaloneMode ? <PWAInstallButton iconOnly showFallbackGuide /> : undefined}
+          activeArtName={activeArt?.name ?? null}
+          onResumeActiveArt={activeArt ? () => setScreenMode('editor') : undefined}
+          onCreateBlank={handleCreateBlank}
+          onOpenArt={handleOpenArtInEditor}
+          onDuplicateArt={(rec) => handleDuplicateArt(rec, false)}
+          onDeleteArt={handleDeleteArt}
+          onRenameArt={handleRenameArt}
+          onUseTemplate={(tplId, fmt) => handleCreateFromTemplate(tplId, fmt)}
+          onBrowseAllTemplates={() => {
+            setTemplateCategory('all');
+            setTemplateQuery('');
+            setSheet('templates');
+          }}
+          onOpenPsdImport={() => setPsdBlueprintOpen(true)}
+          onImportProjectFile={standaloneMode ? (f) => void handleImportProjectJson(f) : undefined}
+        />
+      ) : (
+        <>
       {/* Single Clean Canva-Style Top Bar (only when an art is open) */}
       {activeArt && (
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-surface/95 px-2.5 backdrop-blur-md">
-          {/* Left: Arts / Gallery */}
-          <button
-            type="button"
-            onClick={() => setSheet('gallery')}
-            className="flex h-10 min-w-0 max-w-[44%] items-center gap-1.5 rounded-xl px-2 text-left transition-colors hover:bg-studio-elevated active:scale-[0.98]"
-          >
-            <FolderOpen className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-            <span className="truncate text-xs font-bold text-studio-text">{activeArt.name}</span>
-          </button>
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-surface/95 px-2 backdrop-blur-md">
+          {/* Left: Home + Arts / Gallery */}
+          <div className="flex min-w-0 max-w-[48%] items-center gap-1">
+            <button
+              type="button"
+              onClick={handleGoHome}
+              aria-label="Início"
+              title="Voltar para a Tela Inicial"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated active:scale-[0.98]"
+            >
+              <Home className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSheet('gallery')}
+              className="flex h-10 min-w-0 items-center gap-1.5 rounded-xl px-2 text-left transition-colors hover:bg-studio-elevated active:scale-[0.98]"
+            >
+              <span className="truncate text-xs font-bold text-studio-text">{activeArt.name}</span>
+            </button>
+          </div>
 
           {/* Center: Undo / Redo */}
           <div className="flex shrink-0 items-center gap-1">
@@ -2604,6 +2634,17 @@ export function MobileStudioTouch({
               onEnsureEditableText={(layerId) => {
                 updateLayer(layerId, (l) => convertPsdImageLayerToTextLayer(l), true);
               }}
+              onRestorePsdVisual={(layerId) => {
+                updateLayer(layerId, (l) => restorePsdLayerToOriginalImage(l), true);
+                setEditingLayerId(null);
+                triggerStudioHaptic('light');
+                showSavedFeedback(1400);
+              }}
+              onRestorePsdStyle={(layerId) => {
+                updateLayer(layerId, (l) => restorePsdLayerStyle(l), true);
+                triggerStudioHaptic('light');
+                showSavedFeedback(1200);
+              }}
               onDuplicateLayer={(layerId) => {
                 if (selectedLayer.id === layerId) {
                   handleDuplicateSelectedLayer();
@@ -2635,6 +2676,21 @@ export function MobileStudioTouch({
                 }
               }}
               onReorderLayer={(layerId, dir) => handleReorderLayer(layerId, dir)}
+              onMoveLayerExtreme={(layerId, target) => {
+                updateActiveArt((art) => {
+                  const sorted = [...art.layers].sort((a, b) => a.zIndex - b.zIndex);
+                  const idx = sorted.findIndex((l) => l.id === layerId);
+                  if (idx < 0) return art;
+                  const [moved] = sorted.splice(idx, 1);
+                  if (target === 'front') sorted.push(moved);
+                  else sorted.unshift(moved);
+                  return {
+                    ...art,
+                    layers: sorted.map((l, i) => ({ ...l, zIndex: i + 1 })),
+                  };
+                }, true);
+                triggerStudioHaptic('light');
+              }}
               onAlignLayer={(_layerId, action) => handleAlignLayer(action)}
               onNudgeLayer={(_layerId, dx, dy) => handleNudgeLayer(dx, dy)}
               onScaleDelta={handleScaleLayerDelta}
@@ -2744,6 +2800,8 @@ export function MobileStudioTouch({
             </div>
           )}
         </div>
+      )}
+        </>
       )}
 
       {/* Bottom Sheet Overlay (Canva-style rounded-t-3xl + drag handle) */}
@@ -4777,6 +4835,7 @@ export function MobileStudioTouch({
           setActiveArtId(first.id);
           setSelectedLayerId(null);
           setSheet(null);
+          setScreenMode('editor');
           showSavedFeedback(2200);
         }}
       />

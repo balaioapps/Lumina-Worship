@@ -8,17 +8,23 @@ import {
   Bold,
   ChevronDown,
   ChevronUp,
+  ChevronsDown,
+  ChevronsUp,
   Copy,
   Eye,
   EyeOff,
   Italic,
   Layers,
   Lock,
+  Maximize2,
+  Minimize2,
   Minus,
   Move,
   Palette,
   Plus,
+  RotateCcw,
   Scissors,
+  Search,
   Sliders,
   Sparkles,
   Strikethrough,
@@ -31,7 +37,12 @@ import {
   WrapText,
   X,
 } from 'lucide-react';
-import { STUDIO_FONTS, resolveStudioFontCss } from '../../data/studioFonts';
+import {
+  STUDIO_FONTS,
+  STUDIO_FONT_CATEGORY_LABELS,
+  resolveStudioFontCss,
+  type StudioFontCategory,
+} from '../../data/studioFonts';
 import {
   STUDIO_FONT_LABELS,
   type StudioArt,
@@ -39,8 +50,37 @@ import {
   type StudioFontFamily,
   type StudioLayer,
 } from '../../types/studio';
+import { StudioLayerThumbnail } from '../studio/StudioLayerThumbnail';
 import { MobileColorSheet, MobileEffectsSheet } from './MobileStudioPickers';
 import { MobileCutoutMaskSheetContent, MobilePositionSheetContent } from './MobileStudioCanvaSheets';
+
+type FontFilterTab = 'used' | 'psd' | StudioFontCategory;
+type LayerFilterTab = 'all' | 'text' | 'image';
+
+const SWASH_SENSITIVE_FONTS = new Set<string>([
+  'dirtyline',
+  'great-vibes',
+  'alex-brush',
+  'script',
+  'pacifico',
+]);
+
+const PSD_ORIGINAL_FONT_IDS = new Set<string>([
+  'tusker-4800',
+  'tusker-narrow',
+  'tusker-wide',
+  'akhand',
+  'monument',
+  'stretch-pro',
+  'dirtyline',
+  'komika-title',
+  'gotham',
+  'urbane',
+  'myriad-pro',
+  'vogue',
+  'classy-vogue',
+  'perpetua',
+]);
 
 export type InlineEditorTab =
   | 'text'
@@ -65,9 +105,12 @@ interface MobileInlineEditorWorkbenchProps {
     commit?: boolean
   ) => void;
   onEnsureEditableText: (layerId: string) => void;
+  onRestorePsdVisual?: (layerId: string) => void;
+  onRestorePsdStyle?: (layerId: string) => void;
   onDuplicateLayer: (layerId: string) => void;
   onDeleteLayer: (layerId: string) => void;
   onReorderLayer: (layerId: string, direction: 'up' | 'down') => void;
+  onMoveLayerExtreme?: (layerId: string, target: 'front' | 'back') => void;
   onAlignLayer: (
     layerId: string,
     action:
@@ -231,9 +274,12 @@ export function MobileInlineEditorWorkbench({
   onSelectLayer,
   onUpdateLayer,
   onEnsureEditableText,
+  onRestorePsdVisual,
+  onRestorePsdStyle,
   onDuplicateLayer,
   onDeleteLayer,
   onReorderLayer,
+  onMoveLayerExtreme,
   onAlignLayer,
   onNudgeLayer,
   onScaleDelta,
@@ -251,6 +297,10 @@ export function MobileInlineEditorWorkbench({
   documentColors = [],
 }: MobileInlineEditorWorkbenchProps) {
   const [fontFilter, setFontFilter] = useState('');
+  const [fontCategoryTab, setFontCategoryTab] = useState<FontFilterTab>('psd');
+  const [layerFilter, setLayerFilter] = useState<LayerFilterTab>('all');
+  const [layerSearch, setLayerSearch] = useState('');
+  const [panelHeightMode, setPanelHeightMode] = useState<'balanced' | 'tall'>('balanced');
 
   const isTextLike =
     selectedLayer.kind === 'text' ||
@@ -263,16 +313,50 @@ export function MobileInlineEditorWorkbench({
     [art.layers]
   );
 
+  const filteredLayers = useMemo(() => {
+    const q = layerSearch.trim().toLowerCase();
+    return layersOrdered.filter((layer) => {
+      const layerIsText =
+        layer.kind === 'text' || layer.kind === 'badge' || Boolean(layer.psdTextData);
+      const layerIsImage =
+        (layer.kind === 'image' && !layer.psdTextData) || layer.kind === 'video';
+      if (layerFilter === 'text' && !layerIsText) return false;
+      if (layerFilter === 'image' && !layerIsImage) return false;
+      if (q) {
+        const hay = `${layer.name || ''} ${layer.text || ''} ${getLayerTypeLabel(layer)}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [layersOrdered, layerFilter, layerSearch]);
+
+  const usedFontIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const l of art.layers) {
+      const f = l.style.fontFamily || l.psdTextData?.style?.fontFamily;
+      if (f) ids.add(f);
+    }
+    return ids;
+  }, [art.layers]);
+
   const quickFonts = useMemo(() => {
     const q = fontFilter.trim().toLowerCase();
-    const list = STUDIO_FONTS.filter((f) => f.bundled);
-    if (!q) return list.slice(0, 18);
-    return list.filter(
-      (f) =>
-        f.label.toLowerCase().includes(q) ||
-        f.tags.some((t) => t.toLowerCase().includes(q))
-    );
-  }, [fontFilter]);
+    if (q) {
+      return STUDIO_FONTS.filter(
+        (f) =>
+          f.label.toLowerCase().includes(q) ||
+          f.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    }
+    if (fontCategoryTab === 'used') {
+      const used = STUDIO_FONTS.filter((f) => usedFontIds.has(f.id));
+      return used.length > 0 ? used : STUDIO_FONTS.filter((f) => f.bundled);
+    }
+    if (fontCategoryTab === 'psd') {
+      return STUDIO_FONTS.filter((f) => PSD_ORIGINAL_FONT_IDS.has(f.id));
+    }
+    return STUDIO_FONTS.filter((f) => f.category === fontCategoryTab);
+  }, [fontFilter, fontCategoryTab, usedFontIds]);
 
   const tabs: Array<{ id: InlineEditorTab; label: string; icon: typeof Type }> = useMemo(() => {
     if (isTextLike) {
@@ -383,7 +467,9 @@ export function MobileInlineEditorWorkbench({
               }`}
             >
               <Icon className="h-[17px] w-[17px]" />
-              <span className="whitespace-nowrap">{tab.label}</span>
+              <span className="whitespace-nowrap">
+                {tab.id === 'layers' ? `Camadas ${art.layers.length}` : tab.label}
+              </span>
             </button>
           );
         })}
@@ -421,9 +507,15 @@ export function MobileInlineEditorWorkbench({
 
       {/* Expandable Balanced Inline Inspector (never overlays canvas!) */}
       {isExpanded && resolvedTab && (
-        <div className="flex h-[clamp(240px,43dvh,390px)] flex-col border-t border-studio-border bg-studio-bg">
+        <div
+          className={`flex flex-col border-t border-studio-border bg-studio-bg transition-[height] duration-150 ${
+            panelHeightMode === 'tall'
+              ? 'h-[clamp(310px,58dvh,520px)]'
+              : 'h-[clamp(240px,43dvh,390px)]'
+          }`}
+        >
           {/* Thin Panel Sub-Header */}
-          <div className="flex h-9 shrink-0 items-center justify-between border-b border-studio-border px-3.5">
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-studio-border px-3.5">
             <div className="flex min-w-0 items-center gap-1.5 text-xs">
               <span className="truncate font-semibold text-studio-text">{selectedLayer.name}</span>
               <span aria-hidden="true" className="text-studio-muted">
@@ -431,14 +523,33 @@ export function MobileInlineEditorWorkbench({
               </span>
               <span className="shrink-0 text-studio-muted">{getLayerTypeLabel(selectedLayer)}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => onChangeTab(null)}
-              className="flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
-            >
-              <span>Recolher</span>
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setPanelHeightMode((m) => (m === 'balanced' ? 'tall' : 'balanced'))
+                }
+                aria-label={panelHeightMode === 'tall' ? 'Altura equilibrada' : 'Ampliar painel'}
+                className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+              >
+                {panelHeightMode === 'tall' ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+                <span className="whitespace-nowrap">
+                  {panelHeightMode === 'tall' ? 'Médio' : 'Alto'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeTab(null)}
+                className="flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+              >
+                <span className="whitespace-nowrap">Recolher</span>
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
           {/* Scrollable Tab Content */}
@@ -466,22 +577,134 @@ export function MobileInlineEditorWorkbench({
                   className="w-full resize-none rounded-xl border border-studio-border bg-studio-surface px-3 py-2 text-sm text-studio-text outline-none focus:border-blue-500"
                 />
 
-                {/* Active font quick button */}
-                <button
-                  type="button"
-                  onClick={() => onChangeTab('font')}
-                  className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-studio-border bg-studio-surface px-3 text-left transition-colors active:bg-studio-elevated"
-                >
-                  <span
-                    className="truncate text-sm font-medium text-studio-text"
-                    style={{ fontFamily: resolveStudioFontCss(activeFontId) }}
+                {/* Active font + color quick row */}
+                <div className="grid grid-cols-[1fr_auto] gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onChangeTab('font')}
+                    className="flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-xl border border-studio-border bg-studio-surface px-3 text-left transition-colors active:bg-studio-elevated"
                   >
-                    {activeFontLabel}
-                  </span>
-                  <span className="shrink-0 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                    Trocar fonte
-                  </span>
-                </button>
+                    <span
+                      className="truncate text-sm font-medium text-studio-text"
+                      style={{ fontFamily: resolveStudioFontCss(activeFontId) }}
+                    >
+                      {activeFontLabel}
+                    </span>
+                    <span className="shrink-0 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                      Fonte
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeColorTarget('text');
+                      onChangeTab('color');
+                    }}
+                    aria-label="Trocar cor do texto"
+                    className="flex min-h-[44px] items-center gap-2 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text active:bg-studio-elevated"
+                  >
+                    <span
+                      className="h-4 w-4 rounded-full border border-black/15 dark:border-white/25"
+                      style={{ backgroundColor: selectedLayer.style.color || '#FFFFFF' }}
+                    />
+                    <span>Cor</span>
+                  </button>
+                </div>
+
+                {/* Safe PSD Revert Controls */}
+                {(selectedLayer.psdOriginSnapshot || selectedLayer.psdTextData) && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-studio-border pt-2.5">
+                    {selectedLayer.psdOriginSnapshot && onRestorePsdVisual && (
+                      <button
+                        type="button"
+                        onClick={() => onRestorePsdVisual(selectedLayer.id)}
+                        className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-blue-600 dark:text-blue-400 active:bg-studio-elevated"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span className="whitespace-nowrap">Restaurar visual PSD</span>
+                      </button>
+                    )}
+                    {onRestorePsdStyle && (
+                      <button
+                        type="button"
+                        onClick={() => onRestorePsdStyle(selectedLayer.id)}
+                        className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-medium text-studio-text active:bg-studio-elevated"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span className="whitespace-nowrap">Resetar estilo original</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Smart Case Selector + Swash Safeguard */}
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer(
+                          selectedLayer.id,
+                          (l) => ({
+                            ...l,
+                            style: { ...l.style, uppercase: false },
+                          }),
+                          true
+                        )
+                      }
+                      className={`flex h-10 items-center justify-center rounded-xl border text-xs font-medium transition-colors ${
+                        !selectedLayer.style.uppercase
+                          ? 'border-blue-500 bg-blue-600 text-white font-semibold'
+                          : 'border-studio-border bg-studio-surface text-studio-text'
+                      }`}
+                    >
+                      Original
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer(
+                          selectedLayer.id,
+                          (l) => ({
+                            ...l,
+                            style: { ...l.style, uppercase: true },
+                          }),
+                          true
+                        )
+                      }
+                      className={`flex h-10 items-center justify-center rounded-xl border text-xs font-semibold transition-colors ${
+                        selectedLayer.style.uppercase
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-studio-border bg-studio-surface text-studio-text'
+                      }`}
+                    >
+                      MAIÚSCULAS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const baseText = selectedLayer.text ?? selectedLayer.psdTextData?.text ?? '';
+                        onUpdateLayer(
+                          selectedLayer.id,
+                          (l) => ({
+                            ...l,
+                            text: baseText.toLowerCase(),
+                            style: { ...l.style, uppercase: false },
+                          }),
+                          true
+                        );
+                      }}
+                      className="flex h-10 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-xs font-medium text-studio-text active:bg-studio-elevated"
+                    >
+                      minúsculas
+                    </button>
+                  </div>
+                  {selectedLayer.style.uppercase && SWASH_SENSITIVE_FONTS.has(activeFontId) && (
+                    <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
+                      A fonte {activeFontLabel} usa detalhes que mudam entre maiúsculas e minúsculas. Use Original para preservar o desenho.
+                    </p>
+                  )}
+                </div>
 
                 {/* Font Size Slider + Step Buttons */}
                 <div>
@@ -555,7 +778,7 @@ export function MobileInlineEditorWorkbench({
                 </div>
 
                 {/* Style & Format Toggles */}
-                <div className="grid grid-cols-6 gap-1.5">
+                <div className="grid grid-cols-5 gap-1.5">
                   <button
                     type="button"
                     aria-label="Negrito"
@@ -636,24 +859,6 @@ export function MobileInlineEditorWorkbench({
                     }`}
                   >
                     <Strikethrough className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Maiúsculas"
-                    onClick={() =>
-                      onUpdateLayer(
-                        selectedLayer.id,
-                        (l) => ({ ...l, style: { ...l.style, uppercase: !l.style.uppercase } }),
-                        true
-                      )
-                    }
-                    className={`flex h-11 items-center justify-center rounded-xl border text-xs font-bold transition-colors ${
-                      selectedLayer.style.uppercase
-                        ? 'border-blue-500 bg-blue-600 text-white'
-                        : 'border-studio-border bg-studio-surface text-studio-text'
-                    }`}
-                  >
-                    AA
                   </button>
                   <button
                     type="button"
@@ -820,56 +1025,106 @@ export function MobileInlineEditorWorkbench({
               </div>
             )}
 
-            {/* ═══ TAB: FONTE (INLINE RÁPIDO + VER TODAS 65) ═══ */}
+            {/* ═══ TAB: FONTE (CATEGORIAS + ORIGINAIS PSD + PRÉVIA REAL) ═══ */}
             {resolvedTab === 'font' && isTextLike && (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={fontFilter}
-                    onChange={(e) => setFontFilter(e.target.value)}
-                    placeholder="Buscar fonte..."
-                    className="h-10 min-w-0 flex-1 rounded-xl border border-studio-border bg-studio-surface px-3 text-sm text-studio-text outline-none focus:border-blue-500"
-                  />
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-muted" />
+                    <input
+                      type="text"
+                      value={fontFilter}
+                      onChange={(e) => setFontFilter(e.target.value)}
+                      placeholder="Buscar entre 65 fontes..."
+                      className="h-10 w-full rounded-xl border border-studio-border bg-studio-surface pl-9 pr-3 text-sm text-studio-text outline-none focus:border-blue-500"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={onOpenFullFontPicker}
                     className="h-10 shrink-0 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
                   >
-                    Ver todas ({STUDIO_FONTS.length})
+                    Catálogo
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  {quickFonts.map((font) => {
-                    const active = activeFontId === font.id;
-                    return (
-                      <button
-                        key={font.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateLayer(
-                            selectedLayer.id,
-                            (l) => ({ ...l, style: { ...l.style, fontFamily: font.id } }),
-                            true
-                          )
-                        }
-                        className={`flex min-h-[46px] flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left transition-colors ${
-                          active
-                            ? 'border-blue-500 bg-blue-600/12 text-blue-600 dark:text-blue-300'
-                            : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
-                        }`}
-                      >
-                        <span
-                          className="w-full truncate text-base leading-tight"
-                          style={{ fontFamily: font.cssFamily }}
+                {/* Category Filter Tabs */}
+                {!fontFilter.trim() && (
+                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {(
+                      [
+                        { id: 'used', label: 'Na arte' },
+                        { id: 'psd', label: 'Originais PSD' },
+                        { id: 'display', label: STUDIO_FONT_CATEGORY_LABELS.display.split(' ')[0] },
+                        { id: 'sans', label: 'Sans' },
+                        { id: 'serif', label: 'Serif' },
+                        { id: 'classic', label: 'Clássicas' },
+                        { id: 'script', label: 'Script' },
+                        { id: 'mono', label: 'Mono' },
+                      ] as Array<{ id: FontFilterTab; label: string }>
+                    ).map((cat) => {
+                      const active = fontCategoryTab === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setFontCategoryTab(cat.id)}
+                          className={`h-8 shrink-0 rounded-lg px-2.5 text-xs whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-blue-600 font-semibold text-white'
+                              : 'border border-studio-border bg-studio-surface font-medium text-studio-muted hover:text-studio-text'
+                          }`}
                         >
-                          {font.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                          {cat.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {quickFonts.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-studio-muted">
+                    Nenhuma fonte encontrada para "{fontFilter}".
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {quickFonts.map((font) => {
+                      const active = activeFontId === font.id;
+                      const isPsdOriginal = PSD_ORIGINAL_FONT_IDS.has(font.id);
+                      const sampleText =
+                        currentTextValue.split('\n')[0]?.trim().slice(0, 18) || font.label;
+                      return (
+                        <button
+                          key={font.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateLayer(
+                              selectedLayer.id,
+                              (l) => ({ ...l, style: { ...l.style, fontFamily: font.id } }),
+                              true
+                            )
+                          }
+                          className={`flex min-h-[58px] min-w-0 flex-col items-start justify-center gap-0.5 rounded-xl border px-3 py-1.5 text-left transition-colors ${
+                            active
+                              ? 'border-blue-500 bg-blue-600/12 text-blue-600 dark:text-blue-300'
+                              : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
+                          }`}
+                        >
+                          <span
+                            className="w-full truncate text-base leading-tight"
+                            style={{ fontFamily: font.cssFamily }}
+                          >
+                            {sampleText}
+                          </span>
+                          <span className="w-full truncate text-[11px] font-normal text-studio-muted">
+                            {font.label}
+                            {isPsdOriginal ? ' · PSD' : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1260,76 +1515,164 @@ export function MobileInlineEditorWorkbench({
               </div>
             )}
 
-            {/* ═══ TAB: CAMADAS (SEMPRE ACESSÍVEL!) ═══ */}
+            {/* ═══ TAB: CAMADAS (MINIATURAS REAIS + FILTROS + BUSCA + ORDEM RÁPIDA) ═══ */}
             {resolvedTab === 'layers' && (
-              <div className="divide-y divide-studio-border">
-                {layersOrdered.map((layer) => {
-                  const isSelected = layer.id === selectedLayer.id;
-                  return (
-                    <div
-                      key={layer.id}
-                      className={`flex min-h-[48px] items-center gap-2 py-1.5 ${
-                        isSelected ? 'rounded-xl bg-blue-600/10 px-2' : 'px-1'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectLayer(layer.id)}
-                        className="flex min-w-0 flex-1 flex-col text-left"
-                      >
-                        <span
-                          className={`truncate text-xs ${
-                            isSelected ? 'font-bold text-blue-600 dark:text-blue-300' : 'font-medium text-studio-text'
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 rounded-lg bg-studio-surface p-0.5 border border-studio-border">
+                    {(
+                      [
+                        { id: 'all', label: `Todas (${art.layers.length})` },
+                        { id: 'text', label: 'Textos' },
+                        { id: 'image', label: 'Imagens' },
+                      ] as Array<{ id: LayerFilterTab; label: string }>
+                    ).map((f) => {
+                      const active = layerFilter === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setLayerFilter(f.id)}
+                          className={`h-8 rounded-md px-2.5 text-xs whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-blue-600 font-semibold text-white'
+                              : 'font-medium text-studio-muted hover:text-studio-text'
                           }`}
                         >
-                          {layer.name || getLayerTypeLabel(layer)}
-                        </span>
-                        <span className="text-[11px] text-studio-muted">
-                          {getLayerTypeLabel(layer)}
-                          {!layer.visible ? ' · oculta' : ''}
-                          {layer.locked ? ' · travada' : ''}
-                        </span>
-                      </button>
+                          {f.label}
+                        </button>
+                      );
+                    })}
+                  </div>
 
+                  {onMoveLayerExtreme && (
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        aria-label="Subir camada"
-                        onClick={() => onReorderLayer(layer.id, 'up')}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+                        onClick={() => onMoveLayerExtreme(selectedLayer.id, 'front')}
+                        aria-label="Trazer camada para frente"
+                        title="Trazer para frente"
+                        className="flex h-9 items-center gap-1 rounded-lg border border-studio-border bg-studio-surface px-2 text-xs font-medium text-studio-text active:bg-studio-elevated"
                       >
-                        <ArrowUp className="h-4 w-4" />
+                        <ChevronsUp className="h-3.5 w-3.5" />
+                        <span>Topo</span>
                       </button>
                       <button
                         type="button"
-                        aria-label="Descer camada"
-                        onClick={() => onReorderLayer(layer.id, 'down')}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+                        onClick={() => onMoveLayerExtreme(selectedLayer.id, 'back')}
+                        aria-label="Enviar camada para trás"
+                        title="Enviar para trás"
+                        className="flex h-9 items-center gap-1 rounded-lg border border-studio-border bg-studio-surface px-2 text-xs font-medium text-studio-text active:bg-studio-elevated"
                       >
-                        <ArrowDown className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={layer.visible ? 'Ocultar camada' : 'Mostrar camada'}
-                        onClick={() =>
-                          onUpdateLayer(layer.id, (l) => ({ ...l, visible: !l.visible }), true)
-                        }
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
-                      >
-                        {layer.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={layer.locked ? 'Destravar camada' : 'Travar camada'}
-                        onClick={() =>
-                          onUpdateLayer(layer.id, (l) => ({ ...l, locked: !l.locked }), true)
-                        }
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
-                      >
-                        {layer.locked ? <Lock className="h-4 w-4 text-amber-500" /> : <Unlock className="h-4 w-4" />}
+                        <ChevronsDown className="h-3.5 w-3.5" />
+                        <span>Fundo</span>
                       </button>
                     </div>
-                  );
-                })}
+                  )}
+                </div>
+
+                {art.layers.length > 6 && (
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-muted" />
+                    <input
+                      type="text"
+                      value={layerSearch}
+                      onChange={(e) => setLayerSearch(e.target.value)}
+                      placeholder="Buscar camada..."
+                      className="h-9 w-full rounded-xl border border-studio-border bg-studio-surface pl-9 pr-3 text-xs text-studio-text outline-none focus:border-blue-500"
+                    />
+                  </div>
+                )}
+
+                {filteredLayers.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-studio-muted">
+                    Nenhuma camada encontrada neste filtro.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-studio-border">
+                    {filteredLayers.map((layer) => {
+                      const isSelected = layer.id === selectedLayer.id;
+                      return (
+                        <div
+                          key={layer.id}
+                          className={`flex min-h-[56px] items-center gap-2 py-1.5 ${
+                            isSelected ? 'rounded-xl bg-blue-600/10 px-2' : 'px-1'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSelectLayer(layer.id)}
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                          >
+                            <StudioLayerThumbnail layer={layer} size="sm" />
+                            <div className="flex min-w-0 flex-1 flex-col">
+                              <span
+                                className={`truncate text-xs ${
+                                  isSelected
+                                    ? 'font-bold text-blue-600 dark:text-blue-300'
+                                    : 'font-medium text-studio-text'
+                                }`}
+                              >
+                                {layer.name || getLayerTypeLabel(layer)}
+                              </span>
+                              <span className="truncate text-[11px] text-studio-muted">
+                                {getLayerTypeLabel(layer)}
+                                {layer.psdOriginSnapshot ? ' · Editada (PSD)' : ''}
+                                {!layer.visible ? ' · Oculta' : ''}
+                                {layer.locked ? ' · Travada' : ''}
+                              </span>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            aria-label="Subir camada"
+                            onClick={() => onReorderLayer(layer.id, 'up')}
+                            className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Descer camada"
+                            onClick={() => onReorderLayer(layer.id, 'down')}
+                            className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={layer.visible ? 'Ocultar camada' : 'Mostrar camada'}
+                            onClick={() =>
+                              onUpdateLayer(layer.id, (l) => ({ ...l, visible: !l.visible }), true)
+                            }
+                            className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+                          >
+                            {layer.visible ? (
+                              <Eye className="h-4 w-4" />
+                            ) : (
+                              <EyeOff className="h-4 w-4" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={layer.locked ? 'Destravar camada' : 'Travar camada'}
+                            onClick={() =>
+                              onUpdateLayer(layer.id, (l) => ({ ...l, locked: !l.locked }), true)
+                            }
+                            className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+                          >
+                            {layer.locked ? (
+                              <Lock className="h-4 w-4 text-amber-500" />
+                            ) : (
+                              <Unlock className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 

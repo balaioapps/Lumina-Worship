@@ -395,7 +395,7 @@ export function StandaloneMobileStudioWindow() {
     ]
   );
 
-  const [hasActiveArt, setHasActiveArt] = useState<boolean>(() => catalog.arts.length > 0);
+  const [hasActiveArt, setHasActiveArt] = useState<boolean>(true);
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-studio-bg text-studio-text">

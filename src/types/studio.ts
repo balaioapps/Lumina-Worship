@@ -522,6 +522,19 @@ export interface StudioPsdTextData {
   isComplexFx?: boolean;
 }
 
+export interface StudioPsdOriginSnapshot {
+  mediaId?: string | null;
+  mediaKind?: 'image' | 'video';
+  imageMask?: StudioImageMask;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  style: StudioLayerStyle;
+  psdTextData: StudioPsdTextData;
+}
+
 export interface StudioLayer {
   id: string;
   name: string;
@@ -577,6 +590,8 @@ export interface StudioLayer {
   mediaKind?: 'image' | 'video';
   /** Original editable text metadata saved on pixel-faithful imported PSD text layers */
   psdTextData?: StudioPsdTextData;
+  /** Lightweight snapshot saved before converting a PSD image text layer so users can revert safely */
+  psdOriginSnapshot?: StudioPsdOriginSnapshot;
   /** PIX block options */
   pixUseGlobal?: boolean;
   pixKey?: string;

@@ -32,6 +32,7 @@ import {
   Grid3x3,
   GripVertical,
   Group,
+  Home,
   Keyboard,
   Layers,
   LayoutTemplate,
@@ -166,12 +167,14 @@ import { StudioExportModal } from './StudioExportModal';
 import { StudioFloatingBar } from './StudioFloatingBar';
 import { StudioFormatToolbar } from './StudioFormatToolbar';
 import { StudioGalleryPanel } from './StudioGalleryPanel';
+import { StudioHomeScreen } from './StudioHomeScreen';
 import type { StudioBackgroundAsset } from '../../data/studioAssetPack';
 import { StudioInspector } from './StudioInspector';
 import { StudioLayerThumbnail } from './StudioLayerThumbnail';
 import { StudioMagicResizeModal } from './StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from './StudioPsdBlueprintModal';
 import { StudioSpeakerSwapPanel } from './StudioSpeakerSwapPanel';
+import { createBlankStudioArt } from '../../lib/studioBlankArt';
 import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
 import { saveCustomMediaFile } from '../../lib/mediaStorage';
 import {
@@ -213,6 +216,9 @@ export function StudioWorkspace({
   onClearInitialArt,
   onBackToLumina,
 }: StudioWorkspaceProps) {
+  const [screenMode, setScreenMode] = useState<'home' | 'editor'>(() =>
+    initialArtId ? 'editor' : 'home'
+  );
   const [section, setSection] = useState<'arts' | 'loops'>('arts');
   const [format, setFormat] = useState<StudioFormat>('16:9');
   const [editMode, setEditMode] = useState<'guided' | 'free'>('guided');
@@ -399,6 +405,7 @@ export function StudioWorkspace({
       setHistoryPast([]);
       setHistoryFuture([]);
       setLeftTab('arts');
+      setScreenMode('editor');
     }
     onClearInitialArt?.();
   }, [initialArtId, catalog.arts, onClearInitialArt]);
@@ -1355,8 +1362,8 @@ export function StudioWorkspace({
     return () => window.clearInterval(id);
   }, [section, activePlaylist, loopPreviewIdx, loopPreviewPlaying]);
 
-  const handleCreateFromTemplate = (templateId: string) => {
-    const art = createArtFromTemplate(templateId, format);
+  const handleCreateBlank = (targetFormat: StudioFormat) => {
+    const art = createBlankStudioArt(targetFormat);
     const record: StudioArtRecord = {
       id: art.id,
       draft: art,
@@ -1368,6 +1375,7 @@ export function StudioWorkspace({
       ...catalog,
       arts: [record, ...catalog.arts],
     });
+    setSection('arts');
     setSelectedArtId(record.id);
     setFormat(art.format);
     clearSelection();
@@ -1375,6 +1383,63 @@ export function StudioWorkspace({
     setHistoryFuture([]);
     setReplayKey((k) => k + 1);
     setLeftTab('arts');
+    setScreenMode('editor');
+    flash(`Nova arte "${art.name}" criada.`);
+  };
+
+  const handleOpenArtFromHome = (artId: string) => {
+    const found = catalog.arts.find((r) => r.id === artId);
+    if (!found) return;
+    setSection('arts');
+    setSelectedArtId(found.id);
+    setFormat(found.draft.format);
+    clearSelection();
+    setHistoryPast([]);
+    setHistoryFuture([]);
+    setLeftTab('arts');
+    setScreenMode('editor');
+  };
+
+  const handleRenameArt = (artId: string, nextName: string) => {
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    onChangeCatalog({
+      ...catalog,
+      arts: catalog.arts.map((rec) =>
+        rec.id === artId
+          ? {
+              ...rec,
+              draft: { ...rec.draft, name: trimmed, updatedAt: Date.now() },
+              updatedAt: Date.now(),
+            }
+          : rec
+      ),
+    });
+  };
+
+  const handleCreateFromTemplate = (templateId: string, targetFormat?: StudioFormat) => {
+    const fmt = targetFormat ?? format;
+    const art = createArtFromTemplate(templateId, fmt);
+    const record: StudioArtRecord = {
+      id: art.id,
+      draft: art,
+      published: null,
+      publishedAt: null,
+      updatedAt: Date.now(),
+    };
+    onChangeCatalog({
+      ...catalog,
+      arts: [record, ...catalog.arts],
+    });
+    setSection('arts');
+    setSelectedArtId(record.id);
+    setFormat(art.format);
+    clearSelection();
+    setHistoryPast([]);
+    setHistoryFuture([]);
+    setReplayKey((k) => k + 1);
+    setLeftTab('arts');
+    setScreenMode('editor');
     flash(`Rascunho "${art.name}" criado.`);
   };
 
@@ -1494,7 +1559,11 @@ export function StudioWorkspace({
     }
   };
 
-  const handleDuplicateArt = (rec: StudioArtRecord, targetFormat?: StudioFormat) => {
+  const handleDuplicateArt = (
+    rec: StudioArtRecord,
+    targetFormat?: StudioFormat,
+    openInEditor = true
+  ) => {
     const fmt = targetFormat ?? rec.draft.format;
     const copy =
       fmt !== rec.draft.format
@@ -1517,11 +1586,14 @@ export function StudioWorkspace({
       ...catalog,
       arts: [nextRec, ...catalog.arts],
     });
-    setFormat(fmt);
-    setSelectedArtId(nextRec.id);
-    clearSelection();
-    setHistoryPast([]);
-    setHistoryFuture([]);
+    if (openInEditor) {
+      setFormat(fmt);
+      setSelectedArtId(nextRec.id);
+      clearSelection();
+      setHistoryPast([]);
+      setHistoryFuture([]);
+      setScreenMode('editor');
+    }
     flash(
       targetFormat
         ? `Duplicada em formato ${targetFormat}. Revise e disponibilize.`
@@ -2427,6 +2499,85 @@ export function StudioWorkspace({
     return rec?.draft ?? null;
   }, [catalog.arts, loopPreviewCurrentItem]);
 
+  const psdModalNode = (
+    <StudioPsdBlueprintModal
+      open={psdBlueprintOpen}
+      onClose={() => setPsdBlueprintOpen(false)}
+      onImportedRecords={(records) => {
+        if (records.length === 0) return;
+        const existingIds = new Set(records.map((r) => r.id));
+        onChangeCatalog({
+          ...catalog,
+          arts: [...records, ...catalog.arts.filter((a) => !existingIds.has(a.id))],
+        });
+        const first = records[0];
+        setSection('arts');
+        setSelectedArtId(first.id);
+        setFormat(first.draft.format);
+        setLeftTab('arts');
+        setScreenMode('editor');
+        clearSelection();
+        setReplayKey((k) => k + 1);
+        flash(
+          records.length === 1
+            ? `PSD “${first.draft.name}” (${first.draft.customWidth ?? '?'}×${first.draft.customHeight ?? '?'}) importado!`
+            : `${records.length} PSDs importados mantendo a proporção original!`
+        );
+      }}
+    />
+  );
+
+  if (screenMode === 'home') {
+    return (
+      <div className="flex h-full min-h-0 flex-col bg-studio-bg text-studio-text">
+        <StudioHomeScreen
+          variant="desktop"
+          arts={catalog.arts}
+          defaultFormat={format}
+          pixConfig={pixConfig}
+          instagramConfig={instagramConfig}
+          churchLogoId={churchLogoId}
+          churchName={churchName}
+          onBackToLumina={onBackToLumina}
+          activeArtName={activeArt?.name ?? null}
+          onResumeActiveArt={activeArt ? () => setScreenMode('editor') : undefined}
+          onCreateBlank={handleCreateBlank}
+          onOpenArt={handleOpenArtFromHome}
+          onDuplicateArt={(rec) => handleDuplicateArt(rec, undefined, false)}
+          onDeleteArt={handleDeleteArt}
+          onRenameArt={handleRenameArt}
+          onUseTemplate={(tplId, fmt) => handleCreateFromTemplate(tplId, fmt)}
+          onBrowseAllTemplates={() => {
+            setSection('arts');
+            setLeftTab('templates');
+            setScreenMode('editor');
+          }}
+          onOpenPsdImport={() => setPsdBlueprintOpen(true)}
+          onImportProjectFile={(f) => {
+            const existingIds = new Set(catalog.arts.map((a) => a.id));
+            void importStudioProjectFile(f, existingIds)
+              .then(({ record }) => {
+                onChangeCatalog({
+                  ...catalog,
+                  arts: [record, ...catalog.arts.filter((a) => a.id !== record.id)],
+                });
+                setSection('arts');
+                setSelectedArtId(record.id);
+                setFormat(record.draft.format);
+                clearSelection();
+                setScreenMode('editor');
+                flash(`Arte “${record.draft.name}” importada com sucesso!`);
+              })
+              .catch((err) => {
+                flash(err instanceof Error ? err.message : 'Arquivo .lumina-art inválido.');
+              });
+          }}
+        />
+        {psdModalNode}
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-studio-bg text-studio-text">
       {/* Top Studio Bar */}
@@ -2443,6 +2594,15 @@ export function StudioWorkspace({
               Voltar ao Lumina
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setScreenMode('home')}
+            title="Voltar para a Tela Inicial do Studio"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text transition-colors hover:border-blue-500 hover:bg-studio-elevated"
+          >
+            <Home className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+            Início
+          </button>
           <div className="flex items-center rounded-md border border-studio-border bg-studio-panel p-0.5">
             <button
               type="button"
@@ -4892,29 +5052,7 @@ export function StudioWorkspace({
         onConvertInPlace={handleMagicConvertInPlace}
         onCreateMagicCopies={handleMagicCreateCopies}
       />
-      <StudioPsdBlueprintModal
-        open={psdBlueprintOpen}
-        onClose={() => setPsdBlueprintOpen(false)}
-        onImportedRecords={(records) => {
-          if (records.length === 0) return;
-          const existingIds = new Set(records.map((r) => r.id));
-          onChangeCatalog({
-            ...catalog,
-            arts: [...records, ...catalog.arts.filter((a) => !existingIds.has(a.id))],
-          });
-          const first = records[0];
-          setSelectedArtId(first.id);
-          setFormat(first.draft.format);
-          setLeftTab('arts');
-          clearSelection();
-          setReplayKey((k) => k + 1);
-          flash(
-            records.length === 1
-              ? `PSD “${first.draft.name}” (${first.draft.customWidth ?? '?'}×${first.draft.customHeight ?? '?'}) importado!`
-              : `${records.length} PSDs importados mantendo a proporção original!`
-          );
-        }}
-      />
+      {psdModalNode}
       {activeArt &&
         selectedLayer &&
         selectedLayerIds.length <= 1 &&
