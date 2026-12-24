@@ -395,39 +395,38 @@ export function StandaloneMobileStudioWindow() {
     ]
   );
 
+  const [hasActiveArt, setHasActiveArt] = useState<boolean>(() => catalog.arts.length > 0);
+
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-studio-bg text-studio-text">
       <OfflineIndicator />
 
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-rail px-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <img
-            src={studioIconSrc}
-            alt="Lumina Studio"
-            className="h-7 w-7 shrink-0 rounded-lg border border-studio-border object-cover"
-          />
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-bold leading-tight text-studio-text">
+      {!hasActiveArt && (
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-rail px-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <img
+              src={studioIconSrc}
+              alt="Lumina Studio"
+              className="h-7 w-7 shrink-0 rounded-lg border border-studio-border object-cover"
+            />
+            <span className="truncate text-sm font-bold leading-tight text-studio-text">
               Lumina Studio
-            </h1>
-            <p className="truncate text-[10px] leading-tight text-studio-muted">
-              Artes no Celular · Offline
-            </p>
+            </span>
           </div>
-        </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <PWAInstallButton compact />
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={prefs.theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text"
-          >
-            {prefs.theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-        </div>
-      </header>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <PWAInstallButton compact />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={prefs.theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text"
+            >
+              {prefs.theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+        </header>
+      )}
 
       <div className="min-h-0 flex-1 overflow-hidden">
         <MobileStudioTouch
@@ -448,6 +447,10 @@ export function StandaloneMobileStudioWindow() {
           onLocalUploadMedia={handleLocalUploadMedia}
           onImportArtRecord={handleImportArtRecord}
           brandPanelContent={brandPanelContent}
+          themeMode={prefs.theme}
+          onToggleTheme={toggleTheme}
+          installActionSlot={<PWAInstallButton compact />}
+          onActiveArtChange={setHasActiveArt}
         />
       </div>
     </div>

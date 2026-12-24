@@ -21,10 +21,12 @@ import {
   Image as ImageIcon,
   Italic,
   Layers,
+  LayoutGrid,
   Loader2,
   Lock,
   Maximize2,
   Monitor,
+  MoreHorizontal,
   Move,
   Palette,
   Pause,
@@ -37,6 +39,7 @@ import {
   RotateCw,
   Ruler,
   Save,
+  Scissors,
   Search,
   Share2,
   SkipBack,
@@ -89,7 +92,6 @@ import {
 import {
   DRAG_DEADZONE_PX,
   TAP_CYCLE_DOUBLE_MS,
-  extractArtQuickPalette,
   getClampedLayerBoxPct,
 } from '../../lib/studioHitTest';
 import { magicResizeArt } from '../../lib/studioMagicResize';
@@ -132,13 +134,18 @@ import type {
   RemoteCommandPayload,
 } from '../../types/worship';
 import { StudioArtCanvas } from '../studio/StudioArtCanvas';
-import { StudioFloatingBar } from '../studio/StudioFloatingBar';
 import { StudioLayerThumbnail } from '../studio/StudioLayerThumbnail';
 import { StudioMagicResizeModal } from '../studio/StudioMagicResizeModal';
-import { StudioPrecisionNudgePad } from '../studio/StudioPrecisionNudgePad';
 import { StudioPsdBlueprintModal } from '../studio/StudioPsdBlueprintModal';
 import { StudioQuickFlyerForm } from '../studio/StudioQuickFlyerForm';
 import { StudioSpeakerSwapPanel } from '../studio/StudioSpeakerSwapPanel';
+import {
+  MobileAddSheetContent,
+  MobileCutoutMaskSheetContent,
+  MobileFormatPagesSheetContent,
+  MobileMoreSheetContent,
+  MobilePositionSheetContent,
+} from './MobileStudioCanvaSheets';
 import { saveCustomMediaFile } from '../../lib/mediaStorage';
 import { getLayersAtPointPct } from '../../lib/studioFlyerQuickEdit';
 import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
@@ -159,6 +166,11 @@ type StudioSheet =
   | null
   | 'quick'
   | 'speaker'
+  | 'add'
+  | 'position'
+  | 'cutout'
+  | 'formatPages'
+  | 'more'
   | 'gallery'
   | 'templates'
   | 'layers'
@@ -195,6 +207,10 @@ interface MobileStudioTouchProps {
   ) => Promise<{ id: string; kind: 'image' | 'video' } | null>;
   onImportArtRecord?: (record: StudioArtRecord) => void;
   brandPanelContent?: React.ReactNode;
+  themeMode?: 'dark' | 'light';
+  onToggleTheme?: () => void;
+  installActionSlot?: React.ReactNode;
+  onActiveArtChange?: (hasArt: boolean) => void;
 }
 
 function LocalMediaThumbnail({
@@ -573,6 +589,10 @@ export function MobileStudioTouch({
   onLocalUploadMedia,
   onImportArtRecord,
   brandPanelContent,
+  themeMode,
+  onToggleTheme,
+  installActionSlot,
+  onActiveArtChange,
 }: MobileStudioTouchProps) {
   const [activeArtId, setActiveArtId] = useState<string | null>(() => catalog.arts[0]?.id ?? null);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
@@ -598,9 +618,7 @@ export function MobileStudioTouch({
     ly: number | null;
   }>({ cx: false, cy: false, lx: null, ly: null });
   const [activeGuides, setActiveGuides] = useState<StudioSnapGuide[]>([]);
-  const [showNudgePad, setShowNudgePad] = useState(false);
-  const [showAlignMenu, setShowAlignMenu] = useState(false);
-  const [showMaskMenu, setShowMaskMenu] = useState(false);
+  const [floatingOverflowOpen, setFloatingOverflowOpen] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [exportMode, setExportMode] = useState<StudioExportMode>('png');
   const [exportScale, setExportScale] = useState<StudioExportScale>(1);
@@ -755,10 +773,22 @@ export function MobileStudioTouch({
   const activeArt = activeRecord?.draft ?? null;
   const pages = activeArt ? getArtPages(activeArt) : [];
   const activePageId = activeArt ? getActivePageId(activeArt) : null;
+  const activePageIndex = Math.max(
+    0,
+    pages.findIndex((p) => p.id === activePageId)
+  );
   const selectedLayer = useMemo(
     () => activeArt?.layers.find((l) => l.id === selectedLayerId) ?? null,
     [activeArt, selectedLayerId]
   );
+
+  useEffect(() => {
+    onActiveArtChange?.(Boolean(activeArt));
+  }, [activeArt, onActiveArtChange]);
+
+  useEffect(() => {
+    setFloatingOverflowOpen(false);
+  }, [selectedLayerId]);
 
   const syncHistoryFlags = useCallback(() => {
     const h = historyRef.current;
@@ -1975,232 +2005,87 @@ export function MobileStudioTouch({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-studio-bg text-studio-text">
-      {/* Compact Studio Sub-header */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-1.5 border-b border-studio-border bg-studio-surface px-2.5">
-        <button
-          type="button"
-          onClick={() => setSheet('gallery')}
-          className="flex h-10 min-w-0 items-center gap-1.5 rounded-lg px-1.5 text-left hover:bg-studio-elevated"
-        >
-          <FolderOpen className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-          <span className="truncate text-xs font-bold text-studio-text">
-            {activeArt ? activeArt.name : 'Sem arte aberta'}
-          </span>
-          {activeArt && (
-            <span className="shrink-0 text-[11px] font-medium text-studio-muted tabular-nums">
-              · {'isCustom' in activeFormatMeta && activeFormatMeta.isCustom
-                ? `${activeFormatMeta.width}×${activeFormatMeta.height}`
-                : activeArt.format}
-            </span>
-          )}
-        </button>
-
-        <div className="flex shrink-0 items-center gap-1">
-          {savedFeedback && (
-            <span className="mr-0.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-              <Check className="h-3.5 w-3.5" />
-            </span>
-          )}
-          {activeArt && (
-            <>
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={!historyState.canUndo}
-                aria-label="Desfazer"
-                title="Desfazer"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-studio-text disabled:opacity-35"
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={handleRedo}
-                disabled={!historyState.canRedo}
-                aria-label="Refazer"
-                title="Refazer"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-studio-text disabled:opacity-35"
-              >
-                <Redo2 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setStageZoom((z) => (z < 1.4 ? 1.5 : z < 2 ? 2.2 : 1))
-                }
-                aria-label="Alternar zoom do palco"
-                title="Zoom do palco"
-                className={`flex h-9 min-w-[36px] shrink-0 items-center justify-center rounded-lg border px-1.5 text-[11px] font-bold tabular-nums ${
-                  stageZoom > 1
-                    ? 'border-blue-500 bg-blue-600 text-white'
-                    : 'border-studio-border bg-studio-elevated text-studio-text'
-                }`}
-              >
-                {stageZoom === 1 ? '1×' : `${stageZoom.toFixed(1)}×`}
-              </button>
-              <button
-                type="button"
-                onClick={() => setMagicResizeOpen(true)}
-                aria-label="Redimensionamento Mágico"
-                title="Redimensionamento Mágico"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-blue-500"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-              </button>
-            </>
-          )}
+      {/* Single Clean Canva-Style Top Bar (only when an art is open) */}
+      {activeArt && (
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-surface/95 px-2.5 backdrop-blur-md">
+          {/* Left: Arts / Gallery */}
           <button
             type="button"
-            {...newBtnLongPress.handlers}
-            onClick={() => {
-              if (newBtnLongPress.shouldSuppressClick()) return;
-              setSheet('templates');
-            }}
-            className="relative flex h-9 items-center gap-1 overflow-hidden rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 select-none"
+            onClick={() => setSheet('gallery')}
+            className="flex h-10 min-w-0 max-w-[44%] items-center gap-1.5 rounded-xl px-2 text-left transition-colors hover:bg-studio-elevated active:scale-[0.98]"
           >
-            <Plus className="h-3.5 w-3.5" /> Nova
-            {newBtnLongPress.holdProgress > 0 && (
+            <FolderOpen className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+            <span className="truncate text-xs font-bold text-studio-text">{activeArt.name}</span>
+          </button>
+
+          {/* Center: Undo / Redo */}
+          <div className="flex shrink-0 items-center gap-1">
+            {savedFeedback && (
               <span
-                aria-hidden="true"
-                className="pointer-events-none absolute left-0 bottom-0 h-[3px] bg-white/80"
-                style={{ width: `${Math.round(newBtnLongPress.holdProgress * 100)}%` }}
-              />
+                aria-label="Salvo"
+                className="mr-0.5 inline-flex items-center text-emerald-500"
+              >
+                <Check className="h-3.5 w-3.5" />
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={!historyState.canUndo}
+              aria-label="Desfazer"
+              title="Desfazer"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated disabled:opacity-30"
+            >
+              <Undo2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={!historyState.canRedo}
+              aria-label="Refazer"
+              title="Refazer"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated disabled:opacity-30"
+            >
+              <Redo2 className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Right: Single Primary Action */}
+          <button
+            type="button"
+            onClick={() => {
+              setExportNotice(null);
+              setSheet('output');
+            }}
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white whitespace-nowrap shadow-sm transition-transform active:scale-[0.97]"
+          >
+            {standaloneMode ? (
+              <>
+                <Download className="h-3.5 w-3.5" /> Exportar
+              </>
+            ) : (
+              <>
+                <Monitor className="h-3.5 w-3.5" /> Projetar
+              </>
             )}
           </button>
-          {activeArt && (
-            <button
-              type="button"
-              onClick={() => {
-                setExportNotice(null);
-                setSheet('output');
-              }}
-              className="flex h-9 items-center gap-1 rounded-lg border border-studio-border bg-studio-elevated px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap shrink-0"
-            >
-              {standaloneMode ? (
-                <>
-                  <Download className="h-3.5 w-3.5" /> Exportar
-                </>
-              ) : (
-                <>
-                  <Monitor className="h-3.5 w-3.5" /> Projetar
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Quick Format Switcher with Auto-Reflow (single clean bar) */}
-      {activeArt && (
-        <div className="flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-studio-border/70 bg-studio-bg/95 px-2.5 py-1 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <div className="flex items-center gap-1">
-            <span className="mr-0.5 text-[10px] font-mono uppercase tracking-wider text-studio-muted">
-              Formato:
-            </span>
-            {(
-              [
-                { id: '4:5', label: 'Feed 4:5' },
-                { id: '9:16', label: 'Story 9:16' },
-                { id: '1:1', label: 'Quadrado' },
-                { id: '16:9', label: 'Telão 16:9' },
-              ] as const
-            ).map((f) => {
-              const active = activeArt.format === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => handleMagicConvertInPlace(f.id)}
-                  className={`h-7 rounded-md px-2 text-[11px] transition-all whitespace-nowrap ${
-                    active
-                      ? 'border border-cyan-500/50 bg-cyan-500/20 font-semibold text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.2)]'
-                      : 'border border-studio-border/60 bg-studio-surface font-medium text-studio-muted hover:text-white'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={() => setMagicResizeOpen(true)}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2 text-[10px] font-medium text-studio-muted hover:text-white"
-            title="Gerar cópias em múltiplos formatos"
-          >
-            <Sparkles className="h-3 w-3 text-amber-400" />
-            Cópias
-          </button>
         </div>
       )}
 
-      {/* Multi-page Carousel Strip (compact when single slide to maximize canvas height) */}
-      {activeArt && (
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-studio-border/70 bg-studio-rail px-2.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {pages.map((p, idx) => {
-            const active = p.id === activePageId;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  setEditingLayerId(null);
-                  setSelectedLayerId(null);
-                  updateActiveArt((art) => selectArtPage(art, p.id), true);
-                }}
-                className={`flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] font-semibold whitespace-nowrap tabular-nums ${
-                  active
-                    ? 'bg-blue-600 text-white'
-                    : 'border border-studio-border bg-studio-surface text-studio-muted'
-                }`}
-              >
-                Slide {idx + 1}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => updateActiveArt((art) => addArtPage(art), true)}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-dashed border-studio-border px-2 text-[11px] font-medium text-studio-muted whitespace-nowrap"
-          >
-            <Plus className="h-3 w-3" /> Slide
-          </button>
-          {pages.length > 1 && activePageId && (
-            <button
-              type="button"
-              onClick={() => updateActiveArt((art) => duplicateArtPage(art, activePageId), true)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-studio-border text-studio-muted"
-              aria-label="Duplicar slide"
-            >
-              <Copy className="h-3.5 w-3.5" />
-            </button>
-          )}
-          {pages.length > 1 && activePageId && (
-            <button
-              type="button"
-              onClick={() => updateActiveArt((art) => deleteArtPage(art, activePageId), true)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-rose-500/30 text-rose-500"
-              aria-label="Excluir slide"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Main Interactive Touch Stage */}
+      {/* Main Interactive Touch Stage (~80% of mobile viewport) */}
       <div
         ref={stageViewportRef}
-        className={`relative flex min-h-0 flex-1 bg-studio-bg p-2.5 ${
+        className={`relative flex min-h-0 flex-1 bg-studio-bg p-3 ${
           stageZoom > 1 ? 'overflow-auto' : 'overflow-hidden'
         }`}
         onClick={() => {
           setSelectedLayerId(null);
           setEditingLayerId(null);
+          setFloatingOverflowOpen(false);
         }}
       >
         {gestureHud && (
-          <div className="pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 rounded-lg border border-white/15 bg-black/80 px-2.5 py-1 text-[11px] font-bold text-white shadow-lg tabular-nums">
+          <div className="pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 rounded-xl border border-white/15 bg-black/80 px-3 py-1 text-[11px] font-bold text-white shadow-lg tabular-nums">
             {gestureHud}
           </div>
         )}
@@ -2211,14 +2096,14 @@ export function MobileStudioTouch({
             className="fixed left-1/2 top-16 z-40 w-[min(88vw,280px)] -translate-x-1/2 rounded-2xl border border-studio-border bg-studio-surface/95 p-2.5 shadow-2xl backdrop-blur-md"
           >
             <div className="mb-1.5 flex items-center justify-between px-1">
-              <span className="text-xs font-semibold text-studio-text">
+              <span className="text-xs font-semibold text-studio-text tabular-nums">
                 Camadas neste ponto · {layerStackPicker.layerIds.length}
               </span>
               <button
                 type="button"
                 onClick={() => setLayerStackPicker(null)}
                 aria-label="Fechar seletor de camadas"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-studio-muted hover:text-studio-text"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-studio-muted hover:text-studio-text"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2243,13 +2128,19 @@ export function MobileStudioTouch({
                     }}
                     className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-xs transition-colors ${
                       isSel
-                        ? 'border-blue-500 bg-blue-600/15 font-semibold text-blue-400'
+                        ? 'border-blue-500 bg-blue-600/15 font-semibold text-blue-500'
                         : 'border-studio-border bg-studio-bg text-studio-text hover:border-blue-500/60'
                     }`}
                   >
                     <span className="truncate">{ly.name || ly.kind}</span>
                     <span className="shrink-0 text-[11px] text-studio-muted">
-                      {ly.locked ? 'Destravar' : ly.kind === 'image' ? 'Foto' : ly.kind === 'text' ? 'Texto' : ly.kind}
+                      {ly.locked
+                        ? 'Destravar'
+                        : ly.kind === 'image'
+                          ? 'Foto'
+                          : ly.kind === 'text'
+                            ? 'Texto'
+                            : ly.kind}
                     </span>
                   </button>
                 );
@@ -2259,27 +2150,39 @@ export function MobileStudioTouch({
         )}
 
         {!activeArt ? (
-          <div className="m-auto flex max-w-xs flex-col items-center gap-3 text-center">
-            <Sparkles className="h-8 w-8 text-blue-500" />
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-studio-text">Estúdio de Mídia</p>
-              <p className="text-xs text-studio-muted">
+          /* Clean Canva-Style Welcome Screen when no art is open */
+          <div className="m-auto flex w-full max-w-sm flex-col items-center gap-5 px-2 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600/12 text-blue-600 dark:text-blue-400">
+              <Sparkles className="h-7 w-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-lg font-bold tracking-tight text-studio-text">
+                O que vamos criar hoje?
+              </h2>
+              <p className="text-xs leading-relaxed text-studio-muted">
                 {standaloneMode
-                  ? 'Crie uma arte do zero ou escolha um template pronto. Tudo fica salvo neste aparelho.'
-                  : 'Crie uma arte do zero ou escolha um template pronto. Tudo salva direto no PC.'}
+                  ? 'Escolha um modelo pronto da igreja ou comece do zero. Tudo fica salvo offline neste aparelho.'
+                  : 'Escolha um modelo pronto ou comece do zero. Tudo sincroniza direto com o computador.'}
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="flex w-full flex-col gap-2.5">
               <button
                 type="button"
                 onClick={() => setSheet('templates')}
-                className="flex h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-sm transition-transform active:scale-[0.98]"
               >
-                <Plus className="h-4 w-4" /> Criar primeira arte
+                <LayoutGrid className="h-4 w-4" /> Escolher Template
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCreateBlank(newArtFormat)}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-studio-border bg-studio-surface px-5 text-sm font-semibold text-studio-text transition-transform active:scale-[0.98]"
+              >
+                <Plus className="h-4 w-4 text-blue-500" /> Criar em Branco ({newArtFormat})
               </button>
               {standaloneMode && (
-                <label className="flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-studio-border bg-studio-surface px-4 text-xs font-semibold text-studio-text">
-                  <FileUp className="h-4 w-4 text-blue-500" /> Importar arquivo
+                <label className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-studio-border bg-studio-bg px-4 text-xs font-semibold text-studio-muted hover:text-studio-text">
+                  <FileUp className="h-4 w-4 text-blue-500" /> Importar projeto (.lumina-art)
                   <input
                     type="file"
                     accept=".json,.lumina-art.json,application/json"
@@ -2352,7 +2255,7 @@ export function MobileStudioTouch({
               }}
               stageOverlay={
                 <>
-                  {/* Clamped selection frame + reachable 4-corner, move & rotate handles */}
+                  {/* Clamped selection frame + Canva floating quick-actions + reachable handles */}
                   {selectedLayer &&
                     selectedLayer.visible &&
                     !selectedLayer.locked &&
@@ -2362,6 +2265,7 @@ export function MobileStudioTouch({
                         'pointer-events-auto absolute flex h-10 w-10 items-center justify-center rounded-full';
                       const dotCls =
                         'flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-blue-600 shadow-lg';
+                      const placeQuickBarBelow = box.top < 15;
                       return (
                         <div
                           className="pointer-events-none absolute border-2 border-blue-500 shadow-[0_0_0_1px_rgba(0,0,0,0.45)]"
@@ -2373,6 +2277,115 @@ export function MobileStudioTouch({
                             zIndex: 45,
                           }}
                         >
+                          {/* Canva-style Floating Mini-Bar: Duplicate · Delete · More */}
+                          {!isInteracting && (
+                            <div
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => e.stopPropagation()}
+                              className={`pointer-events-auto absolute left-1/2 z-50 -translate-x-1/2 ${
+                                placeQuickBarBelow ? 'top-2' : '-top-12'
+                              }`}
+                            >
+                              <div className="flex items-center gap-0.5 rounded-2xl border border-studio-border bg-studio-surface/95 p-1 shadow-xl backdrop-blur-md">
+                                <button
+                                  type="button"
+                                  aria-label="Duplicar camada"
+                                  onClick={handleDuplicateSelectedLayer}
+                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated"
+                                >
+                                  <Copy className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Excluir camada"
+                                  onClick={() => {
+                                    updateActiveArt(
+                                      (art) => ({
+                                        ...art,
+                                        layers: art.layers.filter((l) => l.id !== selectedLayer.id),
+                                      }),
+                                      true
+                                    );
+                                    setSelectedLayerId(null);
+                                  }}
+                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-rose-500 transition-colors hover:bg-rose-500/12"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Mais ações da camada"
+                                  onClick={() => setFloatingOverflowOpen((v) => !v)}
+                                  className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+                                    floatingOverflowOpen
+                                      ? 'bg-blue-600 text-white'
+                                      : 'text-studio-text hover:bg-studio-elevated'
+                                  }`}
+                                >
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </button>
+                              </div>
+
+                              {floatingOverflowOpen && (
+                                <div className="mt-1.5 w-48 rounded-2xl border border-studio-border bg-studio-surface/98 p-1.5 shadow-2xl backdrop-blur-md">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleReorderLayer(selectedLayer.id, 'up');
+                                      setFloatingOverflowOpen(false);
+                                    }}
+                                    className="flex h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-studio-text hover:bg-studio-elevated"
+                                  >
+                                    <ArrowUp className="h-4 w-4 text-blue-500" /> Trazer para frente
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleReorderLayer(selectedLayer.id, 'down');
+                                      setFloatingOverflowOpen(false);
+                                    }}
+                                    className="flex h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-studio-text hover:bg-studio-elevated"
+                                  >
+                                    <ArrowDown className="h-4 w-4 text-blue-500" /> Enviar para trás
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const cx = selectedLayer.x + selectedLayer.width / 2;
+                                      const cy = selectedLayer.y + selectedLayer.height / 2;
+                                      const stacked = getLayersAtPointPct(activeArt, cx, cy);
+                                      setLayerStackPicker({
+                                        layerIds:
+                                          stacked.length > 0
+                                            ? stacked.map((l) => l.id)
+                                            : [selectedLayer.id],
+                                      });
+                                      setFloatingOverflowOpen(false);
+                                    }}
+                                    className="flex h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-studio-text hover:bg-studio-elevated"
+                                  >
+                                    <Layers className="h-4 w-4 text-blue-500" /> Camadas neste ponto
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      updateLayer(
+                                        selectedLayer.id,
+                                        (l) => ({ ...l, locked: true }),
+                                        true
+                                      );
+                                      setSelectedLayerId(null);
+                                      setFloatingOverflowOpen(false);
+                                    }}
+                                    className="flex h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-studio-text hover:bg-studio-elevated"
+                                  >
+                                    <Lock className="h-4 w-4 text-amber-500" /> Travar camada
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
                           <button
                             type="button"
                             aria-label="Redimensionar topo esquerdo"
@@ -2409,10 +2422,11 @@ export function MobileStudioTouch({
                           >
                             <span className={dotCls} />
                           </button>
-                          {/* Always-reachable Move + Rotate handles (works even for layers behind others) */}
+
+                          {/* Always-reachable Move + Rotate handles */}
                           <div
                             className={`pointer-events-auto absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5 ${
-                              box.bottom > 86 ? 'top-2' : '-bottom-11'
+                              box.bottom > 86 ? 'bottom-2' : '-bottom-11'
                             }`}
                           >
                             <button
@@ -2478,558 +2492,310 @@ export function MobileStudioTouch({
             />
           </div>
         )}
+
+        {/* Conditional Floating Helpers (only shown when multi-slide or zoomed) */}
+        {activeArt && pages.length > 1 && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSheet('formatPages');
+            }}
+            className="absolute bottom-3 left-3 z-20 flex h-9 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface/90 px-3 text-xs font-semibold text-studio-text shadow-md backdrop-blur-md tabular-nums"
+          >
+            Slide {activePageIndex + 1}/{pages.length}
+          </button>
+        )}
+
+        {activeArt && (stageZoom > 1 || stagePanMode) && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setStageZoom(1);
+              setStagePanMode(false);
+            }}
+            className="absolute bottom-3 right-3 z-20 flex h-9 items-center gap-1.5 rounded-xl border border-blue-500/50 bg-studio-surface/92 px-3 text-xs font-semibold text-blue-500 shadow-md backdrop-blur-md tabular-nums"
+          >
+            <Hand className="h-3.5 w-3.5" /> {Math.round(stageZoom * 100)}% · Reset
+          </button>
+        )}
       </div>
 
-      {/* Precision Layer Alignment Bar */}
-      {selectedLayer && showAlignMenu && (
-        <div className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-t border-cyan-500/30 bg-cyan-950/40 px-3 backdrop-blur animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <span className="mr-1 shrink-0 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
-            Alinhar:
-          </span>
-          <button
-            type="button"
-            onClick={() => handleAlignLayer('center-h')}
-            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-          >
-            Centro H
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAlignLayer('center-v')}
-            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-          >
-            Centro V
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAlignLayer('center-both')}
-            className="flex h-7 shrink-0 items-center gap-1 rounded border border-cyan-400/50 bg-cyan-600/30 px-2 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-600/40"
-          >
-            Centro Total
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAlignLayer('align-left')}
-            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-          >
-            Esquerda
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAlignLayer('align-right')}
-            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-          >
-            Direita
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAlignLayer('align-top')}
-            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-          >
-            Topo
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAlignLayer('align-bottom')}
-            className="flex h-7 shrink-0 items-center gap-1 rounded border border-studio-border/50 bg-studio-surface/80 px-2 text-[11px] font-medium text-studio-text hover:bg-studio-surface"
-          >
-            Base
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAlignMenu(false)}
-            className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-studio-muted hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Precision Nudge / Position D-Pad Drawer (Thumb Zone, 44px targets) */}
-      {selectedLayer && showNudgePad && (
-        <div className="shrink-0 border-t border-studio-border bg-studio-panel px-3 py-2.5 backdrop-blur">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-semibold text-studio-text">
-              Ajuste Fino · {selectedLayer.name}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowNudgePad(false)}
-              aria-label="Fechar ajuste fino"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-studio-muted hover:text-studio-text"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <StudioPrecisionNudgePad
-            layer={selectedLayer}
-            variant="mobile"
-            onNudge={handleNudgeLayer}
-            onScaleDelta={handleScaleLayerDelta}
-            onRotateDelta={handleRotateLayerDelta}
-            onResetRotation={() =>
-              updateLayer(selectedLayer.id, (l) => ({ ...l, rotation: 0 }), true)
-            }
-            onCenterH={() => handleAlignLayer('center-h')}
-            onCenterV={() => handleAlignLayer('center-v')}
-            onCenterBoth={() => handleAlignLayer('center-both')}
-          />
-        </div>
-      )}
-
-      {/* Quick Mask Picker Bar + Adjustable Bottom Fade */}
-      {selectedLayer && showMaskMenu && (
-        <div className="shrink-0 space-y-2 border-t border-cyan-500/30 bg-studio-panel px-3 py-2 backdrop-blur">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            <span className="mr-1 shrink-0 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
-              Máscara:
-            </span>
-            {(
-              [
-                { id: 'none', label: 'Nenhum' },
-                { id: 'fade-bottom', label: 'Degradê Base' },
-                { id: 'circle', label: 'Círculo' },
-                { id: 'squircle', label: 'Superelipse' },
-                { id: 'arch', label: 'Arco' },
-                { id: 'diamond', label: 'Losango' },
-                { id: 'hexagon', label: 'Hexágono' },
-              ] as const
-            ).map((m) => {
-              const isCur =
-                (selectedLayer.style.clipMask || selectedLayer.imageMask || 'none') === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleSetClipMask(m.id)}
-                  className={`min-h-[36px] shrink-0 rounded-lg px-2.5 text-[11px] font-medium transition-all whitespace-nowrap ${
-                    isCur
-                      ? 'border border-blue-500 bg-blue-600 font-semibold text-white'
-                      : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setShowMaskMenu(false)}
-              aria-label="Fechar máscaras"
-              className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:text-studio-text"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          {(selectedLayer.style.clipMask || selectedLayer.imageMask) === 'fade-bottom' && (
-            <div className="grid grid-cols-2 gap-3 border-t border-studio-border pt-2">
-              <label className="block">
-                <div className="mb-0.5 flex items-center justify-between text-[11px]">
-                  <span className="text-studio-muted">Altura do corte</span>
-                  <span className="font-mono tabular-nums text-studio-text">
-                    {Math.round(selectedLayer.imageFadeStart ?? 38)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={10}
-                  max={85}
-                  step={1}
-                  value={selectedLayer.imageFadeStart ?? 38}
-                  onChange={(e) =>
-                    updateLayer(
-                      selectedLayer.id,
-                      (l) => ({ ...l, imageFadeStart: Number(e.target.value) }),
-                      true
-                    )
-                  }
-                  className="w-full accent-blue-500"
-                />
-              </label>
-              <label className="block">
-                <div className="mb-0.5 flex items-center justify-between text-[11px]">
-                  <span className="text-studio-muted">Suavidade</span>
-                  <span className="font-mono tabular-nums text-studio-text">
-                    {Math.round(selectedLayer.imageFadeSoftness ?? 52)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={10}
-                  max={75}
-                  step={1}
-                  value={selectedLayer.imageFadeSoftness ?? 52}
-                  onChange={(e) =>
-                    updateLayer(
-                      selectedLayer.id,
-                      (l) => ({ ...l, imageFadeSoftness: Number(e.target.value) }),
-                      true
-                    )
-                  }
-                  className="w-full accent-blue-500"
-                />
-              </label>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Contextual Touch Action Toolbar directly below the Art (Thumb Zone) */}
+      {/* Single Smart Canva-Style Morphing Bottom Dock (replaces 2 stacked bars!) */}
       {activeArt && (
-        <div className="flex h-[52px] shrink-0 items-center gap-1.5 overflow-x-auto border-t border-studio-border bg-studio-elevated px-2.5">
+        <div className="shrink-0 border-t border-studio-border bg-studio-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
           {selectedLayer ? (
-            <>
+            /* CONTEXTUAL SELECTION DOCK (tailored strictly to selected layer kind) */
+            <div className="flex h-16 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
                 onClick={() => {
                   setSelectedLayerId(null);
                   setEditingLayerId(null);
+                  setFloatingOverflowOpen(false);
                 }}
-                className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap"
+                aria-label="Concluir seleção"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-studio-border bg-studio-bg text-studio-text transition-transform active:scale-95"
               >
-                <Check className="h-3.5 w-3.5 text-blue-500" /> Pronto
+                <X className="h-5 w-5" />
               </button>
 
-              {(selectedLayer.kind === 'text' || selectedLayer.kind === 'badge') && (
-                <button
-                  type="button"
-                  onClick={() => setEditingLayerId(selectedLayer.id)}
-                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
-                >
-                  <Pencil className="h-3.5 w-3.5" /> Texto
-                </button>
-              )}
+              <div className="mx-0.5 h-7 w-px shrink-0 bg-studio-border" />
 
               {(selectedLayer.kind === 'text' ||
                 selectedLayer.kind === 'badge' ||
-                selectedLayer.kind === 'countdown' ||
-                selectedLayer.kind === 'ticker' ||
-                selectedLayer.kind === 'agenda') && (
-                <button
-                  type="button"
-                  onClick={() => setSheet('font')}
-                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-                >
-                  <Type className="h-3.5 w-3.5 text-blue-500" /> Fonte
-                </button>
-              )}
-
-              {selectedLayer.kind === 'image' && (
+                Boolean(selectedLayer.psdTextData)) && (
                 <>
                   <button
                     type="button"
                     onClick={() => {
-                      setMediaTarget('layer');
-                      setSheet('media');
+                      if (selectedLayer.psdTextData && selectedLayer.kind === 'image') {
+                        handleConvertPsdTextLayer(selectedLayer.id);
+                      } else {
+                        setEditingLayerId(selectedLayer.id);
+                      }
                     }}
-                    className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold text-blue-600 dark:text-blue-400 active:bg-studio-elevated"
                   >
-                    <ImageIcon className="h-3.5 w-3.5" /> Trocar Foto
+                    <Pencil className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Editar</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      updateLayer(
-                        selectedLayer.id,
-                        (l) => {
-                          const next = !l.imageAutoCutout;
-                          return {
-                            ...l,
-                            imageAutoCutout: next,
-                            imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
-                            imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
-                            imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
-                            imageMask:
-                              next && (!l.imageMask || l.imageMask === 'none')
-                                ? 'fade-bottom'
-                                : l.imageMask,
-                          };
-                        },
-                        true
-                      )
-                    }
-                    className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap ${
-                      selectedLayer.imageAutoCutout
-                        ? 'border-blue-500 bg-blue-600 text-white'
-                        : 'border-studio-border bg-studio-surface text-studio-text'
-                    }`}
+                    onClick={() => {
+                      if (selectedLayer.psdTextData && selectedLayer.kind === 'image') {
+                        updateLayer(
+                          selectedLayer.id,
+                          (l) => convertPsdImageLayerToTextLayer(l),
+                          true
+                        );
+                      }
+                      setSheet('font');
+                    }}
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
                   >
-                    <Wand2 className="h-3.5 w-3.5" /> Recortar
+                    <Type className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Fonte</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedLayer.psdTextData && selectedLayer.kind === 'image') {
+                        updateLayer(
+                          selectedLayer.id,
+                          (l) => convertPsdImageLayerToTextLayer(l),
+                          true
+                        );
+                      }
+                      setColorTarget('text');
+                      setSheet('color');
+                    }}
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                  >
+                    <Palette className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Cor</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheet('effects')}
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                  >
+                    <Sparkles className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Efeitos</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheet('position')}
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                  >
+                    <Move className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Posição</span>
                   </button>
                 </>
               )}
 
-              {selectedLayer.kind !== 'image' && selectedLayer.kind !== 'effect' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setColorTarget(
-                      selectedLayer.kind === 'shape'
-                        ? 'bg'
-                        : selectedLayer.kind === 'pix-qr' || selectedLayer.kind === 'instagram-qr'
-                          ? 'bg'
-                          : 'text'
-                    );
-                    setSheet('color');
-                  }}
-                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-                >
-                  <Palette className="h-3.5 w-3.5 text-blue-500" /> Cor
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setSheet('effects')}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-blue-500" />
-                {selectedLayer.kind === 'image'
-                  ? 'Filtros/Máscara'
-                  : selectedLayer.kind === 'effect'
-                    ? 'Flares/FX'
-                    : 'Efeitos'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleReorderLayer(selectedLayer.id, 'down')}
-                className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <ArrowDown className="h-3.5 w-3.5 text-blue-500" /> Atrás
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleReorderLayer(selectedLayer.id, 'up')}
-                className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <ArrowUp className="h-3.5 w-3.5 text-blue-500" /> Frente
-              </button>
-
               {selectedLayer.kind === 'image' && !selectedLayer.psdTextData && (
-                <button
-                  type="button"
-                  onClick={() => setSheet('speaker')}
-                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
-                >
-                  <UserRound className="h-3.5 w-3.5" /> Trocar Preletor
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setSheet('speaker')}
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold text-blue-600 dark:text-blue-400 active:bg-studio-elevated"
+                  >
+                    <UserRound className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Trocar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheet('cutout')}
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                  >
+                    <Scissors className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Recorte</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheet('effects')}
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                  >
+                    <Sparkles className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Filtros</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheet('position')}
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                  >
+                    <Move className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Posição</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheet('edit')}
+                    className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                  >
+                    <Sliders className="h-[18px] w-[18px]" />
+                    <span className="whitespace-nowrap">Ajustes</span>
+                  </button>
+                </>
               )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  const cx = selectedLayer.x + selectedLayer.width / 2;
-                  const cy = selectedLayer.y + selectedLayer.height / 2;
-                  const stacked = getLayersAtPointPct(activeArt, cx, cy);
-                  setLayerStackPicker({
-                    layerIds: stacked.length > 0 ? stacked.map((l) => l.id) : [selectedLayer.id],
-                  });
-                }}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <Layers className="h-3.5 w-3.5 text-blue-500" /> Sobreposição
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAlignMenu((v) => !v);
-                  setShowNudgePad(false);
-                  setShowMaskMenu(false);
-                }}
-                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
-                  showAlignMenu
-                    ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
-                    : 'border-studio-border bg-studio-surface text-studio-text'
-                }`}
-              >
-                <Crosshair className="h-3.5 w-3.5 text-cyan-400" /> Alinhar
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowNudgePad((v) => !v);
-                  setShowAlignMenu(false);
-                  setShowMaskMenu(false);
-                }}
-                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
-                  showNudgePad
-                    ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
-                    : 'border-studio-border bg-studio-surface text-studio-text'
-                }`}
-              >
-                <Move className="h-3.5 w-3.5 text-cyan-400" /> Ajuste Fino
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMaskMenu((v) => !v);
-                  setShowAlignMenu(false);
-                  setShowNudgePad(false);
-                }}
-                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
-                  showMaskMenu
-                    ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
-                    : 'border-studio-border bg-studio-surface text-studio-text'
-                }`}
-              >
-                <Square className="h-3.5 w-3.5 text-cyan-400" /> Máscara
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDuplicateSelectedLayer}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <Copy className="h-3.5 w-3.5" /> Duplicar
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSheet('edit')}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <Sliders className="h-3.5 w-3.5" /> Ajustes
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  updateActiveArt(
-                    (art) => ({
-                      ...art,
-                      layers: art.layers.filter((l) => l.id !== selectedLayer.id),
-                    }),
-                    true
-                  );
-                  setSelectedLayerId(null);
-                }}
-                aria-label="Excluir camada"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-500"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </>
+              {selectedLayer.kind !== 'text' &&
+                selectedLayer.kind !== 'badge' &&
+                selectedLayer.kind !== 'image' && (
+                  <>
+                    {(selectedLayer.kind === 'countdown' ||
+                      selectedLayer.kind === 'ticker' ||
+                      selectedLayer.kind === 'agenda') && (
+                      <button
+                        type="button"
+                        onClick={() => setSheet('font')}
+                        className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                      >
+                        <Type className="h-[18px] w-[18px]" />
+                        <span className="whitespace-nowrap">Fonte</span>
+                      </button>
+                    )}
+                    {selectedLayer.kind !== 'effect' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setColorTarget(
+                            selectedLayer.kind === 'shape' ||
+                              selectedLayer.kind === 'pix-qr' ||
+                              selectedLayer.kind === 'instagram-qr'
+                              ? 'bg'
+                              : 'text'
+                          );
+                          setSheet('color');
+                        }}
+                        className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                      >
+                        <Palette className="h-[18px] w-[18px]" />
+                        <span className="whitespace-nowrap">Cor</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSheet('effects')}
+                      className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                    >
+                      <Sparkles className="h-[18px] w-[18px]" />
+                      <span className="whitespace-nowrap">Efeitos</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSheet('position')}
+                      className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                    >
+                      <Move className="h-[18px] w-[18px]" />
+                      <span className="whitespace-nowrap">Posição</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSheet('edit')}
+                      className="flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-studio-text active:bg-studio-elevated"
+                    >
+                      <Sliders className="h-[18px] w-[18px]" />
+                      <span className="whitespace-nowrap">Ajustes</span>
+                    </button>
+                  </>
+                )}
+            </div>
           ) : (
-            <>
+            /* MAIN CANVAS DOCK (Canva-style 5 destinations with elevated center +) */
+            <div className="grid h-16 grid-cols-5 items-center px-1.5">
               <button
                 type="button"
-                onClick={() => setSheet('quick')}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+                onClick={() => setSheet(sheet === 'quick' ? null : 'quick')}
+                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors ${
+                  sheet === 'quick' ? 'text-blue-600 dark:text-blue-400' : 'text-studio-muted'
+                }`}
               >
-                <Pencil className="h-3.5 w-3.5" /> Edição Rápida
+                <Pencil className="h-[18px] w-[18px]" />
+                <span className="whitespace-nowrap">Rápido</span>
               </button>
+
               <button
                 type="button"
-                onClick={() => setSheet('speaker')}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-blue-500/45 bg-blue-600/15 px-3 text-xs font-semibold text-blue-400 whitespace-nowrap"
-              >
-                <UserRound className="h-3.5 w-3.5" /> Preletor
-              </button>
-              <button
-                type="button"
-                onClick={() => setSheet('elements')}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <Plus className="h-3.5 w-3.5 text-blue-500" /> Elemento
-              </button>
-              <button
-                type="button"
+                {...newBtnLongPress.handlers}
                 onClick={() => {
-                  setStagePanMode((v) => !v);
-                  if (!stagePanMode && stageZoom === 1) {
-                    setStageZoom(1.5);
-                  }
+                  if (newBtnLongPress.shouldSuppressClick()) return;
+                  setSheet(sheet === 'templates' ? null : 'templates');
                 }}
-                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap ${
-                  stagePanMode
-                    ? 'border-blue-500 bg-blue-600 text-white'
-                    : 'border-studio-border bg-studio-surface text-studio-text'
+                className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 overflow-hidden rounded-xl text-[11px] font-medium transition-colors select-none ${
+                  sheet === 'templates' ? 'text-blue-600 dark:text-blue-400' : 'text-studio-muted'
                 }`}
               >
-                <Hand className="h-3.5 w-3.5" /> {stagePanMode ? 'Sair Zoom' : 'Mover Palco'}
+                <LayoutGrid className="h-[18px] w-[18px]" />
+                <span className="whitespace-nowrap">Modelos</span>
+                {newBtnLongPress.holdProgress > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 left-0 h-[3px] bg-blue-500"
+                    style={{ width: `${Math.round(newBtnLongPress.holdProgress * 100)}%` }}
+                  />
+                )}
               </button>
+
+              <div className="flex items-center justify-center">
+                <button
+                  type="button"
+                  aria-label="Adicionar elemento, texto, foto ou fundo"
+                  onClick={() => setSheet(sheet === 'add' ? null : 'add')}
+                  className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/25 transition-transform active:scale-95"
+                >
+                  <Plus className="h-6 w-6" />
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setSheet('styles')}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <Wand2 className="h-3.5 w-3.5 text-blue-500" /> Estilos 1-Toque
-              </button>
-              <button
-                type="button"
-                onClick={() => setSheet('bgfx')}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-blue-500" /> Fundo & Luz
-              </button>
-              <button
-                type="button"
-                onClick={() => setMagicResizeOpen(true)}
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
-              >
-                <Maximize2 className="h-3.5 w-3.5 text-blue-500" /> Redimensionar
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowSafeZone((v) => !v)}
-                className={`flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap ${
-                  showSafeZone
-                    ? 'border-amber-500 bg-amber-500/15 text-amber-500'
-                    : 'border-studio-border bg-studio-surface text-studio-text'
+                onClick={() => setSheet(sheet === 'layers' ? null : 'layers')}
+                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors ${
+                  sheet === 'layers' ? 'text-blue-600 dark:text-blue-400' : 'text-studio-muted'
                 }`}
               >
-                <Ruler className="h-3.5 w-3.5" /> Zona Segura
+                <Layers className="h-[18px] w-[18px]" />
+                <span className="whitespace-nowrap">Camadas</span>
               </button>
-            </>
+
+              <button
+                type="button"
+                onClick={() => setSheet(sheet === 'more' ? null : 'more')}
+                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors ${
+                  sheet === 'more' ? 'text-blue-600 dark:text-blue-400' : 'text-studio-muted'
+                }`}
+              >
+                <MoreHorizontal className="h-[18px] w-[18px]" />
+                <span className="whitespace-nowrap">Mais</span>
+              </button>
+            </div>
           )}
         </div>
       )}
 
-      {/* Touch Studio Bottom Navigation Bar */}
-      <div className="grid h-[52px] shrink-0 grid-cols-5 border-t border-studio-border bg-studio-panel">
-        {(standaloneMode
-          ? [
-              { id: 'gallery' as const, label: 'Artes', icon: FolderOpen },
-              { id: 'styles' as const, label: 'Estilos', icon: Wand2 },
-              { id: 'elements' as const, label: 'Adicionar', icon: Plus },
-              { id: 'layers' as const, label: 'Camadas', icon: Layers },
-              { id: 'brand' as const, label: 'Igreja', icon: Building2 },
-            ]
-          : [
-              { id: 'gallery' as const, label: 'Artes', icon: FolderOpen },
-              { id: 'styles' as const, label: 'Estilos', icon: Wand2 },
-              { id: 'elements' as const, label: 'Adicionar', icon: Plus },
-              { id: 'layers' as const, label: 'Camadas', icon: Layers },
-              { id: 'playlists' as const, label: 'Loops', icon: Play },
-            ]
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = sheet === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setSheet(active ? null : item.id);
-              }}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-                active ? 'text-blue-600 dark:text-blue-400' : 'text-studio-muted'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span className="whitespace-nowrap">{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Bottom Sheet Overlay */}
+      {/* Bottom Sheet Overlay (Canva-style rounded-t-3xl + drag handle) */}
       {sheet && (
         <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/50 backdrop-blur-[1px]">
           <button
@@ -3038,41 +2804,49 @@ export function MobileStudioTouch({
             aria-label="Fechar painel"
             onClick={() => setSheet(null)}
           />
-          <div className="flex max-h-[78dvh] flex-col rounded-t-3xl border-t border-studio-border bg-studio-surface shadow-2xl">
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-studio-border px-4">
+          <div className="flex max-h-[82dvh] flex-col rounded-t-3xl border-t border-studio-border bg-studio-surface shadow-2xl">
+            <div className="flex shrink-0 justify-center pt-2.5 pb-0.5">
+              <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-studio-border" />
+            </div>
+            <div className="flex h-11 shrink-0 items-center justify-between border-b border-studio-border px-4">
               <h3 className="truncate text-sm font-bold text-studio-text">
-                {sheet === 'quick' && 'Edição Rápida de Flyer'}
-                {sheet === 'speaker' && 'Trocar Preletor (Recorte + Degradê)'}
+                {sheet === 'quick' && 'Edição Rápida'}
+                {sheet === 'speaker' && 'Trocar Preletor'}
+                {sheet === 'add' && 'Adicionar na Arte'}
+                {sheet === 'position' && (selectedLayer ? `Posição · ${selectedLayer.name}` : 'Posição')}
+                {sheet === 'cutout' && 'Recorte e Degradê'}
+                {sheet === 'formatPages' && 'Formato e Páginas'}
+                {sheet === 'more' && 'Mais Opções'}
                 {sheet === 'gallery' && (standaloneMode ? 'Minhas Artes' : 'Artes do PC')}
-                {sheet === 'templates' && 'Nova arte ou template'}
-                {sheet === 'layers' && 'Camadas da arte'}
-                {sheet === 'edit' && (selectedLayer ? `Editar: ${selectedLayer.name}` : 'Propriedades da arte')}
-                {sheet === 'styles' && 'Estilos 1-Toque & Marca'}
-                {sheet === 'elements' && 'Adicionar elemento ou figurinha'}
-                {sheet === 'font' && 'Escolher fonte visual'}
-                {sheet === 'color' && 'Cores da arte & gradiente'}
+                {sheet === 'templates' && 'Escolher Modelo'}
+                {sheet === 'layers' && 'Camadas'}
+                {sheet === 'edit' && (selectedLayer ? `Ajustes · ${selectedLayer.name}` : 'Propriedades')}
+                {sheet === 'styles' && 'Estilos 1-Toque'}
+                {sheet === 'elements' && 'Biblioteca de Elementos'}
+                {sheet === 'font' && 'Escolher Fonte'}
+                {sheet === 'color' && 'Cores e Degradê'}
                 {sheet === 'effects' &&
                   (selectedLayer?.kind === 'image'
-                    ? 'Filtros, Recorte & Máscara'
+                    ? 'Filtros e Luz'
                     : selectedLayer?.kind === 'effect'
-                      ? 'Flares, Fumaça & Mescla'
-                      : 'Metal 3D, Curva & Sombra')}
-                {sheet === 'bgfx' && 'Fundo, Textura & Atmosfera'}
+                      ? 'Flares e Mescla'
+                      : 'Efeitos de Texto')}
+                {sheet === 'bgfx' && 'Fundo e Atmosfera'}
                 {sheet === 'media' &&
                   (mediaTarget === 'layer'
-                    ? 'Imagem da camada'
+                    ? 'Escolher Foto'
                     : standaloneMode
-                      ? 'Fundo & Fotos'
-                      : 'Fundo & Fotos do PC')}
-                {sheet === 'playlists' && 'Carrosséis / Loops 16:9'}
-                {sheet === 'brand' && 'Identidade da Igreja'}
-                {sheet === 'output' && (standaloneMode ? 'Exportar & Compartilhar' : 'Publicar & Projetar')}
+                      ? 'Fundo e Fotos'
+                      : 'Fundo e Fotos do PC')}
+                {sheet === 'playlists' && 'Loops 16:9'}
+                {sheet === 'brand' && 'Dados da Igreja'}
+                {sheet === 'output' && (standaloneMode ? 'Exportar e Compartilhar' : 'Publicar e Projetar')}
               </h3>
               <button
                 type="button"
                 onClick={() => setSheet(null)}
                 aria-label="Fechar"
-                className="flex h-11 w-11 items-center justify-center rounded-xl text-studio-muted hover:bg-studio-elevated"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-studio-muted hover:bg-studio-elevated"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -3109,6 +2883,142 @@ export function MobileStudioTouch({
                     kind: m.kind,
                   }))}
                   variant="mobile"
+                />
+              )}
+
+              {/* UNIFIED CANVA ADD (+) SHEET */}
+              {sheet === 'add' && activeArt && (
+                <MobileAddSheetContent
+                  onAddLayer={handleAddLayer}
+                  onOpenSpeakerSwap={() => setSheet('speaker')}
+                  onOpenMediaForLayer={() => {
+                    setMediaTarget('layer');
+                    setSheet('media');
+                  }}
+                  onOpenMediaForBg={() => {
+                    setMediaTarget('bg');
+                    setSheet('media');
+                  }}
+                  onOpenElements={() => setSheet('elements')}
+                  onOpenBgFx={() => setSheet('bgfx')}
+                  onOpenQuickEdit={() => setSheet('quick')}
+                />
+              )}
+
+              {/* UNIFIED POSITION SHEET (Align + Order + Precision Nudge D-Pad) */}
+              {sheet === 'position' && activeArt && selectedLayer && (
+                <MobilePositionSheetContent
+                  layer={selectedLayer}
+                  onAlign={handleAlignLayer}
+                  onReorder={(dir) => handleReorderLayer(selectedLayer.id, dir)}
+                  onOpenStackPicker={() => {
+                    const cx = selectedLayer.x + selectedLayer.width / 2;
+                    const cy = selectedLayer.y + selectedLayer.height / 2;
+                    const stacked = getLayersAtPointPct(activeArt, cx, cy);
+                    setLayerStackPicker({
+                      layerIds:
+                        stacked.length > 0 ? stacked.map((l) => l.id) : [selectedLayer.id],
+                    });
+                    setSheet(null);
+                  }}
+                  onToggleLock={() => {
+                    const nextLocked = !selectedLayer.locked;
+                    updateLayer(selectedLayer.id, (l) => ({ ...l, locked: nextLocked }), true);
+                    if (nextLocked) {
+                      setSelectedLayerId(null);
+                      setSheet(null);
+                    }
+                  }}
+                  onNudge={handleNudgeLayer}
+                  onScaleDelta={handleScaleLayerDelta}
+                  onRotateDelta={handleRotateLayerDelta}
+                  onResetRotation={() =>
+                    updateLayer(selectedLayer.id, (l) => ({ ...l, rotation: 0 }), true)
+                  }
+                />
+              )}
+
+              {/* STREAMLINED CUTOUT & BOTTOM FADE SHEET */}
+              {sheet === 'cutout' && selectedLayer && selectedLayer.kind === 'image' && (
+                <MobileCutoutMaskSheetContent
+                  layer={selectedLayer}
+                  onUpdateLayer={(updater) => updateLayer(selectedLayer.id, updater, true)}
+                  onSetClipMask={handleSetClipMask}
+                  onOpenSpeakerSwap={() => setSheet('speaker')}
+                />
+              )}
+
+              {/* UNIFIED FORMAT & PAGES SHEET */}
+              {sheet === 'formatPages' && activeArt && (
+                <MobileFormatPagesSheetContent
+                  art={activeArt}
+                  pages={pages}
+                  activePageId={activePageId}
+                  showSafeZone={showSafeZone}
+                  onConvertFormat={(fmt) => {
+                    handleMagicConvertInPlace(fmt);
+                  }}
+                  onOpenMagicResize={() => {
+                    setSheet(null);
+                    setMagicResizeOpen(true);
+                  }}
+                  onToggleSafeZone={() => setShowSafeZone((v) => !v)}
+                  onSelectPage={(pageId) => {
+                    setEditingLayerId(null);
+                    setSelectedLayerId(null);
+                    updateActiveArt((art) => selectArtPage(art, pageId), true);
+                  }}
+                  onAddPage={() => updateActiveArt((art) => addArtPage(art), true)}
+                  onDuplicatePage={() => {
+                    if (activePageId) {
+                      updateActiveArt((art) => duplicateArtPage(art, activePageId), true);
+                    }
+                  }}
+                  onDeletePage={() => {
+                    if (activePageId && pages.length > 1) {
+                      updateActiveArt((art) => deleteArtPage(art, activePageId), true);
+                    }
+                  }}
+                />
+              )}
+
+              {/* UNIFIED MORE SHEET */}
+              {sheet === 'more' && activeArt && (
+                <MobileMoreSheetContent
+                  artFormatLabel={
+                    'isCustom' in activeFormatMeta && activeFormatMeta.isCustom
+                      ? `${activeFormatMeta.width}×${activeFormatMeta.height}`
+                      : activeArt.format
+                  }
+                  pagesCount={pages.length}
+                  stageZoom={stageZoom}
+                  stagePanMode={stagePanMode}
+                  showSafeZone={showSafeZone}
+                  standaloneMode={standaloneMode}
+                  themeMode={themeMode}
+                  onToggleTheme={onToggleTheme}
+                  installActionSlot={installActionSlot}
+                  onOpenFormatPages={() => setSheet('formatPages')}
+                  onOpenSpeakerSwap={() => setSheet('speaker')}
+                  onOpenBrand={() => setSheet('brand')}
+                  onOpenStyles={() => setSheet('styles')}
+                  onOpenBgFx={() => setSheet('bgfx')}
+                  onToggleStagePan={() => {
+                    setStagePanMode((v) => !v);
+                    if (!stagePanMode && stageZoom === 1) {
+                      setStageZoom(1.5);
+                    }
+                    setSheet(null);
+                  }}
+                  onToggleSafeZone={() => {
+                    setShowSafeZone((v) => !v);
+                    setSheet(null);
+                  }}
+                  onOpenMagicResize={() => {
+                    setSheet(null);
+                    setMagicResizeOpen(true);
+                  }}
+                  onOpenPlaylists={() => setSheet('playlists')}
                 />
               )}
 
@@ -4919,108 +4829,6 @@ export function MobileStudioTouch({
           showSavedFeedback(2200);
         }}
       />
-      {activeArt && selectedLayer && !selectedLayer.locked && !sheet && !editingLayerId && !magicResizeOpen && !psdBlueprintOpen && (
-        <StudioFloatingBar
-          layer={selectedLayer}
-          stageElement={stageRef.current}
-          isInteracting={isInteracting}
-          quickPalette={extractArtQuickPalette(activeArt)}
-          safeTopPx={50}
-          safeBottomPx={126}
-          onEditText={() => setEditingLayerId(selectedLayer.id)}
-          onConvertPsdText={() => handleConvertPsdTextLayer(selectedLayer.id)}
-          onStepFontSize={(delta) =>
-            updateLayer(
-              selectedLayer.id,
-              (l) => ({
-                ...l,
-                style: {
-                  ...l.style,
-                  fontSizeCqw: Math.max(
-                    1.2,
-                    Math.min(28, Math.round(((l.style.fontSizeCqw ?? 5) + delta) * 10) / 10)
-                  ),
-                },
-              }),
-              true
-            )
-          }
-          onChangeColor={(hex) =>
-            updateLayer(
-              selectedLayer.id,
-              (l) =>
-                l.kind === 'shape'
-                  ? { ...l, style: { ...l.style, bgColor: hex, color: hex } }
-                  : { ...l, style: { ...l.style, color: hex, textGradient: undefined } },
-              true
-            )
-          }
-          onChangeFont={(font) =>
-            updateLayer(
-              selectedLayer.id,
-              (l) => ({ ...l, style: { ...l.style, fontFamily: font } }),
-              true
-            )
-          }
-          onChangeOpacity={(opacity) =>
-            updateLayer(selectedLayer.id, (l) => ({ ...l, opacity }), true)
-          }
-          onReplaceImage={() => {
-            setMediaTarget('layer');
-            setSheet('media');
-          }}
-          onToggleCutout={() =>
-            updateLayer(
-              selectedLayer.id,
-              (l) => ({
-                ...l,
-                imageAutoCutout: !l.imageAutoCutout,
-                imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
-                imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
-                imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
-              }),
-              true
-            )
-          }
-          onUpdateCutout={(patch) =>
-            updateLayer(
-              selectedLayer.id,
-              (l) => ({ ...l, ...patch }),
-              true
-            )
-          }
-          onOpenLayers={() => setSheet('layers')}
-          onMoveOrder={(dir) => handleReorderLayer(selectedLayer.id, dir)}
-          onDuplicate={handleDuplicateSelectedLayer}
-          onDelete={() => {
-            updateActiveArt(
-              (art) => ({
-                ...art,
-                layers: art.layers.filter((l) => l.id !== selectedLayer.id),
-              }),
-              true
-            );
-            setSelectedLayerId(null);
-          }}
-          onOpenMask={() => {
-            setShowMaskMenu(true);
-            setShowAlignMenu(false);
-            setShowNudgePad(false);
-          }}
-          onOpenMoreSheet={(section) => {
-            if (section === 'color') {
-              setColorTarget(
-                selectedLayer.kind === 'shape' ||
-                  selectedLayer.kind === 'pix-qr' ||
-                  selectedLayer.kind === 'instagram-qr'
-                  ? 'bg'
-                  : 'text'
-              );
-            }
-            setSheet(section);
-          }}
-        />
-      )}
     </div>
   );
 }
