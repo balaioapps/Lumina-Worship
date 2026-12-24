@@ -4,6 +4,10 @@ import {
   resolvePublicAssetUrl,
   resolveStudioAssetUrl,
 } from '../data/studioAssetPack';
+import {
+  isBundledStudioTemplatePath,
+  loadTemplateAssetUrl,
+} from './studioTemplateBundleLoader';
 import { getThemeById } from '../data/themes';
 import { loadMediaBlob } from './mediaStorage';
 import { drawStudioArtOnLiveCanvas } from './studioCanvas2d';
@@ -77,7 +81,7 @@ async function loadImageFromBlob(blob: Blob | null): Promise<{ img: HTMLImageEle
 async function loadImageFromUrl(url: string | undefined): Promise<HTMLImageElement | null> {
   if (!url) return null;
   const img = new Image();
-  if (!url.startsWith('data:')) {
+  if (!url.startsWith('data:') && !url.startsWith('blob:')) {
     img.crossOrigin = 'anonymous';
     img.referrerPolicy = 'no-referrer';
   }
@@ -92,6 +96,11 @@ async function loadImageFromUrl(url: string | undefined): Promise<HTMLImageEleme
 async function loadStudioImageByMediaId(
   mediaId: string
 ): Promise<{ img: HTMLImageElement | null; urlToRevoke: string | null }> {
+  if (isBundledStudioTemplatePath(mediaId)) {
+    const resolvedUrl = await loadTemplateAssetUrl(mediaId);
+    const img = await loadImageFromUrl(resolvedUrl ?? undefined);
+    return { img, urlToRevoke: null };
+  }
   if (isStaticPublicAssetPath(mediaId)) {
     const img = await loadImageFromUrl(resolvePublicAssetUrl(mediaId));
     return { img, urlToRevoke: null };

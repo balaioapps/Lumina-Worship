@@ -6,6 +6,11 @@ import {
   resolveStudioAssetUrl,
 } from '../data/studioAssetPack';
 import {
+  getCachedTemplateAssetUrl,
+  isBundledStudioTemplatePath,
+  loadTemplateAssetUrl,
+} from '../lib/studioTemplateBundleLoader';
+import {
   getCachedMediaKindById,
   loadMediaBlob,
   onMediaBlobChanged,
@@ -148,11 +153,18 @@ export function setRemoteAssetResolver(resolver: RemoteAssetResolver | null): vo
 }
 
 export function useCustomMediaUrl(customMediaId: string | null) {
-  const staticPathUrl = isStaticPublicAssetPath(customMediaId)
-    ? resolvePublicAssetUrl(customMediaId)
+  const isBundledTemplate = isBundledStudioTemplatePath(customMediaId);
+  const cachedTemplateUrl = isBundledTemplate
+    ? getCachedTemplateAssetUrl(customMediaId)
     : null;
+  const staticPathUrl =
+    !isBundledTemplate && isStaticPublicAssetPath(customMediaId)
+      ? resolvePublicAssetUrl(customMediaId)
+      : null;
   const bundledUrl =
-    staticPathUrl ?? (isStudioAssetId(customMediaId) ? resolveStudioAssetUrl(customMediaId) : null);
+    cachedTemplateUrl ??
+    staticPathUrl ??
+    (isStudioAssetId(customMediaId) ? resolveStudioAssetUrl(customMediaId) : null);
   const [resolverVersion, setResolverVersion] = useState(0);
 
   useEffect(() => {
@@ -183,6 +195,25 @@ export function useCustomMediaUrl(customMediaId: string | null) {
     if (!customMediaId) {
       setResolved((prev) => (prev.url === null && prev.kind === null ? prev : { url: null, kind: null }));
       return;
+    }
+
+    if (isBundledTemplate) {
+      if (cachedTemplateUrl) {
+        setResolved((prev) =>
+          prev.url === cachedTemplateUrl && prev.kind === 'image'
+            ? prev
+            : { url: cachedTemplateUrl, kind: 'image' }
+        );
+        return;
+      }
+      let cancelled = false;
+      void loadTemplateAssetUrl(customMediaId).then((url) => {
+        if (cancelled) return;
+        setResolved({ url, kind: url ? 'image' : null });
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (staticPathUrl) {

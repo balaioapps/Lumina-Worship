@@ -1,3364 +1,11 @@
 // Modelos base oficiais importados do pacote lumina-pack.v1
 // Assets em: public/assets/studio-templates/<slug>/
 
-import type { StudioArt, StudioFormat } from '../types/studio';
+import type { StudioArt, StudioArtCategory, StudioFormat } from '../types/studio';
 import type { StudioTemplateDef } from './studioTemplates';
+import rawPackArts from './studioTemplatesPackData.json';
 
-export const LUMINA_PACK_BASE_ARTS: StudioArt[] = [
-  {
-    "id": "pack-2",
-    "name": "Curadas para Curar",
-    "category": "evento",
-    "format": "4:5",
-    "customWidth": 1080,
-    "customHeight": 1350,
-    "accentColor": "#F090C0",
-    "background": {
-      "kind": "media",
-      "themeId": "cmg-cruz-minimal-led",
-      "solidColor": "#09090b",
-      "gradientColors": [
-        "#09090b",
-        "#09090b"
-      ],
-      "gradientAngle": 180,
-      "gradientStyle": "linear",
-      "gradientAnimated": false,
-      "patternId": "none",
-      "textureId": "none",
-      "textureOpacity": 0,
-      "vignetteStrength": 0,
-      "mediaId": "/assets/studio-templates/2/background.webp",
-      "mediaKind": "image",
-      "mediaFit": "cover",
-      "scrimOpacity": 0,
-      "blurPx": 0,
-      "motionSpeed": 0.75,
-      "frontEffect": "none"
-    },
-    "layers": [
-      {
-        "id": "layer-z01-retangulo-1",
-        "name": "Retângulo 1",
-        "kind": "image",
-        "x": 16.3,
-        "y": 7.11,
-        "width": 67.41,
-        "height": 27.85,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z01-retangulo-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z02-curadas",
-        "name": "Curadas",
-        "kind": "image",
-        "x": 23.33,
-        "y": 12,
-        "width": 53.33,
-        "height": 9.19,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 2,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z02-curadas.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "Curadas",
-          "rotation": 0,
-          "x": 21.2,
-          "y": 11.36,
-          "width": 57.6,
-          "height": 10.47,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 11.44,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 0.85,
-            "letterSpacingEm": -0.05,
-            "noWrap": true,
-            "color": "#F288C2",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z03-curar",
-        "name": "curar",
-        "kind": "image",
-        "x": 23.15,
-        "y": 20.89,
-        "width": 53.89,
-        "height": 12.44,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 3,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z03-curar.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "curar",
-          "rotation": 0,
-          "x": 20.99,
-          "y": 20.02,
-          "width": 58.2,
-          "height": 14.19,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 16.09,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 0.85,
-            "letterSpacingEm": -0.05,
-            "noWrap": true,
-            "color": "#F288C2",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z04-conferencia-de-mulheres",
-        "name": "CONFERÊNCIA DE MULHERES",
-        "kind": "image",
-        "x": 25,
-        "y": 9.33,
-        "width": 50.19,
-        "height": 1.93,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 4,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z04-conferencia-de-mulheres.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "CONFERÊNCIA DE MULHERES",
-          "rotation": 0,
-          "x": 22.99,
-          "y": 9.04,
-          "width": 54.2,
-          "height": 3,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 1.42,
-            "fontWeight": 500,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 2,
-            "letterSpacingEm": 0.37,
-            "noWrap": true,
-            "color": "#8404D9",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z05-tag",
-        "name": "TAG",
-        "kind": "image",
-        "x": 42.41,
-        "y": 17.93,
-        "width": 16.3,
-        "height": 6.07,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 5,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z05-tag.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z06-para",
-        "name": "PARA",
-        "kind": "image",
-        "x": 45.93,
-        "y": 19.41,
-        "width": 10.37,
-        "height": 3.56,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 6,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z06-para.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "PARA",
-          "rotation": -4,
-          "x": 45.37,
-          "y": 19.11,
-          "width": 11.48,
-          "height": 4.15,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 4.19,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 0.85,
-            "letterSpacingEm": -0.05,
-            "noWrap": true,
-            "color": "#8404D9",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z07-objeto-inteligente-de-vetor",
-        "name": "Objeto Inteligente de Vetor",
-        "kind": "image",
-        "x": 3.33,
-        "y": 43.41,
-        "width": 26.85,
-        "height": 10.22,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 7,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z07-objeto-inteligente-de-vetor.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z08-objeto-inteligente-de-vetor",
-        "name": "Objeto Inteligente de Vetor",
-        "kind": "image",
-        "x": 2.96,
-        "y": 42.96,
-        "width": 26.85,
-        "height": 10.22,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 8,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z08-objeto-inteligente-de-vetor.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z09-preletor",
-        "name": "PRELETOR",
-        "kind": "image",
-        "x": 7.96,
-        "y": 44.59,
-        "width": 15,
-        "height": 2.37,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z09-preletor.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "PRELETOR",
-          "rotation": 0,
-          "x": 7.36,
-          "y": 44.3,
-          "width": 16.2,
-          "height": 3,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 1.75,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 2,
-            "letterSpacingEm": -0.05,
-            "noWrap": true,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z10-pr-claudio-duarte",
-        "name": "PR. CLAUDIO DUARTE",
-        "kind": "image",
-        "x": 9.81,
-        "y": 47.41,
-        "width": 13.15,
-        "height": 3.7,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 10,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z10-pr-claudio-duarte.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "PR. CLAUDIO\nDUARTE",
-          "rotation": 0,
-          "x": 9.26,
-          "y": 47.11,
-          "width": 14.26,
-          "height": 4.3,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 1.79,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 1.53,
-            "letterSpacingEm": -0.05,
-            "noWrap": false,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z11-objeto-inteligente-de-vetor",
-        "name": "Objeto Inteligente de Vetor",
-        "kind": "image",
-        "x": 78.33,
-        "y": 46.07,
-        "width": 18.33,
-        "height": 6.96,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 11,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z11-objeto-inteligente-de-vetor.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z12-objeto-inteligente-de-vetor",
-        "name": "Objeto Inteligente de Vetor",
-        "kind": "image",
-        "x": 78.52,
-        "y": 45.78,
-        "width": 18.52,
-        "height": 6.96,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 12,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z12-objeto-inteligente-de-vetor.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z13-24-de-agosto",
-        "name": "24 DE AGOSTO",
-        "kind": "image",
-        "x": 80.37,
-        "y": 47.56,
-        "width": 14.07,
-        "height": 1.78,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 13,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z13-24-de-agosto.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "24 DE AGOSTO",
-          "rotation": 0,
-          "x": 79.81,
-          "y": 47.26,
-          "width": 15.2,
-          "height": 3,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 1.31,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 2,
-            "letterSpacingEm": -0.05,
-            "noWrap": true,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z14-sabado-19h30",
-        "name": "SÁBADO 19H30",
-        "kind": "image",
-        "x": 81.85,
-        "y": 49.04,
-        "width": 11.11,
-        "height": 1.48,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 14,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z14-sabado-19h30.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "SÁBADO 19H30",
-          "rotation": 0,
-          "x": 81.3,
-          "y": 48.74,
-          "width": 12.22,
-          "height": 3,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 1.43,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 1.53,
-            "letterSpacingEm": -0.05,
-            "noWrap": true,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z15-camada-2",
-        "name": "Camada 2",
-        "kind": "image",
-        "x": 8.89,
-        "y": 32.59,
-        "width": 80.19,
-        "height": 67.41,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 15,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z15-camada-2.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z16-pr-claudio-duarte",
-        "name": "PR. CLAUDIO DUARTE",
-        "kind": "image",
-        "x": 9.63,
-        "y": 33.04,
-        "width": 78.7,
-        "height": 66.96,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 16,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z16-pr-claudio-duarte.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z17-3-14",
-        "name": "3 (14)",
-        "kind": "image",
-        "x": 26.85,
-        "y": 84.3,
-        "width": 46.48,
-        "height": 8.3,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 17,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z17-3-14.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z18-endereco-da-igreja-aqui",
-        "name": "ENDEREÇO DA IGREJA AQUI",
-        "kind": "image",
-        "x": 36.3,
-        "y": 88.74,
-        "width": 27.59,
-        "height": 1.78,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 18,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z18-endereco-da-igreja-aqui.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "ENDEREÇO DA IGREJA AQUI",
-          "rotation": 0,
-          "x": 35.19,
-          "y": 88.44,
-          "width": 29.8,
-          "height": 3,
-          "style": {
-            "fontFamily": "montserrat",
-            "fontSizeCqw": 1.96,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 1.2,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#171412",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z19-nome-da-igreja-aqui",
-        "name": "NOME DA IGREJA AQUI",
-        "kind": "image",
-        "x": 36.11,
-        "y": 86.52,
-        "width": 27.78,
-        "height": 1.93,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 19,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z19-nome-da-igreja-aqui.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "NOME DA IGREJA AQUI",
-          "rotation": 0,
-          "x": 35,
-          "y": 86.22,
-          "width": 30,
-          "height": 3,
-          "style": {
-            "fontFamily": "montserrat",
-            "fontSizeCqw": 2.37,
-            "fontWeight": 900,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 1.2,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#171412",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z20-1",
-        "name": "1",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 20,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/2/layers/z20-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "lighten"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      }
-    ],
-    "defaultDurationSec": 12,
-    "transition": "fade",
-    "createdAt": 1798079101250,
-    "updatedAt": 1798079101250
-  },
-  {
-    "id": "pack-flyer-gospel-live",
-    "name": "Deus Poderoso",
-    "category": "culto",
-    "format": "4:5",
-    "customWidth": 1080,
-    "customHeight": 1350,
-    "accentColor": "#F5C451",
-    "background": {
-      "kind": "media",
-      "themeId": "cmg-cruz-minimal-led",
-      "solidColor": "#09090b",
-      "gradientColors": [
-        "#09090b",
-        "#09090b"
-      ],
-      "gradientAngle": 180,
-      "gradientStyle": "linear",
-      "gradientAnimated": false,
-      "patternId": "none",
-      "textureId": "none",
-      "textureOpacity": 0,
-      "vignetteStrength": 0,
-      "mediaId": "/assets/studio-templates/flyer-gospel-live/background.webp",
-      "mediaKind": "image",
-      "mediaFit": "cover",
-      "scrimOpacity": 0,
-      "blurPx": 0,
-      "motionSpeed": 0.75,
-      "frontEffect": "none"
-    },
-    "layers": [
-      {
-        "id": "layer-z01-deus-poderoso-deus-poderoso-deus",
-        "name": "deus poderoso  -  deus poderoso  -  deus poderoso  -  deus pode",
-        "kind": "image",
-        "x": 11.48,
-        "y": 40.44,
-        "width": 77.22,
-        "height": 59.56,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z01-deus-poderoso-deus-poderoso-deus.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  deus poderoso  -  ",
-          "rotation": 0,
-          "x": 8.39,
-          "y": 36.28,
-          "width": 83.4,
-          "height": 67.89,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 1.2,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 0.85,
-            "letterSpacingEm": -0.01,
-            "noWrap": false,
-            "color": "#82837B",
-            "blendMode": "normal"
-          },
-          "isCurved": true,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z02-pastor-imagem",
-        "name": "PASTOR IMAGEM",
-        "kind": "image",
-        "x": 13.15,
-        "y": 18.52,
-        "width": 74.44,
-        "height": 81.48,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 2,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z02-pastor-imagem.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z03-luz-na-imagem",
-        "name": "LUZ NA IMAGEM",
-        "kind": "image",
-        "x": 13.15,
-        "y": 18.52,
-        "width": 70.93,
-        "height": 75.56,
-        "rotation": 0,
-        "opacity": 0.28,
-        "zIndex": 3,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z03-luz-na-imagem.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z04-base",
-        "name": "BASE",
-        "kind": "image",
-        "x": 0,
-        "y": 43.11,
-        "width": 100,
-        "height": 56.89,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 4,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z04-base.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z05-luz-5",
-        "name": "LUZ 5",
-        "kind": "image",
-        "x": 34.63,
-        "y": 21.63,
-        "width": 59.44,
-        "height": 47.41,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 5,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z05-luz-5.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z06-luz-4",
-        "name": "LUZ 4",
-        "kind": "image",
-        "x": 4.63,
-        "y": 51.41,
-        "width": 59.44,
-        "height": 47.41,
-        "rotation": 0,
-        "opacity": 0.79,
-        "zIndex": 6,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z06-luz-4.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z07-luz-3",
-        "name": "LUZ 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 71.67,
-        "height": 41.33,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 7,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z07-luz-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z08-vinheta-1",
-        "name": "VINHETA 1",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 8,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z08-vinheta-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z09-luz-1",
-        "name": "LUZ 1",
-        "kind": "image",
-        "x": 0,
-        "y": 44.44,
-        "width": 35.93,
-        "height": 55.56,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z09-luz-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z10-sombra",
-        "name": "SOMBRA",
-        "kind": "image",
-        "x": 20.37,
-        "y": 60.74,
-        "width": 63.33,
-        "height": 39.26,
-        "rotation": 0,
-        "opacity": 0.72,
-        "zIndex": 10,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z10-sombra.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z11-deus",
-        "name": "deus",
-        "kind": "image",
-        "x": 27.78,
-        "y": 72,
-        "width": 44.81,
-        "height": 11.26,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 11,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z11-deus.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "deus",
-          "rotation": 0,
-          "x": 25.99,
-          "y": 71.21,
-          "width": 48.4,
-          "height": 12.84,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 16.11,
-            "fontWeight": 300,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 0.85,
-            "letterSpacingEm": -0.01,
-            "noWrap": true,
-            "color": "#FFE59E",
-            "blendMode": "normal",
-            "textGradient": [
-              "#CC7D14",
-              "#D89A3E",
-              "#C5831C",
-              "#DEAB49",
-              "#C87F1C"
-            ],
-            "textGradientAngle": 90,
-            "textShadowStyle": "soft",
-            "textShadowColor": "#211915",
-            "textShadowOpacity": 0.75,
-            "textShadowBlur": 39,
-            "textShadowOffsetX": 7,
-            "textShadowOffsetY": -11,
-            "textStrokeColor": "#C77A22",
-            "textStrokeWidth": 1.2
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z12-poderoso",
-        "name": "Poderoso",
-        "kind": "image",
-        "x": 33.33,
-        "y": 81.04,
-        "width": 33.89,
-        "height": 6.67,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 12,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z12-poderoso.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "Poderoso",
-          "rotation": 0,
-          "x": 31.98,
-          "y": 80.57,
-          "width": 36.6,
-          "height": 7.6,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 7,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 0.85,
-            "letterSpacingEm": -0.01,
-            "noWrap": true,
-            "color": "#ECEEED",
-            "blendMode": "normal",
-            "textShadowStyle": "soft",
-            "textShadowColor": "#000000",
-            "textShadowOpacity": 0.68,
-            "textShadowBlur": 1,
-            "textShadowOffsetX": 0,
-            "textShadowOffsetY": -7
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z13-luz",
-        "name": "LUZ",
-        "kind": "image",
-        "x": 24.44,
-        "y": 58.07,
-        "width": 51.11,
-        "height": 40.74,
-        "rotation": 0,
-        "opacity": 0.87,
-        "zIndex": 13,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z13-luz.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z14-13-de-janeiro",
-        "name": "13 de janeiro",
-        "kind": "image",
-        "x": 35.93,
-        "y": 7.56,
-        "width": 27.96,
-        "height": 2.96,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 14,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z14-13-de-janeiro.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "13 de janeiro",
-          "rotation": 0,
-          "x": 34.81,
-          "y": 7.26,
-          "width": 30.2,
-          "height": 3.56,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 3.93,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 0.85,
-            "letterSpacingEm": -0.01,
-            "noWrap": true,
-            "color": "#636462",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z15-inicio-19h45",
-        "name": "início 19h45",
-        "kind": "image",
-        "x": 41.67,
-        "y": 10.37,
-        "width": 16.67,
-        "height": 2.07,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 15,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z15-inicio-19h45.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "início 19h45",
-          "rotation": 0,
-          "x": 41,
-          "y": 10.07,
-          "width": 18,
-          "height": 3,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 2.54,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 0.85,
-            "letterSpacingEm": -0.01,
-            "noWrap": true,
-            "color": "#636462",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z16-rua-da-salvacao-bairro-jesus",
-        "name": "rua da salvação - bairro jesus",
-        "kind": "image",
-        "x": 27.41,
-        "y": 91.85,
-        "width": 45.56,
-        "height": 2.52,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 16,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z16-rua-da-salvacao-bairro-jesus.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "rua da salvação - bairro jesus",
-          "rotation": 0,
-          "x": 25.59,
-          "y": 91.56,
-          "width": 49.2,
-          "height": 3.11,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 2.56,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 0.85,
-            "letterSpacingEm": -0.01,
-            "noWrap": true,
-            "color": "#FFE6A6",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z17-icone-igreja",
-        "name": "ÍCONE IGREJA",
-        "kind": "image",
-        "x": 13.15,
-        "y": 5.78,
-        "width": 8.15,
-        "height": 6.67,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 17,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z17-icone-igreja.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z18-igreja-liberdade",
-        "name": "igreja liberdade",
-        "kind": "image",
-        "x": 13.33,
-        "y": 12.59,
-        "width": 7.78,
-        "height": 2.52,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 18,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z18-igreja-liberdade.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "igreja\nliberdade",
-          "rotation": 0,
-          "x": 12.78,
-          "y": 12.3,
-          "width": 8.89,
-          "height": 3.11,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 1.37,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 1.08,
-            "letterSpacingEm": -0.01,
-            "noWrap": false,
-            "color": "#0C0C0C",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z19-ajuste-1",
-        "name": "AJUSTE 1",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 0.22,
-        "zIndex": 19,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-live/layers/z19-ajuste-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "lighten"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      }
-    ],
-    "defaultDurationSec": 12,
-    "transition": "fade",
-    "createdAt": 1798079106221,
-    "updatedAt": 1798079106221
-  },
-  {
-    "id": "pack-flyer-gospel-igreja-culto-da-virada-psd-feed-2",
-    "name": "Culto da Virada",
-    "category": "evento",
-    "format": "4:5",
-    "customWidth": 1080,
-    "customHeight": 1350,
-    "accentColor": "#D8C0A8",
-    "background": {
-      "kind": "media",
-      "themeId": "cmg-cruz-minimal-led",
-      "solidColor": "#09090b",
-      "gradientColors": [
-        "#09090b",
-        "#09090b"
-      ],
-      "gradientAngle": 180,
-      "gradientStyle": "linear",
-      "gradientAnimated": false,
-      "patternId": "none",
-      "textureId": "none",
-      "textureOpacity": 0,
-      "vignetteStrength": 0,
-      "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/background.webp",
-      "mediaKind": "image",
-      "mediaFit": "cover",
-      "scrimOpacity": 0,
-      "blurPx": 0,
-      "motionSpeed": 0.75,
-      "frontEffect": "none"
-    },
-    "layers": [
-      {
-        "id": "layer-z01-modelo-ia-41",
-        "name": "modelo IA (41)",
-        "kind": "image",
-        "x": 50,
-        "y": 4.3,
-        "width": 37.96,
-        "height": 38.22,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z01-modelo-ia-41.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z02-modelo-ia-50",
-        "name": "modelo IA (50)",
-        "kind": "image",
-        "x": 71.11,
-        "y": 12.15,
-        "width": 28.89,
-        "height": 42.67,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 2,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z02-modelo-ia-50.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z03-modelo-ia-55",
-        "name": "modelo IA (55)",
-        "kind": "image",
-        "x": 42.04,
-        "y": 8.59,
-        "width": 33.7,
-        "height": 35.85,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 3,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z03-modelo-ia-55.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z04-modelo-ia-62",
-        "name": "modelo IA (62)",
-        "kind": "image",
-        "x": 22.96,
-        "y": 14.96,
-        "width": 35.93,
-        "height": 46.22,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 4,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z04-modelo-ia-62.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z05-modelo-ia-51",
-        "name": "modelo IA (51)",
-        "kind": "image",
-        "x": 48.52,
-        "y": 24.15,
-        "width": 46.67,
-        "height": 41.19,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 5,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z05-modelo-ia-51.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z06-rua-cibele-000",
-        "name": "rua cibele, 000",
-        "kind": "image",
-        "x": 43.7,
-        "y": 91.56,
-        "width": 12.78,
-        "height": 1.48,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 6,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z06-rua-cibele-000.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "rua cibele, 000",
-          "rotation": 0,
-          "x": 43.15,
-          "y": 91.26,
-          "width": 13.89,
-          "height": 3,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 1.46,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#CE7852",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z07-igreja-obpc-caioba-campo-grande-",
-        "name": "igreja obpc caioba | campo grande ms",
-        "kind": "image",
-        "x": 33.52,
-        "y": 89.33,
-        "width": 32.96,
-        "height": 1.63,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 7,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z07-igreja-obpc-caioba-campo-grande-.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "igreja obpc caioba | campo grande ms",
-          "rotation": 0,
-          "x": 32.2,
-          "y": 89.04,
-          "width": 35.6,
-          "height": 3,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 1.46,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#CE7852",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z08-31-de-dezembro",
-        "name": "31 de dezembro",
-        "kind": "image",
-        "x": 33.89,
-        "y": 85.78,
-        "width": 32.41,
-        "height": 2.67,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 8,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z08-31-de-dezembro.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "31 de dezembro",
-          "rotation": 0,
-          "x": 32.59,
-          "y": 85.48,
-          "width": 35,
-          "height": 3.26,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 3.74,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z09-23h-quarta",
-        "name": "23h | quarta",
-        "kind": "image",
-        "x": 36.48,
-        "y": 81.93,
-        "width": 27.04,
-        "height": 3.85,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z09-23h-quarta.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "23h | quarta",
-          "rotation": 0,
-          "x": 35.4,
-          "y": 81.63,
-          "width": 29.2,
-          "height": 4.44,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 3.8,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": true,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z10-culto-da",
-        "name": "culto da",
-        "kind": "image",
-        "x": 24.26,
-        "y": 47.7,
-        "width": 51.48,
-        "height": 7.56,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 10,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z10-culto-da.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "culto da",
-          "rotation": 0,
-          "x": 22.2,
-          "y": 47.17,
-          "width": 55.6,
-          "height": 8.61,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 11.56,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z11-virada",
-        "name": "viradA",
-        "kind": "image",
-        "x": 11.67,
-        "y": 54.22,
-        "width": 77.59,
-        "height": 17.19,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 11,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z11-virada.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "viradA",
-          "rotation": 0,
-          "x": 8.56,
-          "y": 53.02,
-          "width": 83.8,
-          "height": 19.59,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 25.04,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#CE7852",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z12-camada-5",
-        "name": "Brilho Suave",
-        "kind": "image",
-        "x": 32.41,
-        "y": 18.81,
-        "width": 67.59,
-        "height": 72.89,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 12,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z12-camada-5.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z13-pastor-ricardo",
-        "name": "pastor ricardo",
-        "kind": "image",
-        "x": 11.11,
-        "y": 40.15,
-        "width": 11.11,
-        "height": 4.15,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 13,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z13-pastor-ricardo.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "pastor\nricardo",
-          "rotation": 0,
-          "x": 10.56,
-          "y": 39.85,
-          "width": 12.22,
-          "height": 4.74,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 3.15,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": false,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z14-pastor-joao",
-        "name": "pastor joão",
-        "kind": "image",
-        "x": 12.59,
-        "y": 32.89,
-        "width": 9.63,
-        "height": 4.15,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 14,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z14-pastor-joao.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "pastor\njoão",
-          "rotation": 0,
-          "x": 12.04,
-          "y": 32.59,
-          "width": 10.74,
-          "height": 4.74,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 2.97,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": false,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z15-pastora-alice",
-        "name": "pastora alice",
-        "kind": "image",
-        "x": 11.11,
-        "y": 25.48,
-        "width": 11.11,
-        "height": 4.15,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 15,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z15-pastora-alice.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "pastora\nalice",
-          "rotation": 0,
-          "x": 10.56,
-          "y": 25.19,
-          "width": 12.22,
-          "height": 4.74,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 2.9,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": false,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z16-pastor-pereira",
-        "name": "pastor pereira",
-        "kind": "image",
-        "x": 11.85,
-        "y": 18.07,
-        "width": 10.37,
-        "height": 4.15,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 16,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z16-pastor-pereira.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "pastor\npereira",
-          "rotation": 0,
-          "x": 11.3,
-          "y": 17.78,
-          "width": 11.48,
-          "height": 4.74,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 2.95,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": false,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z17-pastor-antonio",
-        "name": "pastor antônio",
-        "kind": "image",
-        "x": 10,
-        "y": 10.52,
-        "width": 12.22,
-        "height": 4.15,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 17,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z17-pastor-antonio.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "pastor\nantônio",
-          "rotation": 0,
-          "x": 9.44,
-          "y": 10.22,
-          "width": 13.33,
-          "height": 4.74,
-          "style": {
-            "fontFamily": "sans",
-            "fontSizeCqw": 3.17,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "right",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": false,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": true
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z18-arvore-de-natal-verde-em-espiral",
-        "name": "Árvore de Natal Verde em Espiral Renderizada em 3D",
-        "kind": "image",
-        "x": 0,
-        "y": 42.22,
-        "width": 28.52,
-        "height": 57.78,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 18,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z18-arvore-de-natal-verde-em-espiral.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z19-fita-dourada-de-cetim-png-com-fu",
-        "name": "fita dourada de cetim png com fundo transparente (9)",
-        "kind": "image",
-        "x": 89.44,
-        "y": 0,
-        "width": 10.56,
-        "height": 54.22,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 19,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z19-fita-dourada-de-cetim-png-com-fu.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z20-camada-4",
-        "name": "Camada 4",
-        "kind": "image",
-        "x": 15.74,
-        "y": 10.52,
-        "width": 52.59,
-        "height": 42.22,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 20,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z20-camada-4.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z21-camada-4-copiar-5",
-        "name": "Camada 4 copiar 5",
-        "kind": "image",
-        "x": 40.56,
-        "y": 13.19,
-        "width": 26.11,
-        "height": 20.89,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 21,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z21-camada-4-copiar-5.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z22-camada-4-copiar",
-        "name": "Camada 4 copiar",
-        "kind": "image",
-        "x": 50.74,
-        "y": 23.41,
-        "width": 47.04,
-        "height": 37.63,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 22,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z22-camada-4-copiar.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z23-camada-4-copiar-2",
-        "name": "Camada 4 copiar 2",
-        "kind": "image",
-        "x": 51.85,
-        "y": 0,
-        "width": 48.15,
-        "height": 44.89,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 23,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z23-camada-4-copiar-2.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z24-camada-4-copiar-3",
-        "name": "Camada 4 copiar 3",
-        "kind": "image",
-        "x": 15,
-        "y": 0,
-        "width": 85,
-        "height": 35.26,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 24,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z24-camada-4-copiar-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z25-camada-4-copiar-4",
-        "name": "Camada 4 copiar 4",
-        "kind": "image",
-        "x": 0,
-        "y": 20.59,
-        "width": 50.19,
-        "height": 75.26,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 25,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z25-camada-4-copiar-4.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z26-camada-6",
-        "name": "Camada 6",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 26,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/layers/z26-camada-6.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "lighten"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      }
-    ],
-    "defaultDurationSec": 12,
-    "transition": "fade",
-    "createdAt": 1798079110829,
-    "updatedAt": 1798079110829
-  },
-  {
-    "id": "pack-42-culto-das-rosas-pr-gedson",
-    "name": "Culto das Rosas",
-    "category": "culto",
-    "format": "4:5",
-    "customWidth": 1080,
-    "customHeight": 1350,
-    "accentColor": "#9333EA",
-    "background": {
-      "kind": "media",
-      "themeId": "cmg-cruz-minimal-led",
-      "solidColor": "#09090b",
-      "gradientColors": [
-        "#09090b",
-        "#09090b"
-      ],
-      "gradientAngle": 180,
-      "gradientStyle": "linear",
-      "gradientAnimated": false,
-      "patternId": "none",
-      "textureId": "none",
-      "textureOpacity": 0,
-      "vignetteStrength": 0,
-      "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/background.webp",
-      "mediaKind": "image",
-      "mediaFit": "cover",
-      "scrimOpacity": 0,
-      "blurPx": 0,
-      "motionSpeed": 0.75,
-      "frontEffect": "none"
-    },
-    "layers": [
-      {
-        "id": "layer-z01-luz",
-        "name": "LUZ",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 88.74,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z01-luz.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z02-camada-8",
-        "name": "Camada 8",
-        "kind": "image",
-        "x": 0.37,
-        "y": 8.74,
-        "width": 89.07,
-        "height": 81.48,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 2,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z02-camada-8.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z03-sombra",
-        "name": "SOMBRA",
-        "kind": "image",
-        "x": 0,
-        "y": 44.44,
-        "width": 100,
-        "height": 55.56,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 3,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z03-sombra.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z04-sombra",
-        "name": "SOMBRA",
-        "kind": "image",
-        "x": 0,
-        "y": 44.44,
-        "width": 100,
-        "height": 55.56,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 4,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z04-sombra.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z05-sombra",
-        "name": "SOMBRA",
-        "kind": "image",
-        "x": 0,
-        "y": 44.44,
-        "width": 100,
-        "height": 55.56,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 5,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z05-sombra.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z06-rosas",
-        "name": "Rosas",
-        "kind": "image",
-        "x": 0,
-        "y": 45.19,
-        "width": 89.26,
-        "height": 41.19,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 6,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z06-rosas.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "Rosas",
-          "rotation": -4,
-          "x": -3.57,
-          "y": 42.3,
-          "width": 96.4,
-          "height": 46.95,
-          "style": {
-            "fontFamily": "great-vibes",
-            "fontSizeCqw": 41.98,
-            "fontWeight": 400,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "center",
-            "lineHeight": 0.85,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#F37291",
-            "blendMode": "normal",
-            "textGradient": [
-              "#B923FF",
-              "#E1A2FF"
-            ],
-            "textGradientAngle": 173
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z07-culto-das",
-        "name": "Culto das",
-        "kind": "image",
-        "x": 69.44,
-        "y": 49.93,
-        "width": 20.93,
-        "height": 11.26,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 7,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z07-culto-das.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "Culto\ndas",
-          "rotation": -4,
-          "x": 68.61,
-          "y": 49.14,
-          "width": 22.6,
-          "height": 12.84,
-          "style": {
-            "fontFamily": "fraunces",
-            "fontSizeCqw": 7.43,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 0.93,
-            "letterSpacingEm": 0,
-            "noWrap": false,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z08-flores",
-        "name": "FLORES",
-        "kind": "image",
-        "x": 71.67,
-        "y": 14.07,
-        "width": 28.33,
-        "height": 85.19,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 8,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z08-flores.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z09-flores",
-        "name": "FLORES",
-        "kind": "image",
-        "x": 0,
-        "y": 15.41,
-        "width": 24.44,
-        "height": 46.07,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z09-flores.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z10-nome-da-pastora",
-        "name": "NOME DA PASTORA",
-        "kind": "image",
-        "x": 77.22,
-        "y": 24.74,
-        "width": 16.11,
-        "height": 5.63,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 10,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z10-nome-da-pastora.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "NOME DA\nPASTORA",
-          "rotation": 0,
-          "x": 76.58,
-          "y": 24.35,
-          "width": 17.4,
-          "height": 6.42,
-          "style": {
-            "fontFamily": "fraunces",
-            "fontSizeCqw": 3.13,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 1.2,
-            "letterSpacingEm": 0,
-            "noWrap": false,
-            "color": "#36004F",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z11-escreva-o-endereco-da-igreja-aqu",
-        "name": "Escreva o endereço da igreja aqui",
-        "kind": "image",
-        "x": 22.59,
-        "y": 90.52,
-        "width": 53.15,
-        "height": 2.96,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 11,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z11-escreva-o-endereco-da-igreja-aqu.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "Escreva o endereço da igreja aqui",
-          "rotation": 0,
-          "x": 20.47,
-          "y": 90.22,
-          "width": 57.4,
-          "height": 3.56,
-          "style": {
-            "fontFamily": "poppins",
-            "fontSizeCqw": 3.16,
-            "fontWeight": 700,
-            "italic": false,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 0.9,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#FFFFFF",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z12-ponto-de-interesse",
-        "name": "PONTO DE INTERESSE",
-        "kind": "image",
-        "x": 15.37,
-        "y": 88.74,
-        "width": 5.37,
-        "height": 6.07,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 12,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z12-ponto-de-interesse.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z13-camada-5-copiar",
-        "name": "Camada 5 copiar",
-        "kind": "image",
-        "x": 57.41,
-        "y": 0,
-        "width": 42.59,
-        "height": 59.7,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 13,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z13-camada-5-copiar.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z14-camada-5-copiar-2",
-        "name": "Camada 5 copiar 2",
-        "kind": "image",
-        "x": 0,
-        "y": 0.89,
-        "width": 48.52,
-        "height": 95.26,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 14,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z14-camada-5-copiar-2.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z15-24-agosto-18h30min",
-        "name": "24 AGOSTO - 18H30MIN",
-        "kind": "image",
-        "x": 18.52,
-        "y": 4,
-        "width": 67.22,
-        "height": 3.7,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 15,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z15-24-agosto-18h30min.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "psdTextData": {
-          "text": "24 AGOSTO - 18H30MIN",
-          "rotation": 0,
-          "x": 15.83,
-          "y": 3.7,
-          "width": 72.6,
-          "height": 4.3,
-          "style": {
-            "fontFamily": "serif",
-            "fontSizeCqw": 4.56,
-            "fontWeight": 700,
-            "italic": true,
-            "uppercase": false,
-            "underline": false,
-            "strikethrough": false,
-            "textAlign": "left",
-            "lineHeight": 1.2,
-            "letterSpacingEm": 0,
-            "noWrap": true,
-            "color": "#36004F",
-            "blendMode": "normal"
-          },
-          "isCurved": false,
-          "isComplexFx": false
-        },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z16-pack-designer-de-qualidade-1",
-        "name": "PACK DESIGNER DE QUALIDADE (1)",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 16,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/layers/z16-pack-designer-de-qualidade-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      }
-    ],
-    "defaultDurationSec": 12,
-    "transition": "fade",
-    "createdAt": 1798079115161,
-    "updatedAt": 1798079115161
-  }
-];
+export const LUMINA_PACK_BASE_ARTS: StudioArt[] = rawPackArts as unknown as StudioArt[];
 
 function makePackId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -3381,49 +28,441 @@ function clonePackArt(baseId: string): StudioArt {
   };
 }
 
-export const STUDIO_TEMPLATES_PACK: StudioTemplateDef[] = [
+interface PackTemplateMeta {
+  id: string;
+  name: string;
+  description: string;
+  category: StudioArtCategory;
+  accentColor: string;
+  nativeFormat: StudioFormat;
+  previewImageUrl: string;
+  previewBgCss: string;
+}
+
+const PACK_TEMPLATE_META: PackTemplateMeta[] = [
   {
-    id: "pack-2",
-    name: "Curadas para Curar",
-    description: "Conferência de Mulheres · 4:5 (1080×1350) · 20 camadas editáveis",
-    category: "evento",
-    accentColor: "#F090C0",
-    nativeFormat: "4:5",
-    previewImageUrl: "/assets/studio-templates/2/preview.webp",
-    previewBgCss: "linear-gradient(135deg, #0b1120 0%, #F090C044 100%)",
-    build: (_format: StudioFormat): StudioArt => clonePackArt("pack-2"),
+    "id": "pack-2",
+    "name": "Curadas para Curar",
+    "description": "Conferência de Mulheres · 4:5 (1080×1350) · 20 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#F090C0",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/2/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F090C044 100%)"
   },
   {
-    id: "pack-flyer-gospel-live",
-    name: "Deus Poderoso",
-    description: "Culto Especial · 4:5 (1080×1350) · 19 camadas editáveis",
-    category: "culto",
-    accentColor: "#F5C451",
-    nativeFormat: "4:5",
-    previewImageUrl: "/assets/studio-templates/flyer-gospel-live/preview.webp",
-    previewBgCss: "linear-gradient(135deg, #0b1120 0%, #F5C45144 100%)",
-    build: (_format: StudioFormat): StudioArt => clonePackArt("pack-flyer-gospel-live"),
+    "id": "pack-flyer-gospel-live",
+    "name": "Deus Poderoso",
+    "description": "Culto Especial · 4:5 (1080×1350) · 19 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#F5C451",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/flyer-gospel-live/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F5C45144 100%)"
   },
   {
-    id: "pack-flyer-gospel-igreja-culto-da-virada-psd-feed-2",
-    name: "Culto da Virada",
-    description: "Ano Novo & Preletores · 4:5 (1080×1350) · 26 camadas editáveis",
-    category: "evento",
-    accentColor: "#D8C0A8",
-    nativeFormat: "4:5",
-    previewImageUrl: "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/preview.webp",
-    previewBgCss: "linear-gradient(135deg, #0b1120 0%, #D8C0A844 100%)",
-    build: (_format: StudioFormat): StudioArt => clonePackArt("pack-flyer-gospel-igreja-culto-da-virada-psd-feed-2"),
+    "id": "pack-flyer-gospel-igreja-culto-da-virada-psd-feed-2",
+    "name": "Culto da Virada",
+    "description": "Ano Novo & Preletores · 4:5 (1080×1350) · 26 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#D8C0A8",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/flyer-gospel-igreja-culto-da-virada-psd-feed-2/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8C0A844 100%)"
   },
   {
-    id: "pack-42-culto-das-rosas-pr-gedson",
-    name: "Culto das Rosas",
-    description: "Culto de Mulheres · 4:5 (1080×1350) · 16 camadas editáveis",
-    category: "culto",
-    accentColor: "#9333EA",
-    nativeFormat: "4:5",
-    previewImageUrl: "/assets/studio-templates/42-culto-das-rosas-pr-gedson/preview.webp",
-    previewBgCss: "linear-gradient(135deg, #0b1120 0%, #9333EA44 100%)",
-    build: (_format: StudioFormat): StudioArt => clonePackArt("pack-42-culto-das-rosas-pr-gedson"),
+    "id": "pack-42-culto-das-rosas-pr-gedson",
+    "name": "Culto das Rosas",
+    "description": "Culto de Mulheres · 4:5 (1080×1350) · 16 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#9333EA",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/42-culto-das-rosas-pr-gedson/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #9333EA44 100%)"
+  },
+  {
+    "id": "pack-65-flyer-de-agendas-2024-josue-henrique",
+    "name": "Agenda Anual — Escuro",
+    "description": "Programação & Datas · 4:5 (1080×1350) · 33 camadas editáveis",
+    "category": "agenda",
+    "accentColor": "#487878",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/65-flyer-de-agendas-2024-josue-henrique/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #48787844 100%)"
+  },
+  {
+    "id": "pack-41-flyer-de-agendas",
+    "name": "Agenda de Agosto — Floral",
+    "description": "Programação Mensal · 4:5 (1080×1350) · 28 camadas editáveis",
+    "category": "agenda",
+    "accentColor": "#A84830",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/41-flyer-de-agendas/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #A8483044 100%)"
+  },
+  {
+    "id": "pack-36-agenda-fevereiro",
+    "name": "Agenda de Fevereiro",
+    "description": "Programação Mensal · 4:5 (1518×1898) · 29 camadas editáveis",
+    "category": "agenda",
+    "accentColor": "#183060",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/36-agenda-fevereiro/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #18306044 100%)"
+  },
+  {
+    "id": "pack-agenda-agosto",
+    "name": "Agenda Mensal — Azul",
+    "description": "Datas e Locais · 4:5 (1080×1350) · 21 camadas editáveis",
+    "category": "agenda",
+    "accentColor": "#304860",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/agenda-agosto/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #30486044 100%)"
+  },
+  {
+    "id": "pack-claudio",
+    "name": "Agenda Semanal",
+    "description": "Programação da Semana · 4:5 (1080×1350) · 18 camadas editáveis",
+    "category": "agenda",
+    "accentColor": "#604830",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/claudio/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60483044 100%)"
+  },
+  {
+    "id": "pack-fam1",
+    "name": "Culto da Família — Laranja",
+    "description": "Domingo 19h · 4:5 (1080×1350) · 18 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#FF9030",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/fam1/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #FF903044 100%)"
+  },
+  {
+    "id": "pack-007",
+    "name": "Culto de Celebração",
+    "description": "Domingo 19h · 4:5 (1080×1350) · 13 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#18A8C0",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/007/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #18A8C044 100%)"
+  },
+  {
+    "id": "pack-culto-domingo",
+    "name": "Culto de Domingo — Minimalista",
+    "description": "Encontro de Domingo · 4:5 (1080×1350) · 9 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#304860",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/culto-domingo/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #30486044 100%)"
+  },
+  {
+    "id": "pack-23-culto-de-doutrina",
+    "name": "Culto de Doutrina",
+    "description": "Sexta-feira 19h · 4:5 (1080×1350) · 12 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#F04830",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/23-culto-de-doutrina/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0483044 100%)"
+  },
+  {
+    "id": "pack-40-culto-de-louvor-e-adoracao-ad-viga",
+    "name": "Culto de Louvor e Adoração",
+    "description": "Noite de Adoração · 4:5 (1080×1350) · 22 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#184890",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/40-culto-de-louvor-e-adoracao-ad-viga/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #18489044 100%)"
+  },
+  {
+    "id": "pack-38-flyer-culto-de-missoes",
+    "name": "Culto de Missões",
+    "description": "Missões & Evangelismo · 4:5 (1080×1350) · 24 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#90D860",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/38-flyer-culto-de-missoes/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #90D86044 100%)"
+  },
+  {
+    "id": "pack-culto-quinta-feira-feed",
+    "name": "Culto de Quinta-Feira",
+    "description": "Feed Quadrado · 1:1 (1080×1080) · 20 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "1:1",
+    "previewImageUrl": "/assets/studio-templates/culto-quinta-feira-feed/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-60-domingo-da-familia",
+    "name": "Domingo da Família",
+    "description": "Culto da Família · 4:5 (1080×1350) · 15 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/60-domingo-da-familia/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-005",
+    "name": "Domingo Especial — Esperamos Você",
+    "description": "Convite de Domingo · 4:5 (1080×1350) · 11 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#48A8F0",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/005/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #48A8F044 100%)"
+  },
+  {
+    "id": "pack-domingo-01-feed",
+    "name": "Domingo às 19h — Ciano",
+    "description": "Feed Quadrado · 1:1 (1080×1080) · 22 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#18D8F0",
+    "nativeFormat": "1:1",
+    "previewImageUrl": "/assets/studio-templates/domingo-01-feed/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #18D8F044 100%)"
+  },
+  {
+    "id": "pack-domingo-23-feed",
+    "name": "Domingo — Tipográfico",
+    "description": "Feed Quadrado · 1:1 (1080×1080) · 16 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "1:1",
+    "previewImageUrl": "/assets/studio-templates/domingo-23-feed/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-3quarta-profetica-02-feed",
+    "name": "Quarta Profética",
+    "description": "Culto de Meio de Semana · 4:5 (1080×1350) · 22 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/3quarta-profetica-02-feed/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-41-flyer-santa-ceia-ad-viga-vigario-geral",
+    "name": "Santa Ceia do Senhor",
+    "description": "Celebração da Ceia · 4:5 (1080×1350) · 23 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/41-flyer-santa-ceia-ad-viga-vigario-geral/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-1vencendo-as-tentacoes-feed",
+    "name": "Vencendo as Tentações",
+    "description": "Presencial + Online · 4:5 (1080×1350) · 16 camadas editáveis",
+    "category": "culto",
+    "accentColor": "#D8A800",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/1vencendo-as-tentacoes-feed/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8A80044 100%)"
+  },
+  {
+    "id": "pack-81-aniversario-de-84-anos-da-igreja-frankilin-feed",
+    "name": "Aniversário da Igreja — Ações de Graças",
+    "description": "Celebração Especial · 4:5 (1537×1920) · 27 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#603018",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/81-aniversario-de-84-anos-da-igreja-frankilin-feed/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60301844 100%)"
+  },
+  {
+    "id": "pack-63-campanha-cura-ibvc-salvador",
+    "name": "Campanha de Cura",
+    "description": "3 Dias de Campanha · 4:5 (1080×1350) · 16 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/63-campanha-cura-ibvc-salvador/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-7",
+    "name": "Culto da Virada — 31 de Dezembro",
+    "description": "Ano Novo · 4:5 (1080×1350) · 11 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#003060",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/7/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #00306044 100%)"
+  },
+  {
+    "id": "pack-culto-dos-empreendedores",
+    "name": "Culto dos Empreendedores",
+    "description": "Fé & Propósito · 4:5 (1080×1350) · 16 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#303060",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/culto-dos-empreendedores/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #30306044 100%)"
+  },
+  {
+    "id": "pack-fest-gospel",
+    "name": "Festival Gospel",
+    "description": "Grande Evento · 4:5 (1080×1350) · 38 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/fest-gospel/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-12metanoia-andre-fernandes-feed",
+    "name": "Metanoia — Renovados pela Palavra",
+    "description": "Conferência & Palavra · 4:5 (1080×1350) · 21 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#D8D800",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/12metanoia-andre-fernandes-feed/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8D80044 100%)"
+  },
+  {
+    "id": "pack-19",
+    "name": "O Ano da Profética",
+    "description": "Culto Profético · 4:5 (1080×1350) · 20 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#301860",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/19/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #30186044 100%)"
+  },
+  {
+    "id": "pack-sobrenatural-de-deus",
+    "name": "Sobrenatural de Deus",
+    "description": "Conferência & Preletores · 4:5 (1080×1350) · 17 camadas editáveis",
+    "category": "evento",
+    "accentColor": "#604830",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/sobrenatural-de-deus/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60483044 100%)"
+  },
+  {
+    "id": "pack-44-celebracao-da-mulher",
+    "name": "Celebração da Mulher",
+    "description": "Culto de Mulheres · 4:5 (1200×1500) · 21 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/44-celebracao-da-mulher/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-39-cha-de-mulheres",
+    "name": "Chá de Mulheres",
+    "description": "Encontro Feminino · 4:5 (1080×1350) · 47 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#F0D8C0",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/39-cha-de-mulheres/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0D8C044 100%)"
+  },
+  {
+    "id": "pack-62-conecta-jovem",
+    "name": "Conecta Jovem",
+    "description": "Encontro de Jovens · 4:5 (1800×2250) · 16 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/62-conecta-jovem/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-23-pais-e-filhos",
+    "name": "Culto de Crianças — Pais e Filhos",
+    "description": "Ministério Infantil · 4:5 (1500×2000) · 12 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#78C0F0",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/23-pais-e-filhos/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #78C0F044 100%)"
+  },
+  {
+    "id": "pack-51-culto-de-homens",
+    "name": "Culto de Homens",
+    "description": "Encontro Masculino · 4:5 (1200×1500) · 18 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/51-culto-de-homens/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-52-culto-de-jovens-jonas",
+    "name": "Culto de Jovens — Hoje 19h",
+    "description": "Ministério Jovem · 4:5 (1200×1500) · 18 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/52-culto-de-jovens-jonas/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
+  },
+  {
+    "id": "pack-rede-social-gospel-7",
+    "name": "Culto Jovem — Quadrado",
+    "description": "Feed Quadrado · 1:1 (1300×1300) · 19 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#604830",
+    "nativeFormat": "1:1",
+    "previewImageUrl": "/assets/studio-templates/rede-social-gospel-7/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60483044 100%)"
+  },
+  {
+    "id": "pack-culto-kids",
+    "name": "Culto Kids",
+    "description": "Ministério Infantil · 4:5 (1080×1350) · 14 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#4800F0",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/culto-kids/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #4800F044 100%)"
+  },
+  {
+    "id": "pack-kids",
+    "name": "Culto Kids — 3D",
+    "description": "Ministério Infantil · 4:5 (1080×1350) · 13 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#6000D8",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/kids/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #6000D844 100%)"
+  },
+  {
+    "id": "pack-escola-biblica-de-ferias",
+    "name": "Escola Bíblica de Férias",
+    "description": "Programação Infantil · 4:5 (1080×1350) · 10 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#6000D8",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/escola-biblica-de-ferias/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #6000D844 100%)"
+  },
+  {
+    "id": "pack-12sexta-jovem-feed",
+    "name": "Sexta Jovem",
+    "description": "Culto de Jovens · 4:5 (1080×1350) · 19 camadas editáveis",
+    "category": "ministerio",
+    "accentColor": "#3b82f6",
+    "nativeFormat": "4:5",
+    "previewImageUrl": "/assets/studio-templates/12sexta-jovem-feed/preview.webp",
+    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   }
 ];
+
+export const STUDIO_TEMPLATES_PACK: StudioTemplateDef[] = PACK_TEMPLATE_META.map((meta) => ({
+  ...meta,
+  build: (_format: StudioFormat): StudioArt => clonePackArt(meta.id),
+}));

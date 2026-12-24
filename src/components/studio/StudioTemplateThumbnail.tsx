@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { resolvePublicAssetUrl } from '../../data/studioAssetPack';
 import { STUDIO_TEMPLATES, createArtFromTemplate } from '../../data/studioTemplates';
+import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import type { StudioArt, StudioFormat } from '../../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../../types/worship';
 import { getStudioFormatMeta } from '../../lib/studioFormats';
@@ -47,12 +47,11 @@ export function StudioTemplateThumbnail({
     () => STUDIO_TEMPLATES.find((t) => t.id === templateId),
     [templateId]
   );
-  const staticPreviewUrl = tplDef?.previewImageUrl
-    ? resolvePublicAssetUrl(tplDef.previewImageUrl)
-    : null;
+  const hasPreviewImage = Boolean(tplDef?.previewImageUrl);
+  const resolvedPreview = useCustomMediaUrl(tplDef?.previewImageUrl ?? null);
 
   useEffect(() => {
-    if (staticPreviewUrl) return;
+    if (hasPreviewImage) return;
     const el = hostRef.current;
     if (!el) return;
 
@@ -82,14 +81,14 @@ export function StudioTemplateThumbnail({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [staticPreviewUrl]);
+  }, [hasPreviewImage]);
 
   const previewArt = useMemo(
-    () => (!staticPreviewUrl && visible ? getCachedTemplateArt(templateId, format) : null),
-    [staticPreviewUrl, visible, templateId, format]
+    () => (!hasPreviewImage && visible ? getCachedTemplateArt(templateId, format) : null),
+    [hasPreviewImage, visible, templateId, format]
   );
 
-  if (staticPreviewUrl) {
+  if (hasPreviewImage) {
     const matchesNative = !tplDef?.nativeFormat || tplDef.nativeFormat === format;
     return (
       <div
@@ -97,12 +96,14 @@ export function StudioTemplateThumbnail({
         className={`relative w-full overflow-hidden bg-zinc-950 ${meta.aspectClass}`}
         style={{ background: fallbackBgCss }}
       >
-        <img
-          src={staticPreviewUrl}
-          alt={tplDef?.name ?? ''}
-          loading="lazy"
-          className={`h-full w-full ${matchesNative ? 'object-cover' : 'object-contain'}`}
-        />
+        {resolvedPreview.url && (
+          <img
+            src={resolvedPreview.url}
+            alt={tplDef?.name ?? ''}
+            loading="lazy"
+            className={`h-full w-full ${matchesNative ? 'object-cover' : 'object-contain'}`}
+          />
+        )}
       </div>
     );
   }

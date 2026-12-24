@@ -89,6 +89,22 @@ export default defineConfig(() => {
             '**/apple-touch-icon.png',
             '**/icon.svg',
           ],
+          runtimeCaching: [
+            {
+              urlPattern: /\/assets\/studio-templates\/.*\.zip$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'lumina-studio-template-packs-v1',
+                expiration: {
+                  maxEntries: 64,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
         devOptions: {
           enabled: false,

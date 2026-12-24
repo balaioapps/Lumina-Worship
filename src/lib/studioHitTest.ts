@@ -23,7 +23,7 @@ export interface ClampedLayerBoxPct {
 }
 
 const ATMOSPHERIC_OVERLAY_NAME_RE =
-  /(^|[\s\-_()])(sombra|vinheta|vignette|ajuste|luz|flare|brilho|glow|base|degrade|degradê|smoke|fumaca|fumaça|poeira|dust|bokeh|overlay|grain|ruido|ruído|textura|efeito|fx)($|[\s\-_()\d])/i;
+  /(^|[\s\-_()])(sombra|vinheta|vignette|ajuste|luz|light|flare|brilho|glow|base|degrade|degradê|smoke|fumaca|fumaça|poeira|dust|bokeh|overlay|grain|granulado|ruido|ruído|textura|cimento|efeito|fx)($|[\s\-_()\d])/i;
 
 /**
  * Returns true when a layer acts as an atmospheric/visual overlay (light leak, flare,
