@@ -23,6 +23,8 @@ import type {
 
 export const LUMINA_PACK_SCHEMA = 'lumina-pack.v1' as const;
 export const LUMINA_PUBLIC_TEMPLATES_BASE = '/assets/studio-templates';
+/** Maximum size per exported ZIP part (29 MB) to stay safely under 30 MB upload limits */
+export const LUMINA_PACK_MAX_PART_BYTES = 29 * 1024 * 1024;
 
 export interface LuminaPackLayerEntry {
   id: string;
@@ -38,6 +40,10 @@ export interface LuminaPackLayerEntry {
   blendMode: string;
   hasTextData: boolean;
   textPreview?: string;
+  /** Exact primary Photoshop PostScript font name on this layer */
+  psdFontName?: string;
+  /** All exact Photoshop font names used across styleRuns on this layer */
+  psdFonts?: string[];
   assetPath?: string;
   publicUrl?: string;
   layer: StudioLayer;
@@ -66,6 +72,12 @@ export interface LuminaPackTemplateManifest {
   art: StudioArt;
 }
 
+export interface LuminaPackFontSummaryItem {
+  fontName: string;
+  layerCount: number;
+  templates: string[];
+}
+
 export interface LuminaPackCatalog {
   schema: typeof LUMINA_PACK_SCHEMA;
   generatedAt: string;
@@ -73,6 +85,14 @@ export interface LuminaPackCatalog {
   importMode: PsdImportMode;
   category: StudioArtCategory;
   publicBasePath: string;
+  /** 1-based part number when split across multiple <= 29 MB ZIP parts */
+  partIndex?: number;
+  /** Total number of ZIP parts generated in this batch */
+  totalParts?: number;
+  /** Deduplicated sorted list of every exact Photoshop font detected in this pack */
+  allFontsDetected?: string[];
+  /** Per-font usage summary across all templates and layers in this pack */
+  fontsSummary?: LuminaPackFontSummaryItem[];
   templates: LuminaPackTemplateManifest[];
 }
 
@@ -86,12 +106,25 @@ export interface TemplatePackProgress {
 export interface TemplatePackOptions {
   importMode: PsdImportMode;
   category: StudioArtCategory;
+  /** Maximum bytes per ZIP part (defaults to 29 MB) */
+  maxPartSizeBytes?: number;
+}
+
+export interface TemplatePackZipPart {
+  partIndex: number;
+  totalParts: number;
+  fileName: string;
+  blob: Blob;
+  sizeBytes: number;
+  templateCount: number;
+  templateSlugs: string[];
 }
 
 export interface TemplatePackBatchResult {
   catalog: LuminaPackCatalog;
   zipBlob: Blob;
   zipFileName: string;
+  zipParts: TemplatePackZipPart[];
   pdfBlob: Blob;
   pdfFileName: string;
   catalogBlob: Blob;
@@ -218,8 +251,15 @@ ${defsLines.join(',\n')}
 function buildReadmeMd(catalog: LuminaPackCatalog): string {
   const rows = catalog.templates.map(
     (t) =>
-      `| ${t.title} | \`${t.slug}\` | ${t.width}x${t.height} (${t.format}) | ${t.imageLayerCount} img / ${t.textLayerCount} txt | \`${LUMINA_PUBLIC_TEMPLATES_BASE}/${t.slug}/\` |`
+      `| ${t.title} | \`${t.slug}\` | ${t.width}x${t.height} (${t.format}) | ${t.imageLayerCount} img / ${t.textLayerCount} txt | ${t.fontsDetected.length > 0 ? t.fontsDetected.map((f) => `\`${f}\``).join(', ') : '—'} | \`${LUMINA_PUBLIC_TEMPLATES_BASE}/${t.slug}/\` |`
   );
+  const fontRows = (catalog.fontsSummary ?? []).map(
+    (f) => `| \`${f.fontName}\` | ${f.layerCount} | ${f.templates.map((s) => `\`${s}\``).join(', ')} |`
+  );
+  const fontsSection =
+    fontRows.length > 0
+      ? `\n## Fontes exatas do Photoshop (${fontRows.length})\n\n| Fonte (PostScript) | Camadas | Templates |\n| --- | ---: | --- |\n${fontRows.join('\n')}\n`
+      : '';
   return `# Lumina Template Pack (\`${catalog.schema}\`)
 
 Gerado offline no PC em **${catalog.generatedAt}**.
@@ -227,10 +267,10 @@ Total de templates: **${catalog.totalTemplates}** | Modo: **${catalog.importMode
 
 ## Estrutura do pacote
 
-- \`catalog.json\` — índice completo dos templates (dimensões, paleta, fontes e caminhos)
+- \`catalog.json\` — índice completo dos templates (dimensões, paleta, fontes exatas do Photoshop e caminhos)
 - \`catalog.pdf\` — catálogo visual para enviar no chat e revisar camadas rapidamente
 - \`templates-registry.ts\` — código TypeScript pronto com \`LUMINA_PACK_BASE_ARTS\` e \`LUMINA_PACK_TEMPLATE_DEFS\`
-- \`<slug>/manifest.json\` — definição completa das camadas do template
+- \`<slug>/manifest.json\` — definição completa das camadas do template (com \`psdFontName\` exata em cada texto)
 - \`<slug>/preview.webp\` — imagem final flattened de referência
 - \`<slug>/background.webp\` — fundo separado (quando existir)
 - \`<slug>/layers/zXX-*.webp\` — camadas recortadas com transparência
@@ -244,10 +284,10 @@ Total de templates: **${catalog.totalTemplates}** | Modo: **${catalog.importMode
 
 ## Templates incluídos
 
-| Título | Slug | Formato | Camadas | Pasta destino |
-| --- | --- | --- | --- | --- |
+| Título | Slug | Formato | Camadas | Fontes PSD | Pasta destino |
+| --- | --- | --- | --- | --- | --- |
 ${rows.join('\n')}
-`;
+${fontsSection}`;
 }
 
 function buildCatalogPdf(
@@ -428,7 +468,7 @@ function buildCatalogPdf(
     doc.text('Camada', margin + 10, ly);
     doc.text('Tipo', margin + 72, ly);
     doc.text('Pos / Tam (%)', margin + 92, ly);
-    doc.text('Asset WebP', margin + 128, ly);
+    doc.text('Asset / Fonte PSD', margin + 128, ly);
     ly += 6;
 
     for (const l of tpl.layers) {
@@ -449,7 +489,10 @@ function buildCatalogPdf(
         margin + 92,
         ly
       );
-      doc.text(safePdfText(l.assetPath ?? '-', 36), margin + 128, ly);
+      const rightCol = l.psdFontName
+        ? `Fonte: ${l.psdFontName}`
+        : (l.assetPath ?? '-');
+      doc.text(safePdfText(rightCol, 36), margin + 128, ly);
       ly += 5;
     }
   }
@@ -502,6 +545,120 @@ async function collectPsdEntries(
   return { entries, errors };
 }
 
+interface BuiltTemplateChunk {
+  slug: string;
+  manifest: LuminaPackTemplateManifest;
+  registryEntry: RegistryEntrySummary;
+  files: { path: string; data: Blob | string; isBinary: boolean; approxBytes: number }[];
+  approxTotalBytes: number;
+}
+
+function summarizeFontsForTemplates(templates: LuminaPackTemplateManifest[]): {
+  allFontsDetected: string[];
+  fontsSummary: LuminaPackFontSummaryItem[];
+} {
+  const fontUsageMap = new Map<string, { layerCount: number; templates: Set<string> }>();
+  for (const tpl of templates) {
+    for (const f of tpl.fontsDetected) {
+      const entry = fontUsageMap.get(f) ?? { layerCount: 0, templates: new Set<string>() };
+      entry.templates.add(tpl.slug);
+      fontUsageMap.set(f, entry);
+    }
+    for (const ly of tpl.layers) {
+      const layerFonts =
+        ly.psdFonts && ly.psdFonts.length > 0
+          ? ly.psdFonts
+          : ly.psdFontName
+            ? [ly.psdFontName]
+            : [];
+      for (const f of layerFonts) {
+        const entry = fontUsageMap.get(f) ?? { layerCount: 0, templates: new Set<string>() };
+        entry.layerCount += 1;
+        entry.templates.add(tpl.slug);
+        fontUsageMap.set(f, entry);
+      }
+    }
+  }
+  const allFontsDetected = Array.from(fontUsageMap.keys()).sort((a, b) => a.localeCompare(b));
+  const fontsSummary: LuminaPackFontSummaryItem[] = allFontsDetected
+    .map((fontName) => {
+      const u = fontUsageMap.get(fontName)!;
+      return {
+        fontName,
+        layerCount: u.layerCount,
+        templates: Array.from(u.templates).sort(),
+      };
+    })
+    .sort((a, b) => b.layerCount - a.layerCount || a.fontName.localeCompare(b.fontName));
+
+  return { allFontsDetected, fontsSummary };
+}
+
+function buildCatalogObject(
+  templates: LuminaPackTemplateManifest[],
+  options: TemplatePackOptions,
+  generatedAt: string,
+  partMeta?: { partIndex: number; totalParts: number }
+): LuminaPackCatalog {
+  const { allFontsDetected, fontsSummary } = summarizeFontsForTemplates(templates);
+  return {
+    schema: LUMINA_PACK_SCHEMA,
+    generatedAt,
+    totalTemplates: templates.length,
+    importMode: options.importMode,
+    category: options.category,
+    publicBasePath: LUMINA_PUBLIC_TEMPLATES_BASE,
+    ...(partMeta ? { partIndex: partMeta.partIndex, totalParts: partMeta.totalParts } : {}),
+    allFontsDetected,
+    fontsSummary,
+    templates,
+  };
+}
+
+async function generatePartZipBlob(
+  chunks: BuiltTemplateChunk[],
+  options: TemplatePackOptions,
+  generatedAt: string,
+  partMeta?: { partIndex: number; totalParts: number },
+  includePdfBlob?: Blob | null
+): Promise<Blob> {
+  const partZip = new JSZip();
+  for (const ch of chunks) {
+    for (const f of ch.files) {
+      partZip.file(f.path, f.data, {
+        compression: f.isBinary ? 'STORE' : 'DEFLATE',
+        compressionOptions: f.isBinary ? undefined : { level: 6 },
+      });
+    }
+  }
+
+  const partTemplates = chunks.map((c) => c.manifest);
+  const partRegistryEntries = chunks.map((c) => c.registryEntry);
+  const partCatalog = buildCatalogObject(partTemplates, options, generatedAt, partMeta);
+
+  partZip.file('catalog.json', JSON.stringify(partCatalog, null, 2), {
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+  partZip.file('templates-registry.ts', buildRegistryTs(partRegistryEntries), {
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+  partZip.file('README.md', buildReadmeMd(partCatalog), {
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+
+  if (includePdfBlob) {
+    partZip.file('catalog.pdf', includePdfBlob, {
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
+  }
+
+  return partZip.generateAsync({ type: 'blob' });
+}
+
 export async function buildLuminaTemplatePack(
   files: File[],
   options: TemplatePackOptions,
@@ -512,10 +669,14 @@ export async function buildLuminaTemplatePack(
     throw new Error('Nenhum arquivo .PSD encontrado nos arquivos ou na pasta selecionada.');
   }
 
-  const zip = new JSZip();
+  const maxPartBytes = Math.max(
+    4 * 1024 * 1024,
+    options.maxPartSizeBytes ?? LUMINA_PACK_MAX_PART_BYTES
+  );
+  // Leave comfortable headroom for catalog.json, templates-registry.ts, README.md, and ZIP headers
+  const targetChunkBudgetBytes = Math.max(2 * 1024 * 1024, Math.floor(maxPartBytes * 0.94));
   const usedSlugs = new Set<string>();
-  const templates: LuminaPackTemplateManifest[] = [];
-  const registryEntries: RegistryEntrySummary[] = [];
+  const builtChunks: BuiltTemplateChunk[] = [];
   const previews = new Map<string, { dataUrl: string; width: number; height: number }>();
 
   for (let i = 0; i < entries.length; i++) {
@@ -545,6 +706,7 @@ export async function buildLuminaTemplatePack(
 
       const slug = ensureUniqueSlug(extracted.slug, usedSlugs);
       const basePublicUrl = `${LUMINA_PUBLIC_TEMPLATES_BASE}/${slug}`;
+      const chunkFiles: BuiltTemplateChunk['files'] = [];
 
       // 1. Background WebP
       let backgroundPath: string | null = null;
@@ -554,7 +716,12 @@ export async function buildLuminaTemplatePack(
         const bgBlob = await canvasToBlob(bgScaled, 'image/webp', 0.86);
         backgroundPath = `${slug}/background.webp`;
         backgroundPublicUrl = `${basePublicUrl}/background.webp`;
-        zip.file(backgroundPath, bgBlob);
+        chunkFiles.push({
+          path: backgroundPath,
+          data: bgBlob,
+          isBinary: true,
+          approxBytes: bgBlob.size + 128,
+        });
       }
 
       // 2. Layer WebPs
@@ -565,7 +732,12 @@ export async function buildLuminaTemplatePack(
         const blob = await canvasToBlob(scaled, 'image/webp', asset.quality);
         const relPath = `${slug}/${asset.fileName}`;
         const pubUrl = `${basePublicUrl}/${asset.fileName}`;
-        zip.file(relPath, blob);
+        chunkFiles.push({
+          path: relPath,
+          data: blob,
+          isBinary: true,
+          approxBytes: blob.size + 128,
+        });
         keyToRelPath.set(assetKey, relPath);
         keyToPublicUrl.set(assetKey, pubUrl);
       }
@@ -577,7 +749,12 @@ export async function buildLuminaTemplatePack(
       if (previewSource) {
         const prevScaled = downscaleCanvas(previewSource, 1280);
         const prevBlob = await canvasToBlob(prevScaled, 'image/webp', 0.84);
-        zip.file(previewPath, prevBlob);
+        chunkFiles.push({
+          path: previewPath,
+          data: prevBlob,
+          isBinary: true,
+          approxBytes: prevBlob.size + 128,
+        });
         previews.set(slug, {
           dataUrl: canvasToJpegDataUrl(previewSource, 860, 0.8),
           width: previewSource.width,
@@ -598,6 +775,8 @@ export async function buildLuminaTemplatePack(
         const origLayer = extracted.layers[idx];
         const relPath = origLayer.mediaId ? keyToRelPath.get(origLayer.mediaId) : undefined;
         const pubUrl = origLayer.mediaId ? keyToPublicUrl.get(origLayer.mediaId) : undefined;
+        const psdFontName = l.psdTextData?.psdFontName ?? l.style.psdFontName;
+        const psdFonts = l.psdTextData?.psdFonts ?? l.style.psdFonts;
         return {
           id: l.id,
           zIndex: l.zIndex,
@@ -612,6 +791,8 @@ export async function buildLuminaTemplatePack(
           blendMode: l.style.blendMode ?? 'normal',
           hasTextData: Boolean(l.psdTextData),
           textPreview: l.kind === 'text' ? l.text : l.psdTextData?.text,
+          ...(psdFontName ? { psdFontName } : {}),
+          ...(psdFonts && psdFonts.length > 0 ? { psdFonts } : {}),
           assetPath: relPath,
           publicUrl: pubUrl,
           layer: l,
@@ -677,18 +858,32 @@ export async function buildLuminaTemplatePack(
         art,
       };
 
-      zip.file(`${slug}/manifest.json`, JSON.stringify(manifest, null, 2));
-      templates.push(manifest);
-      registryEntries.push({
+      const manifestStr = JSON.stringify(manifest, null, 2);
+      // Compressed JSON is ~18% of raw length; estimate conservatively at 35% + header
+      chunkFiles.push({
+        path: `${slug}/manifest.json`,
+        data: manifestStr,
+        isBinary: false,
+        approxBytes: Math.ceil(manifestStr.length * 0.35) + 256,
+      });
+
+      const approxTotalBytes = chunkFiles.reduce((acc, f) => acc + f.approxBytes, 0);
+      builtChunks.push({
         slug,
-        title: extracted.title,
-        category: options.category,
-        accentColor: extracted.accentColor,
-        format: extracted.format,
-        width: extracted.docW,
-        height: extracted.docH,
-        previewPublicUrl,
-        art,
+        manifest,
+        registryEntry: {
+          slug,
+          title: extracted.title,
+          category: options.category,
+          accentColor: extracted.accentColor,
+          format: extracted.format,
+          width: extracted.docW,
+          height: extracted.docH,
+          previewPublicUrl,
+          art,
+        },
+        files: chunkFiles,
+        approxTotalBytes,
       });
     } catch (err) {
       errors.push({
@@ -698,27 +893,17 @@ export async function buildLuminaTemplatePack(
     }
   }
 
-  if (templates.length === 0) {
+  if (builtChunks.length === 0) {
     throw new Error(
       'Nenhum PSD pôde ser convertido. Verifique se foram salvos em modo RGB com "Maximize Compatibility".'
     );
   }
 
-  const catalog: LuminaPackCatalog = {
-    schema: LUMINA_PACK_SCHEMA,
-    generatedAt: new Date().toISOString(),
-    totalTemplates: templates.length,
-    importMode: options.importMode,
-    category: options.category,
-    publicBasePath: LUMINA_PUBLIC_TEMPLATES_BASE,
-    templates,
-  };
-
+  const generatedAt = new Date().toISOString();
+  const templates = builtChunks.map((c) => c.manifest);
+  const catalog = buildCatalogObject(templates, options, generatedAt);
   const catalogJsonStr = JSON.stringify(catalog, null, 2);
   const catalogBlob = new Blob([catalogJsonStr], { type: 'application/json' });
-  zip.file('catalog.json', catalogJsonStr);
-  zip.file('templates-registry.ts', buildRegistryTs(registryEntries));
-  zip.file('README.md', buildReadmeMd(catalog));
 
   onProgress?.({
     phase: 'building-pdf',
@@ -727,22 +912,128 @@ export async function buildLuminaTemplatePack(
     label: 'Gerando catálogo visual PDF...',
   });
   const pdfBlob = buildCatalogPdf(catalog, previews);
-  zip.file('catalog.pdf', pdfBlob);
 
-  onProgress?.({
-    phase: 'zipping',
-    current: entries.length,
-    total: entries.length,
-    label: 'Compactando pacote lumina-pack.v1...',
-  });
-  const zipBlob = await zip.generateAsync({
-    type: 'blob',
-    compression: 'DEFLATE',
-    compressionOptions: { level: 6 },
-  });
+  // Bin-pack atomic templates into ZIP parts <= maxPartBytes (default 29 MB)
+  const chunkGroups: BuiltTemplateChunk[][] = [];
+  let currentGroup: BuiltTemplateChunk[] = [];
+  let currentBytes = 0;
 
+  for (const ch of builtChunks) {
+    if (currentGroup.length > 0 && currentBytes + ch.approxTotalBytes > targetChunkBudgetBytes) {
+      chunkGroups.push(currentGroup);
+      currentGroup = [ch];
+      currentBytes = ch.approxTotalBytes;
+    } else {
+      currentGroup.push(ch);
+      currentBytes += ch.approxTotalBytes;
+    }
+  }
+  if (currentGroup.length > 0) {
+    chunkGroups.push(currentGroup);
+  }
+
+  // Generate each ZIP part and enforce exact <= maxPartBytes guarantee
+  const finalizedParts: { chunks: BuiltTemplateChunk[]; blob: Blob }[] = [];
+  const queue = [...chunkGroups];
+
+  while (queue.length > 0) {
+    const group = queue.shift()!;
+    const partNum = finalizedParts.length + 1;
+    const estTotalParts = finalizedParts.length + 1 + queue.length;
+    onProgress?.({
+      phase: 'zipping',
+      current: entries.length,
+      total: entries.length,
+      label:
+        estTotalParts > 1
+          ? `Compactando parte ${partNum}/${estTotalParts} (máx. 29 MB)...`
+          : 'Compactando pacote lumina-pack.v1...',
+    });
+
+    const isSinglePartCandidate = finalizedParts.length === 0 && queue.length === 0;
+    const includePdf =
+      isSinglePartCandidate && group.reduce((s, c) => s + c.approxTotalBytes, 0) + pdfBlob.size < maxPartBytes * 0.96
+        ? pdfBlob
+        : null;
+
+    let blob = await generatePartZipBlob(
+      group,
+      options,
+      generatedAt,
+      estTotalParts > 1 ? { partIndex: partNum, totalParts: estTotalParts } : undefined,
+      includePdf
+    );
+
+    // If PDF pushed a single part over 29 MB, retry without embedding PDF first
+    if (blob.size > maxPartBytes && includePdf) {
+      blob = await generatePartZipBlob(group, options, generatedAt, undefined, null);
+    }
+
+    // If still > maxPartBytes and has > 1 template, spill trailing templates into the next part
+    if (blob.size > maxPartBytes && group.length > 1) {
+      const spilled: BuiltTemplateChunk[] = [];
+      const trimmed = [...group];
+      while (blob.size > maxPartBytes && trimmed.length > 1) {
+        spilled.unshift(trimmed.pop()!);
+        blob = await generatePartZipBlob(trimmed, options, generatedAt, undefined, null);
+      }
+      if (spilled.length > 0) {
+        if (queue.length > 0) {
+          queue[0] = [...spilled, ...queue[0]];
+        } else {
+          queue.push(spilled);
+        }
+      }
+      finalizedParts.push({ chunks: trimmed, blob });
+      continue;
+    }
+
+    finalizedParts.push({ chunks: group, blob });
+  }
+
+  // If splitting changed the totalParts count mid-way, refresh part metadata in catalog.json/README
+  const totalParts = finalizedParts.length;
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const zipFileName = `lumina-pack-${stamp}-${templates.length}tpl.zip`;
+  const zipParts: TemplatePackZipPart[] = [];
+
+  for (let idx = 0; idx < totalParts; idx++) {
+    const partIndex = idx + 1;
+    const part = finalizedParts[idx];
+    let partBlob = part.blob;
+
+    if (totalParts > 1) {
+      onProgress?.({
+        phase: 'zipping',
+        current: entries.length,
+        total: entries.length,
+        label: `Finalizando parte ${partIndex}/${totalParts} (${part.chunks.length} templates)...`,
+      });
+      partBlob = await generatePartZipBlob(
+        part.chunks,
+        options,
+        generatedAt,
+        { partIndex, totalParts },
+        null
+      );
+    }
+
+    const fileName =
+      totalParts > 1
+        ? `lumina-pack-${stamp}-parte${partIndex}de${totalParts}-${part.chunks.length}tpl.zip`
+        : `lumina-pack-${stamp}-${part.chunks.length}tpl.zip`;
+
+    zipParts.push({
+      partIndex,
+      totalParts,
+      fileName,
+      blob: partBlob,
+      sizeBytes: partBlob.size,
+      templateCount: part.chunks.length,
+      templateSlugs: part.chunks.map((c) => c.slug),
+    });
+  }
+
+  const totalSizeBytes = zipParts.reduce((sum, p) => sum + p.sizeBytes, 0);
   const pdfFileName = `lumina-pack-${stamp}-${templates.length}tpl-catalogo.pdf`;
   const catalogFileName = `lumina-pack-${stamp}-${templates.length}tpl-catalog.json`;
 
@@ -750,18 +1041,22 @@ export async function buildLuminaTemplatePack(
     phase: 'done',
     current: entries.length,
     total: entries.length,
-    label: 'Pacote pronto!',
+    label:
+      totalParts > 1
+        ? `Pacote dividido em ${totalParts} partes (até 29 MB cada)!`
+        : 'Pacote pronto!',
   });
 
   return {
     catalog,
-    zipBlob,
-    zipFileName,
+    zipBlob: zipParts[0].blob,
+    zipFileName: zipParts[0].fileName,
+    zipParts,
     pdfBlob,
     pdfFileName,
     catalogBlob,
     catalogFileName,
-    totalSizeBytes: zipBlob.size,
+    totalSizeBytes,
     errors,
   };
 }

@@ -379,6 +379,10 @@ export interface StudioLayerStyle {
   /** Font size in cqw units (relative to canvas width) */
   fontSizeCqw?: number;
   fontWeight?: 300 | 400 | 500 | 600 | 700 | 800 | 900;
+  /** Exact primary Photoshop PostScript font name preserved from imported PSD */
+  psdFontName?: string;
+  /** All exact Photoshop font names present across styleRuns of the original PSD layer */
+  psdFonts?: string[];
   italic?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
@@ -488,6 +492,10 @@ export interface StudioPsdTextData {
   width: number;
   height: number;
   style: StudioLayerStyle;
+  /** Exact primary Photoshop PostScript font name (e.g. "Gotham-Black") */
+  psdFontName?: string;
+  /** All exact Photoshop font names detected across styleRuns in this layer */
+  psdFonts?: string[];
   isCurved?: boolean;
   isComplexFx?: boolean;
 }

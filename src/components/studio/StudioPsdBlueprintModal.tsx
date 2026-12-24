@@ -81,6 +81,14 @@ export function StudioPsdBlueprintModal({
     setErrorMsg(null);
   };
 
+  const downloadAllZipParts = (pack: TemplatePackBatchResult) => {
+    pack.zipParts.forEach((part, idx) => {
+      window.setTimeout(() => {
+        downloadBlueprintBlob(part.blob, part.fileName);
+      }, idx * 450);
+    });
+  };
+
   const processFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList).filter(
       (f) => f.name.toLowerCase().endsWith('.zip') || f.name.toLowerCase().endsWith('.psd')
@@ -98,9 +106,26 @@ export function StudioPsdBlueprintModal({
 
     try {
       if (mode === 'import') {
+        const packFlags = await Promise.all(files.map((f) => isLuminaTemplatePackZip(f)));
+        const allPacks = packFlags.length > 0 && packFlags.every(Boolean);
         let res: PsdImportResult;
-        if (files.length === 1 && (await isLuminaTemplatePackZip(files[0]))) {
-          res = await importLuminaTemplatePackZip(files[0], (p) => setProgress(p));
+        if (allPacks) {
+          const merged: PsdImportResult = { records: [], stats: [], errors: [] };
+          for (let i = 0; i < files.length; i++) {
+            const partRes = await importLuminaTemplatePackZip(files[i], (p) =>
+              setProgress({
+                ...p,
+                label:
+                  files.length > 1
+                    ? `[Parte ${i + 1}/${files.length}] ${p.label}`
+                    : p.label,
+              })
+            );
+            merged.records.push(...partRes.records);
+            merged.stats.push(...partRes.stats);
+            merged.errors.push(...partRes.errors);
+          }
+          res = merged;
         } else {
           res = await importPsdFilesOrZipToStudio(files, (p) => setProgress(p), importMode);
         }
@@ -115,7 +140,7 @@ export function StudioPsdBlueprintModal({
           (p) => setProgress(p)
         );
         setPackResult(pack);
-        downloadBlueprintBlob(pack.zipBlob, pack.zipFileName);
+        downloadAllZipParts(pack);
       } else {
         const batch = await convertPsdZipOrFilesToPdf(files, (p) => setProgress(p));
         setBlueprintResult(batch);
@@ -177,9 +202,9 @@ export function StudioPsdBlueprintModal({
               </h2>
               <p className="text-[11px] text-studio-muted">
                 {mode === 'import'
-                  ? 'Abre .PSD, .ZIP de PSDs ou pacote lumina-pack.v1 direto no editor'
+                  ? 'Abre .PSD, .ZIP de PSDs ou pacotes lumina-pack.v1 (1 ou várias partes) direto no editor'
                   : mode === 'pack'
-                    ? 'Gera .ZIP padronizado (WebP + manifestos + TS) + Catálogo PDF em lote no PC'
+                    ? 'Divide automaticamente em .ZIPs de até 29 MB (WebP + manifestos + fontes PSD) + PDF'
                     : 'Gera PDF com preview, paleta, fontes e árvore Z-index em px/%'}
               </p>
             </div>
@@ -325,7 +350,7 @@ export function StudioPsdBlueprintModal({
                 </p>
                 <p className="mt-0.5 text-xs text-studio-muted">
                   {mode === 'pack'
-                    ? '100% offline no PC · gera WebPs recortados, manifest.json, templates-registry.ts e catalog.pdf'
+                    ? '100% offline no PC · divide automaticamente em ZIPs de até 29 MB com fontes exatas do Photoshop'
                     : '100% offline no navegador · mantém camadas separadas e proporção exata'}
                 </p>
               </div>
@@ -471,16 +496,44 @@ export function StudioPsdBlueprintModal({
                 <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold text-studio-text">
-                    Pacote Base pronto ({packResult.catalog.totalTemplates} template(s) ·{' '}
-                    {formatBytesCompact(packResult.totalSizeBytes)})
+                    {packResult.zipParts.length > 1
+                      ? `Pacote dividido em ${packResult.zipParts.length} ZIPs de até 29 MB (${packResult.catalog.totalTemplates} template(s) · ${formatBytesCompact(packResult.totalSizeBytes)})`
+                      : `Pacote Base pronto (${packResult.catalog.totalTemplates} template(s) · ${formatBytesCompact(packResult.totalSizeBytes)})`}
                   </p>
                   <p className="truncate text-[11px] text-studio-muted">
-                    Contém WebPs, manifest.json, templates-registry.ts, README e catalog.pdf
+                    Cada ZIP é independente (WebPs, manifest.json com fontes PSD, templates-registry.ts e README)
                   </p>
                 </div>
               </div>
 
-              <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-studio-border bg-studio-surface p-2.5">
+              {packResult.zipParts.length > 1 && (
+                <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-blue-500/30 bg-blue-500/5 p-2.5">
+                  {packResult.zipParts.map((part) => (
+                    <div
+                      key={part.fileName}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-studio-panel px-2.5 py-1.5 text-[11px]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-studio-text">
+                          Parte {part.partIndex}/{part.totalParts} · {part.templateCount} template(s)
+                        </p>
+                        <p className="truncate text-[10px] text-studio-muted">
+                          {part.fileName} ({formatBytesCompact(part.sizeBytes)})
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => downloadBlueprintBlob(part.blob, part.fileName)}
+                        className="shrink-0 rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+                      >
+                        Baixar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-studio-border bg-studio-surface p-2.5">
                 {packResult.catalog.templates.map((t) => (
                   <div
                     key={t.slug}
@@ -510,10 +563,13 @@ export function StudioPsdBlueprintModal({
               <div className="grid grid-cols-3 gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => downloadBlueprintBlob(packResult.zipBlob, packResult.zipFileName)}
+                  onClick={() => downloadAllZipParts(packResult)}
                   className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700"
                 >
-                  <Package className="h-3.5 w-3.5" /> Pacote .ZIP
+                  <Package className="h-3.5 w-3.5" />
+                  {packResult.zipParts.length > 1
+                    ? `Todos (${packResult.zipParts.length} ZIPs)`
+                    : 'Pacote .ZIP'}
                 </button>
                 <button
                   type="button"

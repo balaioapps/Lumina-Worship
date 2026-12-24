@@ -73,7 +73,7 @@ async function ensurePreviewsLoaded(): Promise<void> {
           const slug = entry.name.replace(/\.webp$/i, '');
           const key = `${TEMPLATE_ASSET_PREFIX}${slug}/preview.webp`;
           if (blobUrlCache.has(key)) return;
-          const rawBytes = await entry.async('uint8array');
+          const rawBytes = await entry.async('arraybuffer');
           const blob = new Blob([rawBytes], { type: 'image/webp' });
           blobUrlCache.set(key, URL.createObjectURL(blob));
         })
@@ -103,7 +103,7 @@ async function ensureTemplatePackLoaded(slug: string): Promise<void> {
           const cleanRel = entry.name.replace(/^\/+/, '');
           const key = `${TEMPLATE_ASSET_PREFIX}${slug}/${cleanRel}`;
           if (blobUrlCache.has(key)) return;
-          const rawBytes = await entry.async('uint8array');
+          const rawBytes = await entry.async('arraybuffer');
           const blob = new Blob([rawBytes], { type: mimeForPath(cleanRel) });
           blobUrlCache.set(key, URL.createObjectURL(blob));
         })

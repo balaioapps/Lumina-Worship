@@ -681,6 +681,67 @@ function measureFittedFontSizeCqw(opts: {
   return Math.max(1.2, Math.min(42, round2((fittedPx / docW) * 100)));
 }
 
+function extractPsdLayerFonts(td: NonNullable<Layer['text']>): {
+  primaryFont?: string;
+  allFonts: string[];
+  primaryStyle: NonNullable<NonNullable<Layer['text']>['style']>;
+} {
+  const baseStyle = td.style ?? {};
+  const runs = td.styleRuns ?? [];
+  const weightByFont = new Map<string, number>();
+  const orderedFonts: string[] = [];
+
+  const registerFont = (rawName: string | undefined, weight: number) => {
+    const clean = rawName?.trim();
+    if (!clean) return;
+    if (!weightByFont.has(clean)) orderedFonts.push(clean);
+    weightByFont.set(clean, (weightByFont.get(clean) ?? 0) + Math.max(1, weight));
+  };
+
+  let bestRunStyle: NonNullable<NonNullable<Layer['text']>['style']> | undefined;
+  let bestRunLen = -1;
+
+  for (const run of runs) {
+    const runFont = run.style?.font?.name?.trim();
+    const runLen = typeof run.length === 'number' && run.length > 0 ? run.length : 1;
+    if (runFont) {
+      registerFont(runFont, runLen);
+      if (runLen > bestRunLen) {
+        bestRunLen = runLen;
+        bestRunStyle = run.style;
+      }
+    } else if (bestRunLen < 0 && run.style) {
+      bestRunStyle = run.style;
+    }
+  }
+
+  const baseFont = baseStyle.font?.name?.trim();
+  if (baseFont && orderedFonts.length === 0) {
+    registerFont(baseFont, Math.max(1, td.text?.trim().length ?? 1));
+  } else if (baseFont && !weightByFont.has(baseFont)) {
+    orderedFonts.push(baseFont);
+  }
+
+  let primaryFont: string | undefined;
+  let maxWeight = -1;
+  for (const [fontName, totalWeight] of weightByFont.entries()) {
+    if (totalWeight > maxWeight) {
+      maxWeight = totalWeight;
+      primaryFont = fontName;
+    }
+  }
+  if (!primaryFont && baseFont) {
+    primaryFont = baseFont;
+  }
+
+  const primaryStyle = bestRunStyle ? { ...baseStyle, ...bestRunStyle } : baseStyle;
+  return {
+    primaryFont,
+    allFonts: orderedFonts,
+    primaryStyle,
+  };
+}
+
 function buildTextStyleFromPsd(
   node: Layer,
   docW: number,
@@ -702,8 +763,8 @@ function buildTextStyleFromPsd(
   // Ignore tiny skew rounding noise
   const rotation = Math.abs(rawAngle) <= 1 ? 0 : rawAngle;
 
-  const base = td.style ?? td.styleRuns?.[0]?.style ?? {};
-  const mappedFont = mapPsdFontToStudio(base.font?.name, Boolean(base.fauxItalic));
+  const { primaryFont, allFonts, primaryStyle: base } = extractPsdLayerFonts(td);
+  const mappedFont = mapPsdFontToStudio(primaryFont ?? base.font?.name, Boolean(base.fauxItalic));
   const rawSize = base.fontSize ?? 36;
   const transformScale = Math.min(4, Math.max(0.25, scaleY || scaleX || 1));
   const effSizePx = rawSize * transformScale;
@@ -747,6 +808,8 @@ function buildTextStyleFromPsd(
 
   const style: StudioLayerStyle = {
     fontFamily: mappedFont.fontFamily,
+    ...(primaryFont ? { psdFontName: primaryFont } : {}),
+    ...(allFonts.length > 0 ? { psdFonts: allFonts } : {}),
     fontSizeCqw,
     fontWeight,
     italic: mappedFont.italic,
@@ -825,6 +888,8 @@ function buildTextStyleFromPsd(
     width,
     height,
     style,
+    ...(primaryFont ? { psdFontName: primaryFont } : {}),
+    ...(allFonts.length > 0 ? { psdFonts: allFonts } : {}),
     isCurved,
     isComplexFx,
   };
@@ -841,6 +906,8 @@ export function convertPsdImageLayerToTextLayer(layer: StudioLayer): StudioLayer
   const cy = layer.y + layer.height / 2;
   const nextW = Math.max(layer.width, data.width);
   const nextH = Math.max(layer.height, data.height);
+  const preservedFontName = data.psdFontName ?? data.style.psdFontName;
+  const preservedFonts = data.psdFonts ?? data.style.psdFonts;
   return {
     ...layer,
     kind: 'text',
@@ -856,6 +923,8 @@ export function convertPsdImageLayerToTextLayer(layer: StudioLayer): StudioLayer
     psdTextData: undefined,
     style: {
       ...data.style,
+      ...(preservedFontName ? { psdFontName: preservedFontName } : {}),
+      ...(preservedFonts && preservedFonts.length > 0 ? { psdFonts: preservedFonts } : {}),
       blendMode: layer.style.blendMode ?? data.style.blendMode ?? 'normal',
     },
   };
@@ -969,8 +1038,9 @@ export async function extractPsdTemplateAssets(
 
   for (const lf of leaves) {
     if (!lf.isText || !lf.node.text) continue;
-    const baseFont = lf.node.text.style?.font?.name ?? lf.node.text.styleRuns?.[0]?.style?.font?.name;
-    if (baseFont) fontsSet.add(baseFont);
+    const { primaryFont, allFonts } = extractPsdLayerFonts(lf.node.text);
+    if (primaryFont) fontsSet.add(primaryFont);
+    for (const f of allFonts) fontsSet.add(f);
   }
 
   // Find boundary of pure background stack
