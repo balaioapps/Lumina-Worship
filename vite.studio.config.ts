@@ -81,7 +81,7 @@ export default defineConfig(() => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
-          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
           globPatterns: ['**/*.{js,mjs,css,html,ico,png,jpg,jpeg,webp,svg,woff,woff2,ttf,otf,zip}'],
           globIgnores: [
             '**/emet-data/**',
@@ -128,7 +128,8 @@ export default defineConfig(() => {
       {
         name: 'prune-non-studio-public-assets',
         apply: 'build',
-        closeBundle(): void {
+        closeBundle(error?: Error): void {
+          if (error) return;
           const unusedPaths = [
             path.join(outDir, 'emet-data'),
             path.join(outDir, 'assets', 'aistudio'),
