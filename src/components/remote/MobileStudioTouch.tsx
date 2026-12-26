@@ -76,6 +76,7 @@ import {
   createGraphicLayer,
 } from '../../data/studioTemplates';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
+import { OfflineTemplatesStatusRow } from '../studio/OfflineTemplatesStatusRow';
 import { applyBrandKitToArt, loadBrandKit } from '../../lib/studioBrandKit';
 import {
   buildStudioExportFilename,
@@ -3687,6 +3688,7 @@ export function MobileStudioTouch({
                       className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg pl-9 pr-3 text-sm text-studio-text focus:border-blue-500 focus:outline-none"
                     />
                   </div>
+                  <OfflineTemplatesStatusRow />
                   <div className="flex gap-1.5 overflow-x-auto pb-0.5">
                     <button
                       type="button"

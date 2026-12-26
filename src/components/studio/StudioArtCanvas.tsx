@@ -578,7 +578,7 @@ function renderStyledSegments(
     }
     const segStyle: CSSProperties = {
       fontFamily: seg.fontFamily ? resolveStudioFontCss(seg.fontFamily) : undefined,
-      textTransform: seg.lowercase ? 'none' : undefined,
+      textTransform: seg.caseTransform || seg.lowercase ? 'none' : undefined,
     };
     if (allowAccentColor && seg.color) {
       segStyle.color = seg.color;

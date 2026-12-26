@@ -71,6 +71,7 @@ import {
 import { useStudioFavorites } from '../../lib/studioFavorites';
 import { getStudioFormatMeta } from '../../lib/studioFormats';
 import type { StudioUserTemplate } from '../../lib/studioLibrary';
+import { OfflineTemplatesStatusRow } from './OfflineTemplatesStatusRow';
 import { StudioArtCanvas } from './StudioArtCanvas';
 import { StudioTemplateThumbnail } from './StudioTemplateThumbnail';
 import {
@@ -428,6 +429,8 @@ export function StudioGalleryPanel({
           favCount={favorites.templates.length}
           placeholder={`Buscar ${STUDIO_TEMPLATES.length} modelos (${format})...`}
         />
+
+        <OfflineTemplatesStatusRow />
 
         <div className="flex flex-wrap gap-1">
           {categories.map((cat) => (

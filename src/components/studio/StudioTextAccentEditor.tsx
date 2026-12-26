@@ -13,6 +13,7 @@ import {
   normalizeTextAccentRuns,
   patchAllAccentRuns,
   toggleAccentCharIndex,
+  type StudioAccentCaseTransform,
 } from '../../lib/studioTextRuns';
 import type { StudioFontFamily, StudioLayer } from '../../types/studio';
 
@@ -33,9 +34,10 @@ export function StudioTextAccentEditor({
   compact = false,
   onUpdateLayer,
 }: StudioTextAccentEditorProps) {
-  const effectiveStyle = layer.kind === 'image' && layer.psdTextData
-    ? layer.psdTextData.style
-    : layer.style;
+  const effectiveStyle =
+    layer.kind === 'image' && layer.psdTextData
+      ? layer.psdTextData.style
+      : layer.style;
   const rawText = layer.text ?? layer.psdTextData?.text ?? '';
   const activeRuns = useMemo(
     () => normalizeTextAccentRuns(effectiveStyle.textAccentRuns, rawText.length),
@@ -48,11 +50,11 @@ export function StudioTextAccentEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [layer.id]
   );
-  const [draftFont, setDraftFont] = useState<StudioFontFamily>(
-    initialDefaults.fontFamily === 'dirtyline' ? 'dirtyline' : initialDefaults.fontFamily
-  );
+  const [draftFont, setDraftFont] = useState<StudioFontFamily>(initialDefaults.fontFamily);
   const [draftColor, setDraftColor] = useState<string | undefined>(initialDefaults.color);
-  const [draftLowercase, setDraftLowercase] = useState<boolean>(initialDefaults.lowercase);
+  const [draftCase, setDraftCase] = useState<StudioAccentCaseTransform | undefined>(
+    initialDefaults.caseTransform
+  );
 
   useEffect(() => {
     const next = getActiveAccentDefaults(activeRuns, effectiveStyle);
@@ -60,7 +62,7 @@ export function StudioTextAccentEditor({
       setExpanded(true);
       setDraftFont(next.fontFamily);
       setDraftColor(next.color);
-      setDraftLowercase(next.lowercase);
+      setDraftCase(next.caseTransform);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layer.id, activeRuns.length > 0]);
@@ -106,7 +108,7 @@ export function StudioTextAccentEditor({
       return toggleAccentCharIndex(base.style.textAccentRuns, txt.length, charIndex, {
         fontFamily: draftFont,
         color: draftColor,
-        lowercase: draftLowercase,
+        caseTransform: draftCase,
       });
     }, true);
   };
@@ -133,13 +135,12 @@ export function StudioTextAccentEditor({
     }
   };
 
-  const handleToggleLowercase = () => {
-    const nextVal = !draftLowercase;
-    setDraftLowercase(nextVal);
+  const handleCaseChange = (nextCase: StudioAccentCaseTransform | undefined) => {
+    setDraftCase(nextCase);
     if (activeRuns.length > 0) {
       ensureTextAndPatch((base) =>
         patchAllAccentRuns(base.style.textAccentRuns, (base.text ?? '').length, {
-          lowercase: nextVal,
+          caseTransform: nextCase ?? null,
         })
       );
     }
@@ -156,6 +157,8 @@ export function StudioTextAccentEditor({
   const baseFontCss = resolveStudioFontCss(effectiveStyle.fontFamily ?? 'sans');
   const accentFontCss = resolveStudioFontCss(draftFont);
   const selectedCount = activeRuns.reduce((sum, r) => sum + (r.end - r.start), 0);
+  const usesDirtyline =
+    draftFont === 'dirtyline' || effectiveStyle.fontFamily === 'dirtyline';
 
   return (
     <div className="rounded-xl border border-studio-border bg-studio-surface/70">
@@ -185,6 +188,9 @@ export function StudioTextAccentEditor({
         <div className="space-y-3 border-t border-studio-border px-3 py-3">
           <p className="text-[11px] leading-snug text-studio-muted">
             Toque nas letras que vão usar a segunda fonte ou outra cor.
+            {usesDirtyline
+              ? ' Na fonte Dirtyline, MAIÚSC. ativa a letra estilizada e minúsc. deixa a letra reta.'
+              : ''}
           </p>
 
           {/* Character selector tiles */}
@@ -197,9 +203,15 @@ export function StudioTextAccentEditor({
               const isSpace = ch === ' ';
               const displayChar = isSpace
                 ? '␣'
-                : isSelected && draftLowercase
-                  ? ch.toLowerCase()
-                  : effectiveStyle.uppercase && !(isSelected && draftLowercase)
+                : isSelected
+                  ? draftCase === 'upper'
+                    ? ch.toUpperCase()
+                    : draftCase === 'lower'
+                      ? ch.toLowerCase()
+                      : effectiveStyle.uppercase
+                        ? ch.toUpperCase()
+                        : ch
+                  : effectiveStyle.uppercase
                     ? ch.toUpperCase()
                     : ch;
 
@@ -306,20 +318,34 @@ export function StudioTextAccentEditor({
 
           {/* Case override & clear row */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={handleToggleLowercase}
-              aria-pressed={draftLowercase}
-              className={`rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                compact ? 'h-8' : 'h-10'
-              } ${
-                draftLowercase
-                  ? 'border-blue-500 bg-blue-600/15 text-blue-500'
-                  : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
-              }`}
-            >
-              Usar minúscula (a)
-            </button>
+            <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+              {(
+                [
+                  { id: undefined, label: 'Normal' },
+                  { id: 'upper', label: 'MAIÚSC.' },
+                  { id: 'lower', label: 'minúsc.' },
+                ] as Array<{ id: StudioAccentCaseTransform | undefined; label: string }>
+              ).map((opt) => {
+                const active = draftCase === opt.id;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => handleCaseChange(opt.id)}
+                    aria-pressed={active}
+                    className={`rounded-md px-2 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                      compact ? 'h-7' : 'h-9'
+                    } ${
+                      active
+                        ? 'bg-blue-600 text-white'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
 
             {selectedCount > 0 && (
               <button

@@ -25,6 +25,7 @@ import {
   loadStudioCatalog,
   saveStudioCatalog,
 } from '../../lib/studioStore';
+import { scheduleOfflineTemplatesWarmup } from '../../lib/studioTemplateBundleLoader';
 import type {
   StudioArtRecord,
   StudioBrandKit,
@@ -99,6 +100,7 @@ export function StandaloneMobileStudioWindow() {
 
   useEffect(() => {
     document.title = 'Lumina Studio — Criador de Artes';
+    scheduleOfflineTemplatesWarmup();
   }, []);
 
   useEffect(() => {

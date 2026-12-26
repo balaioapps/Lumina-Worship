@@ -20,6 +20,7 @@ import { STUDIO_FORMAT_ORDER, getStudioArtDimensions, getStudioFormatMeta } from
 import { getArtPages } from '../../lib/studioPages';
 import type { StudioArtRecord, StudioFormat } from '../../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../../types/worship';
+import { OfflineTemplatesStatusRow } from './OfflineTemplatesStatusRow';
 import { StudioArtThumbnail } from './StudioArtThumbnail';
 import { StudioTemplateThumbnail } from './StudioTemplateThumbnail';
 
@@ -627,6 +628,8 @@ export function StudioHomeScreen({
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
+
+            <OfflineTemplatesStatusRow />
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {featuredTemplates.map((tpl) => {

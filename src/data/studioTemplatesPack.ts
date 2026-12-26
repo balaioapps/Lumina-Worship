@@ -462,6 +462,10 @@ const PACK_TEMPLATE_META: PackTemplateMeta[] = [
   }
 ];
 
+export const STUDIO_PACK_SLUGS: string[] = PACK_TEMPLATE_META.map((meta) =>
+  meta.id.replace(/^pack-/, '')
+);
+
 export const STUDIO_TEMPLATES_PACK: StudioTemplateDef[] = PACK_TEMPLATE_META.map((meta) => ({
   ...meta,
   build: (_format: StudioFormat): StudioArt => clonePackArt(meta.id),

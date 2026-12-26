@@ -4,14 +4,27 @@ import type {
   StudioTextAccentRun,
 } from '../types/studio';
 
+export type StudioAccentCaseTransform = 'upper' | 'lower';
+
 export interface StudioTextSegment {
   text: string;
   fontFamily?: StudioFontFamily;
   color?: string;
+  caseTransform?: StudioAccentCaseTransform;
   lowercase?: boolean;
   isAccent: boolean;
   start: number;
   end: number;
+}
+
+export function resolveRunCaseTransform(
+  run: Pick<StudioTextAccentRun, 'caseTransform' | 'lowercase'> | undefined
+): StudioAccentCaseTransform | undefined {
+  if (!run) return undefined;
+  if (run.caseTransform === 'upper' || run.caseTransform === 'lower') {
+    return run.caseTransform;
+  }
+  return run.lowercase ? 'lower' : undefined;
 }
 
 /**
@@ -32,7 +45,8 @@ export function normalizeTextAccentRuns(
     const entry: StudioTextAccentRun = { start, end };
     if (r.fontFamily) entry.fontFamily = r.fontFamily;
     if (r.color) entry.color = r.color;
-    if (r.lowercase) entry.lowercase = true;
+    const ct = resolveRunCaseTransform(r);
+    if (ct) entry.caseTransform = ct;
     valid.push(entry);
   }
   valid.sort((a, b) => a.start - b.start || a.end - b.end);
@@ -45,11 +59,10 @@ export function normalizeTextAccentRuns(
       cur.start <= prev.end &&
       prev.fontFamily === cur.fontFamily &&
       prev.color === cur.color &&
-      Boolean(prev.lowercase) === Boolean(cur.lowercase)
+      resolveRunCaseTransform(prev) === resolveRunCaseTransform(cur)
     ) {
       prev.end = Math.max(prev.end, cur.end);
     } else if (prev && cur.start < prev.end) {
-      // Split overlap cleanly so earlier/later runs don't collide
       if (cur.end > prev.end) {
         merged.push({ ...cur, start: prev.end });
       }
@@ -80,13 +93,13 @@ export function getActiveAccentDefaults(
 ): {
   fontFamily: StudioFontFamily;
   color: string | undefined;
-  lowercase: boolean;
+  caseTransform: StudioAccentCaseTransform | undefined;
 } {
   const first = runs && runs.length > 0 ? runs[0] : undefined;
   return {
     fontFamily: first?.fontFamily ?? baseStyle.fontFamily ?? 'dm-serif',
     color: first?.color,
-    lowercase: Boolean(first?.lowercase),
+    caseTransform: resolveRunCaseTransform(first),
   };
 }
 
@@ -101,7 +114,7 @@ export function toggleAccentCharIndex(
   defaults: {
     fontFamily?: StudioFontFamily;
     color?: string;
-    lowercase?: boolean;
+    caseTransform?: StudioAccentCaseTransform;
   }
 ): StudioTextAccentRun[] {
   const normalized = normalizeTextAccentRuns(runs, textLength);
@@ -130,13 +143,13 @@ export function toggleAccentCharIndex(
     end: charIndex + 1,
     ...(defaults.fontFamily ? { fontFamily: defaults.fontFamily } : {}),
     ...(defaults.color ? { color: defaults.color } : {}),
-    ...(defaults.lowercase ? { lowercase: true } : {}),
+    ...(defaults.caseTransform ? { caseTransform: defaults.caseTransform } : {}),
   };
   return normalizeTextAccentRuns([...normalized, addition], textLength);
 }
 
 /**
- * Applies partial style updates (`fontFamily`, `color`, `lowercase`) to all active accent runs.
+ * Applies partial style updates (`fontFamily`, `color`, `caseTransform`) to all active accent runs.
  */
 export function patchAllAccentRuns(
   runs: StudioTextAccentRun[] | undefined,
@@ -144,7 +157,7 @@ export function patchAllAccentRuns(
   patch: {
     fontFamily?: StudioFontFamily | null;
     color?: string | null;
-    lowercase?: boolean;
+    caseTransform?: StudioAccentCaseTransform | null;
   }
 ): StudioTextAccentRun[] {
   const normalized = normalizeTextAccentRuns(runs, textLength);
@@ -153,10 +166,13 @@ export function patchAllAccentRuns(
       const next: StudioTextAccentRun = { start: r.start, end: r.end };
       const ff = patch.fontFamily === undefined ? r.fontFamily : patch.fontFamily ?? undefined;
       const col = patch.color === undefined ? r.color : patch.color ?? undefined;
-      const low = patch.lowercase === undefined ? r.lowercase : patch.lowercase;
+      const ct =
+        patch.caseTransform === undefined
+          ? resolveRunCaseTransform(r)
+          : patch.caseTransform ?? undefined;
       if (ff) next.fontFamily = ff;
       if (col) next.color = col;
-      if (low) next.lowercase = true;
+      if (ct) next.caseTransform = ct;
       return next;
     }),
     textLength
@@ -165,7 +181,7 @@ export function patchAllAccentRuns(
 
 /**
  * Splits a raw text string into ordered contiguous styled segments
- * respecting `uppercase` on base text and optional `lowercase` on accent runs.
+ * respecting `uppercase` on base text and optional `caseTransform` on accent runs.
  */
 export function buildStyledTextSegments(
   rawText: string,
@@ -197,16 +213,21 @@ export function buildStyledTextSegments(
       });
     }
     const accentRaw = rawText.slice(run.start, run.end);
-    const accentText = run.lowercase
-      ? accentRaw.toLowerCase()
-      : style.uppercase
+    const ct = resolveRunCaseTransform(run);
+    const accentText =
+      ct === 'upper'
         ? accentRaw.toUpperCase()
-        : accentRaw;
+        : ct === 'lower'
+          ? accentRaw.toLowerCase()
+          : style.uppercase
+            ? accentRaw.toUpperCase()
+            : accentRaw;
     segments.push({
       text: accentText,
       fontFamily: run.fontFamily,
       color: run.color,
-      lowercase: run.lowercase,
+      caseTransform: ct,
+      lowercase: ct === 'lower',
       isAccent: true,
       start: run.start,
       end: run.end,

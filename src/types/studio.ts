@@ -405,7 +405,9 @@ export interface StudioTextAccentRun {
   fontFamily?: StudioFontFamily;
   /** Optional independent color applied only to this character range */
   color?: string;
-  /** Forces lowercase on this range even when layer uppercase=true (enables alternate glyphs such as Dirtyline swashes) */
+  /** Forces uppercase or lowercase on this range independently of the layer uppercase setting */
+  caseTransform?: 'upper' | 'lower';
+  /** Legacy alias for caseTransform: 'lower' */
   lowercase?: boolean;
 }
 
