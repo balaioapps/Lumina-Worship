@@ -5,11 +5,15 @@ import {
   Copy,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Minus,
   MoreHorizontal,
+  Paintbrush,
   Palette,
+  ClipboardPaste,
   Pencil,
   Plus,
+  RotateCcw,
   Sliders,
   Sparkles,
   Square,
@@ -19,10 +23,16 @@ import {
   X,
 } from 'lucide-react';
 import { STUDIO_FONTS, resolveStudioFontCss } from '../../data/studioFonts';
+import {
+  resolveMediaSourceForProcessing,
+  runAiBackgroundRemoval,
+  type AiCutoutProgress,
+} from '../../lib/studioAiCutout';
 import { getClampedLayerBoxPct } from '../../lib/studioHitTest';
 import type { StudioCutoutMode, StudioFontFamily, StudioLayer } from '../../types/studio';
+import { StudioImageEnhancePanel } from './StudioImageEnhancePanel';
 
-type FloatingSubpanel = 'none' | 'color' | 'font' | 'opacity' | 'cutout' | 'more';
+type FloatingSubpanel = 'none' | 'color' | 'font' | 'opacity' | 'cutout' | 'enhance' | 'more';
 
 export interface StudioCutoutPatch {
   imageAutoCutout?: boolean;
@@ -54,8 +64,13 @@ export interface StudioFloatingBarProps {
   onReplaceImage?: () => void;
   onToggleCutout?: () => void;
   onUpdateCutout?: (patch: StudioCutoutPatch) => void;
+  onOpenCutoutBrush?: () => void;
+  onUpdateLayer?: (updater: (l: StudioLayer) => StudioLayer, commit?: boolean) => void;
   onMoveOrder?: (dir: 'up' | 'down') => void;
   onDuplicate?: () => void;
+  onCopyStyle?: () => void;
+  onPasteStyle?: () => void;
+  hasCopiedStyle?: boolean;
   onDelete?: () => void;
   onOpenMask?: () => void;
   onOpenLayers?: () => void;
@@ -79,8 +94,13 @@ export function StudioFloatingBar({
   onReplaceImage,
   onToggleCutout,
   onUpdateCutout,
+  onOpenCutoutBrush,
+  onUpdateLayer,
   onMoveOrder,
   onDuplicate,
+  onCopyStyle,
+  onPasteStyle,
+  hasCopiedStyle = false,
   onDelete,
   onOpenMask,
   onOpenLayers,
@@ -88,6 +108,10 @@ export function StudioFloatingBar({
 }: StudioFloatingBarProps) {
   const barRef = useRef<HTMLDivElement | null>(null);
   const [subpanel, setSubpanel] = useState<FloatingSubpanel>('none');
+  const [aiRunning, setAiRunning] = useState(false);
+  const [aiProgress, setAiProgress] = useState<AiCutoutProgress | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [showClassicCutout, setShowClassicCutout] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number; flipBelow: boolean }>({
     left: 16,
     top: safeTopPx + 10,
@@ -97,6 +121,9 @@ export function StudioFloatingBar({
   // Reset inline subpanel when switching to a different layer
   useEffect(() => {
     setSubpanel('none');
+    setAiError(null);
+    setAiProgress(null);
+    setShowClassicCutout(false);
   }, [layer.id]);
 
   // Keep bar smoothly anchored near the selected layer and clamped inside viewport bounds
@@ -301,34 +328,49 @@ export function StudioFloatingBar({
           </button>
         )}
 
-        {isImage && (onUpdateCutout || onToggleCutout) && (
+        {isImage && (onUpdateCutout || onToggleCutout || onOpenCutoutBrush) && (
           <button
             type="button"
             onClick={() => {
-              if (onUpdateCutout) {
-                if (!layer.imageAutoCutout) {
-                  onUpdateCutout({
-                    imageAutoCutout: true,
-                    imageCutoutMode: layer.imageCutoutMode ?? 'auto-edge',
-                    imageCutoutTolerance: layer.imageCutoutTolerance ?? 28,
-                    imageCutoutSoftness: layer.imageCutoutSoftness ?? 2,
-                  });
-                  setSubpanel('cutout');
-                } else {
-                  setSubpanel((v) => (v === 'cutout' ? 'none' : 'cutout'));
-                }
+              if (onUpdateCutout || onUpdateLayer || onOpenCutoutBrush) {
+                setSubpanel((v) => (v === 'cutout' ? 'none' : 'cutout'));
               } else {
                 onToggleCutout?.();
               }
             }}
             className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-medium transition-colors ${btnH} ${
-              layer.imageAutoCutout || subpanel === 'cutout'
+              layer.imageCutoutApplied || layer.imageAutoCutout || subpanel === 'cutout'
                 ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/50'
                 : 'bg-white/8 text-white/90 hover:bg-white/14'
             }`}
           >
             <Wand2 className="h-3.5 w-3.5" />
-            <span>{layer.imageAutoCutout ? 'Fundo ✓' : 'Remover fundo'}</span>
+            <span>
+              {layer.imageCutoutApplied
+                ? 'Recorte ✓'
+                : layer.imageAutoCutout
+                  ? 'Fundo ✓'
+                  : 'Remover fundo'}
+            </span>
+          </button>
+        )}
+
+        {isImage && onUpdateLayer && (
+          <button
+            type="button"
+            onClick={() => setSubpanel((v) => (v === 'enhance' ? 'none' : 'enhance'))}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-medium transition-colors ${btnH} ${
+              (layer.imageSharpen ?? 0) > 0 ||
+              (layer.imageDenoise ?? 0) > 0 ||
+              (layer.imageGrain ?? 0) > 0 ||
+              layer.imageUpscaleFactor ||
+              subpanel === 'enhance'
+                ? 'bg-blue-500/25 text-blue-200 ring-1 ring-blue-400/50'
+                : 'bg-white/8 text-white/90 hover:bg-white/14'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Melhorar</span>
           </button>
         )}
 
@@ -497,12 +539,65 @@ export function StudioFloatingBar({
       );
     }
 
-    if (subpanel === 'cutout' && onUpdateCutout) {
+    if (subpanel === 'cutout' && (onUpdateCutout || onUpdateLayer || onOpenCutoutBrush)) {
       const mode: StudioCutoutMode = layer.imageCutoutMode ?? 'auto-edge';
       const tol = layer.imageCutoutTolerance ?? 28;
       const soft = layer.imageCutoutSoftness ?? 2;
       const targetColor = layer.imageCutoutColor ?? '#FFFFFF';
+
+      const handleRunAiCutout = async () => {
+        if (aiRunning || !onUpdateLayer) return;
+        const srcMediaId = layer.imageOriginalMediaId ?? layer.mediaId;
+        if (!srcMediaId) {
+          setAiError('Esta camada não tem uma foto carregada.');
+          return;
+        }
+        setAiError(null);
+        setAiRunning(true);
+        setAiProgress({ stage: 'preparing', percent: 5, label: 'Preparando imagem...' });
+        try {
+          const source = await resolveMediaSourceForProcessing(srcMediaId);
+          const result = await runAiBackgroundRemoval({
+            source,
+            layerName: layer.name,
+            onProgress: (p) => setAiProgress(p),
+          });
+          onUpdateLayer(
+            (prev) => ({
+              ...prev,
+              imageOriginalMediaId: prev.imageOriginalMediaId ?? prev.mediaId,
+              mediaId: result.mediaId,
+              imageCutoutApplied: true,
+              imageAutoCutout: false,
+            }),
+            true
+          );
+          setAiProgress(null);
+        } catch (err) {
+          setAiError(err instanceof Error ? err.message : 'Falha ao remover o fundo com IA.');
+          setAiProgress(null);
+        } finally {
+          setAiRunning(false);
+        }
+      };
+
+      const handleRevertOriginal = () => {
+        if (!onUpdateLayer || !layer.imageOriginalMediaId) return;
+        onUpdateLayer(
+          (prev) => ({
+            ...prev,
+            mediaId: prev.imageOriginalMediaId ?? prev.mediaId,
+            imageOriginalMediaId: undefined,
+            imageCutoutApplied: false,
+            imageAutoCutout: false,
+            imageUpscaleFactor: undefined,
+          }),
+          true
+        );
+      };
+
       const sampleCorners = () => {
+        if (!onUpdateCutout) return;
         const imgEl = stageElement?.querySelector(
           `[data-layer-id="${layer.id}"] img`
         ) as HTMLImageElement | null;
@@ -529,7 +624,11 @@ export function StudioFloatingBar({
             g += d[1];
             b += d[2];
           }
-          const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n / pts.length))).toString(16).padStart(2, '0').toUpperCase();
+          const toHex = (n: number) =>
+            Math.max(0, Math.min(255, Math.round(n / pts.length)))
+              .toString(16)
+              .padStart(2, '0')
+              .toUpperCase();
           onUpdateCutout({
             imageAutoCutout: true,
             imageCutoutMode: 'chroma',
@@ -541,131 +640,248 @@ export function StudioFloatingBar({
       };
 
       return (
-        <div className="flex w-[300px] max-w-[calc(100vw-32px)] flex-col gap-2 px-1 py-0.5">
+        <div className="flex w-[312px] max-w-[calc(100vw-32px)] flex-col gap-2 px-1 py-0.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-white/90">Remover fundo (offline)</span>
-            <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-white/90">Recorte IA (offline)</span>
+            <button
+              type="button"
+              aria-label="Fechar remover fundo"
+              onClick={() => setSubpanel('none')}
+              className="flex h-6 w-6 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            {onUpdateLayer && (
               <button
                 type="button"
-                onClick={() =>
-                  onUpdateCutout({ imageAutoCutout: !layer.imageAutoCutout })
-                }
-                className={`rounded-lg px-2 py-1 text-[10px] font-bold transition-colors ${
-                  layer.imageAutoCutout
-                    ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/40'
-                    : 'bg-white/10 text-white/75'
-                }`}
+                disabled={aiRunning}
+                onClick={handleRunAiCutout}
+                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
               >
-                {layer.imageAutoCutout ? 'Ativo' : 'Ativar'}
+                {aiRunning ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span className="truncate">{aiProgress?.label ?? 'Recortando...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>{layer.imageCutoutApplied ? 'Refazer IA automática' : 'IA Automática (Offline)'}</span>
+                  </>
+                )}
               </button>
-              <button
-                type="button"
-                aria-label="Fechar remover fundo"
-                onClick={() => setSubpanel('none')}
-                className="flex h-6 w-6 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+            )}
+
+            {aiProgress && (
+              <div className="space-y-1">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-blue-500 transition-[width] duration-200"
+                    style={{ width: `${Math.max(4, Math.min(100, aiProgress.percent))}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[10px] text-white/70 tabular-nums">
+                  <span className="truncate">{aiProgress.label}</span>
+                  <span>{Math.round(aiProgress.percent)}%</span>
+                </div>
+              </div>
+            )}
+
+            {aiError && (
+              <p className="rounded-lg bg-red-500/15 px-2.5 py-1.5 text-[11px] text-red-200">
+                {aiError}
+              </p>
+            )}
+
+            <div className="flex gap-1.5">
+              {onOpenCutoutBrush && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubpanel('none');
+                    onOpenCutoutBrush();
+                  }}
+                  className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2.5 text-[11px] font-medium text-white hover:bg-white/16"
+                >
+                  <Paintbrush className="h-3.5 w-3.5" />
+                  <span>Ajustar com pincel</span>
+                </button>
+              )}
+              {layer.imageOriginalMediaId && onUpdateLayer && (
+                <button
+                  type="button"
+                  onClick={handleRevertOriginal}
+                  className="flex h-8 shrink-0 items-center justify-center gap-1 rounded-xl bg-white/8 px-2.5 text-[11px] font-medium text-white/80 hover:bg-white/14 hover:text-white"
+                  title="Restaurar foto original"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Original</span>
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-1">
-            {(
-              [
-                { id: 'auto-edge', label: 'Auto' },
-                { id: 'light-studio', label: 'Claro' },
-                { id: 'dark-stage', label: 'Escuro' },
-                { id: 'chroma', label: 'Cor' },
-              ] as const
-            ).map((m) => (
+          {onUpdateCutout && (
+            <div className="border-t border-white/10 pt-1.5">
               <button
-                key={m.id}
                 type="button"
-                onClick={() =>
-                  onUpdateCutout({ imageAutoCutout: true, imageCutoutMode: m.id })
-                }
-                className={`rounded-lg py-1.5 text-[11px] font-semibold transition-colors ${
-                  mode === m.id
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-white/8 text-white/80 hover:bg-white/14'
-                }`}
+                onClick={() => setShowClassicCutout((v) => !v)}
+                className="flex w-full items-center justify-between py-0.5 text-[11px] text-white/65 hover:text-white/90"
               >
-                {m.label}
+                <span>Modo rápido por cor / borda</span>
+                <span className="text-[10px]">{showClassicCutout ? 'Ocultar' : 'Abrir'}</span>
               </button>
-            ))}
-          </div>
 
-          {mode === 'chroma' && (
-            <div className="flex items-center gap-1.5">
-              {['#FFFFFF', '#000000', '#00B140', '#1E293B', '#D4D4D8'].map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  onClick={() =>
-                    onUpdateCutout({ imageAutoCutout: true, imageCutoutColor: hex })
-                  }
-                  className={`h-6 w-6 shrink-0 rounded-full border-2 ${
-                    targetColor.toUpperCase() === hex ? 'border-blue-400 scale-105' : 'border-white/30'
-                  }`}
-                  style={{ backgroundColor: hex }}
-                  title={hex}
-                />
-              ))}
-              <input
-                type="color"
-                value={targetColor}
-                onChange={(e) =>
-                  onUpdateCutout({ imageAutoCutout: true, imageCutoutColor: e.target.value })
-                }
-                className="h-6 w-7 cursor-pointer rounded border border-white/20 bg-transparent p-0"
-                title="Escolher cor para remover"
-              />
-              <button
-                type="button"
-                onClick={sampleCorners}
-                className="ml-auto shrink-0 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-semibold text-blue-300 hover:bg-white/15"
-              >
-                Auto cor
-              </button>
+              {showClassicCutout && (
+                <div className="mt-2 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-white/60">Ideal para logos de cor sólida</span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateCutout({ imageAutoCutout: !layer.imageAutoCutout })}
+                      className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                        layer.imageAutoCutout
+                          ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/40'
+                          : 'bg-white/10 text-white/75'
+                      }`}
+                    >
+                      {layer.imageAutoCutout ? 'Ativo' : 'Ativar'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1">
+                    {(
+                      [
+                        { id: 'auto-edge', label: 'Auto' },
+                        { id: 'light-studio', label: 'Claro' },
+                        { id: 'dark-stage', label: 'Escuro' },
+                        { id: 'chroma', label: 'Cor' },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateCutout({ imageAutoCutout: true, imageCutoutMode: m.id })
+                        }
+                        className={`rounded-lg py-1.5 text-[11px] font-semibold transition-colors ${
+                          mode === m.id
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-white/8 text-white/80 hover:bg-white/14'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {mode === 'chroma' && (
+                    <div className="flex items-center gap-1.5">
+                      {['#FFFFFF', '#000000', '#00B140', '#1E293B', '#D4D4D8'].map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() =>
+                            onUpdateCutout({ imageAutoCutout: true, imageCutoutColor: hex })
+                          }
+                          className={`h-6 w-6 shrink-0 rounded-full border-2 ${
+                            targetColor.toUpperCase() === hex
+                              ? 'scale-105 border-blue-400'
+                              : 'border-white/30'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                          title={hex}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={targetColor}
+                        onChange={(e) =>
+                          onUpdateCutout({ imageAutoCutout: true, imageCutoutColor: e.target.value })
+                        }
+                        className="h-6 w-7 cursor-pointer rounded border border-white/20 bg-transparent p-0"
+                        title="Escolher cor para remover"
+                      />
+                      <button
+                        type="button"
+                        onClick={sampleCorners}
+                        className="ml-auto shrink-0 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-semibold text-blue-300 hover:bg-white/15"
+                      >
+                        Auto cor
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <label className="flex flex-col gap-0.5 text-[10px] text-white/70">
+                      <span className="flex justify-between tabular-nums">
+                        <span>Força</span>
+                        <span className="text-white/95">{tol}</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={6}
+                        max={85}
+                        step={1}
+                        value={tol}
+                        onChange={(e) =>
+                          onUpdateCutout({
+                            imageAutoCutout: true,
+                            imageCutoutTolerance: Number(e.target.value),
+                          })
+                        }
+                        className="h-5 accent-blue-500"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5 text-[10px] text-white/70">
+                      <span className="flex justify-between tabular-nums">
+                        <span>Suavizar</span>
+                        <span className="text-white/95">{soft}px</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={6}
+                        step={1}
+                        value={soft}
+                        onChange={(e) =>
+                          onUpdateCutout({
+                            imageAutoCutout: true,
+                            imageCutoutSoftness: Number(e.target.value),
+                          })
+                        }
+                        className="h-5 accent-blue-500"
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
             </div>
           )}
+        </div>
+      );
+    }
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <label className="flex flex-col gap-0.5 text-[10px] text-white/70">
-              <span className="flex justify-between tabular-nums">
-                <span>Força</span>
-                <span className="text-white/95">{tol}</span>
-              </span>
-              <input
-                type="range"
-                min={6}
-                max={85}
-                step={1}
-                value={tol}
-                onChange={(e) =>
-                  onUpdateCutout({ imageAutoCutout: true, imageCutoutTolerance: Number(e.target.value) })
-                }
-                className="h-5 accent-blue-500"
-              />
-            </label>
-            <label className="flex flex-col gap-0.5 text-[10px] text-white/70">
-              <span className="flex justify-between tabular-nums">
-                <span>Suavizar</span>
-                <span className="text-white/95">{soft}px</span>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={6}
-                step={1}
-                value={soft}
-                onChange={(e) =>
-                  onUpdateCutout({ imageAutoCutout: true, imageCutoutSoftness: Number(e.target.value) })
-                }
-                className="h-5 accent-blue-500"
-              />
-            </label>
+    if (subpanel === 'enhance' && onUpdateLayer) {
+      return (
+        <div className="dark flex max-h-[60dvh] w-[320px] max-w-[calc(100vw-32px)] flex-col gap-2 overflow-y-auto px-1 py-0.5 text-studio-text">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-white/90">
+              Melhorar foto · offline
+            </span>
+            <button
+              type="button"
+              aria-label="Fechar melhorar foto"
+              onClick={() => setSubpanel('none')}
+              className="flex h-6 w-6 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
+          <StudioImageEnhancePanel compact layer={layer} onUpdateLayer={onUpdateLayer} />
         </div>
       );
     }
@@ -728,6 +944,16 @@ export function StudioFloatingBar({
           {onDuplicate && (
             <button type="button" onClick={onDuplicate} className={actionCls}>
               <Copy className="h-3.5 w-3.5" /> Duplicar
+            </button>
+          )}
+          {onCopyStyle && (
+            <button type="button" onClick={onCopyStyle} className={actionCls}>
+              <Paintbrush className="h-3.5 w-3.5 text-blue-300" /> Copiar estilo
+            </button>
+          )}
+          {onPasteStyle && hasCopiedStyle && (
+            <button type="button" onClick={onPasteStyle} className={actionCls}>
+              <ClipboardPaste className="h-3.5 w-3.5 text-emerald-300" /> Colar estilo
             </button>
           )}
           {onOpenMoreSheet && (

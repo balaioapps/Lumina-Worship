@@ -44,6 +44,7 @@ export function normalizeTextAccentRuns(
     if (end <= start) continue;
     const entry: StudioTextAccentRun = { start, end };
     if (r.fontFamily) entry.fontFamily = r.fontFamily;
+    if (r.psdFontName) entry.psdFontName = r.psdFontName;
     if (r.color) entry.color = r.color;
     const ct = resolveRunCaseTransform(r);
     if (ct) entry.caseTransform = ct;
@@ -58,6 +59,7 @@ export function normalizeTextAccentRuns(
       prev &&
       cur.start <= prev.end &&
       prev.fontFamily === cur.fontFamily &&
+      prev.psdFontName === cur.psdFontName &&
       prev.color === cur.color &&
       resolveRunCaseTransform(prev) === resolveRunCaseTransform(cur)
     ) {

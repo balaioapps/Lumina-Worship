@@ -100,9 +100,11 @@ export type StudioGuidedRole =
   | 'ticker';
 
 /**
- * 51 offline fonts: 5 legacy keys + 26 extra bundled @fontsource WOFF2 + 20 curated offline system stacks.
+ * Offline fonts: built-in keys (bundled WOFF2/OTF/TTF + native stacks) plus user-uploaded fonts (`user-font:*`).
  */
-export type StudioFontFamily =
+export type StudioUserFontFamily = `user-font:${string}`;
+
+export type BuiltInStudioFontFamily =
   // Legacy 5 (kept intact for 100% backward compatibility)
   | 'sans'
   | 'serif'
@@ -176,6 +178,8 @@ export type StudioFontFamily =
   | 'sys-copperplate'
   | 'sys-segoe-script'
   | 'sys-consolas';
+
+export type StudioFontFamily = BuiltInStudioFontFamily | StudioUserFontFamily;
 
 export type StudioEntranceAnim =
   | 'none'
@@ -383,8 +387,15 @@ export interface StudioSnapGuide {
   id: string;
   axis: 'x' | 'y';
   posPercent: number; // 0..100
-  origin: 'stage' | 'sibling';
+  origin: 'stage' | 'sibling' | 'thirds' | 'spacing';
   label?: string;
+  /** Optional gap span rendered for equal-spacing indicators (all values in %) */
+  gapSpan?: {
+    from: number;
+    to: number;
+    crossPos: number;
+    distanceLabel: string;
+  };
 }
 
 export type StudioAlignmentAction =
@@ -394,7 +405,11 @@ export type StudioAlignmentAction =
   | 'align-left'
   | 'align-right'
   | 'align-top'
-  | 'align-bottom';
+  | 'align-bottom'
+  | 'distribute-h'
+  | 'distribute-v'
+  | 'match-width'
+  | 'match-height';
 
 export interface StudioTextAccentRun {
   /** Inclusive UTF-16 character index in raw layer.text */
@@ -403,6 +418,8 @@ export interface StudioTextAccentRun {
   end: number;
   /** Optional second font applied only to this character range */
   fontFamily?: StudioFontFamily;
+  /** Optional original Photoshop PostScript font name for this range */
+  psdFontName?: string;
   /** Optional independent color applied only to this character range */
   color?: string;
   /** Forces uppercase or lowercase on this range independently of the layer uppercase setting */
@@ -426,6 +443,7 @@ export interface StudioLayerStyle {
   uppercase?: boolean;
   textAlign?: 'left' | 'center' | 'right';
   letterSpacingEm?: number;
+  wordSpacingEm?: number;
   lineHeight?: number;
   color?: string;
   /** Optional character-range font/color/case overrides inside the same text layer */
@@ -468,10 +486,12 @@ export interface StudioLayerStyle {
   textShadowBlur?: number; // px (0..40)
   textShadowColor?: string;
   textShadowOpacity?: number; // 0..1
+  textHighlightEnabled?: boolean;
   textHighlightColor?: string;
   textHighlightOpacity?: number; // 0..1
   textHighlightRadius?: number; // 0..1 (em multiplier, default 0.16)
   textHighlightPad?: number; // 0.1..0.8 (em horizontal padding, default 0.34)
+  textHighlightPadY?: number; // 0..0.5 (em vertical padding, default 0.12)
   /** Container / card background */
   bgColor?: string;
   bgOpacity?: number; // 0..1
@@ -598,6 +618,18 @@ export interface StudioLayer {
   imageCutoutMode?: StudioCutoutMode;
   /** Target hex color removed when imageCutoutMode === 'chroma' */
   imageCutoutColor?: string;
+  /** Non-destructive reference to the original image before AI cutout/brush or upscaling */
+  imageOriginalMediaId?: string | null;
+  /** True when layer mediaId already holds a persisted transparent AI/brush cutout PNG */
+  imageCutoutApplied?: boolean;
+  /** Applied offline upscale factor (2x or 4x) */
+  imageUpscaleFactor?: 2 | 4;
+  /** Non-destructive real-time photo polish (0..100) */
+  imageSharpen?: number;
+  imageDenoise?: number;
+  imageGrain?: number;
+  imageGrainSize?: 'fine' | 'medium' | 'cinema';
+  imageGrainMono?: boolean;
   /** Primary text content (text, badge, ticker, countdown label, etc.) */
   text?: string;
   /** Graphic catalog id (when kind === 'graphic') */
@@ -900,7 +932,7 @@ export const STUDIO_FX_VARIANT_META: Record<
   'bokeh-gold': { label: 'Bokeh Dourado', category: 'particles', defaultColor: '#f5d78e', defaultBlend: 'screen' },
 };
 
-export const STUDIO_FONT_LABELS: Record<StudioFontFamily, string> = {
+export const STUDIO_FONT_LABELS: Record<BuiltInStudioFontFamily, string> & Record<string, string> = {
   sans: 'Plus Jakarta Sans',
   serif: 'Playfair Display',
   classic: 'Cinzel',

@@ -19,11 +19,16 @@ import {
   type PsdConversionProgress,
 } from '../../lib/studioPsdBlueprint';
 import {
+  applyFontOverridesToStudioRecords,
   importPsdFilesOrZipToStudio,
+  type PsdFontReportEntry,
   type PsdImportMode,
   type PsdImportProgress,
   type PsdImportResult,
 } from '../../lib/studioPsdImporter';
+import { STUDIO_FONTS, resolveStudioFontLabel } from '../../data/studioFonts';
+import { useUserFonts } from '../../hooks/useUserFonts';
+import { setPsdFontOverride } from '../../lib/userFontLibrary';
 import {
   buildLuminaTemplatePack,
   formatBytesCompact,
@@ -32,12 +37,13 @@ import {
   type TemplatePackBatchResult,
   type TemplatePackProgress,
 } from '../../lib/studioTemplatePack';
-import type { StudioArtCategory, StudioArtRecord } from '../../types/studio';
+import type { StudioArtCategory, StudioArtRecord, StudioFontFamily } from '../../types/studio';
 
 interface StudioPsdBlueprintModalProps {
   open: boolean;
   onClose: () => void;
   onImportedRecords?: (records: StudioArtRecord[]) => void;
+  onUpdateImportedRecords?: (records: StudioArtRecord[]) => void;
 }
 
 type ModalMode = 'import' | 'pack' | 'blueprint';
@@ -55,14 +61,18 @@ export function StudioPsdBlueprintModal({
   open,
   onClose,
   onImportedRecords,
+  onUpdateImportedRecords,
 }: StudioPsdBlueprintModalProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const { userFonts, uploadFont } = useUserFonts();
   const [mode, setMode] = useState<ModalMode>('import');
   const [importMode, setImportMode] = useState<PsdImportMode>('fidelity');
   const [packCategory, setPackCategory] = useState<StudioArtCategory>('culto');
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [uploadingFontKey, setUploadingFontKey] = useState<string | null>(null);
+  const [fontActionError, setFontActionError] = useState<string | null>(null);
   const [progress, setProgress] = useState<
     PsdConversionProgress | PsdImportProgress | TemplatePackProgress | null
   >(null);
@@ -79,6 +89,54 @@ export function StudioPsdBlueprintModal({
     setPackResult(null);
     setProgress(null);
     setErrorMsg(null);
+    setFontActionError(null);
+    setUploadingFontKey(null);
+  };
+
+  const applyFontChoiceToResult = (psdFontName: string, chosenFont: StudioFontFamily) => {
+    setPsdFontOverride(psdFontName, chosenFont);
+    if (!importResult) return;
+    const updatedRecords = applyFontOverridesToStudioRecords(importResult.records, {
+      [psdFontName]: chosenFont,
+    });
+    const updatedFonts: PsdFontReportEntry[] | undefined = importResult.fonts?.map((f) =>
+      f.psdFontName === psdFontName
+        ? {
+            ...f,
+            mappedFont: chosenFont,
+            mappedLabel: resolveStudioFontLabel(chosenFont),
+            status: 'user',
+            reason: undefined,
+          }
+        : f
+    );
+    setImportResult({
+      ...importResult,
+      records: updatedRecords,
+      fonts: updatedFonts,
+    });
+    if (updatedRecords !== importResult.records) {
+      if (onUpdateImportedRecords) {
+        onUpdateImportedRecords(updatedRecords);
+      } else if (onImportedRecords) {
+        onImportedRecords(updatedRecords);
+      }
+    }
+  };
+
+  const handleUploadFontForPsd = async (psdFontName: string, file: File) => {
+    setFontActionError(null);
+    setUploadingFontKey(psdFontName);
+    try {
+      const record = await uploadFont(file, { psdFontName });
+      applyFontChoiceToResult(psdFontName, record.id);
+    } catch (err) {
+      setFontActionError(
+        err instanceof Error ? err.message : 'Não foi possível importar este arquivo de fonte.'
+      );
+    } finally {
+      setUploadingFontKey(null);
+    }
   };
 
   const downloadAllZipParts = (pack: TemplatePackBatchResult) => {
@@ -149,6 +207,12 @@ export function StudioPsdBlueprintModal({
             merged.errors.push(...psdRes.errors);
             merged.discardedCount =
               (merged.discardedCount ?? 0) + (psdRes.discardedCount ?? 0);
+            if (psdRes.fonts?.length) {
+              merged.fonts = psdRes.fonts;
+            }
+            if (psdRes.fidelity) {
+              merged.fidelity = psdRes.fidelity;
+            }
           } catch (err) {
             if (merged.records.length > 0) {
               merged.discardedCount = (merged.discardedCount ?? 0) + psdSourceFiles.length;
@@ -215,8 +279,8 @@ export function StudioPsdBlueprintModal({
       aria-modal="true"
       aria-label="Ferramentas PSD"
     >
-      <div className="w-full max-w-xl rounded-2xl border border-studio-border bg-studio-panel shadow-2xl">
-        <div className="flex items-center justify-between border-b border-studio-border px-5 py-3.5">
+      <div className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-studio-border bg-studio-panel shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-studio-border px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/15 text-blue-500">
               {mode === 'import' ? (
@@ -260,7 +324,7 @@ export function StudioPsdBlueprintModal({
           </button>
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           {/* 3-Tab Mode Switcher */}
           {!busy && !hasResult && (
             <div className="space-y-2.5">
@@ -477,10 +541,30 @@ export function StudioPsdBlueprintModal({
                       {importResult.discardedCount} arquivo(s) não-PSD descartado(s) do ZIP · usado apenas .PSD
                     </p>
                   )}
+                  {importResult.fidelity &&
+                    (importResult.fidelity.layerMasks > 0 ||
+                      importResult.fidelity.clippingMasks > 0 ||
+                      importResult.fidelity.groupsComposited > 0 ||
+                      importResult.fidelity.effectsBaked > 0) && (
+                      <p className="mt-0.5 tabular-nums text-[11px] text-emerald-400/90">
+                        {[
+                          importResult.fidelity.layerMasks > 0 &&
+                            `${importResult.fidelity.layerMasks} máscara(s)`,
+                          importResult.fidelity.clippingMasks > 0 &&
+                            `${importResult.fidelity.clippingMasks} recorte(s)`,
+                          importResult.fidelity.groupsComposited > 0 &&
+                            `${importResult.fidelity.groupsComposited} grupo(s)`,
+                          importResult.fidelity.effectsBaked > 0 &&
+                            `${importResult.fidelity.effectsBaked} efeito(s)`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
                 </div>
               </div>
 
-              <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-studio-border bg-studio-surface p-2.5">
+              <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-studio-border bg-studio-surface p-2.5">
                 {importResult.stats.map((s, i) => (
                   <div
                     key={`${s.fileName}-${i}`}
@@ -495,6 +579,127 @@ export function StudioPsdBlueprintModal({
                   </div>
                 ))}
               </div>
+
+              {importResult.fonts && importResult.fonts.length > 0 && (() => {
+                const attentionCount = importResult.fonts.filter(
+                  (f) => f.status === 'fallback' || f.status === 'glyph-gap'
+                ).length;
+                return (
+                  <div className="rounded-xl border border-studio-border bg-studio-surface">
+                    <div className="flex items-center justify-between gap-2 border-b border-studio-border px-3 py-2">
+                      <span className="text-[11px] font-bold text-studio-text">
+                        Fontes detectadas ({importResult.fonts.length})
+                      </span>
+                      <span
+                        className={`text-[11px] tabular-nums ${
+                          attentionCount > 0 ? 'font-medium text-amber-400' : 'text-emerald-400'
+                        }`}
+                      >
+                        {attentionCount > 0
+                          ? `${attentionCount} para revisar`
+                          : 'Todas compatíveis'}
+                      </span>
+                    </div>
+
+                    {fontActionError && (
+                      <div className="border-b border-studio-border bg-red-500/10 px-3 py-2 text-[11px] text-red-400">
+                        {fontActionError}
+                      </div>
+                    )}
+
+                    <div className="max-h-56 divide-y divide-studio-border overflow-y-auto">
+                      {importResult.fonts.map((fontEntry) => {
+                        const needsReview =
+                          fontEntry.status === 'fallback' || fontEntry.status === 'glyph-gap';
+                        const isUploading = uploadingFontKey === fontEntry.psdFontName;
+                        return (
+                          <div
+                            key={fontEntry.psdFontName}
+                            className="space-y-2 px-3 py-2.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  {needsReview && (
+                                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                                  )}
+                                  <span className="truncate text-xs font-semibold text-studio-text">
+                                    {fontEntry.psdFontName}
+                                  </span>
+                                  <span className="shrink-0 tabular-nums text-[10px] text-studio-muted">
+                                    · {fontEntry.layerCount} cam.
+                                  </span>
+                                </div>
+                                <p className="mt-0.5 text-[10px] text-studio-muted">
+                                  {fontEntry.status === 'exact'
+                                    ? `Embutida · ${fontEntry.mappedLabel}`
+                                    : fontEntry.status === 'user'
+                                      ? `Aplicada · ${fontEntry.mappedLabel}`
+                                      : fontEntry.reason ??
+                                        `Substituta automática · ${fontEntry.mappedLabel}`}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={fontEntry.mappedFont}
+                                aria-label={`Substituir fonte ${fontEntry.psdFontName}`}
+                                onChange={(e) =>
+                                  applyFontChoiceToResult(
+                                    fontEntry.psdFontName,
+                                    e.target.value as StudioFontFamily
+                                  )
+                                }
+                                className="h-10 min-w-0 flex-1 rounded-lg border border-studio-border bg-studio-panel px-2.5 text-xs text-studio-text focus:border-blue-500 focus:outline-none sm:h-9"
+                              >
+                                {userFonts.length > 0 && (
+                                  <optgroup label="Minhas fontes (offline)">
+                                    {userFonts.map((uf) => (
+                                      <option key={uf.id} value={uf.id}>
+                                        {uf.label}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                )}
+                                <optgroup label="Fontes do Studio">
+                                  {STUDIO_FONTS.map((sf) => (
+                                    <option key={sf.id} value={sf.id}>
+                                      {sf.label}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              </select>
+
+                              <label className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-studio-border bg-studio-elevated px-3 text-[11px] font-semibold text-studio-text transition-colors hover:border-blue-500/60 sm:h-9">
+                                {isUploading ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
+                                ) : (
+                                  <Upload className="h-3.5 w-3.5 text-blue-500" />
+                                )}
+                                <span>{isUploading ? 'Enviando...' : 'Subir fonte'}</span>
+                                <input
+                                  type="file"
+                                  accept=".ttf,.otf,.woff2,.woff"
+                                  className="sr-only"
+                                  disabled={isUploading}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) {
+                                      void handleUploadFontForPsd(fontEntry.psdFontName, file);
+                                    }
+                                    e.currentTarget.value = '';
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {importResult.errors.length > 0 && (
                 <div className="space-y-1 rounded-xl border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] text-amber-400">

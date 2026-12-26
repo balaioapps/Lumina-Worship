@@ -1,8 +1,11 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { hydrateUserFonts } from './lib/userFontLibrary';
 import './lib/studioFontImports';
 import './index.css';
+
+void hydrateUserFonts();
 
 async function cleanupDesktopServiceWorkerIfNeeded(): Promise<void> {
   if (typeof window === 'undefined') return;

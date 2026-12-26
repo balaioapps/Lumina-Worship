@@ -77,6 +77,20 @@ export default defineConfig(() => {
               },
             },
             {
+              urlPattern: /^https:\/\/staticimgly\.com\/.*|\.(?:onnx|wasm)(?:\?.*)?$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'lumina-ai-bg-v1',
+                expiration: {
+                  maxEntries: 32,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /\/api\/bible\/chapter\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {

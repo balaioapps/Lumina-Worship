@@ -10,6 +10,7 @@ import {
   ChevronUp,
   ChevronsDown,
   ChevronsUp,
+  ClipboardPaste,
   Copy,
   Eye,
   EyeOff,
@@ -20,6 +21,7 @@ import {
   Minimize2,
   Minus,
   Move,
+  Paintbrush,
   Palette,
   Plus,
   RotateCcw,
@@ -44,6 +46,13 @@ import {
   type StudioFontCategory,
 } from '../../data/studioFonts';
 import { StudioTextAccentEditor } from '../studio/StudioTextAccentEditor';
+import { StudioImageEnhancePanel } from '../studio/StudioImageEnhancePanel';
+import { StudioTypographyEnhancements } from '../studio/StudioTypographyEnhancements';
+import {
+  applyCopiedStyleToLayer,
+  copyLayerStyle,
+  useStyleClipboard,
+} from '../../lib/studioStyleClipboard';
 import {
   STUDIO_FONT_LABELS,
   type StudioArt,
@@ -92,6 +101,7 @@ export type InlineEditorTab =
   | 'layers'
   | 'position'
   | 'cutout'
+  | 'enhance'
   | 'adjust';
 
 interface MobileInlineEditorWorkbenchProps {
@@ -132,6 +142,7 @@ interface MobileInlineEditorWorkbenchProps {
   onOpenFullFontPicker: () => void;
   onOpenSpeakerSwap: () => void;
   onOpenMediaForLayer: () => void;
+  onOpenCutoutBrush?: () => void;
   colorTarget: 'text' | 'bg' | 'accent' | 'border';
   onChangeColorTarget: (target: 'text' | 'bg' | 'accent' | 'border') => void;
   onOpenLayerStackPicker: () => void;
@@ -291,6 +302,7 @@ export function MobileInlineEditorWorkbench({
   onOpenFullFontPicker,
   onOpenSpeakerSwap,
   onOpenMediaForLayer,
+  onOpenCutoutBrush,
   colorTarget,
   onChangeColorTarget,
   onOpenLayerStackPicker,
@@ -301,6 +313,7 @@ export function MobileInlineEditorWorkbench({
   const [fontFilter, setFontFilter] = useState('');
   const [fontCategoryTab, setFontCategoryTab] = useState<FontFilterTab>('psd');
   const [layerFilter, setLayerFilter] = useState<LayerFilterTab>('all');
+  const copiedStyle = useStyleClipboard();
   const [layerSearch, setLayerSearch] = useState('');
   const [panelHeightMode, setPanelHeightMode] = useState<'balanced' | 'tall'>('balanced');
 
@@ -374,7 +387,8 @@ export function MobileInlineEditorWorkbench({
     if (isImageLike) {
       return [
         { id: 'cutout', label: 'Recorte', icon: Scissors },
-        { id: 'effects', label: 'Efeitos', icon: Sparkles },
+        { id: 'enhance', label: 'Melhorar', icon: Sparkles },
+        { id: 'effects', label: 'Efeitos', icon: Palette },
         { id: 'layers', label: 'Camadas', icon: Layers },
         { id: 'position', label: 'Posição', icon: Move },
         { id: 'adjust', label: 'Ajustes', icon: Sliders },
@@ -1086,6 +1100,21 @@ export function MobileInlineEditorWorkbench({
                   </button>
                 </div>
 
+                {/* Novos recursos de tipografia: caixa inteligente, pares, espaço e marca-texto */}
+                <details className="rounded-xl border border-studio-border bg-studio-surface px-3 py-2">
+                  <summary className="flex min-h-[28px] cursor-pointer select-none items-center justify-between text-xs font-semibold text-studio-text">
+                    <span>Caixa, Pares e Marca-texto</span>
+                    <span className="text-[11px] font-normal text-studio-muted">Ajustar</span>
+                  </summary>
+                  <div className="pt-2.5">
+                    <StudioTypographyEnhancements
+                      layer={selectedLayer}
+                      artFormat={art.format}
+                      onUpdateLayer={(updater) => onUpdateLayer(selectedLayer.id, updater, true)}
+                    />
+                  </div>
+                </details>
+
                 {/* Category Filter Tabs */}
                 {!fontFilter.trim() && (
                   <div className="flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -1591,6 +1620,33 @@ export function MobileInlineEditorWorkbench({
                     })}
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => copyLayerStyle(selectedLayer)}
+                      className="flex min-h-[38px] items-center gap-1 whitespace-nowrap rounded-lg border border-studio-border bg-studio-surface px-2.5 text-xs font-medium text-studio-text active:bg-studio-elevated"
+                    >
+                      <Paintbrush className="h-3.5 w-3.5 text-blue-500" />
+                      <span>Copiar estilo</span>
+                    </button>
+                    {copiedStyle && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateLayer(
+                            selectedLayer.id,
+                            (l) => applyCopiedStyleToLayer(l, copiedStyle),
+                            true
+                          )
+                        }
+                        className="flex min-h-[38px] items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-500 active:bg-emerald-500/20"
+                      >
+                        <ClipboardPaste className="h-3.5 w-3.5" />
+                        <span>Colar estilo</span>
+                      </button>
+                    )}
+                  </div>
+
                   {onMoveLayerExtreme && (
                     <div className="flex items-center gap-1">
                       <button
@@ -1746,6 +1802,17 @@ export function MobileInlineEditorWorkbench({
                 onUpdateLayer={(updater) => onUpdateLayer(selectedLayer.id, updater, true)}
                 onSetClipMask={(mask) => onSetClipMask(mask)}
                 onOpenSpeakerSwap={onOpenSpeakerSwap}
+                onOpenCutoutBrush={onOpenCutoutBrush}
+              />
+            )}
+
+            {/* ═══ TAB: MELHORAR (NITIDEZ · GRAIN · 2x/4x) ═══ */}
+            {resolvedTab === 'enhance' && isImageLike && (
+              <StudioImageEnhancePanel
+                layer={selectedLayer}
+                onUpdateLayer={(updater, commit) =>
+                  onUpdateLayer(selectedLayer.id, updater, commit ?? true)
+                }
               />
             )}
 

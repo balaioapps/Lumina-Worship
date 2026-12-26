@@ -13,6 +13,13 @@ import {
   type StudioTextSegment,
 } from './studioTextRuns';
 import { buildCutoutCacheKey, ensureCutoutCanvas } from './studioCutout';
+import {
+  buildImagePolishCacheKey,
+  drawImageGrainOverlayOnCtx,
+  ensureEnhancedCanvas,
+  hasFilmGrain,
+  hasPixelPolish,
+} from './studioImageEnhance';
 import { getFilmGrainCanvas, getOrganicSmokeCanvas } from './studioFilmGrain';
 import { computeBottomFadeStops } from './studioFormats';
 import {
@@ -781,6 +788,9 @@ export function drawStudioArtOnLiveCanvas(
       const weight = layer.style.fontWeight ?? 700;
       const italic = layer.style.italic ? 'italic ' : '';
       ctx.font = `${italic}${weight} ${fs}px ${fontFamily}`;
+      if ('wordSpacing' in ctx && typeof layer.style.wordSpacingEm === 'number') {
+        (ctx as unknown as { wordSpacing: string }).wordSpacing = `${(layer.style.wordSpacingEm * fs).toFixed(2)}px`;
+      }
       const align = layer.style.textAlign ?? 'center';
       ctx.textAlign = align;
       ctx.textBaseline = 'top';
@@ -817,16 +827,22 @@ export function drawStudioArtOnLiveCanvas(
       const tx = align === 'left' ? 0 : align === 'right' ? w : w / 2;
 
       // Optional highlight bar behind text
-      if (layer.style.textHighlightOpacity && layer.style.textHighlightOpacity > 0 && layer.style.textHighlightColor) {
+      if (
+        layer.style.textHighlightEnabled !== false &&
+        layer.style.textHighlightOpacity &&
+        layer.style.textHighlightOpacity > 0 &&
+        layer.style.textHighlightColor
+      ) {
         ctx.save();
         ctx.globalAlpha *= layer.style.textHighlightOpacity;
         ctx.fillStyle = layer.style.textHighlightColor;
         const padX = (layer.style.textHighlightPad ?? 0.34) * fs;
+        const padY = (layer.style.textHighlightPadY ?? 0.08) * fs;
         const rad = (layer.style.textHighlightRadius ?? 0.16) * fs;
         lines.forEach((line, i) => {
           const tw = Math.min(w, ctx.measureText(line).width + padX * 2);
           const rx = align === 'left' ? 0 : align === 'right' ? w - tw : (w - tw) / 2;
-          drawRoundedRect2d(ctx, rx, startY + i * lh - fs * 0.06, tw, lh * 0.94, rad);
+          drawRoundedRect2d(ctx, rx, startY + i * lh - padY, tw, fs * 1.02 + padY * 2, rad);
           ctx.fill();
         });
         ctx.restore();
@@ -1199,7 +1215,8 @@ export function drawStudioArtOnLiveCanvas(
         const cutoutTol = layer.imageCutoutTolerance ?? 28;
         const cutoutSoft = layer.imageCutoutSoftness ?? 2;
         const cutoutColor = layer.imageCutoutColor;
-        const srcImg: HTMLImageElement | HTMLCanvasElement = layer.imageAutoCutout
+        const isCutoutLayer = Boolean(layer.imageAutoCutout || layer.imageCutoutApplied);
+        let srcImg: HTMLImageElement | HTMLCanvasElement = layer.imageAutoCutout
           ? ensureCutoutCanvas(
               img,
               buildCutoutCacheKey(img.currentSrc || img.src || layer.mediaId || layer.id, {
@@ -1218,6 +1235,23 @@ export function drawStudioArtOnLiveCanvas(
               }
             )
           : img;
+
+        const polishOpts = {
+          sharpen: layer.imageSharpen ?? 0,
+          denoise: layer.imageDenoise ?? 0,
+          grain: layer.imageGrain ?? 0,
+          grainSize: layer.imageGrainSize ?? 'fine',
+          grainMono: layer.imageGrainMono !== false,
+        };
+        if (hasPixelPolish(polishOpts)) {
+          const baseKey = `${img.currentSrc || img.src || layer.mediaId || layer.id}:${layer.imageAutoCutout ? 'cut' : 'raw'}`;
+          srcImg = ensureEnhancedCanvas(
+            srcImg,
+            buildImagePolishCacheKey(baseKey, polishOpts, 1400),
+            polishOpts,
+            1400
+          );
+        }
 
         const srcW = srcImg instanceof HTMLImageElement ? srcImg.naturalWidth : srcImg.width;
         const srcH = srcImg instanceof HTMLImageElement ? srcImg.naturalHeight : srcImg.height;
@@ -1340,6 +1374,31 @@ export function drawStudioArtOnLiveCanvas(
             targetCtx.fillRect(ix - ox, iy - oy, iw, ih);
             targetCtx.restore();
           }
+          if (hasFilmGrain(polishOpts)) {
+            if (isCutoutLayer) {
+              const gBuf = document.createElement('canvas');
+              gBuf.width = Math.max(1, Math.round(dw));
+              gBuf.height = Math.max(1, Math.round(dh));
+              const gCtx = gBuf.getContext('2d');
+              if (gCtx) {
+                gCtx.drawImage(srcImg, 0, 0, gBuf.width, gBuf.height);
+                drawImageGrainOverlayOnCtx(gCtx, gBuf.width, gBuf.height, polishOpts, false);
+                gCtx.globalCompositeOperation = 'destination-in';
+                gCtx.drawImage(srcImg, 0, 0, gBuf.width, gBuf.height);
+                targetCtx.save();
+                targetCtx.globalCompositeOperation = 'source-over';
+                targetCtx.drawImage(gBuf, dx - ox, dy - oy, dw, dh);
+                targetCtx.restore();
+              }
+              gBuf.width = 0;
+              gBuf.height = 0;
+            } else {
+              targetCtx.save();
+              targetCtx.translate(ix - ox, iy - oy);
+              drawImageGrainOverlayOnCtx(targetCtx, iw, ih, polishOpts, false);
+              targetCtx.restore();
+            }
+          }
         };
 
         const rimSize = Math.max(0, Math.min(42, layer.imageRimSize ?? 0));
@@ -1406,7 +1465,7 @@ export function drawStudioArtOnLiveCanvas(
           }
         } else {
           ctx.save();
-          if (rimSize > 0 && layer.imageAutoCutout) {
+          if (rimSize > 0 && isCutoutLayer) {
             applyRim();
             traceMask(ctx, ix, iy, iw, ih);
             ctx.clip();

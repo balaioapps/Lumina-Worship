@@ -1,4 +1,5 @@
 import type { StudioFontFamily, StudioLayerStyle } from '../types/studio';
+import { getUserFontById, getUserFontCssFamily, isUserFontId } from '../lib/userFontLibrary';
 
 export type StudioFontCategory =
   | 'display'
@@ -115,7 +116,18 @@ const FONT_MAP: Record<string, StudioFontEntry> = Object.fromEntries(
 
 export function resolveStudioFontCss(family?: StudioFontFamily | string): string {
   if (!family) return FONT_MAP.sans.cssFamily;
+  if (isUserFontId(family)) {
+    return getUserFontCssFamily(family) ?? FONT_MAP.sans.cssFamily;
+  }
   return FONT_MAP[family]?.cssFamily ?? FONT_MAP.sans.cssFamily;
+}
+
+export function resolveStudioFontLabel(family?: StudioFontFamily | string): string {
+  if (!family) return FONT_MAP.sans.label;
+  if (isUserFontId(family)) {
+    return getUserFontById(family)?.label ?? 'Fonte personalizada';
+  }
+  return FONT_MAP[family]?.label ?? String(family);
 }
 
 // ─── 44 Text Style Presets (1-Click Pro Typography Effects) ──────────────────

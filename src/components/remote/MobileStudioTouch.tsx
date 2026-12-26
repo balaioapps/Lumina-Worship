@@ -146,6 +146,8 @@ import { StudioMagicResizeModal } from '../studio/StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from '../studio/StudioPsdBlueprintModal';
 import { StudioQuickFlyerForm } from '../studio/StudioQuickFlyerForm';
 import { StudioSpeakerSwapPanel } from '../studio/StudioSpeakerSwapPanel';
+import { UserFontsManager } from '../studio/UserFontsManager';
+import { useUserFonts } from '../../hooks/useUserFonts';
 import { createBlankStudioArt } from '../../lib/studioBlankArt';
 import {
   MobileAddSheetContent,
@@ -162,7 +164,17 @@ import {
   restorePsdLayerToOriginalImage,
 } from '../../lib/studioPsdImporter';
 import { useLongPressAction } from '../../hooks/useLongPressAction';
+import { StudioCutoutBrushModal } from '../studio/StudioCutoutBrushModal';
+import { StudioSeriesGeneratorModal } from '../studio/StudioSeriesGeneratorModal';
 import { StudioStylesPanel } from '../studio/StudioStylesPanel';
+import { StudioVersionHistoryPanel } from '../studio/StudioVersionHistoryPanel';
+import {
+  createUserTemplateFromArt,
+  loadUserTemplates,
+  saveUserTemplates,
+} from '../../lib/studioLibrary';
+import { alignLayersToSelection } from '../../lib/studioSnapEngine';
+import { saveArtVersion } from '../../lib/studioVersionHistory';
 import { StudioTemplateThumbnail } from '../studio/StudioTemplateThumbnail';
 import {
   MobileBackgroundFxSheet,
@@ -201,6 +213,7 @@ type StudioSheet =
   | 'font'
   | 'color'
   | 'effects'
+  | 'versions'
   | 'bgfx';
 
 interface MobileStudioTouchProps {
@@ -554,6 +567,7 @@ export function MobileStudioTouch({
   installActionSlot,
   onActiveArtChange,
 }: MobileStudioTouchProps) {
+  const { userFonts } = useUserFonts();
   const [screenMode, setScreenMode] = useState<'home' | 'editor'>('home');
   const [activeArtId, setActiveArtId] = useState<string | null>(() => catalog.arts[0]?.id ?? null);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
@@ -599,6 +613,8 @@ export function MobileStudioTouch({
   const [showSafeZone, setShowSafeZone] = useState(false);
   const [magicResizeOpen, setMagicResizeOpen] = useState(false);
   const [psdBlueprintOpen, setPsdBlueprintOpen] = useState(false);
+  const [cutoutBrushLayerId, setCutoutBrushLayerId] = useState<string | null>(null);
+  const [seriesModalOpen, setSeriesModalOpen] = useState(false);
   const newBtnLongPress = useLongPressAction({
     durationMs: 4000,
     revealDelayMs: 450,
@@ -2153,6 +2169,10 @@ export function MobileStudioTouch({
     setExportingImage(true);
     setExportNotice(null);
     setBatchProgress(null);
+    void saveArtVersion(activeArt, {
+      origin: 'export',
+      label: 'Antes de exportar',
+    }).catch(() => {});
 
     try {
       const multiPageBatch = pages.length >= 2 && exportScope === 'all';
@@ -2389,6 +2409,38 @@ export function MobileStudioTouch({
           }}
           onOpenPsdImport={() => setPsdBlueprintOpen(true)}
           onImportProjectFile={standaloneMode ? (f) => void handleImportProjectJson(f) : undefined}
+          onInstantiateUserTemplate={(_tpl, createdRecord) => {
+            if (onImportArtRecord) {
+              onImportArtRecord(createdRecord);
+            } else {
+              commitArtRecord(createdRecord, true);
+            }
+            setActiveArtId(createdRecord.id);
+            setSelectedLayerId(null);
+            setScreenMode('editor');
+          }}
+          onMoveArtToFolder={(artId, folderId) => {
+            const target = catalog.arts.find((a) => a.id === artId);
+            if (!target) return;
+            commitArtRecord(
+              { ...target, draft: { ...target.draft, folderId }, updatedAt: Date.now() },
+              true
+            );
+          }}
+          onGeneratedSeries={(records) => {
+            if (records.length === 0) return;
+            for (const rec of records) {
+              if (onImportArtRecord) {
+                onImportArtRecord(rec);
+              } else {
+                commitArtRecord(rec, true);
+              }
+            }
+            setActiveArtId(records[0].id);
+            setSelectedLayerId(null);
+            setScreenMode('editor');
+            showSavedFeedback(2200);
+          }}
         />
       ) : (
         <>
@@ -3147,6 +3199,7 @@ export function MobileStudioTouch({
                 setMediaTarget('layer');
                 setSheet('media');
               }}
+              onOpenCutoutBrush={() => setCutoutBrushLayerId(selectedLayer.id)}
               colorTarget={colorTarget}
               onChangeColorTarget={setColorTarget}
               onOpenLayerStackPicker={() => {
@@ -3274,6 +3327,7 @@ export function MobileStudioTouch({
                       ? 'Flares e Mescla'
                       : 'Efeitos de Texto')}
                 {sheet === 'bgfx' && 'Fundo e Atmosfera'}
+                {sheet === 'versions' && 'Histórico de Versões'}
                 {sheet === 'media' &&
                   (mediaTarget === 'layer'
                     ? 'Escolher Foto'
@@ -3387,6 +3441,10 @@ export function MobileStudioTouch({
                   onUpdateLayer={(updater) => updateLayer(selectedLayer.id, updater, true)}
                   onSetClipMask={handleSetClipMask}
                   onOpenSpeakerSwap={() => setSheet('speaker')}
+                  onOpenCutoutBrush={() => {
+                    setSheet(null);
+                    setCutoutBrushLayerId(selectedLayer.id);
+                  }}
                 />
               )}
 
@@ -3460,7 +3518,36 @@ export function MobileStudioTouch({
                     setSheet(null);
                     setMagicResizeOpen(true);
                   }}
+                  onOpenVersions={() => setSheet('versions')}
+                  onOpenSeries={() => {
+                    setSheet(null);
+                    setSeriesModalOpen(true);
+                  }}
+                  onSaveAsTemplate={() => {
+                    if (!activeArt) return;
+                    const tpl = createUserTemplateFromArt(
+                      activeArt,
+                      activeArt.name,
+                      activeArt.category
+                    );
+                    const existing = loadUserTemplates();
+                    saveUserTemplates([tpl, ...existing]);
+                    setSheet(null);
+                    showSavedFeedback(2000);
+                  }}
                   onOpenPlaylists={() => setSheet('playlists')}
+                />
+              )}
+
+              {/* VERSIONS HISTORY SHEET (100% offline IndexedDB) */}
+              {sheet === 'versions' && activeArt && (
+                <StudioVersionHistoryPanel
+                  art={activeArt}
+                  variant="mobile"
+                  onRestoreArt={(restored) => {
+                    updateActiveArt(() => restored, true);
+                    showSavedFeedback(2000);
+                  }}
                 />
               )}
 
@@ -3850,29 +3937,141 @@ export function MobileStudioTouch({
                       const hasGroupedInMulti = multiSelectedIds.some((id) =>
                         Boolean(activeArt.layers.find((l) => l.id === id)?.groupId)
                       );
+                      const handleDistribute = (axis: 'x' | 'y') => {
+                        if (multiSelectedIds.length < 3) return;
+                        updateActiveArt(
+                          (prev) => ({
+                            ...prev,
+                            layers: alignLayersToSelection(
+                              prev.layers,
+                              multiSelectedIds,
+                              axis === 'x' ? 'distribute-h' : 'distribute-v'
+                            ),
+                          }),
+                          true
+                        );
+                        showSavedFeedback(1400);
+                      };
+                      const handleBlockAlign = (action: 'center-h' | 'center-v') => {
+                        if (multiSelectedIds.length < 2) return;
+                        updateActiveArt(
+                          (prev) => ({
+                            ...prev,
+                            layers: alignLayersToSelection(prev.layers, multiSelectedIds, action),
+                          }),
+                          true
+                        );
+                      };
+                      const handleBlockDuplicate = () => {
+                        if (multiSelectedIds.length === 0) return;
+                        const now = Date.now();
+                        const idSet = new Set(multiSelectedIds);
+                        updateActiveArt((prev) => {
+                          const maxZ = prev.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+                          const clones = prev.layers
+                            .filter((l) => idSet.has(l.id))
+                            .map((l, idx) => ({
+                              ...(JSON.parse(JSON.stringify(l)) as StudioLayer),
+                              id: `ly-${now.toString(36)}-${idx}`,
+                              name: `${l.name} (cópia)`,
+                              x: Math.min(92, Number((l.x + 2.5).toFixed(1))),
+                              y: Math.min(92, Number((l.y + 2.5).toFixed(1))),
+                              zIndex: maxZ + idx + 1,
+                            }));
+                          return { ...prev, layers: [...prev.layers, ...clones] };
+                        }, true);
+                        showSavedFeedback(1400);
+                      };
+                      const handleBlockDelete = () => {
+                        if (multiSelectedIds.length === 0) return;
+                        const idSet = new Set(multiSelectedIds);
+                        updateActiveArt(
+                          (prev) => ({
+                            ...prev,
+                            layers: prev.layers.filter((l) => !idSet.has(l.id) || l.locked),
+                          }),
+                          true
+                        );
+                        setMultiSelectedIds([]);
+                        setLayerMultiSelectMode(false);
+                      };
+
                       return (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/35 bg-blue-600/8 p-2">
-                          <span className="text-xs font-semibold tabular-nums text-studio-text">
-                            {multiSelectedIds.length} selecionado{multiSelectedIds.length === 1 ? '' : 's'}
-                          </span>
-                          <div className="flex items-center gap-1.5">
+                        <div className="space-y-2 rounded-2xl border border-blue-500/35 bg-blue-600/8 p-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-semibold tabular-nums text-studio-text">
+                              {multiSelectedIds.length} selecionado{multiSelectedIds.length === 1 ? '' : 's'}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={multiSelectedIds.length < 2}
+                                onClick={() => handleGroupLayers(multiSelectedIds)}
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white transition-opacity disabled:opacity-40"
+                              >
+                                <Group className="h-3.5 w-3.5" />
+                                Agrupar
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!hasGroupedInMulti}
+                                onClick={() => handleUngroupLayers(multiSelectedIds)}
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text transition-opacity disabled:opacity-40"
+                              >
+                                <Ungroup className="h-3.5 w-3.5" />
+                                Desagrupar
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               disabled={multiSelectedIds.length < 2}
-                              onClick={() => handleGroupLayers(multiSelectedIds)}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-opacity disabled:opacity-40"
+                              onClick={() => handleBlockAlign('center-h')}
+                              className="min-h-[38px] rounded-lg border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-text disabled:opacity-40"
                             >
-                              <Group className="h-3.5 w-3.5" />
-                              Agrupar
+                              Centrar H
                             </button>
                             <button
                               type="button"
-                              disabled={!hasGroupedInMulti}
-                              onClick={() => handleUngroupLayers(multiSelectedIds)}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text transition-opacity disabled:opacity-40"
+                              disabled={multiSelectedIds.length < 2}
+                              onClick={() => handleBlockAlign('center-v')}
+                              className="min-h-[38px] rounded-lg border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-text disabled:opacity-40"
                             >
-                              <Ungroup className="h-3.5 w-3.5" />
-                              Desagrupar
+                              Centrar V
+                            </button>
+                            <button
+                              type="button"
+                              disabled={multiSelectedIds.length < 3}
+                              onClick={() => handleDistribute('x')}
+                              className="min-h-[38px] rounded-lg border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-text disabled:opacity-40"
+                            >
+                              Distribuir H
+                            </button>
+                            <button
+                              type="button"
+                              disabled={multiSelectedIds.length < 3}
+                              onClick={() => handleDistribute('y')}
+                              className="min-h-[38px] rounded-lg border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-text disabled:opacity-40"
+                            >
+                              Distribuir V
+                            </button>
+                            <button
+                              type="button"
+                              disabled={multiSelectedIds.length < 1}
+                              onClick={handleBlockDuplicate}
+                              className="min-h-[38px] rounded-lg border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-text disabled:opacity-40"
+                            >
+                              Duplicar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={multiSelectedIds.length < 1}
+                              onClick={handleBlockDelete}
+                              className="min-h-[38px] rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 text-[11px] font-semibold text-rose-500 disabled:opacity-40"
+                            >
+                              Excluir
                             </button>
                           </div>
                         </div>
@@ -4228,6 +4427,15 @@ export function MobileStudioTouch({
                               }
                               className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-sm text-studio-text"
                             >
+                              {userFonts.length > 0 && (
+                                <optgroup label="Minhas fontes (offline)">
+                                  {userFonts.map((f) => (
+                                    <option key={f.id} value={f.id}>
+                                      {f.label}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              )}
                               {STUDIO_FONTS.map((f) => (
                                 <option key={f.id} value={f.id}>
                                   {f.label}
@@ -4235,6 +4443,22 @@ export function MobileStudioTouch({
                               ))}
                             </select>
                           </label>
+                          <UserFontsManager
+                            activeFontId={selectedLayer.style.fontFamily}
+                            onSelectFont={(fontId) =>
+                              updateLayer(
+                                selectedLayer.id,
+                                (l) => ({
+                                  ...l,
+                                  style: {
+                                    ...l.style,
+                                    fontFamily: fontId,
+                                  },
+                                }),
+                                true
+                              )
+                            }
+                          />
 
                           <div className="grid grid-cols-2 gap-3">
                             <label className="block space-y-1">
@@ -5360,6 +5584,79 @@ export function MobileStudioTouch({
           }
           const first = records[0];
           setActiveArtId(first.id);
+          setSelectedLayerId(null);
+          setSheet(null);
+          setScreenMode('editor');
+          showSavedFeedback(2200);
+        }}
+        onUpdateImportedRecords={(records) => {
+          if (records.length === 0) return;
+          for (const rec of records) {
+            if (onImportArtRecord) {
+              onImportArtRecord(rec);
+            } else {
+              commitArtRecord(rec, true);
+            }
+          }
+          showSavedFeedback(1800);
+        }}
+      />
+      <StudioCutoutBrushModal
+        open={Boolean(cutoutBrushLayerId && activeArt?.layers.some((l) => l.id === cutoutBrushLayerId))}
+        layer={
+          cutoutBrushLayerId
+            ? activeArt?.layers.find((l) => l.id === cutoutBrushLayerId) ?? null
+            : null
+        }
+        onClose={() => setCutoutBrushLayerId(null)}
+        onApply={({ mediaId, originalMediaId }) => {
+          if (!cutoutBrushLayerId) return;
+          updateLayer(
+            cutoutBrushLayerId,
+            (prev) => ({
+              ...prev,
+              mediaId,
+              imageOriginalMediaId: prev.imageOriginalMediaId ?? originalMediaId,
+              imageCutoutApplied: true,
+              imageAutoCutout: false,
+            }),
+            true
+          );
+          setCutoutBrushLayerId(null);
+          showSavedFeedback(1800);
+        }}
+        onRevertOriginal={() => {
+          if (!cutoutBrushLayerId) return;
+          updateLayer(
+            cutoutBrushLayerId,
+            (prev) => ({
+              ...prev,
+              mediaId: prev.imageOriginalMediaId ?? prev.mediaId,
+              imageOriginalMediaId: undefined,
+              imageCutoutApplied: false,
+              imageAutoCutout: false,
+              imageUpscaleFactor: undefined,
+            }),
+            true
+          );
+          setCutoutBrushLayerId(null);
+          showSavedFeedback(1600);
+        }}
+      />
+      <StudioSeriesGeneratorModal
+        open={seriesModalOpen}
+        baseArt={activeArt}
+        onClose={() => setSeriesModalOpen(false)}
+        onGenerated={(records) => {
+          if (records.length === 0) return;
+          for (const rec of records) {
+            if (onImportArtRecord) {
+              onImportArtRecord(rec);
+            } else {
+              commitArtRecord(rec, true);
+            }
+          }
+          setActiveArtId(records[0].id);
           setSelectedLayerId(null);
           setSheet(null);
           setScreenMode('editor');

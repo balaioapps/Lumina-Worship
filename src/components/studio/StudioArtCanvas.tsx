@@ -21,6 +21,15 @@ import {
   getFilmGrainTileDataUrl,
   getOrganicSmokeDataUrl,
 } from '../../lib/studioFilmGrain';
+import {
+  buildImagePolishCacheKey,
+  getCachedEnhancedDataUrl,
+  getGrainTileSizePx,
+  getImageGrainDataUrl,
+  hasFilmGrain,
+  hasPixelPolish,
+  requestEnhancedDataUrl,
+} from '../../lib/studioImageEnhance';
 import { getImageMaskClipCss, getStudioArtDimensions } from '../../lib/studioFormats';
 import { isCanvasPassthroughOverlay } from '../../lib/studioHitTest';
 import {
@@ -478,7 +487,12 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
   const hasGrad = Boolean(gradColors && gradColors.length >= 2);
   const strokeW = style.textStrokeWidth ?? 0;
   const shadow = buildTextShadowCss(style);
-  const hasHighlight = Boolean(style.textHighlightOpacity && style.textHighlightOpacity > 0 && style.textHighlightColor);
+  const hasHighlight = Boolean(
+    style.textHighlightEnabled !== false &&
+      style.textHighlightOpacity &&
+      style.textHighlightOpacity > 0 &&
+      style.textHighlightColor
+  );
 
   const out: CSSProperties = {
     display: hasHighlight ? 'inline' : 'inline-block',
@@ -552,9 +566,10 @@ function buildTextInnerStyle(style: StudioLayerStyle): CSSProperties {
 
   if (hasHighlight && style.textHighlightColor) {
     const padX = style.textHighlightPad ?? 0.34;
+    const padY = style.textHighlightPadY ?? 0.08;
     const rad = style.textHighlightRadius ?? 0.16;
     out.backgroundColor = hexToRgba(style.textHighlightColor, style.textHighlightOpacity ?? 0.9);
-    out.padding = `0.08em ${padX}em`;
+    out.padding = `${padY}em ${padX}em`;
     out.borderRadius = `${rad}em`;
     out.boxDecorationBreak = 'clone';
     (out as Record<string, unknown>).WebkitBoxDecorationBreak = 'clone';
@@ -1649,7 +1664,54 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
   const borderStyle = layer.style.borderStyle ?? 'solid';
   const padCqw = Math.max(0, Math.min(8, layer.style.imagePaddingCqw ?? 0));
   const tint = resolveImageTint(layer);
-  const baseImageUrl = useCutout && cutoutUrl ? cutoutUrl : media.url;
+  const rawBaseUrl = useCutout && cutoutUrl ? cutoutUrl : media.url;
+  const polishOpts = {
+    sharpen: layer.imageSharpen ?? 0,
+    denoise: layer.imageDenoise ?? 0,
+    grain: layer.imageGrain ?? 0,
+    grainSize: layer.imageGrainSize ?? 'fine',
+    grainMono: layer.imageGrainMono !== false,
+  };
+  const needsPixelPolish =
+    Boolean(rawBaseUrl && layer.kind !== 'video' && media.kind !== 'video' && hasPixelPolish(polishOpts));
+  const polishKey =
+    needsPixelPolish && rawBaseUrl
+      ? buildImagePolishCacheKey(rawBaseUrl, polishOpts, 960)
+      : '';
+  const [enhancedUrl, setEnhancedUrl] = useState<string | null>(() =>
+    polishKey ? getCachedEnhancedDataUrl(polishKey) : null
+  );
+
+  useEffect(() => {
+    if (!needsPixelPolish || !rawBaseUrl || !polishKey) {
+      setEnhancedUrl(null);
+      return;
+    }
+    const cached = getCachedEnhancedDataUrl(polishKey);
+    if (cached) {
+      setEnhancedUrl(cached);
+      return;
+    }
+    let cancelled = false;
+    void requestEnhancedDataUrl(rawBaseUrl, polishOpts, 960)
+      .then((res) => {
+        if (!cancelled) setEnhancedUrl(res);
+      })
+      .catch(() => {
+        if (!cancelled) setEnhancedUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsPixelPolish, rawBaseUrl, polishKey, layer.imageSharpen, layer.imageDenoise]);
+
+  const baseImageUrl = needsPixelPolish && enhancedUrl ? enhancedUrl : rawBaseUrl;
+  const showGrain = Boolean(
+    hasFilmGrain(polishOpts) && layer.kind !== 'video' && media.kind !== 'video'
+  );
+  const grainDataUrl = showGrain ? getImageGrainDataUrl(polishOpts.grainMono) : null;
+  const grainTileSize = getGrainTileSizePx(polishOpts.grainSize);
+  const isTransparentCutout = Boolean(useCutout || layer.imageCutoutApplied);
   const duotoneKey =
     tint.hasDuotone && baseImageUrl && layer.kind !== 'video' && media.kind !== 'video'
       ? buildDuotoneCacheKey(baseImageUrl, tint.duotoneShadow, tint.duotoneHighlight, 920)
@@ -1706,7 +1768,10 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
         : undefined,
     padding: padCqw > 0 ? `${padCqw}cqw` : undefined,
     backgroundColor: padCqw > 0 ? layer.style.bgColor ?? 'rgba(255,255,255,0.08)' : undefined,
-    boxShadow: layer.style.boxShadow && !useCutout && !isSoftFade ? '0 16px 46px rgba(0,0,0,0.4)' : undefined,
+    boxShadow:
+      layer.style.boxShadow && !isTransparentCutout && !isSoftFade
+        ? '0 16px 46px rgba(0,0,0,0.4)'
+        : undefined,
     filter: rimDropFilter,
   };
 
@@ -1828,6 +1893,31 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
               backgroundColor: tint.tintColor,
               opacity: tint.tintOpacity,
               mixBlendMode: tint.blendMode,
+            }}
+          />
+        )}
+        {showGrain && grainDataUrl && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage: `url(${grainDataUrl})`,
+              backgroundRepeat: 'repeat',
+              backgroundSize: `${grainTileSize}px ${grainTileSize}px`,
+              opacity: Math.min(0.68, (polishOpts.grain / 100) * 0.62),
+              mixBlendMode: 'soft-light',
+              ...(isTransparentCutout && baseImageUrl
+                ? {
+                    WebkitMaskImage: `url(${baseImageUrl})`,
+                    maskImage: `url(${baseImageUrl})`,
+                    WebkitMaskRepeat: 'no-repeat',
+                    maskRepeat: 'no-repeat',
+                    WebkitMaskSize: fit,
+                    maskSize: fit,
+                    WebkitMaskPosition: resolvedObjectPosition,
+                    maskPosition: resolvedObjectPosition,
+                  }
+                : {}),
             }}
           />
         )}
@@ -2789,6 +2879,9 @@ export function StudioArtCanvas({
                       letterSpacing: layer.style.letterSpacingEm
                         ? `${layer.style.letterSpacingEm}em`
                         : undefined,
+                      wordSpacing: layer.style.wordSpacingEm
+                        ? `${layer.style.wordSpacingEm}em`
+                        : undefined,
                       lineHeight: layer.style.lineHeight ?? 1.18,
                       textAlign: layer.style.textAlign ?? 'center',
                       backgroundColor: hasBg
@@ -2821,6 +2914,9 @@ export function StudioArtCanvas({
                           textTransform: layer.style.uppercase ? 'uppercase' : 'none',
                           letterSpacing: layer.style.letterSpacingEm
                             ? `${layer.style.letterSpacingEm}em`
+                            : undefined,
+                          wordSpacing: layer.style.wordSpacingEm
+                            ? `${layer.style.wordSpacingEm}em`
                             : undefined,
                           lineHeight: Math.max(1.08, layer.style.lineHeight ?? 1.18),
                           textAlign: layer.style.textAlign ?? 'center',
@@ -3272,15 +3368,70 @@ export function StudioArtCanvas({
 
       {snapGuides && snapGuides.length > 0 ? (
         <div className="pointer-events-none absolute inset-0 z-[520] overflow-hidden">
-          {snapGuides.map((guide) =>
-            guide.axis === 'x' ? (
+          {snapGuides.map((guide) => {
+            if (guide.origin === 'spacing' && guide.gapSpan) {
+              const { from, to, crossPos, distanceLabel } = guide.gapSpan;
+              const start = Math.min(from, to);
+              const size = Math.max(0.5, Math.abs(to - from));
+              if (guide.axis === 'x') {
+                return (
+                  <div
+                    key={guide.id}
+                    className="pointer-events-none absolute flex items-center justify-center"
+                    style={{
+                      left: `${start}%`,
+                      width: `${size}%`,
+                      top: `${crossPos}%`,
+                      height: '12px',
+                      transform: 'translateY(-50%)',
+                    }}
+                  >
+                    <div className="h-[1.5px] w-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]" />
+                    <span className="absolute -top-4 rounded bg-amber-500 px-1 py-0.5 font-mono text-[9px] font-semibold tabular-nums text-zinc-950 shadow">
+                      {distanceLabel}
+                    </span>
+                  </div>
+                );
+              }
+              return (
+                <div
+                  key={guide.id}
+                  className="pointer-events-none absolute flex items-center justify-center"
+                  style={{
+                    top: `${start}%`,
+                    height: `${size}%`,
+                    left: `${crossPos}%`,
+                    width: '12px',
+                    transform: 'translateX(-50%)',
+                  }}
+                >
+                  <div className="h-full w-[1.5px] bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]" />
+                  <span className="absolute left-3 rounded bg-amber-500 px-1 py-0.5 font-mono text-[9px] font-semibold tabular-nums text-zinc-950 shadow">
+                    {distanceLabel}
+                  </span>
+                </div>
+              );
+            }
+
+            const isThirds = guide.origin === 'thirds';
+            const lineCls = isThirds
+              ? 'bg-emerald-400/80'
+              : 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]';
+            const tagCls = isThirds
+              ? 'bg-emerald-950/90 text-emerald-200 border-emerald-400/40'
+              : 'bg-cyan-950/90 text-cyan-200 border-cyan-400/50';
+
+            return guide.axis === 'x' ? (
               <div
                 key={guide.id}
                 className="pointer-events-none absolute bottom-0 top-0"
                 style={{ left: `${guide.posPercent}%`, width: '1px' }}
               >
-                <div className="h-full w-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
-                <span className="absolute left-1 top-2 -translate-x-1/2 rounded border border-cyan-400/50 bg-cyan-950/90 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-cyan-200 shadow">
+                <div
+                  className={`h-full w-full ${lineCls}`}
+                  style={isThirds ? { borderLeft: '1px dashed rgba(52,211,153,0.9)', background: 'transparent' } : undefined}
+                />
+                <span className={`absolute left-1 top-2 -translate-x-1/2 rounded border px-1.5 py-0.5 font-mono text-[9px] tabular-nums shadow ${tagCls}`}>
                   {guide.label ?? `${Math.round(guide.posPercent)}%`}
                 </span>
               </div>
@@ -3290,13 +3441,16 @@ export function StudioArtCanvas({
                 className="pointer-events-none absolute left-0 right-0"
                 style={{ top: `${guide.posPercent}%`, height: '1px' }}
               >
-                <div className="h-full w-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
-                <span className="absolute left-2 top-1 -translate-y-1/2 rounded border border-cyan-400/50 bg-cyan-950/90 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-cyan-200 shadow">
+                <div
+                  className={`h-full w-full ${lineCls}`}
+                  style={isThirds ? { borderTop: '1px dashed rgba(52,211,153,0.9)', background: 'transparent' } : undefined}
+                />
+                <span className={`absolute left-2 top-1 -translate-y-1/2 rounded border px-1.5 py-0.5 font-mono text-[9px] tabular-nums shadow ${tagCls}`}>
                   {guide.label ?? `${Math.round(guide.posPercent)}%`}
                 </span>
               </div>
-            )
-          )}
+            );
+          })}
         </div>
       ) : null}
     </div>

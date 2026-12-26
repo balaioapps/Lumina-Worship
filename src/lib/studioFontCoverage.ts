@@ -1,4 +1,4 @@
-import { STUDIO_FONTS } from '../data/studioFonts';
+import { STUDIO_FONTS, resolveStudioFontLabel } from '../data/studioFonts';
 import type { StudioFontFamily } from '../types/studio';
 
 export interface StudioFontGlyphIssue {
@@ -68,7 +68,7 @@ const LIMITED_FONT_SPECS: Partial<Record<StudioFontFamily, FontCoverageSpec>> = 
 };
 
 function getFontLabel(id: StudioFontFamily): string {
-  return STUDIO_FONTS.find((f) => f.id === id)?.label ?? id;
+  return STUDIO_FONTS.find((f) => f.id === id)?.label ?? resolveStudioFontLabel(id);
 }
 
 function hasMixedCaseWord(text: string): boolean {

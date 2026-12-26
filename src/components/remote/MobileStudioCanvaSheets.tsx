@@ -7,20 +7,25 @@ import {
   AlignVerticalJustifyCenter,
   ArrowDown,
   ArrowUp,
+  BookmarkPlus,
   Building2,
   Check,
   Copy,
   Crosshair,
   Hand,
+  History,
   Image as ImageIcon,
   Layers,
   LayoutGrid,
+  Loader2,
   Lock,
   Maximize2,
   Moon,
   Move,
+  Paintbrush,
   Play,
   Plus,
+  RotateCcw,
   Ruler,
   Shapes,
   Sparkles,
@@ -33,6 +38,11 @@ import {
 } from 'lucide-react';
 import type { StudioArt, StudioArtPage, StudioFormat, StudioLayer, StudioLayerKind } from '../../types/studio';
 import type { StudioCutoutMode } from '../../lib/studioCutout';
+import {
+  resolveMediaSourceForProcessing,
+  runAiBackgroundRemoval,
+  type AiCutoutProgress,
+} from '../../lib/studioAiCutout';
 import { StudioPrecisionNudgePad } from '../studio/StudioPrecisionNudgePad';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 
@@ -460,6 +470,7 @@ interface MobileCutoutMaskSheetContentProps {
     mask: 'none' | 'fade-bottom' | 'circle' | 'squircle' | 'arch' | 'diamond' | 'hexagon'
   ) => void;
   onOpenSpeakerSwap: () => void;
+  onOpenCutoutBrush?: () => void;
 }
 
 export function MobileCutoutMaskSheetContent({
@@ -467,112 +478,245 @@ export function MobileCutoutMaskSheetContent({
   onUpdateLayer,
   onSetClipMask,
   onOpenSpeakerSwap,
+  onOpenCutoutBrush,
 }: MobileCutoutMaskSheetContentProps) {
+  const [aiRunning, setAiRunning] = useState(false);
+  const [aiProgress, setAiProgress] = useState<AiCutoutProgress | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+
   const activeMask = layer.style.clipMask || layer.imageMask || 'none';
   const cutoutEnabled = Boolean(layer.imageAutoCutout);
   const cutoutMode: StudioCutoutMode = layer.imageCutoutMode ?? 'auto-edge';
 
+  const handleRunAiCutout = async () => {
+    if (aiRunning) return;
+    const srcMediaId = layer.imageOriginalMediaId ?? layer.mediaId;
+    if (!srcMediaId) {
+      setAiError('Esta camada não possui imagem carregada.');
+      return;
+    }
+    setAiError(null);
+    setAiRunning(true);
+    setAiProgress({ stage: 'preparing', percent: 5, label: 'Preparando imagem...' });
+    try {
+      const source = await resolveMediaSourceForProcessing(srcMediaId);
+      const result = await runAiBackgroundRemoval({
+        source,
+        layerName: layer.name,
+        onProgress: (p) => setAiProgress(p),
+      });
+      onUpdateLayer((prev) => ({
+        ...prev,
+        imageOriginalMediaId: prev.imageOriginalMediaId ?? prev.mediaId,
+        mediaId: result.mediaId,
+        imageCutoutApplied: true,
+        imageAutoCutout: false,
+      }));
+      setAiProgress(null);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Falha ao remover o fundo com IA.');
+      setAiProgress(null);
+    } finally {
+      setAiRunning(false);
+    }
+  };
+
+  const handleRevertOriginal = () => {
+    if (!layer.imageOriginalMediaId) return;
+    onUpdateLayer((prev) => ({
+      ...prev,
+      mediaId: prev.imageOriginalMediaId ?? prev.mediaId,
+      imageOriginalMediaId: undefined,
+      imageCutoutApplied: false,
+      imageAutoCutout: false,
+      imageUpscaleFactor: undefined,
+    }));
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-studio-border bg-studio-bg p-3">
+    <div className="space-y-3.5">
+      {/* Primary On-Device AI Background Removal */}
+      <div className="space-y-2.5 rounded-2xl border border-studio-border bg-studio-bg p-3">
         <div>
-          <div className="text-sm font-bold text-studio-text">Recorte automático offline</div>
-          <div className="text-xs text-studio-muted">Remove o fundo da foto no próprio aparelho</div>
+          <div className="text-sm font-bold text-studio-text">Recorte com IA no aparelho</div>
+          <div className="text-xs text-studio-muted">
+            Separa pessoa e cabelo · salvo 100% offline após o 1º uso
+          </div>
         </div>
+
         <button
           type="button"
-          onClick={() =>
-            onUpdateLayer((l) => {
-              const next = !l.imageAutoCutout;
-              return {
-                ...l,
-                imageAutoCutout: next,
-                imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
-                imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
-                imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
-                imageMask:
-                  next && (!l.imageMask || l.imageMask === 'none') ? 'fade-bottom' : l.imageMask,
-              };
-            })
-          }
-          className={`flex min-h-[44px] min-w-[84px] items-center justify-center rounded-xl px-3 text-xs font-bold transition-colors ${
-            cutoutEnabled
-              ? 'bg-blue-600 text-white'
-              : 'border border-studio-border bg-studio-surface text-studio-text'
-          }`}
+          disabled={aiRunning}
+          onClick={handleRunAiCutout}
+          className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition-colors active:bg-blue-700 disabled:opacity-60"
         >
-          {cutoutEnabled ? 'Ativo' : 'Ativar'}
+          {aiRunning ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="truncate">{aiProgress?.label ?? 'Recortando...'}</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4" />
+              <span>
+                {layer.imageCutoutApplied ? 'Refazer IA automática' : 'Remover fundo com IA'}
+              </span>
+            </>
+          )}
         </button>
+
+        {aiProgress && (
+          <div className="space-y-1">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-studio-surface">
+              <div
+                className="h-full rounded-full bg-blue-500 transition-[width] duration-200"
+                style={{ width: `${Math.max(4, Math.min(100, aiProgress.percent))}%` }}
+              />
+            </div>
+            <div className="flex justify-between text-[11px] text-studio-muted tabular-nums">
+              <span className="truncate">{aiProgress.label}</span>
+              <span>{Math.round(aiProgress.percent)}%</span>
+            </div>
+          </div>
+        )}
+
+        {aiError && (
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500">
+            {aiError}
+          </p>
+        )}
+
+        <div className="flex gap-2">
+          {onOpenCutoutBrush && (
+            <button
+              type="button"
+              onClick={onOpenCutoutBrush}
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-text active:bg-studio-elevated"
+            >
+              <Paintbrush className="h-4 w-4" />
+              <span>Ajustar com pincel</span>
+            </button>
+          )}
+          {layer.imageOriginalMediaId && (
+            <button
+              type="button"
+              onClick={handleRevertOriginal}
+              className="flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-surface px-3 text-xs font-semibold text-studio-muted active:bg-studio-elevated"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Original</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {cutoutEnabled && (
-        <div className="space-y-3 rounded-2xl border border-studio-border bg-studio-bg p-3">
-          <div className="grid grid-cols-4 gap-1.5">
-            {(
-              [
-                { id: 'auto-edge', label: 'Auto' },
-                { id: 'dark-stage', label: 'Escuro' },
-                { id: 'light-studio', label: 'Claro' },
-                { id: 'chroma', label: 'Cor' },
-              ] as const
-            ).map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onUpdateLayer((l) => ({ ...l, imageCutoutMode: m.id }))}
-                className={`min-h-[40px] rounded-xl text-xs font-semibold ${
-                  cutoutMode === m.id
-                    ? 'bg-blue-600 text-white'
-                    : 'border border-studio-border bg-studio-surface text-studio-muted'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
+      {/* Collapsible Classic Flood-Fill / Chroma Mode (good for solid logos) */}
+      <details className="rounded-2xl border border-studio-border bg-studio-bg px-3 py-2.5">
+        <summary className="flex min-h-[28px] cursor-pointer select-none items-center justify-between text-xs font-semibold text-studio-muted">
+          <span>Modo rápido por cor / borda (logos)</span>
+          <span className="text-[11px] font-normal">
+            {cutoutEnabled ? 'Ativo' : 'Opcional'}
+          </span>
+        </summary>
+        <div className="mt-3 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-studio-muted">Ativar remoção rápida</span>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateLayer((l) => {
+                  const next = !l.imageAutoCutout;
+                  return {
+                    ...l,
+                    imageAutoCutout: next,
+                    imageCutoutMode: l.imageCutoutMode ?? 'auto-edge',
+                    imageCutoutTolerance: l.imageCutoutTolerance ?? 28,
+                    imageCutoutSoftness: l.imageCutoutSoftness ?? 2,
+                    imageMask:
+                      next && (!l.imageMask || l.imageMask === 'none') ? 'fade-bottom' : l.imageMask,
+                  };
+                })
+              }
+              className={`flex min-h-[40px] min-w-[78px] items-center justify-center rounded-xl px-3 text-xs font-bold transition-colors ${
+                cutoutEnabled
+                  ? 'bg-blue-600 text-white'
+                  : 'border border-studio-border bg-studio-surface text-studio-text'
+              }`}
+            >
+              {cutoutEnabled ? 'Ativo' : 'Ativar'}
+            </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <div className="mb-1 flex justify-between text-xs">
-                <span className="text-studio-muted">Tolerância</span>
-                <span className="font-mono tabular-nums text-studio-text">
-                  {Math.round(layer.imageCutoutTolerance ?? 28)}
-                </span>
+          {cutoutEnabled && (
+            <>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { id: 'auto-edge', label: 'Auto' },
+                    { id: 'dark-stage', label: 'Escuro' },
+                    { id: 'light-studio', label: 'Claro' },
+                    { id: 'chroma', label: 'Cor' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onUpdateLayer((l) => ({ ...l, imageCutoutMode: m.id }))}
+                    className={`min-h-[40px] rounded-xl text-xs font-semibold ${
+                      cutoutMode === m.id
+                        ? 'bg-blue-600 text-white'
+                        : 'border border-studio-border bg-studio-surface text-studio-muted'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
               </div>
-              <input
-                type="range"
-                min={8}
-                max={80}
-                step={1}
-                value={layer.imageCutoutTolerance ?? 28}
-                onChange={(e) =>
-                  onUpdateLayer((l) => ({ ...l, imageCutoutTolerance: Number(e.target.value) }))
-                }
-                className="w-full accent-blue-500"
-              />
-            </label>
-            <label className="block">
-              <div className="mb-1 flex justify-between text-xs">
-                <span className="text-studio-muted">Suavidade borda</span>
-                <span className="font-mono tabular-nums text-studio-text">
-                  {layer.imageCutoutSoftness ?? 2}
-                </span>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <div className="mb-1 flex justify-between text-xs">
+                    <span className="text-studio-muted">Tolerância</span>
+                    <span className="font-mono tabular-nums text-studio-text">
+                      {Math.round(layer.imageCutoutTolerance ?? 28)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={8}
+                    max={80}
+                    step={1}
+                    value={layer.imageCutoutTolerance ?? 28}
+                    onChange={(e) =>
+                      onUpdateLayer((l) => ({ ...l, imageCutoutTolerance: Number(e.target.value) }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </label>
+                <label className="block">
+                  <div className="mb-1 flex justify-between text-xs">
+                    <span className="text-studio-muted">Suavidade borda</span>
+                    <span className="font-mono tabular-nums text-studio-text">
+                      {layer.imageCutoutSoftness ?? 2}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={6}
+                    step={1}
+                    value={layer.imageCutoutSoftness ?? 2}
+                    onChange={(e) =>
+                      onUpdateLayer((l) => ({ ...l, imageCutoutSoftness: Number(e.target.value) }))
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </label>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={6}
-                step={1}
-                value={layer.imageCutoutSoftness ?? 2}
-                onChange={(e) =>
-                  onUpdateLayer((l) => ({ ...l, imageCutoutSoftness: Number(e.target.value) }))
-                }
-                className="w-full accent-blue-500"
-              />
-            </label>
-          </div>
+            </>
+          )}
         </div>
-      )}
+      </details>
 
       <div className="space-y-2.5">
         <div className="text-xs font-semibold text-studio-muted">Máscara e degradê na base</div>
@@ -818,6 +962,9 @@ interface MobileMoreSheetContentProps {
   onToggleStagePan: () => void;
   onToggleSafeZone: () => void;
   onOpenMagicResize: () => void;
+  onOpenVersions?: () => void;
+  onOpenSeries?: () => void;
+  onSaveAsTemplate?: () => void;
   onOpenPlaylists: () => void;
 }
 
@@ -839,6 +986,9 @@ export function MobileMoreSheetContent({
   onToggleStagePan,
   onToggleSafeZone,
   onOpenMagicResize,
+  onOpenVersions,
+  onOpenSeries,
+  onSaveAsTemplate,
   onOpenPlaylists,
 }: MobileMoreSheetContentProps) {
   const { isInstalled } = usePWAInstall();
@@ -946,6 +1096,45 @@ export function MobileMoreSheetContent({
           </div>
           <span className="text-[11px] text-studio-muted">Feed, Story e Telão</span>
         </button>
+
+        {onOpenVersions && (
+          <button
+            type="button"
+            onClick={onOpenVersions}
+            className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
+              <History className="h-4 w-4 text-blue-500" /> Versões
+            </div>
+            <span className="text-[11px] text-studio-muted">Histórico visual offline</span>
+          </button>
+        )}
+
+        {onOpenSeries && (
+          <button
+            type="button"
+            onClick={onOpenSeries}
+            className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
+              <Layers className="h-4 w-4 text-blue-500" /> Gerar Série
+            </div>
+            <span className="text-[11px] text-studio-muted">Vários títulos e datas</span>
+          </button>
+        )}
+
+        {onSaveAsTemplate && (
+          <button
+            type="button"
+            onClick={onSaveAsTemplate}
+            className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
+              <BookmarkPlus className="h-4 w-4 text-blue-500" /> Salvar Modelo
+            </div>
+            <span className="text-[11px] text-studio-muted">Reutilizar depois</span>
+          </button>
+        )}
 
         {!standaloneMode && (
           <button

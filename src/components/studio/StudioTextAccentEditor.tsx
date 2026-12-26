@@ -6,6 +6,7 @@ import {
   resolveStudioFontCss,
   type StudioFontCategory,
 } from '../../data/studioFonts';
+import { useUserFonts } from '../../hooks/useUserFonts';
 import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
 import {
   getActiveAccentDefaults,
@@ -34,6 +35,7 @@ export function StudioTextAccentEditor({
   compact = false,
   onUpdateLayer,
 }: StudioTextAccentEditorProps) {
+  const { userFonts } = useUserFonts();
   const effectiveStyle =
     layer.kind === 'image' && layer.psdTextData
       ? layer.psdTextData.style
@@ -254,6 +256,15 @@ export function StudioTextAccentEditor({
                 compact ? 'h-8' : 'h-10'
               }`}
             >
+              {userFonts.length > 0 && (
+                <optgroup label="Minhas fontes (offline)">
+                  {userFonts.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               {FONT_GROUPS.map((cat) => (
                 <optgroup key={cat} label={STUDIO_FONT_CATEGORY_LABELS[cat]}>
                   {STUDIO_FONTS.filter((f) => f.category === cat).map((f) => (

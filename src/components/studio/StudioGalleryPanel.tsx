@@ -19,6 +19,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { UserFontsManager } from './UserFontsManager';
 import {
   STUDIO_ASSET_CATEGORY_LABELS,
   STUDIO_BACKGROUND_ASSETS,
@@ -1665,6 +1666,11 @@ export function StudioGalleryPanel({
 
         {textSub === 'fonts' && (
           <>
+            <UserFontsManager
+              compact
+              activeFontId={selectedLayer?.style.fontFamily}
+              onSelectFont={(fontId) => onApplyFont(fontId)}
+            />
             <div className="flex flex-wrap gap-1">
               {fontCats.map((c) => (
                 <button

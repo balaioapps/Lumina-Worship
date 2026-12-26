@@ -12,8 +12,15 @@ import {
   saveMediaBlob,
   savePresentationMediaMeta,
 } from './mediaStorage';
-import { resolveStudioFontCss } from '../data/studioFonts';
+import { resolveStudioFontCss, resolveStudioFontLabel } from '../data/studioFonts';
+import { detectFontGlyphIssue } from './studioFontCoverage';
 import { matchClosestStudioFormat } from './studioFormats';
+import { normalizeTextAccentRuns } from './studioTextRuns';
+import {
+  findMatchingUserFontByPsdName,
+  getPsdFontOverride,
+  normalizePsdFontKey,
+} from './userFontLibrary';
 import type {
   StudioArt,
   StudioArtRecord,
@@ -23,9 +30,26 @@ import type {
   StudioLayer,
   StudioLayerStyle,
   StudioPsdTextData,
+  StudioTextAccentRun,
 } from '../types/studio';
 
 export type PsdImportMode = 'fidelity' | 'editable';
+
+export interface PsdFontReportEntry {
+  psdFontName: string;
+  mappedFont: StudioFontFamily;
+  mappedLabel: string;
+  status: 'exact' | 'user' | 'fallback' | 'glyph-gap';
+  reason?: string;
+  layerCount: number;
+}
+
+export interface PsdFidelitySummary {
+  clippingMasks: number;
+  layerMasks: number;
+  groupsComposited: number;
+  effectsBaked: number;
+}
 
 export interface PsdImportProgress {
   phase: 'reading' | 'parsing' | 'rendering-layers' | 'saving' | 'done';
@@ -44,9 +68,12 @@ export interface PsdImportResult {
     imageLayers: number;
     textLayers: number;
     mediaCount: number;
+    fidelity?: PsdFidelitySummary;
   }[];
   errors: { fileName: string; message: string }[];
   discardedCount?: number;
+  fonts?: PsdFontReportEntry[];
+  fidelity?: PsdFidelitySummary;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -393,6 +420,121 @@ export function mapPsdFontToStudio(
   return { fontFamily: 'sans', weight, italic };
 }
 
+interface ResolvedPsdFontMatch {
+  fontFamily: StudioFontFamily;
+  weight: StudioLayerStyle['fontWeight'];
+  italic: boolean;
+  status: PsdFontReportEntry['status'];
+  reason?: string;
+}
+
+const KNOWN_EXACT_FONT_TOKENS = [
+  'tusker',
+  'akhand',
+  'monument',
+  'stretch',
+  'strretch',
+  'unbounded',
+  'sora',
+  'robotomono',
+  'roboto mono',
+  'roboto-mono',
+  'anton',
+  'bebas',
+  'oswald',
+  'archivo',
+  'barlow',
+  'komika',
+  'fredoka',
+  'montserrat',
+  'poppins',
+  'raleway',
+  'outfit',
+  'urbane',
+  'myriad',
+  'perpetua',
+  'cinzel',
+  'dirtyline',
+  'classyvogue',
+  'vogue',
+  'playfair',
+  'cormorant',
+  'fraunces',
+  'lora',
+  'dmserif',
+  'dm serif',
+  'abril',
+  'alexbrush',
+  'greatvibes',
+  'dancing',
+  'caveat',
+  'pacifico',
+  'jetbrains',
+  'consolas',
+];
+
+function resolvePsdFontWithUserLibrary(
+  psdFontName: string | undefined,
+  fauxItalic = false,
+  sampleText?: string
+): ResolvedPsdFontMatch {
+  const baseMapped = mapPsdFontToStudio(psdFontName, fauxItalic);
+  const override = getPsdFontOverride(psdFontName);
+  if (override) {
+    return {
+      fontFamily: override,
+      weight: baseMapped.weight,
+      italic: baseMapped.italic,
+      status: 'user',
+    };
+  }
+
+  const userMatch = findMatchingUserFontByPsdName(psdFontName);
+  if (userMatch) {
+    return {
+      fontFamily: userMatch.id,
+      weight: baseMapped.weight,
+      italic: baseMapped.italic,
+      status: 'user',
+    };
+  }
+
+  const raw = (psdFontName ?? '').toLowerCase();
+  const isKnownExact = KNOWN_EXACT_FONT_TOKENS.some((tok) => raw.includes(tok));
+  if (raw.includes('gotham')) {
+    return {
+      ...baseMapped,
+      status: 'glyph-gap',
+      reason: 'Gotham embutida não possui números/acentos PT; substituída por Montserrat.',
+    };
+  }
+  if (sampleText) {
+    const gap = detectFontGlyphIssue(baseMapped.fontFamily, sampleText, false);
+    if (gap && gap.kind === 'missing-glyphs') {
+      return {
+        ...baseMapped,
+        status: 'glyph-gap',
+        reason: gap.message,
+      };
+    }
+  }
+  return {
+    ...baseMapped,
+    status: isKnownExact ? 'exact' : 'fallback',
+    reason: isKnownExact ? undefined : 'Fonte não embutida no app; substituta automática aplicada.',
+  };
+}
+
+function releaseCanvas(canvas: HTMLCanvasElement | null | undefined): void {
+  if (!canvas) return;
+  try {
+    canvas.width = 0;
+    canvas.height = 0;
+  } catch {
+    // ignore
+  }
+}
+
 function unitPx(v: unknown): number {
   if (typeof v === 'number') return v;
   if (v && typeof v === 'object' && 'value' in v) {
@@ -521,136 +663,575 @@ function hasColorVariance(src: HTMLCanvasElement): boolean {
   return maxLum - minLum > 32 || maxR - minR > 38;
 }
 
-/**
- * Applies Photoshop ColorOverlay & GradientOverlay onto a layer's raster canvas
- * using `source-atop` so colors match Photoshop 1:1 (e.g. SOMBRA #36004F, white pin icon).
- * Skips flattening layers whose pixels already contain baked 3D bevel/shading.
- */
-function bakeLayerEffectsOntoCanvas(
-  src: HTMLCanvasElement,
-  effects: LayerEffectsInfo | undefined,
-  isTextLayer = false
-): HTMLCanvasElement {
-  if (!effects || effects.disabled) return src;
-  const solidFills = (effects.solidFill ?? []).filter((sf) => sf.enabled !== false);
-  const gradOverlays = ((effects.gradientOverlay ?? []) as LayerEffectGradientOverlay[]).filter(
-    (g) => g.enabled !== false && g.gradient?.type === 'solid'
-  );
-  if (solidFills.length === 0 && gradOverlays.length === 0) return src;
+function parseHexWithAlpha(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return hex;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const a = Math.max(0, Math.min(1, alpha));
+  return `rgba(${r},${g},${b},${a.toFixed(3)})`;
+}
 
-  // If Photoshop already rasterized rich shading/bevel/emboss into this text layer, preserve it!
-  if (isTextLayer && hasColorVariance(src)) {
-    return src;
+function buildCanvasGradientFromPsd(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  opts: {
+    type?: string;
+    angle?: number;
+    scale?: number;
+    reverse?: boolean;
+    offsetX?: number;
+    offsetY?: number;
+    colorStops?: { color: Color; location?: number }[];
+    opacityStops?: { opacity?: number; location?: number }[];
   }
+): CanvasGradient | null {
+  const rawStops = opts.colorStops ?? [];
+  if (rawStops.length < 2) return null;
 
-  const out = document.createElement('canvas');
-  out.width = src.width;
-  out.height = src.height;
-  const ctx = out.getContext('2d');
-  if (!ctx) return src;
+  const cx = w * 0.5 + ((opts.offsetX ?? 0) / 100) * w;
+  const cy = h * 0.5 + ((opts.offsetY ?? 0) / 100) * h;
+  const scaleFactor = Math.max(0.15, Math.min(3, (opts.scale ?? 100) / 100));
+  const style = (opts.type ?? 'linear').toLowerCase();
 
-  ctx.drawImage(src, 0, 0);
-
-  for (const sf of solidFills) {
-    const hex = psdColorToHex(sf.color);
-    if (!hex) continue;
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.globalAlpha = normOpacity(sf.opacity);
-    ctx.fillStyle = hex;
-    ctx.fillRect(0, 0, out.width, out.height);
-    ctx.restore();
-  }
-
-  for (const go of gradOverlays) {
-    if (!go.gradient || go.gradient.type !== 'solid') continue;
-    const rad = (((go.angle ?? 90) - 90) * Math.PI) / 180;
-    const cx = out.width / 2;
-    const cy = out.height / 2;
-    const half = Math.hypot(out.width, out.height) * 0.5;
-    const g = ctx.createLinearGradient(
+  let grad: CanvasGradient;
+  if (style === 'radial') {
+    const r = Math.hypot(w, h) * 0.5 * scaleFactor;
+    grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(1, r));
+  } else if (style === 'angle' && typeof ctx.createConicGradient === 'function') {
+    const startRad = (((opts.angle ?? 90) - 90) * Math.PI) / 180;
+    grad = ctx.createConicGradient(startRad, cx, cy);
+  } else {
+    const rad = (((opts.angle ?? 90) - 90) * Math.PI) / 180;
+    const half = Math.hypot(w, h) * 0.5 * scaleFactor;
+    grad = ctx.createLinearGradient(
       cx - Math.cos(rad) * half,
       cy - Math.sin(rad) * half,
       cx + Math.cos(rad) * half,
       cy + Math.sin(rad) * half
     );
-    for (const cs of go.gradient.colorStops) {
-      const col = psdColorToHex(cs.color);
-      if (col) g.addColorStop(Math.max(0, Math.min(1, cs.location ?? 0)), col);
-    }
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.globalAlpha = normOpacity(go.opacity);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, out.width, out.height);
-    ctx.restore();
   }
 
-  return out;
+  const opacityStops = opts.opacityStops ?? [];
+  const sampleOpacityAt = (loc: number): number => {
+    if (opacityStops.length === 0) return 1;
+    const sorted = [...opacityStops].sort((a, b) => (a.location ?? 0) - (b.location ?? 0));
+    if (loc <= (sorted[0].location ?? 0)) return normOpacity(sorted[0].opacity);
+    const last = sorted[sorted.length - 1];
+    if (loc >= (last.location ?? 1)) return normOpacity(last.opacity);
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const a = sorted[i];
+      const b = sorted[i + 1];
+      const la = a.location ?? 0;
+      const lb = b.location ?? 1;
+      if (loc >= la && loc <= lb) {
+        const t = lb > la ? (loc - la) / (lb - la) : 0;
+        return normOpacity(a.opacity) * (1 - t) + normOpacity(b.opacity) * t;
+      }
+    }
+    return 1;
+  };
+
+  const mapped = rawStops
+    .map((cs) => {
+      const col = psdColorToHex(cs.color);
+      if (!col) return null;
+      const rawLoc = Math.max(0, Math.min(1, cs.location ?? 0));
+      const loc = opts.reverse ? 1 - rawLoc : rawLoc;
+      return { col, loc };
+    })
+    .filter((item): item is { col: string; loc: number } => Boolean(item))
+    .sort((a, b) => a.loc - b.loc);
+
+  if (mapped.length < 2) return null;
+
+  if (style === 'reflected') {
+    for (const s of mapped) {
+      grad.addColorStop(Math.max(0, Math.min(1, 0.5 - s.loc * 0.5)), parseHexWithAlpha(s.col, sampleOpacityAt(s.loc)));
+    }
+    for (const s of mapped) {
+      grad.addColorStop(Math.max(0, Math.min(1, 0.5 + s.loc * 0.5)), parseHexWithAlpha(s.col, sampleOpacityAt(s.loc)));
+    }
+  } else {
+    for (const s of mapped) {
+      grad.addColorStop(s.loc, parseHexWithAlpha(s.col, sampleOpacityAt(s.loc)));
+    }
+  }
+
+  return grad;
+}
+
+function drawBlendedOverlayWithinAlpha(
+  targetCtx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  srcCanvas: HTMLCanvasElement,
+  fillStyle: string | CanvasGradient,
+  opacity: number,
+  blendMode: string | undefined
+): void {
+  const op = mapCanvasCompositeOp(blendMode);
+  if (op === 'source-over') {
+    targetCtx.save();
+    targetCtx.globalCompositeOperation = 'source-atop';
+    targetCtx.globalAlpha = opacity;
+    targetCtx.fillStyle = fillStyle;
+    targetCtx.fillRect(0, 0, w, h);
+    targetCtx.restore();
+    return;
+  }
+
+  // Blend overlay against source pixels, then clip cleanly to source alpha
+  const temp = document.createElement('canvas');
+  temp.width = w;
+  temp.height = h;
+  const tCtx = temp.getContext('2d');
+  if (tCtx) {
+    tCtx.drawImage(srcCanvas, 0, 0);
+    tCtx.globalCompositeOperation = op;
+    tCtx.globalAlpha = opacity;
+    tCtx.fillStyle = fillStyle;
+    tCtx.fillRect(0, 0, w, h);
+    tCtx.globalCompositeOperation = 'destination-in';
+    tCtx.globalAlpha = 1;
+    tCtx.drawImage(srcCanvas, 0, 0);
+
+    targetCtx.save();
+    targetCtx.globalCompositeOperation = 'source-over';
+    targetCtx.clearRect(0, 0, w, h);
+    targetCtx.drawImage(temp, 0, 0);
+    targetCtx.restore();
+  }
+  releaseCanvas(temp);
 }
 
 /**
- * Renders a PSD node's raw pixels (or vector solid fill) into a document-space canvas
- * with mask & layer effects baked in. Returns null if empty/unsupported.
+ * Applies Photoshop ColorOverlay, GradientOverlay, InnerShadow & InnerGlow onto a layer's
+ * raster canvas respecting blend modes, opacity stops, and gradient styles.
+ * Skips flattening layers whose pixels already contain baked 3D bevel/shading.
+ */
+function bakeLayerEffectsOntoCanvas(
+  src: HTMLCanvasElement,
+  effects: LayerEffectsInfo | undefined,
+  isTextLayer = false,
+  fillOpacity = 1
+): { canvas: HTMLCanvasElement; bakedCount: number } {
+  const safeFillOp = Math.max(0, Math.min(1, fillOpacity));
+  if (!effects || effects.disabled) {
+    if (safeFillOp >= 0.999) return { canvas: src, bakedCount: 0 };
+    const out = document.createElement('canvas');
+    out.width = src.width;
+    out.height = src.height;
+    const ctx = out.getContext('2d');
+    if (!ctx) return { canvas: src, bakedCount: 0 };
+    ctx.globalAlpha = safeFillOp;
+    ctx.drawImage(src, 0, 0);
+    return { canvas: out, bakedCount: 0 };
+  }
+
+  const solidFills = (effects.solidFill ?? []).filter((sf) => sf.enabled !== false);
+  const gradOverlays = ((effects.gradientOverlay ?? []) as LayerEffectGradientOverlay[]).filter(
+    (g) => g.enabled !== false && g.gradient?.type === 'solid'
+  );
+  const innerShadows = (effects.innerShadow ?? []).filter((s) => s.enabled !== false);
+  const innerGlow = effects.innerGlow && effects.innerGlow.enabled !== false ? effects.innerGlow : undefined;
+
+  if (
+    solidFills.length === 0 &&
+    gradOverlays.length === 0 &&
+    innerShadows.length === 0 &&
+    !innerGlow &&
+    safeFillOp >= 0.999
+  ) {
+    return { canvas: src, bakedCount: 0 };
+  }
+
+  // If Photoshop already rasterized rich shading/bevel/emboss into this text layer, preserve it!
+  if (isTextLayer && hasColorVariance(src) && safeFillOp >= 0.999) {
+    return { canvas: src, bakedCount: 0 };
+  }
+
+  const w = src.width;
+  const h = src.height;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d');
+  if (!ctx) return { canvas: src, bakedCount: 0 };
+
+  let bakedCount = 0;
+  ctx.save();
+  ctx.globalAlpha = safeFillOp;
+  ctx.drawImage(src, 0, 0);
+  ctx.restore();
+
+  // Solid color overlays (respecting blend mode inside original alpha)
+  for (const sf of solidFills) {
+    const hex = psdColorToHex(sf.color);
+    if (!hex) continue;
+    drawBlendedOverlayWithinAlpha(ctx, w, h, src, hex, normOpacity(sf.opacity), sf.blendMode);
+    bakedCount += 1;
+  }
+
+  // Gradient overlays (linear, radial, reflected, angle + opacity stops + blend mode)
+  for (const go of gradOverlays) {
+    if (!go.gradient || go.gradient.type !== 'solid') continue;
+    const g = buildCanvasGradientFromPsd(ctx, w, h, {
+      type: go.type,
+      angle: go.angle,
+      scale: go.scale,
+      reverse: go.reverse,
+      offsetX: go.offset?.x,
+      offsetY: go.offset?.y,
+      colorStops: go.gradient.colorStops,
+      opacityStops: go.gradient.opacityStops,
+    });
+    if (!g) continue;
+    drawBlendedOverlayWithinAlpha(ctx, w, h, src, g, normOpacity(go.opacity), go.blendMode);
+    bakedCount += 1;
+  }
+
+  // Inner shadow approximation clipped to original silhouette
+  for (const sh of innerShadows) {
+    const hex = psdColorToHex(sh.color) ?? '#000000';
+    const dist = unitPx(sh.distance);
+    const blur = Math.max(0, unitPx(sh.size));
+    const rad = (((sh.angle ?? 90) - 180) * Math.PI) / 180;
+    const ox = Math.cos(rad) * dist;
+    const oy = Math.sin(rad) * dist;
+    const shCanvas = document.createElement('canvas');
+    shCanvas.width = w;
+    shCanvas.height = h;
+    const sCtx = shCanvas.getContext('2d');
+    if (sCtx) {
+      sCtx.fillStyle = parseHexWithAlpha(hex, normOpacity(sh.opacity));
+      sCtx.fillRect(0, 0, w, h);
+      sCtx.globalCompositeOperation = 'destination-out';
+      sCtx.drawImage(src, ox, oy);
+      if (blur > 0.5) {
+        const blurred = document.createElement('canvas');
+        blurred.width = w;
+        blurred.height = h;
+        const bCtx = blurred.getContext('2d');
+        if (bCtx) {
+          bCtx.filter = `blur(${Math.min(24, blur * 0.6)}px)`;
+          bCtx.drawImage(shCanvas, 0, 0);
+          ctx.save();
+          ctx.globalCompositeOperation = mapCanvasCompositeOp(sh.blendMode);
+          ctx.drawImage(blurred, 0, 0);
+          ctx.globalCompositeOperation = 'destination-in';
+          ctx.drawImage(src, 0, 0);
+          ctx.restore();
+        }
+        releaseCanvas(blurred);
+      } else {
+        ctx.save();
+        ctx.globalCompositeOperation = mapCanvasCompositeOp(sh.blendMode);
+        ctx.drawImage(shCanvas, 0, 0);
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.drawImage(src, 0, 0);
+        ctx.restore();
+      }
+      bakedCount += 1;
+    }
+    releaseCanvas(shCanvas);
+  }
+
+  // Subtle InnerGlow clipped inside alpha
+  if (innerGlow) {
+    const col = psdColorToHex(innerGlow.color);
+    const size = Math.max(0, unitPx(innerGlow.size));
+    if (col && size > 0.5) {
+      const igCanvas = document.createElement('canvas');
+      igCanvas.width = w;
+      igCanvas.height = h;
+      const gCtx = igCanvas.getContext('2d');
+      if (gCtx) {
+        gCtx.fillStyle = parseHexWithAlpha(col, normOpacity(innerGlow.opacity) * 0.65);
+        gCtx.fillRect(0, 0, w, h);
+        gCtx.globalCompositeOperation = 'destination-out';
+        gCtx.filter = `blur(${Math.min(20, size * 0.5)}px)`;
+        gCtx.drawImage(src, 0, 0);
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-atop';
+        ctx.drawImage(igCanvas, 0, 0);
+        ctx.restore();
+        bakedCount += 1;
+      }
+      releaseCanvas(igCanvas);
+    }
+  }
+
+  return { canvas: out, bakedCount };
+}
+
+function applySinglePsdMask(
+  targetCtx: CanvasRenderingContext2D,
+  mask: NonNullable<Layer['mask']>,
+  docW: number,
+  docH: number
+): boolean {
+  if (mask.disabled) return false;
+  const maskCanvas = mask.canvas;
+  if (!maskCanvas || maskCanvas.width <= 0 || maskCanvas.height <= 0) return false;
+
+  const mOut = document.createElement('canvas');
+  mOut.width = docW;
+  mOut.height = docH;
+  const mCtx = mOut.getContext('2d');
+  if (!mCtx) {
+    releaseCanvas(mOut);
+    return false;
+  }
+
+  const defCol = mask.defaultColor ?? 0;
+  mCtx.fillStyle = defCol > 127 ? 'rgb(255,255,255)' : 'rgb(0,0,0)';
+  mCtx.fillRect(0, 0, docW, docH);
+
+  const feather = Math.max(0, Math.min(60, mask.userMaskFeather ?? mask.vectorMaskFeather ?? 0));
+  if (feather > 0.4) {
+    mCtx.save();
+    mCtx.filter = `blur(${feather.toFixed(1)}px)`;
+    mCtx.drawImage(maskCanvas, mask.left ?? 0, mask.top ?? 0);
+    mCtx.restore();
+  } else {
+    mCtx.drawImage(maskCanvas, mask.left ?? 0, mask.top ?? 0);
+  }
+
+  const rawDensity = mask.userMaskDensity ?? mask.vectorMaskDensity;
+  const density =
+    typeof rawDensity === 'number'
+      ? Math.max(0, Math.min(1, rawDensity > 1 ? rawDensity / 255 : rawDensity))
+      : 1;
+
+  const imgData = mCtx.getImageData(0, 0, docW, docH);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = d[i];
+    const alpha = density < 0.999 ? Math.round(lum * density + 255 * (1 - density)) : lum;
+    d[i + 3] = alpha;
+    d[i] = 255;
+    d[i + 1] = 255;
+    d[i + 2] = 255;
+  }
+  mCtx.putImageData(imgData, 0, 0);
+
+  targetCtx.save();
+  targetCtx.globalCompositeOperation = 'destination-in';
+  targetCtx.drawImage(mOut, 0, 0);
+  targetCtx.restore();
+
+  releaseCanvas(mOut);
+  return true;
+}
+
+function applyPsdMasksToCanvas(
+  ctx: CanvasRenderingContext2D,
+  node: Layer,
+  docW: number,
+  docH: number
+): number {
+  let applied = 0;
+  if (node.mask && applySinglePsdMask(ctx, node.mask, docW, docH)) {
+    applied += 1;
+  }
+  const realMask = (node as unknown as { realMask?: Layer['mask'] }).realMask;
+  if (realMask && applySinglePsdMask(ctx, realMask, docW, docH)) {
+    applied += 1;
+  }
+  return applied;
+}
+
+function applyOuterEffectsToDocCanvas(
+  layerDocCanvas: HTMLCanvasElement,
+  effects: LayerEffectsInfo | undefined,
+  docW: number,
+  docH: number,
+  isTextLayer = false
+): { canvas: HTMLCanvasElement; bakedCount: number } {
+  if (!effects || effects.disabled) return { canvas: layerDocCanvas, bakedCount: 0 };
+
+  const strokes = (effects.stroke ?? []).filter((st) => st.enabled !== false && unitPx(st.size) > 0.3);
+  const outerGlow =
+    effects.outerGlow && effects.outerGlow.enabled !== false && unitPx(effects.outerGlow.size) > 0.5
+      ? effects.outerGlow
+      : undefined;
+  const dropShadows = (effects.dropShadow ?? []).filter((ds) => ds.enabled !== false);
+
+  if (strokes.length === 0 && !outerGlow && dropShadows.length === 0) {
+    return { canvas: layerDocCanvas, bakedCount: 0 };
+  }
+
+  // If PSD text already contains rich variance (3D bevel/glow baked), avoid double-shadowing
+  if (isTextLayer && hasColorVariance(layerDocCanvas)) {
+    return { canvas: layerDocCanvas, bakedCount: 0 };
+  }
+
+  const out = document.createElement('canvas');
+  out.width = docW;
+  out.height = docH;
+  const ctx = out.getContext('2d');
+  if (!ctx) return { canvas: layerDocCanvas, bakedCount: 0 };
+
+  let bakedCount = 0;
+
+  // 1. Drop shadows behind the layer
+  for (const ds of dropShadows) {
+    const col = psdColorToHex(ds.color) ?? '#000000';
+    const dist = unitPx(ds.distance);
+    const blur = Math.max(0, Math.min(48, unitPx(ds.size)));
+    const rad = (((ds.angle ?? 90) - 180) * Math.PI) / 180;
+    const ox = Math.cos(rad) * dist;
+    const oy = Math.sin(rad) * dist;
+
+    ctx.save();
+    ctx.globalCompositeOperation = mapCanvasCompositeOp(ds.blendMode);
+    ctx.globalAlpha = normOpacity(ds.opacity);
+    ctx.shadowColor = col;
+    ctx.shadowBlur = blur;
+    ctx.shadowOffsetX = ox;
+    ctx.shadowOffsetY = oy;
+    ctx.drawImage(layerDocCanvas, 0, 0);
+    ctx.restore();
+    bakedCount += 1;
+  }
+
+  // 2. Outer glow behind the layer
+  if (outerGlow) {
+    const col = psdColorToHex(outerGlow.color) ?? '#FFFFFF';
+    const size = Math.max(1, Math.min(60, unitPx(outerGlow.size)));
+    ctx.save();
+    ctx.globalCompositeOperation = mapCanvasCompositeOp(outerGlow.blendMode ?? 'screen');
+    ctx.globalAlpha = normOpacity(outerGlow.opacity);
+    ctx.shadowColor = col;
+    ctx.shadowBlur = size;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.drawImage(layerDocCanvas, 0, 0);
+    ctx.drawImage(layerDocCanvas, 0, 0);
+    ctx.restore();
+    bakedCount += 1;
+  }
+
+  // 3. Outer/center stroke (drawn via radial stamp ring for crisp edges without extra deps)
+  for (const st of strokes) {
+    const col = psdColorToHex(st.color) ?? '#000000';
+    const sz = Math.max(1, Math.min(18, unitPx(st.size)));
+    const strokeBuf = document.createElement('canvas');
+    strokeBuf.width = docW;
+    strokeBuf.height = docH;
+    const sCtx = strokeBuf.getContext('2d');
+    if (sCtx) {
+      const steps = sz <= 3 ? 8 : 12;
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        sCtx.drawImage(layerDocCanvas, Math.cos(a) * sz, Math.sin(a) * sz);
+      }
+      sCtx.globalCompositeOperation = 'source-in';
+      sCtx.fillStyle = col;
+      sCtx.fillRect(0, 0, docW, docH);
+      ctx.save();
+      ctx.globalCompositeOperation = mapCanvasCompositeOp(st.blendMode);
+      ctx.globalAlpha = normOpacity(st.opacity);
+      ctx.drawImage(strokeBuf, 0, 0);
+      ctx.restore();
+      bakedCount += 1;
+    }
+    releaseCanvas(strokeBuf);
+  }
+
+  // 4. Original layer pixels cleanly on top
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(layerDocCanvas, 0, 0);
+  ctx.restore();
+
+  releaseCanvas(layerDocCanvas);
+  return { canvas: out, bakedCount };
+}
+
+/**
+ * Renders a PSD node's raw pixels (or solid/gradient vector fill) into a document-space canvas
+ * with mask (incl. density, feather, realMask) & layer effects baked in. Returns null if empty/unsupported.
  */
 function renderSingleLayerToDocCanvas(
   node: Layer,
   docW: number,
-  docH: number
+  docH: number,
+  fidelityAcc?: PsdFidelitySummary
 ): HTMLCanvasElement | null {
-  const vf = (node as unknown as { vectorFill?: { type?: string; color?: Color } }).vectorFill;
+  const vf = (
+    node as unknown as {
+      vectorFill?: {
+        type?: string;
+        color?: Color;
+        style?: string;
+        angle?: number;
+        scale?: number;
+        reverse?: boolean;
+        colorStops?: { color: Color; location?: number }[];
+        opacityStops?: { opacity?: number; location?: number }[];
+      };
+    }
+  ).vectorFill;
   const hasSolidFill = vf?.type === 'color' && Boolean(vf.color);
+  const hasGradientFill =
+    vf?.type === 'gradient' && Array.isArray(vf.colorStops) && vf.colorStops.length >= 2;
+  const fillOpacity = normOpacity(node.fillOpacity);
 
-  if (!node.canvas && !hasSolidFill) return null;
+  if (!node.canvas && !hasSolidFill && !hasGradientFill) return null;
 
-  const docCanvas = document.createElement('canvas');
+  let docCanvas = document.createElement('canvas');
   docCanvas.width = docW;
   docCanvas.height = docH;
   const ctx = docCanvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx) {
+    releaseCanvas(docCanvas);
+    return null;
+  }
 
   if (node.canvas && node.canvas.width > 0 && node.canvas.height > 0) {
-    const baked = bakeLayerEffectsOntoCanvas(node.canvas, node.effects, Boolean(node.text));
+    const baked = bakeLayerEffectsOntoCanvas(node.canvas, node.effects, Boolean(node.text), fillOpacity);
+    if (fidelityAcc) fidelityAcc.effectsBaked += baked.bakedCount;
     const left = node.left ?? 0;
     const top = node.top ?? 0;
-    ctx.drawImage(baked, left, top);
-  } else if (hasSolidFill) {
-    const col = psdColorToHex(vf!.color);
-    if (!col) return null;
+    ctx.drawImage(baked.canvas, left, top);
+    if (baked.canvas !== node.canvas) releaseCanvas(baked.canvas);
+  } else if (hasSolidFill && vf?.color) {
+    const col = psdColorToHex(vf.color);
+    if (!col) {
+      releaseCanvas(docCanvas);
+      return null;
+    }
+    ctx.globalAlpha = fillOpacity;
     ctx.fillStyle = col;
+    ctx.fillRect(0, 0, docW, docH);
+  } else if (hasGradientFill && vf) {
+    const grad = buildCanvasGradientFromPsd(ctx, docW, docH, {
+      type: vf.style,
+      angle: vf.angle,
+      scale: vf.scale,
+      reverse: vf.reverse,
+      colorStops: vf.colorStops,
+      opacityStops: vf.opacityStops,
+    });
+    if (!grad) {
+      releaseCanvas(docCanvas);
+      return null;
+    }
+    ctx.globalAlpha = fillOpacity;
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, docW, docH);
   }
 
-  // Apply Photoshop raster mask if present
-  const maskCanvas = node.mask?.canvas;
-  if (maskCanvas && maskCanvas.width > 0 && maskCanvas.height > 0) {
-    // Convert Photoshop grayscale mask (white = visible, black = hidden) into alpha channel
-    const mOut = document.createElement('canvas');
-    mOut.width = docW;
-    mOut.height = docH;
-    const mCtx = mOut.getContext('2d');
-    if (mCtx) {
-      const defCol = node.mask?.defaultColor ?? 0;
-      mCtx.fillStyle = `rgba(255,255,255,${defCol > 127 ? 1 : 0})`;
-      mCtx.fillRect(0, 0, docW, docH);
-      const ml = node.mask?.left ?? 0;
-      const mt = node.mask?.top ?? 0;
-      mCtx.drawImage(maskCanvas, ml, mt);
-      const imgData = mCtx.getImageData(0, 0, docW, docH);
-      const d = imgData.data;
-      for (let i = 0; i < d.length; i += 4) {
-        d[i + 3] = d[i]; // red luminance -> alpha
-        d[i] = 255;
-        d[i + 1] = 255;
-        d[i + 2] = 255;
-      }
-      mCtx.putImageData(imgData, 0, 0);
-      ctx.save();
-      ctx.globalCompositeOperation = 'destination-in';
-      ctx.drawImage(mOut, 0, 0);
-      ctx.restore();
-    }
-  }
+  const masksApplied = applyPsdMasksToCanvas(ctx, node, docW, docH);
+  if (fidelityAcc) fidelityAcc.layerMasks += masksApplied;
+
+  const withOuter = applyOuterEffectsToDocCanvas(docCanvas, node.effects, docW, docH, Boolean(node.text));
+  docCanvas = withOuter.canvas;
+  if (fidelityAcc) fidelityAcc.effectsBaked += withOuter.bakedCount;
 
   return docCanvas;
 }
@@ -735,8 +1316,6 @@ function hasComplexTextEffects(node: Layer): boolean {
     if (eff.satin && (eff.satin as { enabled?: boolean }).enabled !== false) return true;
     if (eff.patternFill && (eff.patternFill as { enabled?: boolean }).enabled !== false) return true;
   }
-  const runs = node.text?.styleRuns;
-  if (Array.isArray(runs) && runs.length > 1) return true;
   return false;
 }
 
@@ -885,16 +1464,74 @@ function extractPsdLayerFonts(td: NonNullable<Layer['text']>): {
   };
 }
 
+function recordPsdFontReport(
+  map: Map<string, PsdFontReportEntry> | undefined,
+  psdFontName: string | undefined,
+  resolved: ResolvedPsdFontMatch
+): void {
+  if (!map) return;
+  const clean = psdFontName?.trim();
+  if (!clean) return;
+  const key = normalizePsdFontKey(clean);
+  const existing = map.get(key);
+  if (existing) {
+    existing.layerCount += 1;
+    // Escalate status only if a real glyph gap was newly detected
+    if (existing.status === 'exact' && resolved.status === 'glyph-gap') {
+      existing.status = resolved.status;
+      existing.reason = resolved.reason;
+    }
+    return;
+  }
+  map.set(key, {
+    psdFontName: clean,
+    mappedFont: resolved.fontFamily,
+    mappedLabel: resolveStudioFontLabel(resolved.fontFamily),
+    status: resolved.status,
+    reason: resolved.reason,
+    layerCount: 1,
+  });
+}
+
+/**
+ * Maps a raw UTF-16 offset in PSD text (which may contain `\r` or `\r\n`)
+ * to the normalized UTF-16 offset in `cleanText` (`\n`).
+ */
+function buildRawToCleanOffsetMapper(rawText: string): (rawIdx: number) => number {
+  const table = new Int32Array(rawText.length + 1);
+  let cleanPos = 0;
+  for (let i = 0; i < rawText.length; i++) {
+    table[i] = cleanPos;
+    const ch = rawText.charCodeAt(i);
+    if (ch === 13 && rawText.charCodeAt(i + 1) === 10) {
+      // '\r\n' collapses to a single '\n'
+      cleanPos += 1;
+      i += 1;
+      table[i] = cleanPos - 1;
+    } else {
+      cleanPos += 1;
+    }
+  }
+  table[rawText.length] = cleanPos;
+  return (rawIdx: number) => {
+    if (rawIdx <= 0) return 0;
+    if (rawIdx >= rawText.length) return cleanPos;
+    return table[rawIdx];
+  };
+}
+
 function buildTextStyleFromPsd(
   node: Layer,
   docW: number,
   docH: number,
-  pixelBounds?: { x: number; y: number; w: number; h: number }
+  pixelBounds?: { x: number; y: number; w: number; h: number },
+  fontReportMap?: Map<string, PsdFontReportEntry>
 ): StudioPsdTextData | null {
   const td = node.text;
   if (!td || !td.text?.trim()) return null;
 
-  const cleanText = td.text.replace(/\r\n?/g, '\n');
+  const rawText = td.text;
+  const cleanText = rawText.replace(/\r\n?/g, '\n');
   const isCurved = isCurvedOrPathText(node);
   const isComplexFx = hasComplexTextEffects(node);
   const isSingleLine = !cleanText.includes('\n');
@@ -907,7 +1544,13 @@ function buildTextStyleFromPsd(
   const rotation = Math.abs(rawAngle) <= 1 ? 0 : rawAngle;
 
   const { primaryFont, allFonts, primaryStyle: base } = extractPsdLayerFonts(td);
-  const mappedFont = mapPsdFontToStudio(primaryFont ?? base.font?.name, Boolean(base.fauxItalic));
+  const mappedFont = resolvePsdFontWithUserLibrary(
+    primaryFont ?? base.font?.name,
+    Boolean(base.fauxItalic),
+    cleanText
+  );
+  recordPsdFontReport(fontReportMap, primaryFont ?? base.font?.name, mappedFont);
+
   const rawSize = base.fontSize ?? 36;
   const transformScale = Math.min(4, Math.max(0.25, scaleY || scaleX || 1));
   const effSizePx = rawSize * transformScale;
@@ -949,10 +1592,79 @@ function buildTextStyleFromPsd(
 
   const fillColor = psdColorToHex(base.fillColor) ?? '#FFFFFF';
 
+  // Extract multi-font / multi-color style runs onto cleanText UTF-16 offsets
+  const rawRuns = td.styleRuns ?? [];
+  let textAccentRuns: StudioTextAccentRun[] | undefined;
+  if (rawRuns.length > 1) {
+    const mapOffset = buildRawToCleanOffsetMapper(rawText);
+    const baseStyleFallback = td.style ?? {};
+    const collectedRuns: StudioTextAccentRun[] = [];
+    let rawCursor = 0;
+
+    for (const run of rawRuns) {
+      const len = typeof run.length === 'number' && run.length > 0 ? run.length : 0;
+      const runStartRaw = rawCursor;
+      const runEndRaw = rawCursor + len;
+      rawCursor = runEndRaw;
+      if (len <= 0) continue;
+
+      const start = mapOffset(runStartRaw);
+      const end = mapOffset(runEndRaw);
+      if (end <= start) continue;
+
+      const rs = { ...baseStyleFallback, ...(run.style ?? {}) };
+      const runRawFont = rs.font?.name?.trim();
+      const sliceSample = cleanText.slice(start, end);
+      const resolvedRunFont = runRawFont
+        ? resolvePsdFontWithUserLibrary(runRawFont, Boolean(rs.fauxItalic), sliceSample)
+        : mappedFont;
+
+      if (runRawFont && normalizePsdFontKey(runRawFont) !== normalizePsdFontKey(primaryFont ?? '')) {
+        recordPsdFontReport(fontReportMap, runRawFont, resolvedRunFont);
+      }
+
+      const runHex = psdColorToHex(rs.fillColor) ?? fillColor;
+      const runCapsUpper = rs.fontCaps === 2;
+      const fontDiff = resolvedRunFont.fontFamily !== mappedFont.fontFamily;
+      const colorDiff = runHex.toUpperCase() !== fillColor.toUpperCase();
+      const capsDiff = runCapsUpper && !uppercase;
+      const rawFontDiff =
+        Boolean(runRawFont) &&
+        normalizePsdFontKey(runRawFont) !== normalizePsdFontKey(primaryFont ?? '');
+
+      // For Dirtyline-style mixed-case fonts where the PSD encodes case directly in glyphs
+      const isDirtylineBase = mappedFont.fontFamily === 'dirtyline';
+      const isDirtylineRun = resolvedRunFont.fontFamily === 'dirtyline';
+      let caseTransform: StudioTextAccentRun['caseTransform'];
+      if (capsDiff) {
+        caseTransform = 'upper';
+      } else if (isDirtylineRun && !isDirtylineBase && sliceSample.trim().length > 0) {
+        caseTransform = sliceSample === sliceSample.toLowerCase() ? 'lower' : undefined;
+      }
+
+      if (fontDiff || colorDiff || capsDiff || rawFontDiff) {
+        collectedRuns.push({
+          start,
+          end,
+          ...(fontDiff || rawFontDiff ? { fontFamily: resolvedRunFont.fontFamily } : {}),
+          ...(colorDiff ? { color: runHex } : {}),
+          ...(caseTransform ? { caseTransform } : {}),
+          ...(runRawFont ? { psdFontName: runRawFont } : {}),
+        });
+      }
+    }
+
+    const normalized = normalizeTextAccentRuns(collectedRuns, cleanText.length);
+    if (normalized.length > 0) {
+      textAccentRuns = normalized;
+    }
+  }
+
   const style: StudioLayerStyle = {
     fontFamily: mappedFont.fontFamily,
     ...(primaryFont ? { psdFontName: primaryFont } : {}),
     ...(allFonts.length > 0 ? { psdFonts: allFonts } : {}),
+    ...(textAccentRuns ? { textAccentRuns } : {}),
     fontSizeCqw,
     fontWeight,
     italic: mappedFont.italic,
@@ -1008,9 +1720,9 @@ function buildTextStyleFromPsd(
     style.textGlowSize = Math.max(4, Math.min(40, Math.round(unitPx(og.size))));
   }
 
-  // ColorOverlay overrides base text color
+  // ColorOverlay overrides base text color (only when no multi-color accent runs)
   const sf = (node.effects?.solidFill ?? []).find((s) => s.enabled !== false);
-  if (sf) {
+  if (sf && !textAccentRuns?.some((r) => Boolean(r.color))) {
     const sfCol = psdColorToHex(sf.color);
     if (sfCol) style.color = sfCol;
   }
@@ -1135,38 +1847,340 @@ export function restorePsdLayerStyle(layer: StudioLayer): StudioLayer {
 
 // ─── Core PSD → StudioArtRecord Builder ──────────────────────────────────────
 
-interface FlattenedLeaf {
+function isBgGroupName(name: string): boolean {
+  const gUpper = name.toUpperCase();
+  return (
+    gUpper.includes('BG') ||
+    gUpper.includes('FUNDO') ||
+    gUpper.includes('BACK') ||
+    gUpper.includes('CENARIO') ||
+    gUpper.includes('CENÁRIO')
+  );
+}
+
+function hasActiveNodeMask(node: Layer): boolean {
+  const m = node.mask;
+  if (m && !m.disabled && m.canvas && m.canvas.width > 0 && m.canvas.height > 0) return true;
+  const rm = (node as unknown as { realMask?: Layer['mask'] }).realMask;
+  if (rm && !rm.disabled && rm.canvas && rm.canvas.width > 0 && rm.canvas.height > 0) return true;
+  return false;
+}
+
+function hasActiveEffects(effects: LayerEffectsInfo | undefined): boolean {
+  if (!effects || effects.disabled) return false;
+  if ((effects.dropShadow ?? []).some((e) => e.enabled !== false)) return true;
+  if ((effects.innerShadow ?? []).some((e) => e.enabled !== false)) return true;
+  if ((effects.solidFill ?? []).some((e) => e.enabled !== false)) return true;
+  if ((effects.gradientOverlay ?? []).some((e) => e.enabled !== false)) return true;
+  if ((effects.stroke ?? []).some((e) => e.enabled !== false)) return true;
+  if (effects.outerGlow && effects.outerGlow.enabled !== false) return true;
+  if (effects.innerGlow && effects.innerGlow.enabled !== false) return true;
+  return false;
+}
+
+function containsVisibleTextLayer(nodes: Layer[] | undefined): boolean {
+  if (!nodes) return false;
+  for (const n of nodes) {
+    if (n.hidden) continue;
+    if (n.text?.text?.trim()) return true;
+    if (n.children && containsVisibleTextLayer(n.children)) return true;
+  }
+  return false;
+}
+
+function collectFontsFromTree(
+  nodes: Layer[] | undefined,
+  fontsSet: Set<string>,
+  fontReportMap: Map<string, PsdFontReportEntry>
+): void {
+  if (!nodes) return;
+  for (const node of nodes) {
+    if (node.hidden) continue;
+    if (node.text?.text?.trim()) {
+      const { primaryFont, allFonts, primaryStyle } = extractPsdLayerFonts(node.text);
+      const cleanText = node.text.text.replace(/\r\n?/g, '\n');
+      if (primaryFont) fontsSet.add(primaryFont);
+      for (const f of allFonts) fontsSet.add(f);
+      // Also record in report map only if caller won't double-count via buildTextStyleFromPsd
+      if (fontReportMap.size === 0 && primaryFont) {
+        // deferred; populated when actually emitting layers or fallback below
+        void primaryStyle;
+        void cleanText;
+      }
+    }
+    if (node.children?.length) {
+      collectFontsFromTree(node.children, fontsSet, fontReportMap);
+    }
+  }
+}
+
+/**
+ * Applies a chain of Photoshop clipping-mask layers onto a base layer's doc-space canvas,
+ * preserving BOTH the base alpha silhouette AND each clipped layer's blend mode & opacity.
+ */
+function applyClippingChainToDocCanvas(
+  baseCanvas: HTMLCanvasElement,
+  clippedNodes: Layer[],
+  docW: number,
+  docH: number,
+  parentOpacity: number,
+  fidelityAcc: PsdFidelitySummary
+): HTMLCanvasElement {
+  if (clippedNodes.length === 0) return baseCanvas;
+
+  // Snapshot original base alpha so subsequent clipped layers clip to the base silhouette
+  const alphaMask = document.createElement('canvas');
+  alphaMask.width = docW;
+  alphaMask.height = docH;
+  const amCtx = alphaMask.getContext('2d');
+  if (!amCtx) {
+    releaseCanvas(alphaMask);
+    return baseCanvas;
+  }
+  amCtx.drawImage(baseCanvas, 0, 0);
+
+  const out = document.createElement('canvas');
+  out.width = docW;
+  out.height = docH;
+  const outCtx = out.getContext('2d');
+  if (!outCtx) {
+    releaseCanvas(alphaMask);
+    releaseCanvas(out);
+    return baseCanvas;
+  }
+  outCtx.drawImage(baseCanvas, 0, 0);
+
+  for (const clipNode of clippedNodes) {
+    if (clipNode.hidden || clipNode.adjustment) continue;
+    const clipDoc = compositeNodeToDocCanvas(clipNode, docW, docH, fidelityAcc);
+    if (!clipDoc) continue;
+
+    const blendOp = mapCanvasCompositeOp(clipNode.blendMode);
+    const clipAlpha = parentOpacity * normOpacity(clipNode.opacity);
+
+    if (blendOp === 'source-over') {
+      const maskedClip = document.createElement('canvas');
+      maskedClip.width = docW;
+      maskedClip.height = docH;
+      const mcCtx = maskedClip.getContext('2d');
+      if (mcCtx) {
+        mcCtx.drawImage(clipDoc, 0, 0);
+        mcCtx.globalCompositeOperation = 'destination-in';
+        mcCtx.drawImage(alphaMask, 0, 0);
+        outCtx.save();
+        outCtx.globalCompositeOperation = 'source-over';
+        outCtx.globalAlpha = clipAlpha;
+        outCtx.drawImage(maskedClip, 0, 0);
+        outCtx.restore();
+        fidelityAcc.clippingMasks += 1;
+      }
+      releaseCanvas(maskedClip);
+    } else {
+      // Blend clipped layer against current composite, then trim to base alpha mask
+      const blended = document.createElement('canvas');
+      blended.width = docW;
+      blended.height = docH;
+      const blCtx = blended.getContext('2d');
+      if (blCtx) {
+        blCtx.drawImage(out, 0, 0);
+        blCtx.save();
+        blCtx.globalCompositeOperation = blendOp;
+        blCtx.globalAlpha = clipAlpha;
+        blCtx.drawImage(clipDoc, 0, 0);
+        blCtx.restore();
+        blCtx.globalCompositeOperation = 'destination-in';
+        blCtx.drawImage(alphaMask, 0, 0);
+        outCtx.save();
+        outCtx.globalCompositeOperation = 'source-over';
+        outCtx.drawImage(blended, 0, 0);
+        outCtx.restore();
+        fidelityAcc.clippingMasks += 1;
+      }
+      releaseCanvas(blended);
+    }
+
+    releaseCanvas(clipDoc);
+  }
+
+  releaseCanvas(alphaMask);
+  releaseCanvas(baseCanvas);
+  return out;
+}
+
+/**
+ * Composites a single layer OR an entire group (including nested clipping chains, masks,
+ * blend modes, and outer effects) into a document-space canvas.
+ */
+function compositeNodeToDocCanvas(
+  node: Layer,
+  docW: number,
+  docH: number,
+  fidelityAcc: PsdFidelitySummary
+): HTMLCanvasElement | null {
+  if (node.hidden || node.adjustment) return null;
+
+  if (!node.children || node.children.length === 0) {
+    return renderSingleLayerToDocCanvas(node, docW, docH, fidelityAcc);
+  }
+
+  const groupCanvas = document.createElement('canvas');
+  groupCanvas.width = docW;
+  groupCanvas.height = docH;
+  const gCtx = groupCanvas.getContext('2d');
+  if (!gCtx) {
+    releaseCanvas(groupCanvas);
+    return null;
+  }
+
+  const children = node.children;
+  let drewAny = false;
+  let i = 0;
+  while (i < children.length) {
+    const child = children[i];
+    i += 1;
+    if (child.hidden || child.adjustment) continue;
+
+    // Collect consecutive clipping-mask layers attached to this base sibling
+    const clipped: Layer[] = [];
+    while (i < children.length && children[i].clipping) {
+      if (!children[i].hidden && !children[i].adjustment) {
+        clipped.push(children[i]);
+      }
+      i += 1;
+    }
+
+    let childDoc = compositeNodeToDocCanvas(child, docW, docH, fidelityAcc);
+    if (!childDoc) continue;
+    if (clipped.length > 0) {
+      childDoc = applyClippingChainToDocCanvas(childDoc, clipped, docW, docH, 1, fidelityAcc);
+    }
+
+    gCtx.save();
+    gCtx.globalAlpha = normOpacity(child.opacity);
+    gCtx.globalCompositeOperation = mapCanvasCompositeOp(child.blendMode);
+    gCtx.drawImage(childDoc, 0, 0);
+    gCtx.restore();
+    releaseCanvas(childDoc);
+    drewAny = true;
+  }
+
+  if (!drewAny) {
+    releaseCanvas(groupCanvas);
+    return null;
+  }
+
+  const masksApplied = applyPsdMasksToCanvas(gCtx, node, docW, docH);
+  fidelityAcc.layerMasks += masksApplied;
+
+  const withOuter = applyOuterEffectsToDocCanvas(groupCanvas, node.effects, docW, docH, false);
+  fidelityAcc.effectsBaked += withOuter.bakedCount;
+  return withOuter.canvas;
+}
+
+interface EmittedUnit {
   node: Layer;
+  clipped: Layer[];
   name: string;
   opacity: number;
   groupName: string;
+  compositeAsGroup: boolean;
   isText: boolean;
 }
 
-function collectVisibleLeaves(
+function shouldCompositeGroup(node: Layer): boolean {
+  const children = node.children ?? [];
+  if (hasActiveNodeMask(node)) return true;
+  if (hasActiveEffects(node.effects)) return true;
+  const bm = (node.blendMode ?? 'pass through').toLowerCase();
+  if (bm !== 'pass through' && bm !== 'normal') return true;
+  const visibleCount = children.filter((c) => !c.hidden && !c.adjustment).length;
+  if (normOpacity(node.opacity) < 0.99 && visibleCount > 1 && !containsVisibleTextLayer(children)) {
+    return true;
+  }
+  return false;
+}
+
+function collectVisibleUnits(
   nodes: Layer[] | undefined,
   parentOpacity = 1,
   groupName = ''
-): FlattenedLeaf[] {
+): EmittedUnit[] {
   if (!nodes) return [];
-  const out: FlattenedLeaf[] = [];
-  for (const node of nodes) {
+  const out: EmittedUnit[] = [];
+  let i = 0;
+  while (i < nodes.length) {
+    const node = nodes[i];
+    i += 1;
     if (node.hidden) continue;
+
+    // Collect consecutive clipping masks sitting directly after this sibling
+    const clipped: Layer[] = [];
+    while (i < nodes.length && nodes[i].clipping) {
+      if (!nodes[i].hidden && !nodes[i].adjustment) {
+        clipped.push(nodes[i]);
+      }
+      i += 1;
+    }
+
     const op = parentOpacity * normOpacity(node.opacity);
-    if (node.children && node.children.length > 0) {
+    const hasChildren = Boolean(node.children && node.children.length > 0);
+    if (hasChildren) {
       const nextGroup = groupName || node.name?.trim() || '';
-      out.push(...collectVisibleLeaves(node.children, op, nextGroup));
+      if (shouldCompositeGroup(node) || clipped.length > 0) {
+        out.push({
+          node,
+          clipped,
+          name: node.name?.trim() || 'Grupo',
+          opacity: op,
+          groupName: nextGroup,
+          compositeAsGroup: true,
+          isText: false,
+        });
+      } else {
+        out.push(...collectVisibleUnits(node.children, op, nextGroup));
+      }
     } else {
       out.push({
         node,
+        clipped,
         name: node.name?.trim() || 'Camada',
         opacity: op,
         groupName,
+        compositeAsGroup: false,
         isText: Boolean(node.text),
       });
     }
   }
   return out;
+}
+
+function ensureMissingFontsRecorded(
+  nodes: Layer[] | undefined,
+  fontReportMap: Map<string, PsdFontReportEntry>
+): void {
+  if (!nodes) return;
+  for (const node of nodes) {
+    if (node.hidden) continue;
+    if (node.text?.text?.trim()) {
+      const { primaryFont, allFonts, primaryStyle } = extractPsdLayerFonts(node.text);
+      const cleanText = node.text.text.replace(/\r\n?/g, '\n');
+      const primaryKey = normalizePsdFontKey(primaryFont ?? '');
+      if (primaryFont && !fontReportMap.has(primaryKey)) {
+        const res = resolvePsdFontWithUserLibrary(primaryFont, Boolean(primaryStyle.fauxItalic), cleanText);
+        recordPsdFontReport(fontReportMap, primaryFont, res);
+      }
+      for (const f of allFonts) {
+        const k = normalizePsdFontKey(f);
+        if (!fontReportMap.has(k)) {
+          const res = resolvePsdFontWithUserLibrary(f, false, cleanText);
+          recordPsdFontReport(fontReportMap, f, res);
+        }
+      }
+    }
+    if (node.children?.length) {
+      ensureMissingFontsRecorded(node.children, fontReportMap);
+    }
+  }
 }
 
 async function storeCanvasAsMedia(
@@ -1178,6 +2192,7 @@ async function storeCanvasAsMedia(
 ): Promise<string> {
   const scaled = downscaleCanvas(canvas, maxEdge);
   const blob = await canvasToBlob(scaled, 'image/webp', quality);
+  if (scaled !== canvas) releaseCanvas(scaled);
   const mediaId = `psd-img-${uid('m')}`;
   await saveMediaBlob(mediaId, blob);
   metaAcc.push({ id: mediaId, name, mimeType: blob.type || 'image/webp' });
@@ -1207,6 +2222,8 @@ export interface ExtractedPsdTemplate {
   imageLayerCount: number;
   textLayerCount: number;
   fontsDetected: string[];
+  fontsReport: PsdFontReportEntry[];
+  fidelity: PsdFidelitySummary;
   dominantPalette: { hex: string; pct: number }[];
   accentColor: string;
 }
@@ -1234,39 +2251,35 @@ export async function extractPsdTemplateAssets(
   const title = shortName.replace(/\.psd$/i, '').trim() || 'Template PSD';
   const slug = slugifyTemplateName(title);
 
-  const leaves = collectVisibleLeaves(psd.children);
+  const fidelity: PsdFidelitySummary = {
+    clippingMasks: 0,
+    layerMasks: 0,
+    groupsComposited: 0,
+    effectsBaked: 0,
+  };
+  const fontsSet = new Set<string>();
+  const fontReportMap = new Map<string, PsdFontReportEntry>();
+  collectFontsFromTree(psd.children, fontsSet, fontReportMap);
+
+  const units = collectVisibleUnits(psd.children);
   const layers: StudioLayer[] = [];
   const layerAssets: Record<string, ExtractedPsdLayerAsset> = {};
-  const fontsSet = new Set<string>();
 
-  for (const lf of leaves) {
-    if (!lf.isText || !lf.node.text) continue;
-    const { primaryFont, allFonts } = extractPsdLayerFonts(lf.node.text);
-    if (primaryFont) fontsSet.add(primaryFont);
-    for (const f of allFonts) fontsSet.add(f);
-  }
-
-  // Find boundary of pure background stack
+  // Find boundary of pure background stack at the bottom of the canvas
   let bgEndIdx = 0;
-  for (let i = 0; i < leaves.length; i++) {
-    const lf = leaves[i];
-    const gUpper = lf.groupName.toUpperCase();
-    const isBgGroup =
-      gUpper.includes('BG') ||
-      gUpper.includes('FUNDO') ||
-      gUpper.includes('BACK') ||
-      gUpper.includes('CENARIO') ||
-      gUpper.includes('CENÁRIO');
-    if (!lf.isText && isBgGroup) {
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    const hasBgName = isBgGroupName(u.groupName) || isBgGroupName(u.name);
+    if (!u.isText && !containsVisibleTextLayer(u.node.children) && hasBgName) {
       bgEndIdx = i + 1;
-    } else if (!lf.isText && i === bgEndIdx && (lf.node.adjustment || lf.name.toUpperCase().includes('FUNDO'))) {
+    } else if (!u.isText && i === bgEndIdx && (u.node.adjustment || u.name.toUpperCase().includes('FUNDO'))) {
       bgEndIdx = i + 1;
     } else {
       break;
     }
   }
 
-  // 1. Composite pure background stack with exact Canvas 2D blend modes
+  // 1. Composite pure background stack with exact masks, clipping chains & blend modes
   let bgCanvas: HTMLCanvasElement | null = null;
   if (bgEndIdx > 0) {
     bgCanvas = document.createElement('canvas');
@@ -1276,53 +2289,74 @@ export async function extractPsdTemplateAssets(
     if (bCtx) {
       let drewAny = false;
       for (let i = 0; i < bgEndIdx; i++) {
-        const lf = leaves[i];
-        if (lf.node.adjustment) continue;
-        const c = renderSingleLayerToDocCanvas(lf.node, docW, docH);
+        const u = units[i];
+        if (u.node.adjustment) continue;
+        let c = compositeNodeToDocCanvas(u.node, docW, docH, fidelity);
         if (!c) continue;
+        if (u.compositeAsGroup) fidelity.groupsComposited += 1;
+        if (u.clipped.length > 0) {
+          c = applyClippingChainToDocCanvas(c, u.clipped, docW, docH, 1, fidelity);
+        }
         bCtx.save();
-        bCtx.globalAlpha = lf.opacity;
-        bCtx.globalCompositeOperation = mapCanvasCompositeOp(lf.node.blendMode);
+        bCtx.globalAlpha = u.opacity;
+        bCtx.globalCompositeOperation = mapCanvasCompositeOp(u.node.blendMode);
         bCtx.drawImage(c, 0, 0);
         bCtx.restore();
+        releaseCanvas(c);
         drewAny = true;
       }
-      if (!drewAny) bgCanvas = null;
+      if (!drewAny) {
+        releaseCanvas(bgCanvas);
+        bgCanvas = null;
+      }
     }
   }
 
-  // 2. Process all remaining foreground layers bottom-to-top
+  // 2. Process all remaining foreground layers/groups bottom-to-top
   let imageLayerCount = bgCanvas ? 1 : 0;
   let textLayerCount = 0;
   let zIdx = 1;
 
-  for (let i = bgEndIdx; i < leaves.length; i++) {
-    const lf = leaves[i];
-    const node = lf.node;
+  for (let i = bgEndIdx; i < units.length; i++) {
+    const u = units[i];
+    const node = u.node;
 
     if (node.adjustment) continue;
-    const nUpper = lf.name.toUpperCase();
-    const gUpper = lf.groupName.toUpperCase();
-    if ((nUpper.includes('CAMERA RAW') || gUpper.includes('CAMERA RAW')) && i === leaves.length - 1) {
+    const nUpper = u.name.toUpperCase();
+    const gUpper = u.groupName.toUpperCase();
+    if ((nUpper.includes('CAMERA RAW') || gUpper.includes('CAMERA RAW')) && i === units.length - 1) {
       continue;
     }
 
     const zPad = String(zIdx).padStart(2, '0');
-    const layerSlug = slugifyTemplateName(lf.name).slice(0, 32);
+    const layerSlug = slugifyTemplateName(u.name).slice(0, 32);
 
-    if (lf.isText) {
-      const docTextCanvas = renderSingleLayerToDocCanvas(node, docW, docH);
+    if (u.isText) {
+      let docTextCanvas = renderSingleLayerToDocCanvas(node, docW, docH, fidelity);
+      if (docTextCanvas && u.clipped.length > 0) {
+        docTextCanvas = applyClippingChainToDocCanvas(docTextCanvas, u.clipped, docW, docH, 1, fidelity);
+      }
       const croppedText = docTextCanvas ? cropCanvasToOpaqueBounds(docTextCanvas) : null;
+      if (docTextCanvas && croppedText && croppedText.canvas !== docTextCanvas) {
+        releaseCanvas(docTextCanvas);
+      } else if (docTextCanvas && !croppedText) {
+        releaseCanvas(docTextCanvas);
+      }
+
       const parsed = buildTextStyleFromPsd(
         node,
         docW,
         docH,
-        croppedText ? { x: croppedText.x, y: croppedText.y, w: croppedText.w, h: croppedText.h } : undefined
+        croppedText ? { x: croppedText.x, y: croppedText.y, w: croppedText.w, h: croppedText.h } : undefined,
+        fontReportMap
       );
 
       const keepPixels =
         Boolean(croppedText) &&
-        (importMode === 'fidelity' || Boolean(parsed?.isCurved) || Boolean(parsed?.isComplexFx));
+        (importMode === 'fidelity' ||
+          u.clipped.length > 0 ||
+          Boolean(parsed?.isCurved) ||
+          Boolean(parsed?.isComplexFx));
 
       if (keepPixels && croppedText) {
         const assetKey = `__asset_z${zPad}_${layerSlug}`;
@@ -1330,21 +2364,21 @@ export async function extractPsdTemplateAssets(
         layerAssets[assetKey] = {
           canvas: croppedText.canvas,
           fileName: assetFileName,
-          name: `${title} · ${lf.name}`,
+          name: `${title} · ${u.name}`,
           maxEdge: 1400,
           quality: 0.9,
         };
         const bm = mapStudioBlendMode(node.blendMode);
         layers.push({
           id: `layer-z${zPad}-${layerSlug}`,
-          name: lf.name,
+          name: u.name,
           kind: 'image',
           x: round2((croppedText.x / docW) * 100),
           y: round2((croppedText.y / docH) * 100),
           width: round2((croppedText.w / docW) * 100),
           height: round2((croppedText.h / docH) * 100),
           rotation: 0,
-          opacity: round2(lf.opacity),
+          opacity: round2(u.opacity),
           zIndex: zIdx++,
           visible: true,
           locked: false,
@@ -1369,17 +2403,18 @@ export async function extractPsdTemplateAssets(
         continue;
       }
 
+      if (croppedText) releaseCanvas(croppedText.canvas);
       if (!parsed) continue;
       layers.push({
         id: `layer-z${zPad}-${layerSlug}`,
-        name: lf.name,
+        name: u.name,
         kind: 'text',
         x: parsed.x,
         y: parsed.y,
         width: parsed.width,
         height: parsed.height,
         rotation: parsed.rotation,
-        opacity: round2(lf.opacity),
+        opacity: round2(u.opacity),
         zIndex: zIdx++,
         visible: true,
         locked: false,
@@ -1398,17 +2433,27 @@ export async function extractPsdTemplateAssets(
       continue;
     }
 
-    const docLayerCanvas = renderSingleLayerToDocCanvas(node, docW, docH);
+    let docLayerCanvas = compositeNodeToDocCanvas(node, docW, docH, fidelity);
     if (!docLayerCanvas) continue;
+    if (u.compositeAsGroup) fidelity.groupsComposited += 1;
+    if (u.clipped.length > 0) {
+      docLayerCanvas = applyClippingChainToDocCanvas(docLayerCanvas, u.clipped, docW, docH, 1, fidelity);
+    }
+
     const cropped = cropCanvasToOpaqueBounds(docLayerCanvas);
-    if (!cropped) continue;
+    if (cropped && cropped.canvas !== docLayerCanvas) {
+      releaseCanvas(docLayerCanvas);
+    } else if (!cropped) {
+      releaseCanvas(docLayerCanvas);
+      continue;
+    }
 
     const assetKey = `__asset_z${zPad}_${layerSlug}`;
     const assetFileName = `layers/z${zPad}-${layerSlug}.webp`;
     layerAssets[assetKey] = {
       canvas: cropped.canvas,
       fileName: assetFileName,
-      name: `${title} · ${lf.name}`,
+      name: `${title} · ${u.name}`,
       maxEdge: 1400,
       quality: 0.86,
     };
@@ -1416,14 +2461,14 @@ export async function extractPsdTemplateAssets(
     const bm = mapStudioBlendMode(node.blendMode);
     layers.push({
       id: `layer-z${zPad}-${layerSlug}`,
-      name: lf.name,
+      name: u.name,
       kind: 'image',
       x: round2((cropped.x / docW) * 100),
       y: round2((cropped.y / docH) * 100),
       width: round2((cropped.w / docW) * 100),
       height: round2((cropped.h / docH) * 100),
       rotation: 0,
-      opacity: round2(lf.opacity),
+      opacity: round2(u.opacity),
       zIndex: zIdx++,
       visible: true,
       locked: false,
@@ -1445,6 +2490,16 @@ export async function extractPsdTemplateAssets(
     });
     imageLayerCount += 1;
   }
+
+  // Ensure fonts inside composited groups are also reported for inspection
+  ensureMissingFontsRecorded(psd.children, fontReportMap);
+
+  const fontsReport = Array.from(fontReportMap.values()).sort((a, b) => {
+    const rank = (s: PsdFontReportEntry['status']) =>
+      s === 'glyph-gap' ? 0 : s === 'fallback' ? 1 : s === 'user' ? 2 : 3;
+    const diff = rank(a.status) - rank(b.status);
+    return diff !== 0 ? diff : a.psdFontName.localeCompare(b.psdFontName);
+  });
 
   const previewCanvas = psd.canvas && psd.canvas.width > 0 && psd.canvas.height > 0 ? psd.canvas : null;
   const dominantPalette = extractDominantPalette(previewCanvas ?? bgCanvas);
@@ -1472,9 +2527,29 @@ export async function extractPsdTemplateAssets(
     imageLayerCount,
     textLayerCount,
     fontsDetected: Array.from(fontsSet).sort(),
+    fontsReport,
+    fidelity,
     dominantPalette,
     accentColor,
   };
+}
+
+function mergeFontReports(acc: Map<string, PsdFontReportEntry>, items: PsdFontReportEntry[]): void {
+  for (const item of items) {
+    const key = normalizePsdFontKey(item.psdFontName);
+    const prev = acc.get(key);
+    if (prev) {
+      prev.layerCount += item.layerCount;
+      if (prev.status === 'exact' && item.status !== 'exact') {
+        prev.status = item.status;
+        prev.reason = item.reason;
+        prev.mappedFont = item.mappedFont;
+        prev.mappedLabel = item.mappedLabel;
+      }
+    } else {
+      acc.set(key, { ...item });
+    }
+  }
 }
 
 async function importSinglePsdBuffer(
@@ -1488,6 +2563,8 @@ async function importSinglePsdBuffer(
   imageLayers: number;
   textLayers: number;
   mediaCount: number;
+  fontsReport: PsdFontReportEntry[];
+  fidelity: PsdFidelitySummary;
 }> {
   const startMediaCount = metaAcc.length;
   const extracted = await extractPsdTemplateAssets(fileName, buffer, importMode, onStatus);
@@ -1502,6 +2579,7 @@ async function importSinglePsdBuffer(
       1600,
       0.86
     );
+    releaseCanvas(extracted.bgCanvas);
   }
 
   const keyToMediaId = new Map<string, string>();
@@ -1514,6 +2592,7 @@ async function importSinglePsdBuffer(
       asset.quality
     );
     keyToMediaId.set(key, mediaId);
+    releaseCanvas(asset.canvas);
   }
 
   const layers: StudioLayer[] = extracted.layers.map((l) => {
@@ -1534,6 +2613,7 @@ async function importSinglePsdBuffer(
       1400,
       0.84
     );
+    releaseCanvas(extracted.previewCanvas);
     layers.push({
       id: uid('psd-ref'),
       name: 'Referência Original (PSD)',
@@ -1609,7 +2689,99 @@ async function importSinglePsdBuffer(
     imageLayers: extracted.imageLayerCount,
     textLayers: extracted.textLayerCount,
     mediaCount: metaAcc.length - startMediaCount,
+    fontsReport: extracted.fontsReport,
+    fidelity: extracted.fidelity,
   };
+}
+
+/**
+ * Re-applies PSD PostScript font overrides to already imported StudioArtRecords
+ * (both live text layers, nested `textAccentRuns`, and pixel-faithful `psdTextData`).
+ */
+export function applyFontOverridesToStudioRecords(
+  records: StudioArtRecord[],
+  overrides: Record<string, StudioFontFamily>
+): StudioArtRecord[] {
+  const normalizedOverrides = new Map<string, StudioFontFamily>();
+  for (const [k, v] of Object.entries(overrides)) {
+    const nk = normalizePsdFontKey(k);
+    if (nk) normalizedOverrides.set(nk, v);
+  }
+  if (normalizedOverrides.size === 0) return records;
+
+  const mapStyle = (style: StudioLayerStyle, fallbackPsdFont?: string): StudioLayerStyle => {
+    let changed = false;
+    const next: StudioLayerStyle = { ...style };
+    const primaryKey = normalizePsdFontKey(style.psdFontName ?? fallbackPsdFont ?? '');
+    if (primaryKey && normalizedOverrides.has(primaryKey)) {
+      const nextFont = normalizedOverrides.get(primaryKey)!;
+      if (next.fontFamily !== nextFont) {
+        next.fontFamily = nextFont;
+        changed = true;
+      }
+    }
+    if (Array.isArray(style.textAccentRuns) && style.textAccentRuns.length > 0) {
+      let runsChanged = false;
+      const nextRuns = style.textAccentRuns.map((run) => {
+        const rk = normalizePsdFontKey(run.psdFontName ?? '');
+        if (rk && normalizedOverrides.has(rk)) {
+          const nextFont = normalizedOverrides.get(rk)!;
+          if (run.fontFamily !== nextFont) {
+            runsChanged = true;
+            return { ...run, fontFamily: nextFont };
+          }
+        }
+        return run;
+      });
+      if (runsChanged) {
+        next.textAccentRuns = nextRuns;
+        changed = true;
+      }
+    }
+    return changed ? next : style;
+  };
+
+  return records.map((rec) => {
+    let artChanged = false;
+    const nextLayers = rec.draft.layers.map((layer) => {
+      let layerChanged = false;
+      let nextStyle = layer.style;
+      let nextPsdTextData = layer.psdTextData;
+
+      if (layer.kind === 'text') {
+        const updated = mapStyle(layer.style);
+        if (updated !== layer.style) {
+          nextStyle = updated;
+          layerChanged = true;
+        }
+      }
+      if (layer.psdTextData) {
+        const updatedDataStyle = mapStyle(layer.psdTextData.style, layer.psdTextData.psdFontName);
+        if (updatedDataStyle !== layer.psdTextData.style) {
+          nextPsdTextData = { ...layer.psdTextData, style: updatedDataStyle };
+          layerChanged = true;
+        }
+      }
+      if (!layerChanged) return layer;
+      artChanged = true;
+      return {
+        ...layer,
+        style: nextStyle,
+        ...(nextPsdTextData ? { psdTextData: nextPsdTextData } : {}),
+      };
+    });
+    if (!artChanged) return rec;
+    const now = Date.now();
+    return {
+      ...rec,
+      updatedAt: now,
+      draft: {
+        ...rec.draft,
+        updatedAt: now,
+        layers: nextLayers,
+      },
+    };
+  });
 }
 
 // ─── Public Entry Point ──────────────────────────────────────────────────────
@@ -1636,6 +2808,13 @@ export async function importPsdFilesOrZipToStudio(
   const records: StudioArtRecord[] = [];
   const stats: PsdImportResult['stats'] = [];
   const metaAcc: { id: string; name: string; mimeType: string }[] = [];
+  const fontsAcc = new Map<string, PsdFontReportEntry>();
+  const totalFidelity: PsdFidelitySummary = {
+    clippingMasks: 0,
+    layerMasks: 0,
+    groupsComposited: 0,
+    effectsBaked: 0,
+  };
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
@@ -1655,6 +2834,11 @@ export async function importPsdFilesOrZipToStudio(
         onProgress?.({ phase: 'rendering-layers', current: i + 1, total: entries.length, label: msg });
       });
       records.push(imported.record);
+      mergeFontReports(fontsAcc, imported.fontsReport);
+      totalFidelity.clippingMasks += imported.fidelity.clippingMasks;
+      totalFidelity.layerMasks += imported.fidelity.layerMasks;
+      totalFidelity.groupsComposited += imported.fidelity.groupsComposited;
+      totalFidelity.effectsBaked += imported.fidelity.effectsBaked;
       stats.push({
         fileName: entry.fileName,
         format: imported.record.draft.format,
@@ -1671,6 +2855,7 @@ export async function importPsdFilesOrZipToStudio(
         imageLayers: imported.imageLayers,
         textLayers: imported.textLayers,
         mediaCount: imported.mediaCount,
+        fidelity: imported.fidelity,
       });
     } catch (err) {
       errors.push({
@@ -1705,6 +2890,13 @@ export async function importPsdFilesOrZipToStudio(
     }
   }
 
+  const fonts = Array.from(fontsAcc.values()).sort((a, b) => {
+    const rank = (s: PsdFontReportEntry['status']) =>
+      s === 'glyph-gap' ? 0 : s === 'fallback' ? 1 : s === 'user' ? 2 : 3;
+    const diff = rank(a.status) - rank(b.status);
+    return diff !== 0 ? diff : a.psdFontName.localeCompare(b.psdFontName);
+  });
+
   onProgress?.({ phase: 'done', current: entries.length, total: entries.length, label: 'Pronto!' });
-  return { records, stats, errors, discardedCount };
+  return { records, stats, errors, discardedCount, fonts, fidelity: totalFidelity };
 }

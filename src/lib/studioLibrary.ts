@@ -6,8 +6,20 @@ const FOLDERS_KEY = 'lumina_studio_folders_v1';
 export interface StudioFolder {
   id: string;
   name: string;
+  color?: string;
   createdAt: number;
 }
+
+export const STUDIO_FOLDER_COLORS = [
+  '#3B82F6',
+  '#10B981',
+  '#F59E0B',
+  '#EC4899',
+  '#8B5CF6',
+  '#EF4444',
+  '#06B6D4',
+  '#64748B',
+] as const;
 
 export interface StudioUserTemplate {
   id: string;
@@ -41,12 +53,35 @@ export function saveStudioFolders(folders: StudioFolder[]): void {
   }
 }
 
-export function createStudioFolder(name: string): StudioFolder {
+export function createStudioFolder(name: string, color?: string): StudioFolder {
   return {
     id: `fld-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     name: name.trim(),
+    color: color ?? STUDIO_FOLDER_COLORS[0],
     createdAt: Date.now(),
   };
+}
+
+export function renameStudioFolder(
+  folders: StudioFolder[],
+  folderId: string,
+  name: string
+): StudioFolder[] {
+  const clean = name.trim();
+  if (!clean) return folders;
+  return folders.map((f) => (f.id === folderId ? { ...f, name: clean } : f));
+}
+
+export function updateStudioFolderColor(
+  folders: StudioFolder[],
+  folderId: string,
+  color: string
+): StudioFolder[] {
+  return folders.map((f) => (f.id === folderId ? { ...f, color } : f));
+}
+
+export function deleteStudioFolder(folders: StudioFolder[], folderId: string): StudioFolder[] {
+  return folders.filter((f) => f.id !== folderId);
 }
 
 export function loadUserTemplates(): StudioUserTemplate[] {

@@ -12,6 +12,7 @@ import {
   FlipHorizontal2,
   FlipVertical2,
   Lock,
+  Paintbrush,
   Plus,
   RotateCcw,
   Trash2,
@@ -20,9 +21,13 @@ import {
   UserRound,
 } from 'lucide-react';
 import { CanvaColorGrid } from './CanvaColorPopover';
+import { StudioImageEnhancePanel } from './StudioImageEnhancePanel';
 import { StudioPrecisionNudgePad } from './StudioPrecisionNudgePad';
 import { StudioQuickFlyerForm } from './StudioQuickFlyerForm';
 import { StudioTextAccentEditor } from './StudioTextAccentEditor';
+import { StudioTypographyEnhancements } from './StudioTypographyEnhancements';
+import { UserFontsManager } from './UserFontsManager';
+import { useUserFonts } from '../../hooks/useUserFonts';
 import {
   STUDIO_ASSET_CATEGORY_LABELS,
   STUDIO_BACKGROUND_ASSETS,
@@ -113,6 +118,7 @@ interface StudioInspectorProps {
   onOpenGallery?: (tab: 'backgrounds' | 'text' | 'elements') => void;
   onSelectLayer?: (layerId: string) => void;
   onOpenSpeakerSwap?: (layerId: string) => void;
+  onOpenCutoutBrush?: (layerId: string) => void;
   churchName?: string;
   customMedia: CustomMediaBg[];
   presentationMedia: PresentationMediaItem[];
@@ -204,8 +210,10 @@ export function StudioInspector({
   onOpenGallery,
   onSelectLayer,
   onOpenSpeakerSwap,
+  onOpenCutoutBrush,
   churchName,
 }: StudioInspectorProps) {
+  const { userFonts } = useUserFonts();
   const updateBg = (patch: Partial<StudioBackground>) => {
     onUpdateArt((prev) => ({
       ...prev,
@@ -1512,122 +1520,167 @@ export function StudioInspector({
               </div>
             </div>
 
-            {/* Recorte 100% Offline & Luz de Recorte (Rim Light) */}
+            {/* Recorte IA + Pincel Offline & Luz de Recorte (Rim Light) */}
             {ly.kind === 'image' && (
-              <div className="space-y-2 border-t border-studio-border-subtle pt-2">
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-studio-text">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(ly.imageAutoCutout)}
-                      onChange={(e) =>
-                        onUpdateLayer(ly.id, (prev) => ({
-                          ...prev,
-                          imageAutoCutout: e.target.checked,
-                          imageCutoutMode: prev.imageCutoutMode ?? 'auto-edge',
-                          imageCutoutTolerance: prev.imageCutoutTolerance ?? 28,
-                          imageCutoutSoftness: prev.imageCutoutSoftness ?? 2,
-                          imageMask:
-                            e.target.checked && (!prev.imageMask || prev.imageMask === 'none')
-                              ? 'fade-bottom'
-                              : prev.imageMask,
-                        }))
-                      }
-                      className="accent-blue-500"
-                    />
-                    Recortar fundo (100% offline)
-                  </label>
-                </div>
-
-                {ly.imageAutoCutout && (
-                  <div className="space-y-2 rounded-md border border-studio-border bg-studio-bg p-2">
-                    <div>
-                      <Label>Modo de recorte</Label>
-                      <select
-                        value={ly.imageCutoutMode ?? 'auto-edge'}
-                        onChange={(e) =>
+              <div className="space-y-2.5 border-t border-studio-border-subtle pt-2">
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenCutoutBrush?.(ly.id)}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-blue-500"
+                    >
+                      <Paintbrush className="h-3.5 w-3.5" />
+                      <span>{ly.imageCutoutApplied ? 'Ajustar recorte IA' : 'Recorte IA e Pincel'}</span>
+                    </button>
+                    {ly.imageOriginalMediaId && (
+                      <button
+                        type="button"
+                        onClick={() =>
                           onUpdateLayer(ly.id, (prev) => ({
                             ...prev,
-                            imageCutoutMode: e.target.value as StudioCutoutMode,
+                            mediaId: prev.imageOriginalMediaId ?? prev.mediaId,
+                            imageOriginalMediaId: undefined,
+                            imageCutoutApplied: false,
+                            imageAutoCutout: false,
+                            imageUpscaleFactor: undefined,
                           }))
                         }
-                        className={selectCls}
+                        title="Restaurar foto original"
+                        className="flex items-center justify-center gap-1 rounded-md border border-studio-border bg-studio-bg px-2 text-[11px] font-medium text-studio-muted hover:text-studio-text"
                       >
-                        <option value="auto-edge">Automático (bordas e furos)</option>
-                        <option value="light-studio">Fundo claro de estúdio</option>
-                        <option value="dark-stage">Fundo escuro de palco</option>
-                        <option value="chroma">Por cor específica (chroma)</option>
-                      </select>
-                    </div>
-                    {ly.imageCutoutMode === 'chroma' && (
-                      <div className="flex items-center gap-2">
-                        <Label>Cor removida</Label>
-                        <input
-                          type="color"
-                          value={ly.imageCutoutColor ?? '#FFFFFF'}
-                          onChange={(e) =>
-                            onUpdateLayer(ly.id, (prev) => ({
-                              ...prev,
-                              imageCutoutColor: e.target.value,
-                            }))
-                          }
-                          className="h-6 w-8 cursor-pointer rounded border border-studio-border bg-transparent p-0"
-                        />
-                        {['#FFFFFF', '#000000', '#00B140'].map((hex) => (
-                          <button
-                            key={hex}
-                            type="button"
-                            onClick={() =>
-                              onUpdateLayer(ly.id, (prev) => ({
-                                ...prev,
-                                imageCutoutColor: hex,
-                              }))
-                            }
-                            className="h-5 w-5 rounded-full border border-studio-border"
-                            style={{ backgroundColor: hex }}
-                            title={hex}
-                          />
-                        ))}
-                      </div>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
                     )}
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <Label>{`Tolerância (${ly.imageCutoutTolerance ?? 28})`}</Label>
-                        <input
-                          type="range"
-                          min={6}
-                          max={80}
-                          step={1}
-                          value={ly.imageCutoutTolerance ?? 28}
-                          onChange={(e) =>
-                            onUpdateLayer(ly.id, (prev) => ({
-                              ...prev,
-                              imageCutoutTolerance: Number(e.target.value),
-                            }))
-                          }
-                          className="w-full accent-blue-500"
-                        />
-                      </div>
-                      <div>
-                        <Label>{`Suavidade (${ly.imageCutoutSoftness ?? 2}px)`}</Label>
-                        <input
-                          type="range"
-                          min={0}
-                          max={6}
-                          step={1}
-                          value={ly.imageCutoutSoftness ?? 2}
-                          onChange={(e) =>
-                            onUpdateLayer(ly.id, (prev) => ({
-                              ...prev,
-                              imageCutoutSoftness: Number(e.target.value),
-                            }))
-                          }
-                          className="w-full accent-blue-500"
-                        />
-                      </div>
-                    </div>
                   </div>
-                )}
+
+                  <details className="rounded-md border border-studio-border bg-studio-bg px-2 py-1.5">
+                    <summary className="cursor-pointer select-none text-[11px] font-medium text-studio-muted hover:text-studio-text">
+                      Modo rápido por cor / borda (logos)
+                    </summary>
+                    <div className="mt-2 space-y-2">
+                      <label className="flex items-center gap-2 text-xs font-medium text-studio-text">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(ly.imageAutoCutout)}
+                          onChange={(e) =>
+                            onUpdateLayer(ly.id, (prev) => ({
+                              ...prev,
+                              imageAutoCutout: e.target.checked,
+                              imageCutoutMode: prev.imageCutoutMode ?? 'auto-edge',
+                              imageCutoutTolerance: prev.imageCutoutTolerance ?? 28,
+                              imageCutoutSoftness: prev.imageCutoutSoftness ?? 2,
+                              imageMask:
+                                e.target.checked && (!prev.imageMask || prev.imageMask === 'none')
+                                  ? 'fade-bottom'
+                                  : prev.imageMask,
+                            }))
+                          }
+                          className="accent-blue-500"
+                        />
+                        Ativar recorte por cor/borda
+                      </label>
+
+                      {ly.imageAutoCutout && (
+                        <div className="space-y-2 pt-1">
+                          <div>
+                            <Label>Modo de recorte</Label>
+                            <select
+                              value={ly.imageCutoutMode ?? 'auto-edge'}
+                              onChange={(e) =>
+                                onUpdateLayer(ly.id, (prev) => ({
+                                  ...prev,
+                                  imageCutoutMode: e.target.value as StudioCutoutMode,
+                                }))
+                              }
+                              className={selectCls}
+                            >
+                              <option value="auto-edge">Automático (bordas e furos)</option>
+                              <option value="light-studio">Fundo claro de estúdio</option>
+                              <option value="dark-stage">Fundo escuro de palco</option>
+                              <option value="chroma">Por cor específica (chroma)</option>
+                            </select>
+                          </div>
+                          {ly.imageCutoutMode === 'chroma' && (
+                            <div className="flex items-center gap-2">
+                              <Label>Cor removida</Label>
+                              <input
+                                type="color"
+                                value={ly.imageCutoutColor ?? '#FFFFFF'}
+                                onChange={(e) =>
+                                  onUpdateLayer(ly.id, (prev) => ({
+                                    ...prev,
+                                    imageCutoutColor: e.target.value,
+                                  }))
+                                }
+                                className="h-6 w-8 cursor-pointer rounded border border-studio-border bg-transparent p-0"
+                              />
+                              {['#FFFFFF', '#000000', '#00B140'].map((hex) => (
+                                <button
+                                  key={hex}
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateLayer(ly.id, (prev) => ({
+                                      ...prev,
+                                      imageCutoutColor: hex,
+                                    }))
+                                  }
+                                  className="h-5 w-5 rounded-full border border-studio-border"
+                                  style={{ backgroundColor: hex }}
+                                  title={hex}
+                                />
+                              ))}
+                            </div>
+                          )}
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label>{`Tolerância (${ly.imageCutoutTolerance ?? 28})`}</Label>
+                              <input
+                                type="range"
+                                min={6}
+                                max={80}
+                                step={1}
+                                value={ly.imageCutoutTolerance ?? 28}
+                                onChange={(e) =>
+                                  onUpdateLayer(ly.id, (prev) => ({
+                                    ...prev,
+                                    imageCutoutTolerance: Number(e.target.value),
+                                  }))
+                                }
+                                className="w-full accent-blue-500"
+                              />
+                            </div>
+                            <div>
+                              <Label>{`Suavidade (${ly.imageCutoutSoftness ?? 2}px)`}</Label>
+                              <input
+                                type="range"
+                                min={0}
+                                max={6}
+                                step={1}
+                                value={ly.imageCutoutSoftness ?? 2}
+                                onChange={(e) =>
+                                  onUpdateLayer(ly.id, (prev) => ({
+                                    ...prev,
+                                    imageCutoutSoftness: Number(e.target.value),
+                                  }))
+                                }
+                                className="w-full accent-blue-500"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </details>
+                </div>
+
+                <Section title="Melhorar foto · Nitidez, Grain e 2x/4x" defaultOpen={false}>
+                  <StudioImageEnhancePanel
+                    compact
+                    layer={ly}
+                    onUpdateLayer={(updater) => onUpdateLayer(ly.id, updater)}
+                  />
+                </Section>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
@@ -2248,6 +2301,15 @@ export function StudioInspector({
               }
               className={selectCls}
             >
+              {userFonts.length > 0 && (
+                <optgroup label="Minhas fontes (offline)">
+                  {userFonts.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               {FONT_GROUPS.map((cat) => (
                 <optgroup key={cat} label={STUDIO_FONT_CATEGORY_LABELS[cat]}>
                   {STUDIO_FONTS.filter((f) => f.category === cat).map((f) => (
@@ -2259,6 +2321,16 @@ export function StudioInspector({
               ))}
             </select>
           </div>
+          <UserFontsManager
+            compact
+            activeFontId={st.fontFamily}
+            onSelectFont={(fontId) =>
+              onUpdateLayer(ly.id, (p) => ({
+                ...p,
+                style: { ...p.style, fontFamily: fontId },
+              }))
+            }
+          />
           <StudioTextAccentEditor
             layer={ly}
             compact
@@ -2371,6 +2443,13 @@ export function StudioInspector({
               className="w-full accent-blue-500"
             />
           </div>
+
+          <StudioTypographyEnhancements
+            compact
+            layer={ly}
+            artFormat={art.format}
+            onUpdateLayer={(updater) => onUpdateLayer(ly.id, updater)}
+          />
 
           <div>
             <Label>Cor do texto</Label>

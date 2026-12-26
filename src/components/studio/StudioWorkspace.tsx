@@ -32,6 +32,7 @@ import {
   Grid3x3,
   GripVertical,
   Group,
+  History,
   Home,
   Keyboard,
   Layers,
@@ -163,6 +164,7 @@ import type {
 import { StudioArtCanvas } from './StudioArtCanvas';
 import { StudioBrandKitPanel } from './StudioBrandKitPanel';
 import { StudioCarouselStrip } from './StudioCarouselStrip';
+import { StudioCutoutBrushModal } from './StudioCutoutBrushModal';
 import { StudioExportModal } from './StudioExportModal';
 import { StudioFloatingBar } from './StudioFloatingBar';
 import { StudioFormatToolbar } from './StudioFormatToolbar';
@@ -173,7 +175,10 @@ import { StudioInspector } from './StudioInspector';
 import { StudioLayerThumbnail } from './StudioLayerThumbnail';
 import { StudioMagicResizeModal } from './StudioMagicResizeModal';
 import { StudioPsdBlueprintModal } from './StudioPsdBlueprintModal';
+import { StudioSeriesGeneratorModal } from './StudioSeriesGeneratorModal';
 import { StudioSpeakerSwapPanel } from './StudioSpeakerSwapPanel';
+import { StudioVersionHistoryPanel } from './StudioVersionHistoryPanel';
+import { saveArtVersion } from '../../lib/studioVersionHistory';
 import { createBlankStudioArt } from '../../lib/studioBlankArt';
 import { convertPsdImageLayerToTextLayer } from '../../lib/studioPsdImporter';
 import { saveCustomMediaFile } from '../../lib/mediaStorage';
@@ -246,6 +251,9 @@ export function StudioWorkspace({
   const [fullscreenPreview, setFullscreenPreview] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [psdBlueprintOpen, setPsdBlueprintOpen] = useState(false);
+  const [cutoutBrushLayerId, setCutoutBrushLayerId] = useState<string | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [seriesModalOpen, setSeriesModalOpen] = useState(false);
   const [canvasZoom, setCanvasZoom] = useState<'fit' | 0.75 | 1 | 1.5 | 2>('fit');
   const newBtnLongPress = useLongPressAction({
     durationMs: 4000,
@@ -662,6 +670,45 @@ export function StudioWorkspace({
         return;
       }
 
+      // Style copy/paste shortcuts: Ctrl+Alt+C / Ctrl+Alt+V
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.altKey &&
+        section === 'arts' &&
+        activeArt &&
+        selectedLayer &&
+        !editingLayerId
+      ) {
+        const lk = e.key.toLowerCase();
+        if (lk === 'c') {
+          e.preventDefault();
+          setCopiedStyle({
+            sourceName: selectedLayer.name,
+            style: JSON.parse(JSON.stringify(selectedLayer.style)) as StudioLayerStyle,
+            anim: JSON.parse(JSON.stringify(selectedLayer.anim)) as StudioLayerAnim,
+          });
+          flash(`Estilo copiado de "${selectedLayer.name}" (Ctrl+Alt+C).`);
+          return;
+        }
+        if (lk === 'v' && copiedStyle) {
+          e.preventDefault();
+          if (selectedLayer.locked) {
+            flash('Desbloqueie a camada antes de colar o estilo.');
+            return;
+          }
+          updateLayer(selectedLayer.id, (p) => ({
+            ...p,
+            style: {
+              ...p.style,
+              ...JSON.parse(JSON.stringify(copiedStyle.style)),
+            },
+            anim: JSON.parse(JSON.stringify(copiedStyle.anim)) as StudioLayerAnim,
+          }));
+          flash(`Estilo colado em "${selectedLayer.name}" (Ctrl+Alt+V).`);
+          return;
+        }
+      }
+
       // Canva single-key quick insert shortcuts (T = Texto, R = Retângulo, C = Círculo, L = Linha, ? = Atalhos)
       if (
         section === 'arts' &&
@@ -824,6 +871,7 @@ export function StudioWorkspace({
     activeArt,
     canvasZoom,
     clearSelection,
+    copiedStyle,
     editMode,
     editingLayerId,
     exportModalOpen,
@@ -834,10 +882,12 @@ export function StudioWorkspace({
     magicResizeOpen,
     saveTplModal.open,
     section,
+    selectedLayer,
     selectedLayerIds,
     selectedUnlockedLayers,
     setSelection,
     updateActiveArt,
+    updateLayer,
   ]);
 
   // Pointer drag / resize / marquee listeners with smart magnetic snap guides
@@ -2584,6 +2634,15 @@ export function StudioWorkspace({
             : `${records.length} PSDs importados mantendo a proporção original!`
         );
       }}
+      onUpdateImportedRecords={(records) => {
+        if (records.length === 0) return;
+        const byId = new Map(records.map((r) => [r.id, r]));
+        onChangeCatalog({
+          ...catalog,
+          arts: catalog.arts.map((a) => byId.get(a.id) ?? a),
+        });
+        flash('Fonte atualizada nas camadas do PSD!');
+      }}
     />
   );
 
@@ -2631,6 +2690,44 @@ export function StudioWorkspace({
               .catch((err) => {
                 flash(err instanceof Error ? err.message : 'Arquivo .lumina-art inválido.');
               });
+          }}
+          folders={folders}
+          onFoldersChange={setFolders}
+          onInstantiateUserTemplate={(_tpl, createdRecord) => {
+            onChangeCatalog({
+              ...catalog,
+              arts: [createdRecord, ...catalog.arts.filter((a) => a.id !== createdRecord.id)],
+            });
+            setSection('arts');
+            setSelectedArtId(createdRecord.id);
+            setFormat(createdRecord.draft.format);
+            clearSelection();
+            setScreenMode('editor');
+            flash(`Arte criada a partir de “${createdRecord.draft.name}”.`);
+          }}
+          onMoveArtToFolder={(artId, folderId) => {
+            onChangeCatalog({
+              ...catalog,
+              arts: catalog.arts.map((a) =>
+                a.id === artId
+                  ? { ...a, draft: { ...a.draft, folderId }, updatedAt: Date.now() }
+                  : a
+              ),
+            });
+          }}
+          onGeneratedSeries={(records, folder) => {
+            if (records.length === 0) return;
+            const existingIds = new Set(records.map((r) => r.id));
+            onChangeCatalog({
+              ...catalog,
+              arts: [...records, ...catalog.arts.filter((a) => !existingIds.has(a.id))],
+            });
+            setSelectedArtId(records[0].id);
+            setFormat(records[0].draft.format);
+            if (folder) setSelectedFolderId(folder.id);
+            clearSelection();
+            setScreenMode('editor');
+            flash(`${records.length} artes geradas em série!`);
           }}
         />
         {psdModalNode}
@@ -2825,7 +2922,37 @@ export function StudioWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() => setMagicResizeOpen(true)}
+                onClick={() => setSeriesModalOpen(true)}
+                title="Gerar série de artes com vários títulos, datas e formatos"
+                className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
+              >
+                <Layers className="h-3.5 w-3.5 text-blue-500" />
+                Série
+              </button>
+              <button
+                type="button"
+                onClick={() => setVersionsOpen((v) => !v)}
+                title="Histórico visual de versões salvas localmente"
+                className={`flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  versionsOpen
+                    ? 'border-blue-500 bg-blue-600/10 text-blue-500'
+                    : 'border-studio-border text-studio-body hover:border-blue-500 hover:text-studio-text'
+                }`}
+              >
+                <History className="h-3.5 w-3.5" />
+                Versões
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeArt) {
+                    void saveArtVersion(activeArt, {
+                      origin: 'resize',
+                      label: 'Antes de redimensionar',
+                    }).catch(() => undefined);
+                  }
+                  setMagicResizeOpen(true);
+                }}
                 title="Redimensionamento Mágico para Feed 4:5, 1:1, Story 9:16 e Telão 16:9"
                 className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
               >
@@ -2834,7 +2961,15 @@ export function StudioWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() => setExportModalOpen(true)}
+                onClick={() => {
+                  if (activeArt) {
+                    void saveArtVersion(activeArt, {
+                      origin: 'export',
+                      label: 'Antes de exportar',
+                    }).catch(() => undefined);
+                  }
+                  setExportModalOpen(true);
+                }}
                 title="Exportar em PNG ou JPG Full HD para redes e WhatsApp"
                 className="flex items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2.5 py-1.5 text-xs font-semibold text-studio-text whitespace-nowrap hover:border-blue-500 hover:text-blue-500"
               >
@@ -4350,6 +4485,7 @@ export function StudioWorkspace({
                   onOpenGallery={(galleryTab) => setLeftTab(galleryTab)}
                   onSelectLayer={(layerId) => setSelection([layerId])}
                   onOpenSpeakerSwap={handleOpenSpeakerSwap}
+                  onOpenCutoutBrush={(layerId) => setCutoutBrushLayerId(layerId)}
                 />
               )
             ) : (
@@ -5120,6 +5256,7 @@ export function StudioWorkspace({
         !editingLayerId &&
         !magicResizeOpen &&
         !psdBlueprintOpen &&
+        !cutoutBrushLayerId &&
         !exportModalOpen && (
           <StudioFloatingBar
             compact
@@ -5171,12 +5308,102 @@ export function StudioWorkspace({
             onUpdateCutout={(patch) =>
               updateLayer(selectedLayer.id, (l) => ({ ...l, ...patch }))
             }
+            onOpenCutoutBrush={() => setCutoutBrushLayerId(selectedLayer.id)}
+            onUpdateLayer={(updater) => updateLayer(selectedLayer.id, updater)}
             onOpenLayers={() => setLeftTab('layers')}
             onMoveOrder={(dir) => handleMoveLayerZ(selectedLayer.id, dir)}
             onDuplicate={() => handleDuplicateLayer(selectedLayer.id)}
+            onCopyStyle={handleCopyLayerStyle}
+            onPasteStyle={handlePasteLayerStyle}
+            hasCopiedStyle={Boolean(copiedStyle)}
             onDelete={() => handleDeleteLayer(selectedLayer.id)}
           />
         )}
+
+      {versionsOpen && activeArt && (
+        <div
+          className="fixed inset-0 z-[120] flex justify-end bg-black/40 backdrop-blur-[1px]"
+          onClick={() => setVersionsOpen(false)}
+        >
+          <aside
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-[360px] flex-col border-l border-studio-border bg-studio-surface p-4 shadow-2xl"
+          >
+            <StudioVersionHistoryPanel
+              art={activeArt}
+              variant="desktop"
+              onClose={() => setVersionsOpen(false)}
+              onRestoreArt={(restored) => {
+                updateActiveArt(() => restored, true);
+                flash('Versão restaurada (cópia de segurança criada antes).');
+              }}
+            />
+          </aside>
+        </div>
+      )}
+
+      <StudioSeriesGeneratorModal
+        open={seriesModalOpen}
+        baseArt={activeArt}
+        folders={folders}
+        onClose={() => setSeriesModalOpen(false)}
+        onFolderCreated={(folder) => {
+          const next = [folder, ...folders];
+          setFolders(next);
+          saveStudioFolders(next);
+        }}
+        onGenerated={(records, folder) => {
+          if (records.length === 0) return;
+          const existingIds = new Set(records.map((r) => r.id));
+          onChangeCatalog({
+            ...catalog,
+            arts: [...records, ...catalog.arts.filter((a) => !existingIds.has(a.id))],
+          });
+          setSelectedArtId(records[0].id);
+          setFormat(records[0].draft.format);
+          if (folder) {
+            setSelectedFolderId(folder.id);
+          }
+          flash(
+            folder
+              ? `${records.length} artes criadas na pasta "${folder.name}".`
+              : `${records.length} artes criadas em lote.`
+          );
+        }}
+      />
+
+      <StudioCutoutBrushModal
+        open={Boolean(cutoutBrushLayerId && activeArt?.layers.some((l) => l.id === cutoutBrushLayerId))}
+        layer={
+          cutoutBrushLayerId
+            ? activeArt?.layers.find((l) => l.id === cutoutBrushLayerId) ?? null
+            : null
+        }
+        onClose={() => setCutoutBrushLayerId(null)}
+        onApply={({ mediaId, originalMediaId }) => {
+          if (!cutoutBrushLayerId) return;
+          updateLayer(cutoutBrushLayerId, (prev) => ({
+            ...prev,
+            mediaId,
+            imageOriginalMediaId: prev.imageOriginalMediaId ?? originalMediaId,
+            imageCutoutApplied: true,
+            imageAutoCutout: false,
+          }));
+          setCutoutBrushLayerId(null);
+        }}
+        onRevertOriginal={() => {
+          if (!cutoutBrushLayerId) return;
+          updateLayer(cutoutBrushLayerId, (prev) => ({
+            ...prev,
+            mediaId: prev.imageOriginalMediaId ?? prev.mediaId,
+            imageOriginalMediaId: undefined,
+            imageCutoutApplied: false,
+            imageAutoCutout: false,
+            imageUpscaleFactor: undefined,
+          }));
+          setCutoutBrushLayerId(null);
+        }}
+      />
     </div>
   );
 }
