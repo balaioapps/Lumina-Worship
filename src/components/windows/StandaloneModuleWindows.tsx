@@ -6,7 +6,6 @@ import { useUiPreferences } from '../../hooks/useUiPreferences';
 import type { DmxDriverRuntimeState } from '../../lib/dmxUsbDriver';
 import type { EmetTranslationId } from '../../lib/emetDataLoader';
 import {
-  DMX_CONFIG_STORAGE_KEY,
   EMET_OUTLINES_STORAGE_KEY,
   INSTAGRAM_CONFIG_STORAGE_KEY,
   LIVE_STATE_STORAGE_KEY,
@@ -366,6 +365,8 @@ const INITIAL_MIDI_RUNTIME: MidiEngineRuntimeState = {
 export function DmxModuleWindow() {
   useUiPreferences();
   const [config, setConfig] = useState<DmxLightingConfig>(() => loadDmxConfig());
+  const configRef = useRef(config);
+  configRef.current = config;
   const [runtime, setRuntime] = useState<DmxDriverRuntimeState>(INITIAL_DMX_RUNTIME);
   const [midiRuntime, setMidiRuntime] = useState<MidiEngineRuntimeState>(INITIAL_MIDI_RUNTIME);
   const [selectedScope, setSelectedScope] = useState<string>('all');
@@ -377,17 +378,14 @@ export function DmxModuleWindow() {
   useEffect(() => {
     const unsub = subscribeModuleSync((msg) => {
       if (msg.type === 'dmx:state-sync') {
-        setConfig(msg.config);
+        if (msg.config) {
+          configRef.current = msg.config;
+          setConfig(msg.config);
+        }
         setRuntime(msg.runtime);
         setMidiRuntime(msg.midiRuntime);
       }
     });
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === DMX_CONFIG_STORAGE_KEY) {
-        setConfig(loadDmxConfig());
-      }
-    };
-    window.addEventListener('storage', onStorage);
     postModuleSync({ type: 'dmx:request-state' });
     const retry = window.setTimeout(() => {
       postModuleSync({ type: 'dmx:request-state' });
@@ -396,17 +394,15 @@ export function DmxModuleWindow() {
     return () => {
       window.clearTimeout(retry);
       unsub();
-      window.removeEventListener('storage', onStorage);
     };
   }, []);
 
   const handleUpdateConfig = useCallback(
     (updater: (prev: DmxLightingConfig) => DmxLightingConfig) => {
-      setConfig((prev) => {
-        const next = updater(prev);
-        postModuleSync({ type: 'dmx:update-config', config: next });
-        return next;
-      });
+      const next = updater(configRef.current);
+      configRef.current = next;
+      setConfig(next);
+      postModuleSync({ type: 'dmx:update-config', config: next });
     },
     []
   );
@@ -481,7 +477,9 @@ export function DmxModuleWindow() {
               postModuleSync({ type: 'dmx:init-midi' });
             }}
             onToggleMidiEnabled={(enabled) => {
-              setConfig((prev) => ({ ...prev, midiEnabled: enabled }));
+              const next = { ...configRef.current, midiEnabled: enabled };
+              configRef.current = next;
+              setConfig(next);
               postModuleSync({ type: 'dmx:toggle-midi', enabled });
             }}
             onStartLearn={(actionKey) => postModuleSync({ type: 'dmx:start-learn', actionKey })}

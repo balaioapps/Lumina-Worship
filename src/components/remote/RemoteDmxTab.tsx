@@ -14,7 +14,10 @@ import {
   getDmxScopeDisplayName,
   resolveDmxScopeZones,
 } from '../../lib/dmxScopes';
-import { resolveZoneCalibration } from '../../lib/dmxUsbDriver';
+import {
+  evaluateChaseFrameZones,
+  resolveZoneCalibration,
+} from '../../lib/dmxUsbDriver';
 import { computeUStagePositions, formatLedVisual } from '../operator/DmxMiniStageMonitor';
 import { DmxColorWheel } from '../shared/DmxColorWheel';
 import { DmxMotionCreator } from '../shared/DmxMotionCreator';
@@ -228,12 +231,42 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
       ? zones.find((z) => z.id === selectedScope) ?? null
       : null;
 
-  // Compute chase-animated zone values locally so the phone U-Stage mirrors live movement effects
-  const chaseTargetIds =
+  // Compute chase-animated zone values locally using the exact same engine math as the USB DMX driver
+  const chasedZoneMap =
     activeChase && activeChase.active && !dmx.blackout
-      ? resolveDmxScopeZones(zones, activeChase.targetScope || 'all', true)
-      : [];
-  const chaseIndexById = new Map(chaseTargetIds.map((z, idx) => [z.id, idx]));
+      ? evaluateChaseFrameZones(
+          zones,
+          Object.fromEntries(
+            zones.map((z) => {
+              const base = dmx.liveValues[z.id] ?? {
+                dimmer: 0,
+                r: 0,
+                g: 0,
+                b: 0,
+                w: 0,
+                strobe: 0,
+              };
+              const cal = resolveZoneCalibration(z, dmx.rgbCalibration, dmx.groupCalibrations);
+              return [
+                z.id,
+                {
+                  dimmer: clampByte(base.dimmer * masterFactor),
+                  r: clampByte(base.r * cal.r),
+                  g: clampByte(base.g * cal.g),
+                  b: clampByte(base.b * cal.b),
+                  w: clampByte(base.w * cal.w),
+                  strobe: clampByte(base.strobe ?? 0),
+                },
+              ];
+            })
+          ),
+          activeChase,
+          chaseClockMs / 1000,
+          effectiveMaster,
+          dmx.rgbCalibration,
+          dmx.groupCalibrations
+        )
+      : null;
 
   const handleSaveNewScene = (e: React.FormEvent) => {
     e.preventDefault();
@@ -374,82 +407,23 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                 };
                 const cal = resolveZoneCalibration(zone, dmx.rgbCalibration, dmx.groupCalibrations);
 
-                let effective: DmxRgbwValues = {
-                  dimmer: clampByte(base.dimmer * masterFactor),
-                  r: base.r,
-                  g: base.g,
-                  b: base.b,
-                  w: base.w,
-                  strobe: base.strobe ?? 0,
-                };
-                const chaseIdx = chaseIndexById.get(zone.id);
-                if (chaseIdx !== undefined && activeChase && !dmx.blackout) {
-                  const timeSec = chaseClockMs / 1000;
-                  const freq = (activeChase.speedBpm / 60) * Math.PI * 2;
-                  const hasPrimary = Boolean(activeChase.primaryColor);
-                  const hasSecondary = Boolean(activeChase.secondaryColor);
-                  const pCol = activeChase.primaryColor;
-                  const sCol = activeChase.secondaryColor ?? pCol;
-                  if (activeChase.effect === 'rainbow') {
-                    const phase = timeSec * freq * 0.45 + chaseIdx * 0.72;
-                    effective = {
-                      ...effective,
-                      r: clampByte(127.5 * (Math.sin(phase) + 1)),
-                      g: clampByte(127.5 * (Math.sin(phase + 2.094) + 1)),
-                      b: clampByte(127.5 * (Math.sin(phase + 4.188) + 1)),
-                      w: 0,
-                      dimmer: Math.max(effective.dimmer, Math.round(235 * masterFactor)),
+                const chased = chasedZoneMap?.[zone.id];
+                const effective: DmxRgbwValues = chased
+                  ? chased
+                  : {
+                      dimmer: clampByte(base.dimmer * masterFactor),
+                      r: base.r,
+                      g: base.g,
+                      b: base.b,
+                      w: base.w,
+                      strobe: base.strobe ?? 0,
                     };
-                  } else if (activeChase.effect === 'pulse') {
-                    const wave = (Math.sin(timeSec * freq * 0.5) + 1) / 2;
-                    effective = {
-                      ...effective,
-                      ...(hasPrimary && pCol && sCol
-                        ? {
-                            r: clampByte(pCol.r * (1 - wave) + sCol.r * wave),
-                            g: clampByte(pCol.g * (1 - wave) + sCol.g * wave),
-                            b: clampByte(pCol.b * (1 - wave) + sCol.b * wave),
-                            w: 0,
-                          }
-                        : {}),
-                      dimmer: Math.round((55 + wave * 200) * masterFactor),
-                    };
-                  } else if (activeChase.effect === 'wave') {
-                    const wave = (Math.sin(timeSec * freq * 0.55 - chaseIdx * 0.75) + 1) / 2;
-                    effective =
-                      hasPrimary && pCol && sCol
-                        ? {
-                            ...effective,
-                            r: clampByte(pCol.r * (1 - wave) + sCol.r * wave),
-                            g: clampByte(pCol.g * (1 - wave) + sCol.g * wave),
-                            b: clampByte(pCol.b * (1 - wave) + sCol.b * wave),
-                            w: 0,
-                            dimmer: Math.round((130 + wave * 125) * masterFactor),
-                          }
-                        : {
-                            ...effective,
-                            r: clampByte(base.r * (0.3 + 0.7 * wave)),
-                            b: clampByte(base.b * (1.3 - 0.7 * wave)),
-                          };
-                  } else if (activeChase.effect === 'strobe-sweep') {
-                    const total = Math.max(1, chaseTargetIds.length);
-                    const step = Math.floor(timeSec * (activeChase.speedBpm / 22)) % total;
-                    const isLead = step === chaseIdx;
-                    const isTrail = (step - 1 + total) % total === chaseIdx;
-                    const col = hasPrimary && pCol && hasSecondary && sCol ? (isLead ? pCol : sCol) : pCol;
-                    effective = {
-                      ...effective,
-                      ...(col ? { r: col.r, g: col.g, b: col.b, w: 0 } : {}),
-                      dimmer: isLead
-                        ? Math.round(255 * masterFactor)
-                        : isTrail
-                          ? Math.round(135 * masterFactor)
-                          : Math.round(36 * masterFactor),
-                    };
-                  }
-                }
 
-                const visual = formatLedVisual(effective, dmx.blackout || !zone.enabled, cal);
+                const visual = formatLedVisual(
+                  effective,
+                  dmx.blackout || !zone.enabled,
+                  chased ? undefined : cal
+                );
                 const isDirect = selectedScope === zone.id;
                 const isSelected = isDirect || selectedZoneIdSet.has(zone.id);
 
@@ -536,7 +510,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {dmx.scenes.slice(0, 6).map((sc) => {
-                  const isActive = dmx.activeSceneId === sc.id && !dmx.blackout;
+                  const isActive = dmx.activeSceneId === sc.id && !dmx.blackout && !dmx.activeChaseId;
                   return (
                     <button
                       key={sc.id}
@@ -652,7 +626,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
             {/* All Scenes Grid */}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {dmx.scenes.map((sc) => {
-                const isActive = dmx.activeSceneId === sc.id && !dmx.blackout;
+                const isActive = dmx.activeSceneId === sc.id && !dmx.blackout && !dmx.activeChaseId;
                 return (
                   <div
                     key={sc.id}

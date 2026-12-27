@@ -468,6 +468,14 @@ export function loadDmxConfig(): DmxLightingConfig {
       };
     }
 
+    const rawChases =
+      Array.isArray(parsed.chases) && parsed.chases.length > 0 ? parsed.chases : defaults.chases;
+    const normalizedActiveChaseId =
+      typeof parsed.activeChaseId === 'string' &&
+      rawChases.some((c) => c && c.id === parsed.activeChaseId)
+        ? parsed.activeChaseId
+        : null;
+
     return {
       ...defaults,
       ...parsed,
@@ -488,6 +496,8 @@ export function loadDmxConfig(): DmxLightingConfig {
       zones: parsedZones.length > 0 ? parsedZones : defaults.zones,
       scenes:
         Array.isArray(parsed.scenes) && parsed.scenes.length > 0 ? parsed.scenes : defaults.scenes,
+      chases: rawChases.map((c) => ({ ...c, active: c.id === normalizedActiveChaseId })),
+      activeChaseId: normalizedActiveChaseId,
       liveValues:
         parsed.liveValues && typeof parsed.liveValues === 'object'
           ? parsed.liveValues

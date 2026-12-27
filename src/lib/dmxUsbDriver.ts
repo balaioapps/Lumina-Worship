@@ -2,6 +2,7 @@ import { DMX_PROFILE_CHANNEL_COUNT } from '../data/defaultDmx';
 import { resolveDmxScopeZones } from './dmxScopes';
 import type {
   DmxCalibrationMultipliers,
+  DmxChase,
   DmxDriverMode,
   DmxGroupCalibration,
   DmxLightingConfig,
@@ -60,8 +61,81 @@ function clampMultiplier(v: number | undefined, fallback = 1): number {
   return Math.max(0, Math.min(2, v));
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
+function smoothstep(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+export function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
+  const hue = ((h % 1) + 1) % 1;
+  const sat = Math.max(0, Math.min(1, s));
+  const val = Math.max(0, Math.min(1, v));
+  const i = Math.floor(hue * 6);
+  const f = hue * 6 - i;
+  const p = val * (1 - sat);
+  const q = val * (1 - f * sat);
+  const t = val * (1 - (1 - f) * sat);
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  switch (i % 6) {
+    case 0:
+      r = val;
+      g = t;
+      b = p;
+      break;
+    case 1:
+      r = q;
+      g = val;
+      b = p;
+      break;
+    case 2:
+      r = p;
+      g = val;
+      b = t;
+      break;
+    case 3:
+      r = p;
+      g = q;
+      b = val;
+      break;
+    case 4:
+      r = t;
+      g = p;
+      b = val;
+      break;
+    case 5:
+      r = val;
+      g = p;
+      b = q;
+      break;
+  }
+  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+}
+
+/**
+ * Groups fixtures sharing the same physical DMX startAddress so chases never emit
+ * conflicting RGB/Dimmer values onto the same DMX channel (avoiding HTP color collisions).
+ */
+export function buildChaseAddressGroups(zones: DmxZone[]): {
+  stepIdxByZoneId: Map<string, number>;
+  totalSteps: number;
+} {
+  const addrToStep = new Map<number, number>();
+  const stepIdxByZoneId = new Map<string, number>();
+  for (const zone of zones) {
+    const addr = Math.round(zone.startAddress);
+    let step = addrToStep.get(addr);
+    if (step === undefined) {
+      step = addrToStep.size;
+      addrToStep.set(addr, step);
+    }
+    stepIdxByZoneId.set(zone.id, step);
+  }
+  return {
+    stepIdxByZoneId,
+    totalSteps: Math.max(1, addrToStep.size),
+  };
 }
 
 export function isWebSerialSupported(): boolean {
@@ -76,7 +150,7 @@ export function describeSerialPort(port: SerialPortLike): string {
   const vid = info.usbVendorId?.toString(16).toUpperCase().padStart(4, '0') ?? '----';
   const pid = info.usbProductId?.toString(16).toUpperCase().padStart(4, '0') ?? '----';
   if (vid === '0403') {
-    return `FTDI / Enttec USB-DMX (${vid}:${pid})`;
+    return `FTDI / SL3000 USB-DMX (${vid}:${pid})`;
   }
   if (vid === '1A86') {
     return `USB-RS485 CH340 (${vid}:${pid})`;
@@ -265,6 +339,104 @@ function encodeEnttecProPacket(universe: Uint8Array): Uint8Array {
   return packet;
 }
 
+export function evaluateChaseFrameZones(
+  zones: DmxZone[],
+  scaledOutput: Record<string, DmxRgbwValues>,
+  chase: DmxChase,
+  timeSec: number,
+  masterDimmer: number,
+  rgbCalibration?: { r: number; g: number; b: number; w: number },
+  groupCalibrations?: Record<string, DmxGroupCalibration>
+): Record<string, DmxRgbwValues> {
+  const freq = (chase.speedBpm / 60) * Math.PI * 2;
+  const targetZones = resolveDmxScopeZones(zones, chase.targetScope || 'all', true);
+  const { stepIdxByZoneId, totalSteps } = buildChaseAddressGroups(targetZones);
+
+  const hasPrimary = Boolean(chase.primaryColor);
+  const hasSecondary = Boolean(chase.secondaryColor);
+  const pCol = chase.primaryColor;
+  const sCol = chase.secondaryColor ?? pCol;
+  const masterFactor = Math.max(0, Math.min(1, masterDimmer / 255));
+
+  const out: Record<string, DmxRgbwValues> = { ...scaledOutput };
+
+  for (const zone of targetZones) {
+    const base = scaledOutput[zone.id] ?? { dimmer: 220, r: 200, g: 150, b: 100, w: 0, strobe: 0 };
+    const cal = resolveZoneCalibration(zone, rgbCalibration, groupCalibrations);
+    const stepIdx = stepIdxByZoneId.get(zone.id) ?? 0;
+
+    let modR = base.r;
+    let modG = base.g;
+    let modB = base.b;
+    let modW = base.w;
+    let modDim = base.dimmer;
+    const modStrobe = base.strobe ?? 0;
+
+    if (chase.effect === 'rainbow') {
+      const hue = (timeSec * (chase.speedBpm / 60) * 0.14 + stepIdx / Math.max(4, totalSteps)) % 1;
+      const [rr, gg, bb] = hsvToRgb(hue, 0.96, 1);
+      modR = clampByte(rr * cal.r);
+      modG = clampByte(gg * cal.g);
+      modB = clampByte(bb * cal.b);
+      modW = 0;
+      modDim = Math.max(base.dimmer, Math.round(235 * masterFactor));
+    } else if (chase.effect === 'pulse') {
+      const wave = (1 - Math.cos(timeSec * freq * 0.25)) / 2;
+      if (hasPrimary && pCol && sCol) {
+        modR = clampByte((pCol.r * (1 - wave) + sCol.r * wave) * cal.r);
+        modG = clampByte((pCol.g * (1 - wave) + sCol.g * wave) * cal.g);
+        modB = clampByte((pCol.b * (1 - wave) + sCol.b * wave) * cal.b);
+        modW = 0;
+      }
+      modDim = Math.round((56 + wave * 199) * masterFactor);
+    } else if (chase.effect === 'wave') {
+      const wave =
+        (Math.sin(timeSec * freq * 0.35 - (stepIdx / Math.max(1, totalSteps)) * Math.PI * 2) + 1) / 2;
+      if (hasPrimary && pCol && sCol) {
+        modR = clampByte((pCol.r * (1 - wave) + sCol.r * wave) * cal.r);
+        modG = clampByte((pCol.g * (1 - wave) + sCol.g * wave) * cal.g);
+        modB = clampByte((pCol.b * (1 - wave) + sCol.b * wave) * cal.b);
+        modW = 0;
+        modDim = Math.round((115 + wave * 140) * masterFactor);
+      } else {
+        // Scene-respecting intensity wave (never shifts color hue into green)
+        const baseDim = Math.max(base.dimmer, Math.round(180 * masterFactor));
+        modDim = Math.round(baseDim * (0.35 + 0.65 * wave));
+      }
+    } else if (chase.effect === 'strobe-sweep') {
+      const head = (timeSec * (chase.speedBpm / 60)) % totalSteps;
+      const rawDiff = Math.abs(stepIdx - head);
+      const circDist = Math.min(rawDiff, totalSteps - rawDiff);
+      const spread = Math.max(1.5, totalSteps * 0.24);
+      const beam = Math.max(0, Math.cos(Math.min(1, circDist / spread) * (Math.PI / 2)));
+      const highlight = beam * beam;
+      if (hasPrimary && pCol && hasSecondary && sCol) {
+        modR = clampByte((sCol.r * (1 - highlight) + pCol.r * highlight) * cal.r);
+        modG = clampByte((sCol.g * (1 - highlight) + pCol.g * highlight) * cal.g);
+        modB = clampByte((sCol.b * (1 - highlight) + pCol.b * highlight) * cal.b);
+        modW = 0;
+      } else if (hasPrimary && pCol) {
+        modR = clampByte(pCol.r * cal.r);
+        modG = clampByte(pCol.g * cal.g);
+        modB = clampByte(pCol.b * cal.b);
+        modW = 0;
+      }
+      modDim = Math.round((52 + highlight * 203) * masterFactor);
+    }
+
+    out[zone.id] = {
+      dimmer: modDim,
+      r: modR,
+      g: modG,
+      b: modB,
+      w: modW,
+      strobe: modStrobe,
+    };
+  }
+
+  return out;
+}
+
 class DmxUsbEngine {
   private port: SerialPortLike | null = null;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
@@ -277,15 +449,25 @@ class DmxUsbEngine {
   private currentZones: Record<string, DmxRgbwValues> = {};
   private renderedZones: Record<string, DmxRgbwValues> = {};
   private targetZones: Record<string, DmxRgbwValues> = {};
+  private transitionFromZones: Record<string, DmxRgbwValues> = {};
   private currentMaster = 255;
   private targetMaster = 255;
+  private transitionFromMaster = 255;
+  private transitionElapsedSec = 0;
+  private transitionDurationSec = 0;
+
   private lastTickMs = 0;
-  private chaseAppliedLastTick = false;
+  private lastEmitMs = 0;
+  private lastConfigSyncMs = 0;
+  private chaseBlend = 0;
+  private lastActiveChase: DmxChase | null = null;
   private autoReconnectAttempted = false;
 
   private tickIntervalId: number | null = null;
+  private txTimerId: number | null = null;
   private txRunning = false;
   private txBusy = false;
+  private lastWriteStartMs = 0;
   private frameTimestamps: number[] = [];
   private listeners = new Set<(state: DmxDriverRuntimeState) => void>();
 
@@ -299,7 +481,12 @@ class DmxUsbEngine {
     };
   }
 
-  private emit() {
+  private emit(force = false) {
+    const now = performance.now();
+    if (!force && now - this.lastEmitMs < 65) {
+      return;
+    }
+    this.lastEmitMs = now;
     const snap = this.getRuntimeState();
     for (const listener of this.listeners) {
       listener(snap);
@@ -365,6 +552,7 @@ class DmxUsbEngine {
   }
 
   syncConfig(nextConfig: DmxLightingConfig) {
+    const now = performance.now();
     const prevConfig = this.config;
     const firstInit = prevConfig === null;
     this.config = nextConfig;
@@ -376,17 +564,31 @@ class DmxUsbEngine {
 
     const sceneChanged = !firstInit && prevConfig.activeSceneId !== nextConfig.activeSceneId;
     const enteredBlackout = !firstInit && !prevConfig.blackout && nextConfig.blackout;
+    const exitedBlackout = !firstInit && prevConfig.blackout && !nextConfig.blackout;
     const manualMasterChanged =
       !firstInit &&
       !sceneChanged &&
       !nextConfig.blackout &&
       prevConfig.masterDimmer !== nextConfig.masterDimmer;
+    const isRapidSliderDrag =
+      !firstInit &&
+      !sceneChanged &&
+      !enteredBlackout &&
+      !exitedBlackout &&
+      now - this.lastConfigSyncMs < 180;
+    this.lastConfigSyncMs = now;
 
     if (firstInit) {
       this.currentZones = Object.fromEntries(
         Object.entries(baseTarget).map(([k, v]) => [k, { ...v }])
       );
+      this.transitionFromZones = Object.fromEntries(
+        Object.entries(baseTarget).map(([k, v]) => [k, { ...v }])
+      );
       this.currentMaster = this.targetMaster;
+      this.transitionFromMaster = this.targetMaster;
+      this.transitionDurationSec = 0;
+      this.transitionElapsedSec = 0;
       this.renderedZones = this.applyMasterAndBlackout(
         this.currentZones,
         this.currentMaster,
@@ -399,6 +601,7 @@ class DmxUsbEngine {
         if (!activeIds.has(existingId)) {
           delete this.currentZones[existingId];
           delete this.renderedZones[existingId];
+          delete this.transitionFromZones[existingId];
         }
       }
       for (const zone of nextConfig.zones) {
@@ -407,22 +610,43 @@ class DmxUsbEngine {
         }
       }
 
-      // Blackout ON and manual Master Dimmer drags must react instantaneously (0ms)
+      this.transitionFromZones = Object.fromEntries(
+        Object.entries(this.currentZones).map(([k, v]) => [k, { ...v }])
+      );
+      this.transitionFromMaster = this.currentMaster;
+      this.transitionElapsedSec = 0;
+
       if (enteredBlackout || nextConfig.blackout) {
+        this.transitionDurationSec = 0;
         this.currentMaster = 0;
+        this.chaseBlend = 0;
+        this.lastActiveChase = null;
         this.renderedZones = this.applyMasterAndBlackout(this.currentZones, 0, true);
       } else if (manualMasterChanged) {
+        this.transitionDurationSec = 0;
         this.currentMaster = this.targetMaster;
         this.renderedZones = this.applyMasterAndBlackout(
           this.currentZones,
           this.currentMaster,
           false
         );
+      } else if (isRapidSliderDrag) {
+        this.transitionDurationSec = 0.04;
+      } else {
+        this.transitionDurationSec = Math.max(0, nextConfig.fadeSeconds);
       }
     }
 
     if (nextConfig.driverMode === 'simulation' && this.port) {
       void this.disconnect();
+    } else if (
+      !firstInit &&
+      this.port &&
+      nextConfig.driverMode !== 'simulation' &&
+      prevConfig.driverMode !== nextConfig.driverMode
+    ) {
+      const info = this.port.getInfo?.();
+      void this.reconnectKnownPort(nextConfig.driverMode, info, true);
     } else if (
       nextConfig.driverMode !== 'simulation' &&
       !this.autoReconnectAttempted &&
@@ -433,7 +657,7 @@ class DmxUsbEngine {
     }
 
     this.ensureEngineLoop();
-    this.emit();
+    this.emit(true);
   }
 
   private async tryAutoReconnectSinglePort(mode: Exclude<DmxDriverMode, 'simulation'>) {
@@ -450,47 +674,67 @@ class DmxUsbEngine {
   }
 
   private ensureEngineLoop() {
-    if (this.tickIntervalId !== null) return;
     if (typeof window === 'undefined') return;
-    this.lastTickMs = performance.now();
-    this.tickIntervalId = window.setInterval(() => {
-      this.stepCrossfade();
-      if (this.connectionStatus === 'connected' && !this.txBusy) {
-        void this.transmitFrame();
-      }
-    }, 33); // ~30 Hz universe refresh
+    if (this.tickIntervalId === null) {
+      this.lastTickMs = performance.now();
+      this.tickIntervalId = window.setInterval(() => {
+        this.stepCrossfade();
+      }, 30); // ~33 Hz smooth animation tick
+    }
+    if (this.connectionStatus === 'connected' && this.txRunning && this.txTimerId === null && !this.txBusy) {
+      this.scheduleNextTx(0);
+    }
+  }
+
+  private scheduleNextTx(delayMs: number) {
+    if (typeof window === 'undefined') return;
+    if (this.txTimerId !== null) {
+      window.clearTimeout(this.txTimerId);
+      this.txTimerId = null;
+    }
+    if (!this.txRunning || this.connectionStatus !== 'connected') return;
+    this.txTimerId = window.setTimeout(() => {
+      this.txTimerId = null;
+      void this.transmitFrameLoop();
+    }, Math.max(0, Math.round(delayMs)));
   }
 
   private stepCrossfade() {
     if (!this.config) return;
     const now = performance.now();
-    const dtSec = Math.max(0.001, Math.min(0.25, (now - this.lastTickMs) / 1000));
+    const dtSec = Math.max(0.001, Math.min(0.1, (now - this.lastTickMs) / 1000));
     this.lastTickMs = now;
 
-    const fadeSec = Math.max(0, this.config.fadeSeconds);
     let changed = false;
+    let settledThisTick = false;
 
-    const stepVal = (curr: number, target: number): number => {
-      if (Math.abs(target - curr) < 0.5) return target;
-      if (fadeSec <= 0.05) return target;
-      const maxDelta = (255 / fadeSec) * dtSec;
-      const diff = target - curr;
-      const next = Math.abs(diff) <= maxDelta ? target : curr + Math.sign(diff) * maxDelta;
-      return Math.max(0, Math.min(255, next));
+    const dur = this.transitionDurationSec;
+    let ease = 1;
+    if (dur > 0.03 && this.transitionElapsedSec < dur) {
+      this.transitionElapsedSec = Math.min(dur, this.transitionElapsedSec + dtSec);
+      ease = smoothstep(this.transitionElapsedSec / dur);
+      if (this.transitionElapsedSec >= dur) {
+        settledThisTick = true;
+      }
+    }
+
+    const lerpByte = (from: number, to: number): number => {
+      if (ease >= 1 || Math.abs(to - from) < 0.35) return to;
+      return Math.max(0, Math.min(255, from + (to - from) * ease));
     };
 
     const nextCurrentBase: Record<string, DmxRgbwValues> = {};
     for (const zone of this.config.zones) {
       const curr = this.currentZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+      const from = this.transitionFromZones[zone.id] ?? curr;
       const tgt = this.targetZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
-      // Strobe snaps directly to target to avoid accidental slow strobe sweeps during crossfade
       const targetStrobe = clampByte(tgt.strobe ?? 0);
       const updated: DmxRgbwValues = {
-        dimmer: stepVal(curr.dimmer, tgt.dimmer),
-        r: stepVal(curr.r, tgt.r),
-        g: stepVal(curr.g, tgt.g),
-        b: stepVal(curr.b, tgt.b),
-        w: stepVal(curr.w, tgt.w),
+        dimmer: lerpByte(from.dimmer, tgt.dimmer),
+        r: lerpByte(from.r, tgt.r),
+        g: lerpByte(from.g, tgt.g),
+        b: lerpByte(from.b, tgt.b),
+        w: lerpByte(from.w, tgt.w),
         strobe: targetStrobe,
       };
       if (
@@ -506,7 +750,9 @@ class DmxUsbEngine {
       nextCurrentBase[zone.id] = updated;
     }
 
-    const nextMaster = this.config.blackout ? 0 : stepVal(this.currentMaster, this.targetMaster);
+    const nextMaster = this.config.blackout
+      ? 0
+      : lerpByte(this.transitionFromMaster, this.targetMaster);
     if (nextMaster !== this.currentMaster) changed = true;
 
     const scaledOutput = this.applyMasterAndBlackout(
@@ -515,127 +761,95 @@ class DmxUsbEngine {
       this.config.blackout
     );
 
-    // Apply active chase / movement effects on top of base crossfade without mutating base state
+    // Smooth chase activation / deactivation fade (0.65s blend in & blend out)
+    const activeChase =
+      this.config && this.config.activeChaseId && !this.config.blackout
+        ? this.config.chases.find((c) => c.id === this.config?.activeChaseId && c.active) ?? null
+        : null;
+
+    const chaseFadeRate = dtSec / 0.65;
+    if (activeChase) {
+      this.lastActiveChase = activeChase;
+      this.chaseBlend = Math.min(1, this.chaseBlend + chaseFadeRate);
+      changed = true;
+    } else if (!this.config.blackout && this.chaseBlend > 0 && this.lastActiveChase) {
+      this.chaseBlend = Math.max(0, this.chaseBlend - chaseFadeRate);
+      changed = true;
+      if (this.chaseBlend <= 0) {
+        this.lastActiveChase = null;
+        settledThisTick = true;
+      }
+    } else if (this.config.blackout && this.chaseBlend > 0) {
+      this.chaseBlend = 0;
+      this.lastActiveChase = null;
+      changed = true;
+    }
+
     let finalZones = scaledOutput;
-    let hasActiveChase = false;
-    if (this.config && this.config.activeChaseId && !this.config.blackout) {
-      const activeChase = this.config.chases.find((c) => c.id === this.config?.activeChaseId);
-      if (activeChase && activeChase.active) {
-        hasActiveChase = true;
-        const timeSec = now / 1000;
-        const freq = (activeChase.speedBpm / 60) * Math.PI * 2;
-        const chasedZones: Record<string, DmxRgbwValues> = { ...scaledOutput };
-        const scope = activeChase.targetScope || 'all';
-        const targetZones = resolveDmxScopeZones(this.config.zones, scope, true);
-
-        const hasPrimary = Boolean(activeChase.primaryColor);
-        const hasSecondary = Boolean(activeChase.secondaryColor);
-        const pCol = activeChase.primaryColor;
-        const sCol = activeChase.secondaryColor ?? pCol;
-        const masterFactor = Math.max(0, Math.min(1, nextMaster / 255));
-
-        targetZones.forEach((zone, idx) => {
-          const base = scaledOutput[zone.id] ?? { dimmer: 220, r: 200, g: 150, b: 100, w: 0, strobe: 0 };
-          const cal = resolveZoneCalibration(
-            zone,
-            this.config?.rgbCalibration,
-            this.config?.groupCalibrations
-          );
-          let modR = base.r;
-          let modG = base.g;
-          let modB = base.b;
-          let modW = base.w;
-          let modDim = base.dimmer;
-          const modStrobe = base.strobe ?? 0;
-
-          if (activeChase.effect === 'rainbow') {
-            const phase = timeSec * freq * 0.45 + idx * 0.72;
-            modR = clampByte(127.5 * (Math.sin(phase) + 1) * cal.r);
-            modG = clampByte(127.5 * (Math.sin(phase + 2.094) + 1) * cal.g);
-            modB = clampByte(127.5 * (Math.sin(phase + 4.188) + 1) * cal.b);
-            modW = 0;
-            modDim = Math.max(base.dimmer, Math.round(235 * masterFactor));
-          } else if (activeChase.effect === 'pulse') {
-            const wave = (Math.sin(timeSec * freq * 0.5) + 1) / 2;
-            if (hasPrimary && pCol && sCol) {
-              modR = clampByte((pCol.r * (1 - wave) + sCol.r * wave) * cal.r);
-              modG = clampByte((pCol.g * (1 - wave) + sCol.g * wave) * cal.g);
-              modB = clampByte((pCol.b * (1 - wave) + sCol.b * wave) * cal.b);
-              modW = 0;
-            }
-            modDim = Math.round((55 + wave * 200) * masterFactor);
-          } else if (activeChase.effect === 'wave') {
-            const wave = (Math.sin(timeSec * freq * 0.55 - idx * 0.75) + 1) / 2;
-            if (hasPrimary && pCol && sCol) {
-              modR = clampByte((pCol.r * (1 - wave) + sCol.r * wave) * cal.r);
-              modG = clampByte((pCol.g * (1 - wave) + sCol.g * wave) * cal.g);
-              modB = clampByte((pCol.b * (1 - wave) + sCol.b * wave) * cal.b);
-              modW = 0;
-              modDim = Math.round((130 + wave * 125) * masterFactor);
-            } else {
-              modR = clampByte(base.r * (0.3 + 0.7 * wave));
-              modB = clampByte(base.b * (1.3 - 0.7 * wave));
-            }
-          } else if (activeChase.effect === 'strobe-sweep') {
-            const total = Math.max(1, targetZones.length);
-            const step = Math.floor(timeSec * (activeChase.speedBpm / 22)) % total;
-            const isLead = step === idx;
-            const isTrail = (step - 1 + total) % total === idx;
-            if (hasPrimary && pCol && hasSecondary && sCol) {
-              const col = isLead ? pCol : sCol;
-              modR = clampByte(col.r * cal.r);
-              modG = clampByte(col.g * cal.g);
-              modB = clampByte(col.b * cal.b);
-              modW = 0;
-            } else if (hasPrimary && pCol) {
-              modR = clampByte(pCol.r * cal.r);
-              modG = clampByte(pCol.g * cal.g);
-              modB = clampByte(pCol.b * cal.b);
-              modW = 0;
-            }
-            modDim = isLead
-              ? Math.round(255 * masterFactor)
-              : isTrail
-                ? Math.round(135 * masterFactor)
-                : Math.round(36 * masterFactor);
-          }
-
-          chasedZones[zone.id] = {
-            dimmer: modDim,
-            r: modR,
-            g: modG,
-            b: modB,
-            w: modW,
-            strobe: modStrobe,
+    const chaseToEval = activeChase ?? (this.chaseBlend > 0 ? this.lastActiveChase : null);
+    if (chaseToEval && this.chaseBlend > 0 && !this.config.blackout) {
+      const chased = evaluateChaseFrameZones(
+        this.config.zones,
+        scaledOutput,
+        chaseToEval,
+        now / 1000,
+        nextMaster,
+        this.config.rgbCalibration,
+        this.config.groupCalibrations
+      );
+      const blend = smoothstep(this.chaseBlend);
+      if (blend < 0.999) {
+        const blended: Record<string, DmxRgbwValues> = {};
+        for (const zone of this.config.zones) {
+          const b = scaledOutput[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+          const c = chased[zone.id] ?? b;
+          blended[zone.id] = {
+            dimmer: clampByte(b.dimmer + (c.dimmer - b.dimmer) * blend),
+            r: clampByte(b.r + (c.r - b.r) * blend),
+            g: clampByte(b.g + (c.g - b.g) * blend),
+            b: clampByte(b.b + (c.b - b.b) * blend),
+            w: clampByte(b.w + (c.w - b.w) * blend),
+            strobe: c.strobe ?? b.strobe ?? 0,
           };
-        });
-        finalZones = chasedZones;
-        changed = true;
+        }
+        finalZones = blended;
+      } else {
+        finalZones = chased;
       }
     }
 
-    const chaseJustStopped = this.chaseAppliedLastTick && !hasActiveChase;
-    this.chaseAppliedLastTick = hasActiveChase;
-
-    if (changed || chaseJustStopped) {
+    if (changed || settledThisTick) {
       this.currentZones = nextCurrentBase;
       this.renderedZones = finalZones;
       this.currentMaster = nextMaster;
-      this.emit();
+      this.emit(settledThisTick);
     } else if (
       this.connectionStatus !== 'connected' &&
-      !hasActiveChase &&
+      !activeChase &&
+      this.chaseBlend <= 0 &&
       this.tickIntervalId !== null
     ) {
-      // Suspend idle 30Hz simulation loop once crossfade has settled and no chase is running
+      // Suspend idle simulation loop once crossfade & chase fade-out settle
       window.clearInterval(this.tickIntervalId);
       this.tickIntervalId = null;
     }
   }
 
-  private async transmitFrame() {
-    if (!this.writer || !this.port || !this.txRunning || !this.config) return;
+  private async transmitFrameLoop() {
+    if (!this.writer || !this.port || !this.txRunning || !this.config || this.txBusy) return;
+
+    // For Open DMX / Sour Light SL3000 (250,000 baud 8N2 = 22.57ms for 513 bytes),
+    // never assert BREAK until at least 29ms has elapsed since the previous packet write started.
+    if (this.activeMode === 'open-dmx-ftdi' && this.lastWriteStartMs > 0) {
+      const remainingWireMs = this.lastWriteStartMs + 29 - performance.now();
+      if (remainingWireMs > 1) {
+        this.scheduleNextTx(remainingWireMs);
+        return;
+      }
+    }
+
     this.txBusy = true;
+    const cycleStart = performance.now();
     try {
       const roundedZones: Record<string, DmxRgbwValues> = {};
       for (const [id, vals] of Object.entries(this.renderedZones)) {
@@ -653,15 +867,21 @@ class DmxUsbEngine {
       if (this.activeMode === 'enttec-pro') {
         const packet = encodeEnttecProPacket(universe);
         await this.writer.write(packet);
+        this.lastWriteStartMs = performance.now();
       } else if (this.activeMode === 'open-dmx-ftdi') {
-        // Open DMX / FTDI RS-485 requires serial BREAK (>= 88us) + Mark After Break (>= 8us) + 513 bytes
+        // Open DMX / Sour Light SL3000: BREAK (>= 88us) + MAB (>= 8us) + 513 bytes @ 250k baud 8N2
         if (this.port.setSignals) {
+          const brkStart = performance.now();
           await this.port.setSignals({ break: true });
-          await sleep(1);
+          // Guarantee >= 150us break without setTimeout(1) 15ms Windows timer jitter
+          while (performance.now() - brkStart < 0.18) {
+            // brief spin only if IPC completed sub-180us
+          }
           await this.port.setSignals({ break: false });
         }
         this.openDmxFrame[0] = 0x00;
         this.openDmxFrame.set(universe, 1);
+        this.lastWriteStartMs = performance.now();
         await this.writer.write(this.openDmxFrame);
       }
 
@@ -674,8 +894,16 @@ class DmxUsbEngine {
       this.lastError =
         'Cabo USB-DMX desconectado ou porta ocupada por outro software. Reconecte o cabo.';
       await this.disconnect(true);
+      return;
     } finally {
       this.txBusy = false;
+    }
+
+    if (this.txRunning && this.connectionStatus === 'connected') {
+      const elapsed = performance.now() - cycleStart;
+      // Target ~33 Hz (30ms period) with at least 29ms clearance from packet write start
+      const nextDelay = Math.max(4, 30 - elapsed);
+      this.scheduleNextTx(nextDelay);
     }
   }
 
@@ -685,7 +913,7 @@ class DmxUsbEngine {
       this.connectionStatus = 'error';
       this.lastError =
         'Web Serial indisponível neste navegador. Use Chrome, Edge ou o aplicativo Lumina Windows.';
-      this.emit();
+      this.emit(true);
       return false;
     }
 
@@ -693,7 +921,7 @@ class DmxUsbEngine {
     this.activeMode = mode;
     this.connectionStatus = 'connecting';
     this.lastError = null;
-    this.emit();
+    this.emit(true);
 
     try {
       const selectedPort = await serial.requestPort();
@@ -709,7 +937,7 @@ class DmxUsbEngine {
         this.lastError =
           msg || 'Não foi possível abrir a porta USB-DMX. Verifique o driver FTDI/USB.';
       }
-      this.emit();
+      this.emit(true);
       return false;
     }
   }
@@ -738,7 +966,7 @@ class DmxUsbEngine {
       this.activeMode = mode;
       this.connectionStatus = 'connecting';
       this.lastError = null;
-      this.emit();
+      this.emit(true);
       await this.openPort(targetPort, mode);
       return true;
     } catch {
@@ -749,7 +977,7 @@ class DmxUsbEngine {
         this.connectionStatus = 'error';
         this.lastError = 'Falha ao reconectar à porta USB-DMX.';
       }
-      this.emit();
+      this.emit(true);
       return false;
     }
   }
@@ -762,7 +990,15 @@ class DmxUsbEngine {
         stopBits: 2,
         parity: 'none',
         flowControl: 'none',
+        bufferSize: 4096,
       });
+      if (port.setSignals) {
+        try {
+          await port.setSignals({ break: false });
+        } catch {
+          // ignore if interface does not require initial signal reset
+        }
+      }
     } else {
       await port.open({
         baudRate: 57600,
@@ -770,6 +1006,7 @@ class DmxUsbEngine {
         stopBits: 1,
         parity: 'none',
         flowControl: 'none',
+        bufferSize: 4096,
       });
     }
 
@@ -781,16 +1018,22 @@ class DmxUsbEngine {
     this.port = port;
     this.writer = port.writable.getWriter();
     this.portLabel = describeSerialPort(port);
+    this.lastWriteStartMs = 0;
     this.txRunning = true;
     this.connectionStatus = 'connected';
     this.lastError = null;
     this.frameTimestamps = [];
     this.ensureEngineLoop();
-    this.emit();
+    this.emit(true);
   }
 
   async disconnect(preserveError = false) {
     this.txRunning = false;
+    if (this.txTimerId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.txTimerId);
+      this.txTimerId = null;
+    }
+    this.lastWriteStartMs = 0;
     if (this.writer) {
       try {
         this.writer.releaseLock();
@@ -813,7 +1056,7 @@ class DmxUsbEngine {
     if (!preserveError) {
       this.lastError = null;
     }
-    this.emit();
+    this.emit(true);
   }
 
   stopEngine() {
@@ -821,12 +1064,16 @@ class DmxUsbEngine {
       window.clearInterval(this.tickIntervalId);
       this.tickIntervalId = null;
     }
+    if (this.txTimerId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.txTimerId);
+      this.txTimerId = null;
+    }
     this.frameTimestamps = [];
     if (this.port || this.writer || this.connectionStatus === 'connected' || this.connectionStatus === 'connecting') {
       void this.disconnect(false);
     } else {
       this.txRunning = false;
-      this.emit();
+      this.emit(true);
     }
   }
 }

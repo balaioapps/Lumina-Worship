@@ -139,6 +139,9 @@ export const DmxMiniStageMonitor = memo(function DmxMiniStageMonitor({
   const calibration = config.rgbCalibration ?? { r: 255, g: 255, b: 255, w: 255 };
   const positions = useMemo(() => computeUStagePositions(config.zones), [config.zones]);
   const activeScene = config.scenes.find((s) => s.id === config.activeSceneId);
+  const activeChase = config.activeChaseId
+    ? config.chases.find((c) => c.id === config.activeChaseId && c.active) ?? null
+    : null;
 
   const selectedZone = useMemo(() => {
     if (selectedScope === 'all' || selectedScope.startsWith('group:')) return null;
@@ -170,7 +173,7 @@ export const DmxMiniStageMonitor = memo(function DmxMiniStageMonitor({
           <Lightbulb className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
           <span className="truncate">Palco DMX</span>
           <span className="truncate font-normal text-studio-muted">
-            · {config.blackout ? 'Blackout' : activeScene?.name ?? 'Manual'}
+            · {config.blackout ? 'Blackout' : activeChase ? activeChase.name : activeScene?.name ?? 'Manual'}
           </span>
         </button>
 
@@ -308,7 +311,8 @@ export const DmxMiniStageMonitor = memo(function DmxMiniStageMonitor({
           {config.scenes.length > 0 && (
             <div className="grid grid-cols-2 gap-1.5">
               {config.scenes.slice(0, 6).map((scene) => {
-                const isActive = config.activeSceneId === scene.id && !config.blackout;
+                const isActive =
+                  config.activeSceneId === scene.id && !config.blackout && !config.activeChaseId;
                 return (
                   <button
                     key={scene.id}

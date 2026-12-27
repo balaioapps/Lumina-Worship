@@ -1538,6 +1538,8 @@ function OperatorStudio() {
         ...prev,
         blackout: false,
         activeSceneId: scene.id,
+        activeChaseId: null,
+        chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
         fadeSeconds: scene.fadeSeconds,
         masterDimmer: scene.masterDimmer,
         liveValues: nextLive,
@@ -1565,6 +1567,8 @@ function OperatorStudio() {
             blackout: false,
             masterDimmer: 255,
             activeSceneId: null,
+            activeChaseId: null,
+            chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
             rgbCalibration: { r: 255, g: 255, b: 255, w: 255 },
             liveValues: nextLive,
           };
@@ -3167,8 +3171,13 @@ function OperatorStudio() {
           setDmxConfig((prev) => {
             const targetZones = resolveDmxScopeZones(prev.zones, cmd.scope, true);
             if (targetZones.length === 0) return prev;
+            // Include sibling fixtures sharing the exact same DMX startAddress so monitor & HTP never diverge
+            const sharedAddresses = new Set(targetZones.map((z) => Math.round(z.startAddress)));
+            const allAffected = prev.zones.filter(
+              (z) => z.enabled && sharedAddresses.has(Math.round(z.startAddress))
+            );
             const nextLive: Record<string, DmxRgbwValues> = { ...prev.liveValues };
-            for (const z of targetZones) {
+            for (const z of allAffected) {
               const cur = nextLive[z.id] ?? { dimmer: 255, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
               nextLive[z.id] = {
                 ...cur,
@@ -3184,7 +3193,25 @@ function OperatorStudio() {
                   : {}),
               };
             }
-            return { ...prev, activeSceneId: null, liveValues: nextLive };
+            const activeChase = prev.activeChaseId
+              ? prev.chases.find((c) => c.id === prev.activeChaseId && c.active)
+              : null;
+            const chaseZones = activeChase
+              ? resolveDmxScopeZones(prev.zones, activeChase.targetScope || 'all', true)
+              : [];
+            const affectedIds = new Set(allAffected.map((z) => z.id));
+            const chaseOverlaps = chaseZones.some((z) => affectedIds.has(z.id));
+            return {
+              ...prev,
+              activeSceneId: null,
+              ...(chaseOverlaps
+                ? {
+                    activeChaseId: null,
+                    chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
+                  }
+                : {}),
+              liveValues: nextLive,
+            };
           });
         }
         break;
@@ -5811,11 +5838,22 @@ function OperatorStudio() {
     openIndependentModule,
   };
 
+  const lastSyncedDmxConfigRef = useRef<DmxLightingConfig | null>(null);
+  const lastRemoteDmxConfigRef = useRef<DmxLightingConfig | null>(null);
+
   useEffect(() => {
-    if (!openDesktopModules.dmx) return;
+    if (!openDesktopModules.dmx) {
+      lastSyncedDmxConfigRef.current = null;
+      return;
+    }
+    const shouldIncludeConfig =
+      dmxConfig !== lastSyncedDmxConfigRef.current && dmxConfig !== lastRemoteDmxConfigRef.current;
+    if (shouldIncludeConfig) {
+      lastSyncedDmxConfigRef.current = dmxConfig;
+    }
     postModuleSync({
       type: 'dmx:state-sync',
-      config: dmxConfig,
+      ...(shouldIncludeConfig ? { config: dmxConfig } : {}),
       runtime: dmxRuntime,
       midiRuntime,
     });
@@ -5861,6 +5899,7 @@ function OperatorStudio() {
           });
           break;
         case 'dmx:update-config':
+          lastRemoteDmxConfigRef.current = msg.config;
           setDmxConfig(msg.config);
           break;
         case 'dmx:trigger-scene':

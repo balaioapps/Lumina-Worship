@@ -39,7 +39,7 @@ export type ModuleSyncMessage =
   | { type: 'dmx:request-state'; senderId: string }
   | {
       type: 'dmx:state-sync';
-      config: DmxLightingConfig;
+      config?: DmxLightingConfig;
       runtime: DmxDriverRuntimeState;
       midiRuntime: MidiEngineRuntimeState;
       senderId: string;

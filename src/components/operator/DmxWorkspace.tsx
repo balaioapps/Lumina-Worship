@@ -222,11 +222,36 @@ export function DmxWorkspace({
     return config.liveValues[first.id] ?? { dimmer: 200, r: 255, g: 200, b: 120, w: 150 };
   }, [config.zones, config.liveValues, effectiveTargetZones]);
 
+  const expandSharedAddressIds = (zones: DmxZone[], scopeIds: string[]): string[] => {
+    const scopeSet = new Set(scopeIds);
+    const sharedAddresses = new Set(
+      zones
+        .filter((z) => z.enabled && scopeSet.has(z.id))
+        .map((z) => Math.round(z.startAddress))
+    );
+    return zones
+      .filter((z) => z.enabled && sharedAddresses.has(Math.round(z.startAddress)))
+      .map((z) => z.id);
+  };
+
+  const stopOverlappingChase = (prev: DmxLightingConfig, affectedIds: string[]) => {
+    if (!prev.activeChaseId) return {};
+    const activeChase = prev.chases.find((c) => c.id === prev.activeChaseId && c.active);
+    if (!activeChase) return { activeChaseId: null };
+    const chaseIds = resolveScopeZoneIds(prev.zones, activeChase.targetScope || 'all');
+    const affectedSet = new Set(affectedIds);
+    if (!chaseIds.some((id) => affectedSet.has(id))) return {};
+    return {
+      activeChaseId: null,
+      chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
+    };
+  };
+
   const handleFaderChange = (channel: keyof DmxRgbwValues, value: number) => {
     const clamped = Math.max(0, Math.min(255, Math.round(value)));
     onUpdateConfig((prev) => {
       const nextLive = { ...prev.liveValues };
-      const targets = resolveScopeZoneIds(prev.zones, selectedScope);
+      const targets = expandSharedAddressIds(prev.zones, resolveScopeZoneIds(prev.zones, selectedScope));
 
       for (const zoneId of targets) {
         const cur = nextLive[zoneId] ?? { dimmer: 255, r: 0, g: 0, b: 0, w: 0 };
@@ -235,6 +260,7 @@ export function DmxWorkspace({
       return {
         ...prev,
         activeSceneId: null,
+        ...stopOverlappingChase(prev, targets),
         liveValues: nextLive,
       };
     });
@@ -244,7 +270,7 @@ export function DmxWorkspace({
     const scopeToUse = targetOverrideScope ?? selectedScope;
     onUpdateConfig((prev) => {
       const nextLive = { ...prev.liveValues };
-      const targets = resolveScopeZoneIds(prev.zones, scopeToUse);
+      const targets = expandSharedAddressIds(prev.zones, resolveScopeZoneIds(prev.zones, scopeToUse));
 
       for (const zoneId of targets) {
         const cur = nextLive[zoneId] ?? { dimmer: 220, r: 0, g: 0, b: 0, w: 0 };
@@ -257,6 +283,7 @@ export function DmxWorkspace({
       return {
         ...prev,
         activeSceneId: null,
+        ...stopOverlappingChase(prev, targets),
         liveValues: nextLive,
       };
     });
@@ -266,7 +293,10 @@ export function DmxWorkspace({
     const clamped = Math.max(0, Math.min(255, Math.round(dimmerValue)));
     onUpdateConfig((prev) => {
       const nextLive = { ...prev.liveValues };
-      const targets = resolveScopeZoneIds(prev.zones, `group:${groupName}`);
+      const targets = expandSharedAddressIds(
+        prev.zones,
+        resolveScopeZoneIds(prev.zones, `group:${groupName}`)
+      );
       for (const zoneId of targets) {
         const cur = nextLive[zoneId] ?? { dimmer: 255, r: 255, g: 220, b: 165, w: 120 };
         nextLive[zoneId] = { ...cur, dimmer: clamped };
@@ -274,6 +304,7 @@ export function DmxWorkspace({
       return {
         ...prev,
         activeSceneId: null,
+        ...stopOverlappingChase(prev, targets),
         liveValues: nextLive,
       };
     });
@@ -459,6 +490,8 @@ export function DmxWorkspace({
         blackout: false,
         masterDimmer: 255,
         activeSceneId: null,
+        activeChaseId: null,
+        chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
         rgbCalibration: { r: 255, g: 255, b: 255, w: 255 },
         liveValues: nextLive,
       };
@@ -773,9 +806,36 @@ export function DmxWorkspace({
                 </form>
               )}
 
+              {(() => {
+                const runningChase = config.activeChaseId
+                  ? config.chases.find((c) => c.id === config.activeChaseId && c.active)
+                  : null;
+                if (!runningChase) return null;
+                return (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/40 bg-blue-600/12 px-3.5 py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-blue-700 dark:text-blue-300">
+                        Movimento ativo: {runningChase.name}
+                      </span>
+                      <span className="ml-2 text-studio-muted">
+                        ({runningChase.speedBpm} BPM · sobrepondo a cena)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleChase(runningChase.id)}
+                      className="h-7 shrink-0 rounded-lg border border-blue-500/50 bg-blue-600 px-3 text-[11px] font-semibold text-white hover:bg-blue-500"
+                    >
+                      Parar Movimento
+                    </button>
+                  </div>
+                );
+              })()}
+
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {config.scenes.map((scene) => {
-                  const isActive = config.activeSceneId === scene.id && !config.blackout;
+                  const isActive =
+                    config.activeSceneId === scene.id && !config.blackout && !config.activeChaseId;
                   return (
                     <div
                       key={scene.id}
