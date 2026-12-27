@@ -329,6 +329,70 @@ async function makeQrDataUrl(text: string): Promise<string> {
   });
 }
 
+function applyBoxShadow2d(
+  ctx: CanvasRenderingContext2D,
+  boxShadow: string | undefined,
+  scalePx: number
+) {
+  if (!boxShadow || boxShadow === 'none') return;
+  const firstLayer = boxShadow.split(/,(?![^(]*\))/)[0]?.trim();
+  if (!firstLayer) return;
+  const colorMatch = firstLayer.match(/(rgba?\([^)]+\)|hsla?\([^)]+\)|#[0-9a-fA-F]{3,8})\s*$/);
+  const color = colorMatch ? colorMatch[1] : 'rgba(0,0,0,0.35)';
+  const numsPart = colorMatch ? firstLayer.slice(0, colorMatch.index).trim() : firstLayer;
+  const nums = numsPart
+    .split(/\s+/)
+    .map((tok) => parseFloat(tok))
+    .filter((n) => Number.isFinite(n));
+  if (nums.length < 2) return;
+  ctx.shadowOffsetX = nums[0] * scalePx;
+  ctx.shadowOffsetY = nums[1] * scalePx;
+  ctx.shadowBlur = Math.max(0, (nums[2] ?? 0) * scalePx);
+  ctx.shadowColor = color;
+}
+
+function drawBackdropBlur2d(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  radius: number,
+  blurPx: number
+) {
+  if (!('filter' in ctx) || blurPx <= 0 || w < 2 || h < 2) return;
+  const srcCanvas = ctx.canvas;
+  if (!srcCanvas || srcCanvas.width < 2 || srcCanvas.height < 2) return;
+  const matrix = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null;
+  if (!matrix) return;
+
+  try {
+    const pad = Math.ceil(blurPx * 2);
+    const snapW = Math.max(4, Math.ceil(w + pad * 2));
+    const snapH = Math.max(4, Math.ceil(h + pad * 2));
+    const off = document.createElement('canvas');
+    off.width = snapW;
+    off.height = snapH;
+    const octx = off.getContext('2d');
+    if (!octx) return;
+
+    // Sample the rendered scene underneath this layer using the inverse transform
+    const inv = matrix.inverse();
+    octx.save();
+    octx.translate(pad, pad);
+    octx.transform(inv.a, inv.b, inv.c, inv.d, inv.e, inv.f);
+    octx.drawImage(srcCanvas, 0, 0);
+    octx.restore();
+
+    ctx.save();
+    drawRoundedRect2d(ctx, 0, 0, w, h, radius);
+    ctx.clip();
+    ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
+    ctx.drawImage(off, -pad, -pad);
+    ctx.restore();
+  } catch {
+    // Graceful fallback if inverse matrix or canvas copy is unavailable
+  }
+}
+
 function drawRoundedRect2d(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -688,6 +752,7 @@ export function drawStudioArtOnLiveCanvas(
     if (layer.style.blendMode && layer.style.blendMode !== 'normal') {
       ctx.globalCompositeOperation = mapBlendToComposite(layer.style.blendMode);
     }
+    const exportScale = width / 1080;
     const filterParts: string[] = [];
     if (typeof layer.style.filterBrightness === 'number' && layer.style.filterBrightness !== 1) {
       filterParts.push(`brightness(${layer.style.filterBrightness})`);
@@ -702,7 +767,7 @@ export function drawStudioArtOnLiveCanvas(
       filterParts.push(`hue-rotate(${layer.style.filterHue}deg)`);
     }
     if (typeof layer.style.filterBlur === 'number' && layer.style.filterBlur > 0) {
-      filterParts.push(`blur(${layer.style.filterBlur}px)`);
+      filterParts.push(`blur(${(layer.style.filterBlur * exportScale).toFixed(2)}px)`);
     }
     if (filterParts.length > 0 && 'filter' in ctx) {
       ctx.filter = filterParts.join(' ');
@@ -751,29 +816,49 @@ export function drawStudioArtOnLiveCanvas(
           ctx.stroke();
         }
       } else {
-        drawRoundedRect2d(ctx, 0, 0, w, h, radius || 18);
+        const boxRadius = radius || 18 * exportScale;
+        if (layer.style.backdropBlurPx && layer.style.backdropBlurPx > 0) {
+          drawBackdropBlur2d(ctx, w, h, boxRadius, layer.style.backdropBlurPx * exportScale);
+        }
+        ctx.save();
+        applyBoxShadow2d(
+          ctx,
+          layer.style.boxShadow ? '0 18px 50px rgba(0,0,0,0.42)' : undefined,
+          exportScale
+        );
+        drawRoundedRect2d(ctx, 0, 0, w, h, boxRadius);
         ctx.fillStyle = layer.style.bgColor ?? '#0f172a';
         ctx.globalAlpha *= layer.style.bgOpacity ?? 0.45;
         ctx.fill();
-        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.restore();
         if ((layer.style.borderWidth ?? 0) > 0) {
+          drawRoundedRect2d(ctx, 0, 0, w, h, boxRadius);
           ctx.strokeStyle = layer.style.borderColor ?? 'rgba(255,255,255,0.25)';
-          ctx.lineWidth = layer.style.borderWidth ?? 1;
+          ctx.lineWidth = (layer.style.borderWidth ?? 1) * exportScale;
           ctx.stroke();
         }
       }
     } else if (layer.kind === 'badge') {
-      drawRoundedRect2d(ctx, 0, 0, w, h, h / 2);
+      if (layer.style.backdropBlurPx && layer.style.backdropBlurPx > 0) {
+        drawBackdropBlur2d(ctx, w, h, h / 2, layer.style.backdropBlurPx * exportScale);
+      }
       if ((layer.style.bgOpacity ?? 0.24) > 0) {
         ctx.save();
+        applyBoxShadow2d(
+          ctx,
+          layer.style.boxShadow ? '0 16px 46px rgba(0,0,0,0.32)' : undefined,
+          exportScale
+        );
+        drawRoundedRect2d(ctx, 0, 0, w, h, h / 2);
         ctx.globalAlpha *= layer.style.bgOpacity ?? 0.24;
         ctx.fillStyle = layer.style.bgColor ?? '#1d4ed8';
         ctx.fill();
         ctx.restore();
       }
       if ((layer.style.borderWidth ?? 0) > 0) {
+        drawRoundedRect2d(ctx, 0, 0, w, h, h / 2);
         ctx.strokeStyle = layer.style.borderColor ?? 'rgba(255,255,255,0.35)';
-        ctx.lineWidth = layer.style.borderWidth ?? 1;
+        ctx.lineWidth = (layer.style.borderWidth ?? 1) * exportScale;
         ctx.stroke();
       }
       const fs = ((layer.style.fontSizeCqw ?? 3) / 100) * width;
@@ -1600,7 +1685,7 @@ export function drawStudioArtOnLiveCanvas(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.shadowColor = layer.style.textGlowColor ?? 'rgba(0,0,0,0.6)';
-      ctx.shadowBlur = Math.max(16, layer.style.textGlowSize ?? 20);
+      ctx.shadowBlur = Math.max(12, (layer.style.textGlowSize ?? 20) * exportScale);
       ctx.fillText(text, w / 2, h / 2, w);
     } else if (layer.kind === 'agenda') {
       drawRoundedRect2d(ctx, 0, 0, w, h, radius || 18);

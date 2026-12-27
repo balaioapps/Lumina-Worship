@@ -1,142 +1,246 @@
 /**
- * 100% Offline Bundled WOFF2 Font Imports for Estúdio de Artes.
- * All fonts are bundled locally into Vite dist/ — zero external CDN dependency.
- * Loaded at app entry so Editor, Projector (?mode=projector), and Canvas 2D IG Live
- * always render identical typography completely offline.
+ * 100% Offline Bundled WOFF2 Font Imports for Estúdio de Artes (Latin + Latin-Ext).
+ * Only Latin & Latin-Ext subsets are bundled so Portuguese accents stay 100% crisp
+ * while dramatically reducing CSS size, precache entries, and offline startup time.
  */
 
 // Legacy 5 core families (offline WOFF2)
-import '@fontsource/plus-jakarta-sans/400.css';
-import '@fontsource/plus-jakarta-sans/500.css';
-import '@fontsource/plus-jakarta-sans/600.css';
-import '@fontsource/plus-jakarta-sans/700.css';
-import '@fontsource/plus-jakarta-sans/800.css';
+import '@fontsource/plus-jakarta-sans/latin-400.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-400.css';
+import '@fontsource/plus-jakarta-sans/latin-500.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-500.css';
+import '@fontsource/plus-jakarta-sans/latin-600.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-600.css';
+import '@fontsource/plus-jakarta-sans/latin-700.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-700.css';
+import '@fontsource/plus-jakarta-sans/latin-800.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-800.css';
 
-import '@fontsource/playfair-display/400.css';
-import '@fontsource/playfair-display/600.css';
-import '@fontsource/playfair-display/700.css';
-import '@fontsource/playfair-display/800.css';
-import '@fontsource/playfair-display/600-italic.css';
-import '@fontsource/playfair-display/700-italic.css';
-import '@fontsource/playfair-display/800-italic.css';
+import '@fontsource/playfair-display/latin-400.css';
+import '@fontsource/playfair-display/latin-ext-400.css';
+import '@fontsource/playfair-display/latin-600.css';
+import '@fontsource/playfair-display/latin-ext-600.css';
+import '@fontsource/playfair-display/latin-700.css';
+import '@fontsource/playfair-display/latin-ext-700.css';
+import '@fontsource/playfair-display/latin-800.css';
+import '@fontsource/playfair-display/latin-ext-800.css';
+import '@fontsource/playfair-display/latin-600-italic.css';
+import '@fontsource/playfair-display/latin-ext-600-italic.css';
+import '@fontsource/playfair-display/latin-700-italic.css';
+import '@fontsource/playfair-display/latin-ext-700-italic.css';
+import '@fontsource/playfair-display/latin-800-italic.css';
+import '@fontsource/playfair-display/latin-ext-800-italic.css';
 
-import '@fontsource/cinzel/400.css';
-import '@fontsource/cinzel/600.css';
-import '@fontsource/cinzel/700.css';
-import '@fontsource/cinzel/800.css';
-import '@fontsource/cinzel/900.css';
+import '@fontsource/cinzel/latin-400.css';
+import '@fontsource/cinzel/latin-ext-400.css';
+import '@fontsource/cinzel/latin-600.css';
+import '@fontsource/cinzel/latin-ext-600.css';
+import '@fontsource/cinzel/latin-700.css';
+import '@fontsource/cinzel/latin-ext-700.css';
+import '@fontsource/cinzel/latin-800.css';
+import '@fontsource/cinzel/latin-ext-800.css';
+import '@fontsource/cinzel/latin-900.css';
+import '@fontsource/cinzel/latin-ext-900.css';
 
-import '@fontsource/dancing-script/400.css';
-import '@fontsource/dancing-script/600.css';
-import '@fontsource/dancing-script/700.css';
+import '@fontsource/dancing-script/latin-400.css';
+import '@fontsource/dancing-script/latin-ext-400.css';
+import '@fontsource/dancing-script/latin-600.css';
+import '@fontsource/dancing-script/latin-ext-600.css';
+import '@fontsource/dancing-script/latin-700.css';
+import '@fontsource/dancing-script/latin-ext-700.css';
 
-import '@fontsource/jetbrains-mono/400.css';
-import '@fontsource/jetbrains-mono/500.css';
-import '@fontsource/jetbrains-mono/600.css';
-import '@fontsource/jetbrains-mono/700.css';
-import '@fontsource/jetbrains-mono/800.css';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-ext-400.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
+import '@fontsource/jetbrains-mono/latin-ext-500.css';
+import '@fontsource/jetbrains-mono/latin-600.css';
+import '@fontsource/jetbrains-mono/latin-ext-600.css';
+import '@fontsource/jetbrains-mono/latin-700.css';
+import '@fontsource/jetbrains-mono/latin-ext-700.css';
+import '@fontsource/jetbrains-mono/latin-800.css';
+import '@fontsource/jetbrains-mono/latin-ext-800.css';
 
 // Display & Impacto
-import '@fontsource/bebas-neue/400.css';
-import '@fontsource/anton/400.css';
-import '@fontsource/archivo-black/400.css';
-import '@fontsource/righteous/400.css';
+import '@fontsource/bebas-neue/latin-400.css';
+import '@fontsource/bebas-neue/latin-ext-400.css';
+import '@fontsource/anton/latin-400.css';
+import '@fontsource/anton/latin-ext-400.css';
+import '@fontsource/archivo-black/latin-400.css';
+import '@fontsource/archivo-black/latin-ext-400.css';
+import '@fontsource/righteous/latin-400.css';
+import '@fontsource/righteous/latin-ext-400.css';
 
-import '@fontsource/oswald/400.css';
-import '@fontsource/oswald/500.css';
-import '@fontsource/oswald/600.css';
-import '@fontsource/oswald/700.css';
+import '@fontsource/oswald/latin-400.css';
+import '@fontsource/oswald/latin-ext-400.css';
+import '@fontsource/oswald/latin-500.css';
+import '@fontsource/oswald/latin-ext-500.css';
+import '@fontsource/oswald/latin-600.css';
+import '@fontsource/oswald/latin-ext-600.css';
+import '@fontsource/oswald/latin-700.css';
+import '@fontsource/oswald/latin-ext-700.css';
 
-import '@fontsource/barlow-condensed/400.css';
-import '@fontsource/barlow-condensed/600.css';
-import '@fontsource/barlow-condensed/700.css';
-import '@fontsource/barlow-condensed/800.css';
+import '@fontsource/barlow-condensed/latin-400.css';
+import '@fontsource/barlow-condensed/latin-ext-400.css';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-ext-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
+import '@fontsource/barlow-condensed/latin-ext-700.css';
+import '@fontsource/barlow-condensed/latin-800.css';
+import '@fontsource/barlow-condensed/latin-ext-800.css';
 
-import '@fontsource/big-shoulders-display/600';
-import '@fontsource/big-shoulders-display/700';
-import '@fontsource/big-shoulders-display/800';
-import '@fontsource/big-shoulders-display/900';
+import '@fontsource/big-shoulders-display/latin-600';
+import '@fontsource/big-shoulders-display/latin-ext-600';
+import '@fontsource/big-shoulders-display/latin-700';
+import '@fontsource/big-shoulders-display/latin-ext-700';
+import '@fontsource/big-shoulders-display/latin-800';
+import '@fontsource/big-shoulders-display/latin-ext-800';
+import '@fontsource/big-shoulders-display/latin-900';
+import '@fontsource/big-shoulders-display/latin-ext-900';
 
-import '@fontsource/unbounded/300.css';
-import '@fontsource/unbounded/400.css';
-import '@fontsource/unbounded/700.css';
-import '@fontsource/unbounded/800.css';
-import '@fontsource/unbounded/900.css';
+import '@fontsource/unbounded/latin-300.css';
+import '@fontsource/unbounded/latin-ext-300.css';
+import '@fontsource/unbounded/latin-400.css';
+import '@fontsource/unbounded/latin-ext-400.css';
+import '@fontsource/unbounded/latin-700.css';
+import '@fontsource/unbounded/latin-ext-700.css';
+import '@fontsource/unbounded/latin-800.css';
+import '@fontsource/unbounded/latin-ext-800.css';
+import '@fontsource/unbounded/latin-900.css';
+import '@fontsource/unbounded/latin-ext-900.css';
 
-import '@fontsource/fredoka/500.css';
-import '@fontsource/fredoka/600.css';
-import '@fontsource/fredoka/700.css';
+import '@fontsource/fredoka/latin-500.css';
+import '@fontsource/fredoka/latin-ext-500.css';
+import '@fontsource/fredoka/latin-600.css';
+import '@fontsource/fredoka/latin-ext-600.css';
+import '@fontsource/fredoka/latin-700.css';
+import '@fontsource/fredoka/latin-ext-700.css';
 
-import '@fontsource/syne/400.css';
-import '@fontsource/syne/600.css';
-import '@fontsource/syne/700.css';
-import '@fontsource/syne/800.css';
+import '@fontsource/syne/latin-400.css';
+import '@fontsource/syne/latin-ext-400.css';
+import '@fontsource/syne/latin-600.css';
+import '@fontsource/syne/latin-ext-600.css';
+import '@fontsource/syne/latin-700.css';
+import '@fontsource/syne/latin-ext-700.css';
+import '@fontsource/syne/latin-800.css';
+import '@fontsource/syne/latin-ext-800.css';
 
 // Modernas Sans
-import '@fontsource/montserrat/300.css';
-import '@fontsource/montserrat/400.css';
-import '@fontsource/montserrat/500.css';
-import '@fontsource/montserrat/600.css';
-import '@fontsource/montserrat/700.css';
-import '@fontsource/montserrat/800.css';
-import '@fontsource/montserrat/800-italic.css';
-import '@fontsource/montserrat/900.css';
+import '@fontsource/montserrat/latin-300.css';
+import '@fontsource/montserrat/latin-ext-300.css';
+import '@fontsource/montserrat/latin-400.css';
+import '@fontsource/montserrat/latin-ext-400.css';
+import '@fontsource/montserrat/latin-500.css';
+import '@fontsource/montserrat/latin-ext-500.css';
+import '@fontsource/montserrat/latin-600.css';
+import '@fontsource/montserrat/latin-ext-600.css';
+import '@fontsource/montserrat/latin-700.css';
+import '@fontsource/montserrat/latin-ext-700.css';
+import '@fontsource/montserrat/latin-800.css';
+import '@fontsource/montserrat/latin-ext-800.css';
+import '@fontsource/montserrat/latin-800-italic.css';
+import '@fontsource/montserrat/latin-ext-800-italic.css';
+import '@fontsource/montserrat/latin-900.css';
+import '@fontsource/montserrat/latin-ext-900.css';
 
-import '@fontsource/poppins/400.css';
-import '@fontsource/poppins/500.css';
-import '@fontsource/poppins/600.css';
-import '@fontsource/poppins/700.css';
-import '@fontsource/poppins/800.css';
-import '@fontsource/poppins/900.css';
+import '@fontsource/poppins/latin-400.css';
+import '@fontsource/poppins/latin-ext-400.css';
+import '@fontsource/poppins/latin-500.css';
+import '@fontsource/poppins/latin-ext-500.css';
+import '@fontsource/poppins/latin-600.css';
+import '@fontsource/poppins/latin-ext-600.css';
+import '@fontsource/poppins/latin-700.css';
+import '@fontsource/poppins/latin-ext-700.css';
+import '@fontsource/poppins/latin-800.css';
+import '@fontsource/poppins/latin-ext-800.css';
+import '@fontsource/poppins/latin-900.css';
+import '@fontsource/poppins/latin-ext-900.css';
 
-import '@fontsource/sora/400.css';
-import '@fontsource/sora/600.css';
-import '@fontsource/sora/700.css';
-import '@fontsource/sora/800.css';
+import '@fontsource/sora/latin-400.css';
+import '@fontsource/sora/latin-ext-400.css';
+import '@fontsource/sora/latin-600.css';
+import '@fontsource/sora/latin-ext-600.css';
+import '@fontsource/sora/latin-700.css';
+import '@fontsource/sora/latin-ext-700.css';
+import '@fontsource/sora/latin-800.css';
+import '@fontsource/sora/latin-ext-800.css';
 
-import '@fontsource/outfit/400.css';
-import '@fontsource/outfit/600.css';
-import '@fontsource/outfit/700.css';
-import '@fontsource/outfit/800.css';
+import '@fontsource/outfit/latin-400.css';
+import '@fontsource/outfit/latin-ext-400.css';
+import '@fontsource/outfit/latin-600.css';
+import '@fontsource/outfit/latin-ext-600.css';
+import '@fontsource/outfit/latin-700.css';
+import '@fontsource/outfit/latin-ext-700.css';
+import '@fontsource/outfit/latin-800.css';
+import '@fontsource/outfit/latin-ext-800.css';
 
-import '@fontsource/raleway/400.css';
-import '@fontsource/raleway/600.css';
-import '@fontsource/raleway/700.css';
-import '@fontsource/raleway/800.css';
+import '@fontsource/raleway/latin-400.css';
+import '@fontsource/raleway/latin-ext-400.css';
+import '@fontsource/raleway/latin-600.css';
+import '@fontsource/raleway/latin-ext-600.css';
+import '@fontsource/raleway/latin-700.css';
+import '@fontsource/raleway/latin-ext-700.css';
+import '@fontsource/raleway/latin-800.css';
+import '@fontsource/raleway/latin-ext-800.css';
 
-import '@fontsource/bricolage-grotesque/400.css';
-import '@fontsource/bricolage-grotesque/600.css';
-import '@fontsource/bricolage-grotesque/700.css';
-import '@fontsource/bricolage-grotesque/800.css';
+import '@fontsource/bricolage-grotesque/latin-400.css';
+import '@fontsource/bricolage-grotesque/latin-ext-400.css';
+import '@fontsource/bricolage-grotesque/latin-600.css';
+import '@fontsource/bricolage-grotesque/latin-ext-600.css';
+import '@fontsource/bricolage-grotesque/latin-700.css';
+import '@fontsource/bricolage-grotesque/latin-ext-700.css';
+import '@fontsource/bricolage-grotesque/latin-800.css';
+import '@fontsource/bricolage-grotesque/latin-ext-800.css';
 
 // Editoriais & Serifadas
-import '@fontsource/cormorant-garamond/400.css';
-import '@fontsource/cormorant-garamond/600.css';
-import '@fontsource/cormorant-garamond/700.css';
+import '@fontsource/cormorant-garamond/latin-400.css';
+import '@fontsource/cormorant-garamond/latin-ext-400.css';
+import '@fontsource/cormorant-garamond/latin-600.css';
+import '@fontsource/cormorant-garamond/latin-ext-600.css';
+import '@fontsource/cormorant-garamond/latin-700.css';
+import '@fontsource/cormorant-garamond/latin-ext-700.css';
 
-import '@fontsource/fraunces/400.css';
-import '@fontsource/fraunces/600.css';
-import '@fontsource/fraunces/700.css';
-import '@fontsource/fraunces/800.css';
+import '@fontsource/fraunces/latin-400.css';
+import '@fontsource/fraunces/latin-ext-400.css';
+import '@fontsource/fraunces/latin-600.css';
+import '@fontsource/fraunces/latin-ext-600.css';
+import '@fontsource/fraunces/latin-700.css';
+import '@fontsource/fraunces/latin-ext-700.css';
+import '@fontsource/fraunces/latin-800.css';
+import '@fontsource/fraunces/latin-ext-800.css';
 
-import '@fontsource/lora/400.css';
-import '@fontsource/lora/600.css';
-import '@fontsource/lora/700.css';
+import '@fontsource/lora/latin-400.css';
+import '@fontsource/lora/latin-ext-400.css';
+import '@fontsource/lora/latin-600.css';
+import '@fontsource/lora/latin-ext-600.css';
+import '@fontsource/lora/latin-700.css';
+import '@fontsource/lora/latin-ext-700.css';
 
-import '@fontsource/dm-serif-display/400.css';
-import '@fontsource/abril-fatface/400.css';
+import '@fontsource/dm-serif-display/latin-400.css';
+import '@fontsource/dm-serif-display/latin-ext-400.css';
+import '@fontsource/abril-fatface/latin-400.css';
+import '@fontsource/abril-fatface/latin-ext-400.css';
 
 // Caligráficas & Manuscritas
-import '@fontsource/great-vibes/400.css';
-import '@fontsource/alex-brush/400.css';
-import '@fontsource/pacifico/400.css';
-import '@fontsource/caveat/400.css';
-import '@fontsource/caveat/600.css';
-import '@fontsource/caveat/700.css';
+import '@fontsource/great-vibes/latin-400.css';
+import '@fontsource/great-vibes/latin-ext-400.css';
+import '@fontsource/alex-brush/latin-400.css';
+import '@fontsource/alex-brush/latin-ext-400.css';
+import '@fontsource/pacifico/latin-400.css';
+import '@fontsource/pacifico/latin-ext-400.css';
+import '@fontsource/caveat/latin-400.css';
+import '@fontsource/caveat/latin-ext-400.css';
+import '@fontsource/caveat/latin-600.css';
+import '@fontsource/caveat/latin-ext-600.css';
+import '@fontsource/caveat/latin-700.css';
+import '@fontsource/caveat/latin-ext-700.css';
 
 // Técnicas & Mono
-import '@fontsource/roboto-mono/400.css';
-import '@fontsource/roboto-mono/500.css';
-import '@fontsource/roboto-mono/600.css';
-import '@fontsource/roboto-mono/700.css';
+import '@fontsource/roboto-mono/latin-400.css';
+import '@fontsource/roboto-mono/latin-ext-400.css';
+import '@fontsource/roboto-mono/latin-500.css';
+import '@fontsource/roboto-mono/latin-ext-500.css';
+import '@fontsource/roboto-mono/latin-600.css';
+import '@fontsource/roboto-mono/latin-ext-600.css';
+import '@fontsource/roboto-mono/latin-700.css';
+import '@fontsource/roboto-mono/latin-ext-700.css';
 import './customUserFonts.css';

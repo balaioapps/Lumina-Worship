@@ -168,11 +168,13 @@ export function StudioFloatingBar({
       }
 
       const left = Math.max(8, Math.min(vw - barW - 8, layerCx - barW / 2));
-      setPos({
-        left: Math.round(left),
-        top: Math.round(top),
-        flipBelow,
-      });
+      const nextLeft = Math.round(left);
+      const nextTop = Math.round(top);
+      setPos((prev) =>
+        prev.left === nextLeft && prev.top === nextTop && prev.flipBelow === flipBelow
+          ? prev
+          : { left: nextLeft, top: nextTop, flipBelow }
+      );
     };
 
     updatePos();

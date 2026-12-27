@@ -993,179 +993,198 @@ export function MobileMoreSheetContent({
 }: MobileMoreSheetContentProps) {
   const { isInstalled } = usePWAInstall();
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={onOpenFormatPages}
-          className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
-        >
-          <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-            <LayoutGrid className="h-4 w-4 text-blue-500" /> Formato e Slides
-          </div>
-          <span className="text-[11px] text-studio-muted tabular-nums">
-            {artFormatLabel} · {pagesCount} {pagesCount === 1 ? 'página' : 'páginas'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenSpeakerSwap}
-          className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
-        >
-          <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-            <UserRound className="h-4 w-4 text-blue-500" /> Trocar Preletor
-          </div>
-          <span className="text-[11px] text-studio-muted">Foto, recorte e degradê</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenBrand}
-          className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
-        >
-          <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-            <Building2 className="h-4 w-4 text-blue-500" /> Dados da Igreja
-          </div>
-          <span className="text-[11px] text-studio-muted">Logo, cores, PIX e @IG</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenStyles}
-          className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
-        >
-          <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-            <Wand2 className="h-4 w-4 text-blue-500" /> Estilos 1-Toque
-          </div>
-          <span className="text-[11px] text-studio-muted">Paletas e fontes prontas</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenBgFx}
-          className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
-        >
-          <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-            <Sparkles className="h-4 w-4 text-blue-500" /> Fundo e Luz
-          </div>
-          <span className="text-[11px] text-studio-muted">Degradê, imagem e desfoque</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleStagePan}
-          className={`flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border px-3.5 py-2.5 text-left active:scale-[0.98] ${
-            stagePanMode
-              ? 'border-blue-500 bg-blue-600/15 text-blue-500'
-              : 'border-studio-border bg-studio-bg text-studio-text'
-          }`}
-        >
-          <div className="flex items-center gap-2 text-xs font-bold">
-            <Hand className="h-4 w-4 text-blue-500" /> {stagePanMode ? 'Sair do Zoom' : 'Zoom / Mover'}
-          </div>
-          <span className="text-[11px] text-studio-muted tabular-nums">
-            Atual: {Math.round(stageZoom * 100)}%
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleSafeZone}
-          className={`flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border px-3.5 py-2.5 text-left active:scale-[0.98] ${
-            showSafeZone
-              ? 'border-amber-500 bg-amber-500/15 text-amber-500'
-              : 'border-studio-border bg-studio-bg text-studio-text'
-          }`}
-        >
-          <div className="flex items-center gap-2 text-xs font-bold">
-            <Ruler className="h-4 w-4" /> Zona Segura
-          </div>
-          <span className="text-[11px] text-studio-muted">
-            {showSafeZone ? 'Guias visíveis' : 'Guias de margem'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenMagicResize}
-          className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
-        >
-          <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-            <Maximize2 className="h-4 w-4 text-blue-500" /> Cópias em Lote
-          </div>
-          <span className="text-[11px] text-studio-muted">Feed, Story e Telão</span>
-        </button>
-
-        {onOpenVersions && (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <div className="px-1 text-[11px] font-semibold uppercase tracking-wide text-studio-muted">
+          Projeto
+        </div>
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={onOpenVersions}
-            className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
+            onClick={onOpenFormatPages}
+            className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
           >
             <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-              <History className="h-4 w-4 text-blue-500" /> Versões
+              <LayoutGrid className="h-4 w-4 text-blue-500" /> Formato e Slides
             </div>
-            <span className="text-[11px] text-studio-muted">Histórico visual offline</span>
+            <span className="text-[11px] text-studio-muted tabular-nums">
+              {artFormatLabel} · {pagesCount} {pagesCount === 1 ? 'página' : 'páginas'}
+            </span>
           </button>
-        )}
 
-        {onOpenSeries && (
           <button
             type="button"
-            onClick={onOpenSeries}
-            className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
+            onClick={onOpenMagicResize}
+            className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
           >
             <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-              <Layers className="h-4 w-4 text-blue-500" /> Gerar Série
+              <Maximize2 className="h-4 w-4 text-blue-500" /> Cópias em Lote
             </div>
-            <span className="text-[11px] text-studio-muted">Vários títulos e datas</span>
+            <span className="text-[11px] text-studio-muted">Feed, Story e Telão</span>
           </button>
-        )}
 
-        {onSaveAsTemplate && (
+          {onOpenSeries && (
+            <button
+              type="button"
+              onClick={onOpenSeries}
+              className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
+                <Layers className="h-4 w-4 text-blue-500" /> Gerar Série
+              </div>
+              <span className="text-[11px] text-studio-muted">Vários títulos e datas</span>
+            </button>
+          )}
+
+          {onOpenVersions && (
+            <button
+              type="button"
+              onClick={onOpenVersions}
+              className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
+                <History className="h-4 w-4 text-blue-500" /> Versões
+              </div>
+              <span className="text-[11px] text-studio-muted">Histórico visual offline</span>
+            </button>
+          )}
+
+          {onSaveAsTemplate && (
+            <button
+              type="button"
+              onClick={onSaveAsTemplate}
+              className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
+                <BookmarkPlus className="h-4 w-4 text-blue-500" /> Salvar Modelo
+              </div>
+              <span className="text-[11px] text-studio-muted">Reutilizar depois</span>
+            </button>
+          )}
+
+          {!standaloneMode && (
+            <button
+              type="button"
+              onClick={onOpenPlaylists}
+              className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
+                <Play className="h-4 w-4 text-blue-500" /> Loops 16:9
+              </div>
+              <span className="text-[11px] text-studio-muted">Carrosséis no telão</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="px-1 text-[11px] font-semibold uppercase tracking-wide text-studio-muted">
+          Arte e Estilo
+        </div>
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={onSaveAsTemplate}
-            className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
+            onClick={onOpenSpeakerSwap}
+            className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
           >
             <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-              <BookmarkPlus className="h-4 w-4 text-blue-500" /> Salvar Modelo
+              <UserRound className="h-4 w-4 text-blue-500" /> Trocar Preletor
             </div>
-            <span className="text-[11px] text-studio-muted">Reutilizar depois</span>
+            <span className="text-[11px] text-studio-muted">Foto, recorte e degradê</span>
           </button>
-        )}
 
-        {!standaloneMode && (
           <button
             type="button"
-            onClick={onOpenPlaylists}
-            className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
+            onClick={onOpenBrand}
+            className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
           >
             <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-              <Play className="h-4 w-4 text-blue-500" /> Loops 16:9
+              <Building2 className="h-4 w-4 text-blue-500" /> Dados da Igreja
             </div>
-            <span className="text-[11px] text-studio-muted">Carrosséis no telão</span>
+            <span className="text-[11px] text-studio-muted">Logo, cores, PIX e @IG</span>
           </button>
-        )}
 
-        {onToggleTheme && (
           <button
             type="button"
-            onClick={onToggleTheme}
-            className="flex min-h-[64px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left active:scale-[0.98]"
+            onClick={onOpenStyles}
+            className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
           >
             <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
-              {themeMode === 'dark' ? (
-                <Sun className="h-4 w-4 text-amber-500" />
-              ) : (
-                <Moon className="h-4 w-4 text-blue-500" />
-              )}
-              {themeMode === 'dark' ? 'Modo Claro' : 'Modo Escuro'}
+              <Wand2 className="h-4 w-4 text-blue-500" /> Estilos 1-Toque
             </div>
-            <span className="text-[11px] text-studio-muted">Aparência do editor</span>
+            <span className="text-[11px] text-studio-muted">Paletas e fontes prontas</span>
           </button>
-        )}
+
+          <button
+            type="button"
+            onClick={onOpenBgFx}
+            className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
+              <Sparkles className="h-4 w-4 text-blue-500" /> Fundo e Luz
+            </div>
+            <span className="text-[11px] text-studio-muted">Degradê, imagem e desfoque</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="px-1 text-[11px] font-semibold uppercase tracking-wide text-studio-muted">
+          Visualização
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onToggleStagePan}
+            className={`flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors active:scale-[0.98] ${
+              stagePanMode
+                ? 'border-blue-500 bg-blue-600/15 text-blue-500'
+                : 'border-studio-border bg-studio-bg text-studio-text'
+            }`}
+          >
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <Hand className="h-4 w-4 text-blue-500" /> {stagePanMode ? 'Sair do Zoom' : 'Zoom / Mover'}
+            </div>
+            <span className="text-[11px] text-studio-muted tabular-nums">
+              Atual: {Math.round(stageZoom * 100)}%
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleSafeZone}
+            className={`flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors active:scale-[0.98] ${
+              showSafeZone
+                ? 'border-amber-500 bg-amber-500/15 text-amber-500'
+                : 'border-studio-border bg-studio-bg text-studio-text'
+            }`}
+          >
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <Ruler className="h-4 w-4" /> Zona Segura
+            </div>
+            <span className="text-[11px] text-studio-muted">
+              {showSafeZone ? 'Guias visíveis' : 'Guias de margem'}
+            </span>
+          </button>
+
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="flex min-h-[60px] flex-col justify-center gap-0.5 rounded-2xl border border-studio-border bg-studio-bg px-3.5 py-2.5 text-left transition-colors active:scale-[0.98]"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
+                {themeMode === 'dark' ? (
+                  <Sun className="h-4 w-4 text-amber-500" />
+                ) : (
+                  <Moon className="h-4 w-4 text-blue-500" />
+                )}
+                {themeMode === 'dark' ? 'Modo Claro' : 'Modo Escuro'}
+              </div>
+              <span className="text-[11px] text-studio-muted">Aparência do editor</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {installActionSlot && !isInstalled && (

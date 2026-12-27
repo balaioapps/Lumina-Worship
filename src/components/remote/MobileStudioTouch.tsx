@@ -754,6 +754,7 @@ export function MobileStudioTouch({
     hasMoved: boolean;
     historyPushed: boolean;
   } | null>(null);
+  const lastSnapKeyRef = useRef<string>('');
 
   const activeRecord = useMemo(
     () => catalog.arts.find((a) => a.id === activeArtId) ?? catalog.arts[0] ?? null,
@@ -1352,7 +1353,16 @@ export function MobileStudioTouch({
         nextY = snapRes.y;
         guides = snapRes.guides;
         if (snapRes.didSnapX || snapRes.didSnapY) {
-          triggerStudioHaptic('light');
+          const snapKey = guides
+            .map((g) => `${g.axis}:${Math.round(g.posPercent * 10)}`)
+            .sort()
+            .join('|');
+          if (snapKey && snapKey !== lastSnapKeyRef.current) {
+            lastSnapKeyRef.current = snapKey;
+            triggerStudioHaptic('light');
+          }
+        } else {
+          lastSnapKeyRef.current = '';
         }
       }
 
@@ -1583,6 +1593,7 @@ export function MobileStudioTouch({
     }
 
     if (pointersRef.current.size === 0 || hadPinch) {
+      lastSnapKeyRef.current = '';
       setSnapGuides({ cx: false, cy: false, lx: null, ly: null });
       setActiveGuides([]);
       setGestureHud(null);
@@ -2446,29 +2457,29 @@ export function MobileStudioTouch({
         <>
       {/* Single Clean Canva-Style Top Bar (only when an art is open) */}
       {activeArt && (
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-studio-border bg-studio-surface/95 px-2 backdrop-blur-md">
+        <div className="flex h-[52px] shrink-0 items-center justify-between gap-1 border-b border-studio-border bg-studio-surface/95 px-1.5 backdrop-blur-md">
           {/* Left: Home + Arts / Gallery */}
-          <div className="flex min-w-0 max-w-[48%] items-center gap-1">
+          <div className="flex min-w-0 max-w-[46%] items-center gap-0.5">
             <button
               type="button"
               onClick={handleGoHome}
               aria-label="Início"
               title="Voltar para a Tela Inicial"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated active:scale-[0.98]"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated active:scale-[0.98]"
             >
               <Home className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             </button>
             <button
               type="button"
               onClick={() => setSheet('gallery')}
-              className="flex h-10 min-w-0 items-center gap-1.5 rounded-xl px-2 text-left transition-colors hover:bg-studio-elevated active:scale-[0.98]"
+              className="flex h-11 min-w-0 items-center gap-1 rounded-xl px-1.5 text-left transition-colors hover:bg-studio-elevated active:scale-[0.98]"
             >
               <span className="truncate text-xs font-bold text-studio-text">{activeArt.name}</span>
             </button>
           </div>
 
           {/* Center: Undo / Redo */}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center">
             {savedFeedback && (
               <span
                 aria-label="Salvo"
@@ -2483,7 +2494,7 @@ export function MobileStudioTouch({
               disabled={!historyState.canUndo}
               aria-label="Desfazer"
               title="Desfazer"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated disabled:opacity-30"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated disabled:opacity-30"
             >
               <Undo2 className="h-4 w-4" />
             </button>
@@ -2493,14 +2504,14 @@ export function MobileStudioTouch({
               disabled={!historyState.canRedo}
               aria-label="Refazer"
               title="Refazer"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated disabled:opacity-30"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-studio-text transition-colors hover:bg-studio-elevated disabled:opacity-30"
             >
               <Redo2 className="h-4 w-4" />
             </button>
           </div>
 
           {/* Right: Install Icon (standalone) + Single Primary Action */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {standaloneMode && <PWAInstallButton iconOnly showFallbackGuide />}
             <button
               type="button"
@@ -2508,7 +2519,7 @@ export function MobileStudioTouch({
                 setExportNotice(null);
                 setSheet('output');
               }}
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white whitespace-nowrap shadow-sm transition-transform active:scale-[0.97]"
+              className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap shadow-sm transition-transform active:scale-[0.97]"
             >
               {standaloneMode ? (
                 <>

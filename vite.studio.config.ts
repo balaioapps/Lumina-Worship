@@ -31,6 +31,23 @@ export default defineConfig(() => {
     build: {
       outDir,
       emptyOutDir: true,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) {
+              return 'vendor-react';
+            }
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('ag-psd')) return 'vendor-psd';
+            if (id.includes('pdfjs-dist')) return 'vendor-pdf';
+            if (id.includes('jspdf') || id.includes('html2canvas')) return 'vendor-export';
+            if (id.includes('jszip')) return 'vendor-zip';
+            if (id.includes('@imgly') || id.includes('onnxruntime')) return 'vendor-ai';
+            return undefined;
+          },
+        },
+      },
     },
     plugins: [
       react(),
@@ -82,10 +99,11 @@ export default defineConfig(() => {
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
-          globPatterns: ['**/*.{js,mjs,css,html,ico,png,jpg,jpeg,webp,svg,woff,woff2,ttf,otf,zip}'],
+          globPatterns: ['**/*.{js,mjs,css,html,ico,png,jpg,jpeg,webp,svg,woff,woff2,ttf,otf}'],
           globIgnores: [
             '**/emet-data/**',
             '**/assets/aistudio/**',
+            '**/assets/studio-templates/**/*.zip',
             '**/pwa-*.png',
             '**/apple-touch-icon.png',
             '**/icon.svg',

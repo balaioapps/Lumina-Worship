@@ -40,6 +40,7 @@ import {
   Lock,
   Maximize2,
   Minus,
+  MoreHorizontal,
   Paintbrush,
   Palette,
   Pause,
@@ -254,7 +255,31 @@ export function StudioWorkspace({
   const [cutoutBrushLayerId, setCutoutBrushLayerId] = useState<string | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [seriesModalOpen, setSeriesModalOpen] = useState(false);
+  const [topMenuOpen, setTopMenuOpen] = useState(false);
+  const topMenuRef = useRef<HTMLDivElement | null>(null);
   const [canvasZoom, setCanvasZoom] = useState<'fit' | 0.75 | 1 | 1.5 | 2>('fit');
+
+  useEffect(() => {
+    if (!topMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (topMenuRef.current && !topMenuRef.current.contains(e.target as Node)) {
+        setTopMenuOpen(false);
+        setConfirmUnpublishId(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTopMenuOpen(false);
+        setConfirmUnpublishId(null);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [topMenuOpen]);
   const newBtnLongPress = useLongPressAction({
     durationMs: 4000,
     revealDelayMs: 450,
@@ -890,9 +915,12 @@ export function StudioWorkspace({
     updateLayer,
   ]);
 
-  // Pointer drag / resize / marquee listeners with smart magnetic snap guides
+  // Pointer drag / resize / marquee listeners with smart magnetic snap guides (RAF-coalesced)
   useEffect(() => {
-    const onMove = (e: PointerEvent) => {
+    let rafId = 0;
+    let pendingEvent: PointerEvent | null = null;
+
+    const processMove = (e: PointerEvent) => {
       const drag = dragRef.current;
       const stage = stageRef.current;
       if (!drag || !stage) return;
@@ -1127,7 +1155,28 @@ export function StudioWorkspace({
       }
     };
 
-    const onUp = (e: Event) => {
+    const onMove = (e: PointerEvent) => {
+      if (!dragRef.current) return;
+      pendingEvent = e;
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const ev = pendingEvent;
+        pendingEvent = null;
+        if (ev) processMove(ev);
+      });
+    };
+
+    const onUp = (_e: Event) => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (pendingEvent) {
+        const lastEv = pendingEvent;
+        pendingEvent = null;
+        processMove(lastEv);
+      }
       const drag = dragRef.current;
       if (!drag) return;
       if (drag.mode === 'marquee') {
@@ -1151,6 +1200,7 @@ export function StudioWorkspace({
     window.addEventListener('pointercancel', onUp);
     window.addEventListener('blur', onUp);
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -2737,34 +2787,36 @@ export function StudioWorkspace({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-studio-bg text-studio-text">
-      {/* Top Studio Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border bg-studio-rail px-4 py-2.5">
-        <div className="flex items-center gap-3">
+      {/* Single-Row Clean Top Studio Bar (3 Zones) */}
+      <div className="flex h-12 shrink-0 flex-nowrap items-center justify-between gap-4 border-b border-studio-border bg-studio-rail px-3.5">
+        {/* Zone 1: Navigation & Section */}
+        <div className="flex min-w-0 shrink-0 items-center gap-2">
           {onBackToLumina && (
             <button
               type="button"
               onClick={onBackToLumina}
-              title="Voltar para a operação de projeção (a projeção segue ativa em segundo plano)"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text transition-colors hover:border-blue-500 hover:bg-studio-elevated"
+              title="Voltar para a operação de projeção (segue ativa em segundo plano)"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text transition-colors hover:border-blue-500/60 hover:bg-studio-elevated"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Voltar ao Lumina
+              <span className="hidden xl:inline">Voltar ao Lumina</span>
+              <span className="xl:hidden">Lumina</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setScreenMode('home')}
             title="Voltar para a Tela Inicial do Studio"
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text transition-colors hover:border-blue-500 hover:bg-studio-elevated"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text transition-colors hover:border-blue-500/60 hover:bg-studio-elevated"
           >
             <Home className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-            Início
+            <span>Início</span>
           </button>
           <div className="flex items-center rounded-md border border-studio-border bg-studio-panel p-0.5">
             <button
               type="button"
               onClick={() => setSection('arts')}
-              className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+              className={`h-7 rounded px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
                 section === 'arts'
                   ? 'bg-studio-surface text-studio-text shadow-sm'
                   : 'text-studio-muted hover:text-studio-text'
@@ -2775,7 +2827,7 @@ export function StudioWorkspace({
             <button
               type="button"
               onClick={() => setSection('loops')}
-              className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+              className={`h-7 rounded px-2.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors ${
                 section === 'loops'
                   ? 'bg-studio-surface text-studio-text shadow-sm'
                   : 'text-studio-muted hover:text-studio-text'
@@ -2784,7 +2836,10 @@ export function StudioWorkspace({
               Loops ({catalog.playlists.length})
             </button>
           </div>
+        </div>
 
+        {/* Zone 2: Format & Edit Mode */}
+        <div className="flex shrink-0 items-center gap-2">
           <div className="flex items-center rounded-md border border-studio-border bg-studio-panel p-0.5">
             {STUDIO_FORMAT_ORDER.map((fmt) => {
               const meta = getStudioFormatMeta(fmt);
@@ -2803,7 +2858,7 @@ export function StudioWorkspace({
                       }
                     }
                   }}
-                  className={`rounded px-2 py-1 text-xs font-medium font-mono whitespace-nowrap ${
+                  className={`h-7 rounded px-2 font-mono text-xs font-medium tabular-nums whitespace-nowrap transition-colors ${
                     format === fmt
                       ? 'bg-blue-600 text-white'
                       : 'text-studio-muted hover:text-studio-text'
@@ -2816,57 +2871,41 @@ export function StudioWorkspace({
           </div>
 
           {section === 'arts' && (
-            <div className="flex items-center gap-1.5">
-              <div className="flex items-center rounded-md border border-studio-border bg-studio-panel p-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSpeakerSwapOpen(false);
-                    setEditMode('guided');
-                  }}
-                  className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                    !speakerSwapOpen && editMode === 'guided'
-                      ? 'bg-studio-surface text-studio-text shadow-sm'
-                      : 'text-studio-muted hover:text-studio-text'
-                  }`}
-                >
-                  Modo Guiado
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSpeakerSwapOpen(false);
-                    setEditMode('free');
-                  }}
-                  className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                    !speakerSwapOpen && editMode === 'free'
-                      ? 'bg-studio-surface text-studio-text shadow-sm'
-                      : 'text-studio-muted hover:text-studio-text'
-                  }`}
-                >
-                  Modo Livre
-                </button>
-              </div>
-              {activeArt && (
-                <button
-                  type="button"
-                  onClick={() => setSpeakerSwapOpen((v) => !v)}
-                  title="Assistente guiado para trocar foto do preletor com recorte e degradê na base"
-                  className={`flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
-                    speakerSwapOpen
-                      ? 'border-blue-500 bg-blue-600 text-white'
-                      : 'border-studio-border bg-studio-panel text-studio-body hover:border-blue-500 hover:text-studio-text'
-                  }`}
-                >
-                  <UserRound className="h-3.5 w-3.5" />
-                  Preletor
-                </button>
-              )}
+            <div className="hidden items-center rounded-md border border-studio-border bg-studio-panel p-0.5 lg:flex">
+              <button
+                type="button"
+                onClick={() => {
+                  setSpeakerSwapOpen(false);
+                  setEditMode('guided');
+                }}
+                className={`h-7 rounded px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  !speakerSwapOpen && editMode === 'guided'
+                    ? 'bg-studio-surface text-studio-text shadow-sm'
+                    : 'text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                Guiado
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSpeakerSwapOpen(false);
+                  setEditMode('free');
+                }}
+                className={`h-7 rounded px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  !speakerSwapOpen && editMode === 'free'
+                    ? 'bg-studio-surface text-studio-text shadow-sm'
+                    : 'text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                Livre
+              </button>
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Zone 3: Undo/Redo, Overflow Menu, Export & Primary Publish CTA */}
+        <div className="flex shrink-0 items-center gap-1.5">
           {section === 'arts' && activeArtRecord && (
             <>
               <button
@@ -2874,7 +2913,8 @@ export function StudioWorkspace({
                 onClick={handleUndo}
                 disabled={historyPast.length === 0}
                 title="Desfazer (Ctrl+Z)"
-                className="rounded-md border border-studio-border p-1.5 text-studio-muted hover:text-studio-text disabled:opacity-40"
+                aria-label="Desfazer"
+                className="flex h-8 w-8 items-center justify-center rounded-md border border-studio-border text-studio-muted transition-colors hover:border-blue-500/60 hover:text-studio-text disabled:opacity-35"
               >
                 <Undo2 className="h-3.5 w-3.5" />
               </button>
@@ -2883,82 +2923,268 @@ export function StudioWorkspace({
                 onClick={handleRedo}
                 disabled={historyFuture.length === 0}
                 title="Refazer (Ctrl+Y)"
-                className="rounded-md border border-studio-border p-1.5 text-studio-muted hover:text-studio-text disabled:opacity-40"
+                aria-label="Refazer"
+                className="flex h-8 w-8 items-center justify-center rounded-md border border-studio-border text-studio-muted transition-colors hover:border-blue-500/60 hover:text-studio-text disabled:opacity-35"
               >
                 <Redo2 className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => setShowSafeZone((v) => !v)}
-                title="Mostrar área segura"
-                className={`rounded-md border p-1.5 ${
-                  showSafeZone
-                    ? 'border-blue-500/60 text-blue-500'
-                    : 'border-studio-border text-studio-muted hover:text-studio-text'
-                }`}
-              >
-                <Grid3x3 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowRulers((v) => !v)}
-                title="Mostrar réguas e guias arrastáveis"
-                className={`rounded-md border p-1.5 ${
-                  showRulers
-                    ? 'border-cyan-500/70 text-cyan-500'
-                    : 'border-studio-border text-studio-muted hover:text-studio-text'
-                }`}
-              >
-                <Ruler className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={openSaveTemplateModal}
-                title="Salvar arte atual como modelo próprio"
-                className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
-              >
-                <BookmarkPlus className="h-3.5 w-3.5 text-blue-500" />
-                Salvar modelo
-              </button>
-              <button
-                type="button"
-                onClick={() => setSeriesModalOpen(true)}
-                title="Gerar série de artes com vários títulos, datas e formatos"
-                className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
-              >
-                <Layers className="h-3.5 w-3.5 text-blue-500" />
-                Série
-              </button>
-              <button
-                type="button"
-                onClick={() => setVersionsOpen((v) => !v)}
-                title="Histórico visual de versões salvas localmente"
-                className={`flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                  versionsOpen
-                    ? 'border-blue-500 bg-blue-600/10 text-blue-500'
-                    : 'border-studio-border text-studio-body hover:border-blue-500 hover:text-studio-text'
-                }`}
-              >
-                <History className="h-3.5 w-3.5" />
-                Versões
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeArt) {
-                    void saveArtVersion(activeArt, {
-                      origin: 'resize',
-                      label: 'Antes de redimensionar',
-                    }).catch(() => undefined);
-                  }
-                  setMagicResizeOpen(true);
-                }}
-                title="Redimensionamento Mágico para Feed 4:5, 1:1, Story 9:16 e Telão 16:9"
-                className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5 text-blue-500" />
-                Redimensionar
-              </button>
+
+              {/* Organized Overflow Menu (replaces 11+ scattered top-bar buttons) */}
+              <div ref={topMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmUnpublishId(null);
+                    setTopMenuOpen((v) => !v);
+                  }}
+                  aria-expanded={topMenuOpen}
+                  aria-haspopup="menu"
+                  title="Mais ações do projeto, ferramentas e visualização"
+                  className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                    topMenuOpen || versionsOpen || speakerSwapOpen
+                      ? 'border-blue-500/70 bg-blue-600/10 text-blue-600 dark:text-blue-400'
+                      : 'border-studio-border bg-studio-surface text-studio-text hover:border-blue-500/60 hover:bg-studio-elevated'
+                  }`}
+                >
+                  <MoreHorizontal className="h-3.5 w-3.5" />
+                  <span>Mais</span>
+                </button>
+
+                {topMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-[110] mt-1.5 w-64 overflow-hidden rounded-xl border border-studio-border bg-studio-surface p-1.5 text-studio-text shadow-2xl"
+                  >
+                    <p className="px-2.5 pb-1 pt-1 text-[11px] font-medium text-studio-muted">
+                      Projeto
+                    </p>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setTopMenuOpen(false);
+                        openSaveTemplateModal();
+                      }}
+                      className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                    >
+                      <BookmarkPlus className="h-3.5 w-3.5 text-blue-500" />
+                      Salvar como modelo
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setTopMenuOpen(false);
+                        setSeriesModalOpen(true);
+                      }}
+                      className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                    >
+                      <Layers className="h-3.5 w-3.5 text-blue-500" />
+                      Gerar série em lote
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setTopMenuOpen(false);
+                        setVersionsOpen((v) => !v);
+                      }}
+                      className="flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                    >
+                      <span className="flex items-center gap-2">
+                        <History className="h-3.5 w-3.5 text-studio-muted" />
+                        Histórico de versões
+                      </span>
+                      {versionsOpen && <Check className="h-3.5 w-3.5 text-blue-500" />}
+                    </button>
+                    <label
+                      role="menuitem"
+                      className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                    >
+                      <FileUp className="h-3.5 w-3.5 text-studio-muted" />
+                      Importar .lumina-art
+                      <input
+                        type="file"
+                        accept=".json,.lumina-art.json,application/json"
+                        className="sr-only"
+                        onChange={(e) => {
+                          setTopMenuOpen(false);
+                          const f = e.target.files?.[0];
+                          if (f) {
+                            const existingIds = new Set(catalog.arts.map((a) => a.id));
+                            void importStudioProjectFile(f, existingIds)
+                              .then(({ record }) => {
+                                onChangeCatalog({
+                                  ...catalog,
+                                  arts: [record, ...catalog.arts.filter((a) => a.id !== record.id)],
+                                });
+                                setSelectedArtId(record.id);
+                                setFormat(record.draft.format);
+                                clearSelection();
+                                flash(`Arte “${record.draft.name}” importada com sucesso!`);
+                              })
+                              .catch((err) => {
+                                flash(err instanceof Error ? err.message : 'Arquivo .lumina-art inválido.');
+                              });
+                          }
+                          e.currentTarget.value = '';
+                        }}
+                      />
+                    </label>
+
+                    <div className="my-1 border-t border-studio-border" />
+                    <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium text-studio-muted">
+                      Ferramentas
+                    </p>
+                    {activeArt && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTopMenuOpen(false);
+                          setSpeakerSwapOpen((v) => !v);
+                        }}
+                        className="flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                      >
+                        <span className="flex items-center gap-2">
+                          <UserRound className="h-3.5 w-3.5 text-blue-500" />
+                          Trocar preletor
+                        </span>
+                        {speakerSwapOpen && <Check className="h-3.5 w-3.5 text-blue-500" />}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setTopMenuOpen(false);
+                        if (activeArt) {
+                          void saveArtVersion(activeArt, {
+                            origin: 'resize',
+                            label: 'Antes de redimensionar',
+                          }).catch(() => undefined);
+                        }
+                        setMagicResizeOpen(true);
+                      }}
+                      className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5 text-blue-500" />
+                      Redimensionar formatos
+                    </button>
+
+                    <div className="my-1 border-t border-studio-border" />
+                    <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium text-studio-muted">
+                      Visualização
+                    </p>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => setShowSafeZone((v) => !v)}
+                      className="flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Grid3x3 className="h-3.5 w-3.5 text-studio-muted" />
+                        Área segura
+                      </span>
+                      {showSafeZone && <Check className="h-3.5 w-3.5 text-blue-500" />}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => setShowRulers((v) => !v)}
+                      className="flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Ruler className="h-3.5 w-3.5 text-studio-muted" />
+                        Réguas e guias
+                      </span>
+                      {showRulers && <Check className="h-3.5 w-3.5 text-blue-500" />}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setTopMenuOpen(false);
+                        setReplayKey((k) => k + 1);
+                      }}
+                      className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 text-studio-muted" />
+                      Testar animação
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setTopMenuOpen(false);
+                        setReplayKey((k) => k + 1);
+                        setFullscreenPreview(true);
+                      }}
+                      className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium hover:bg-studio-elevated"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5 text-studio-muted" />
+                      Visualizar em tela cheia
+                    </button>
+
+                    <div className="my-1 border-t border-studio-border" />
+                    <p className="px-2.5 py-1 text-[11px] text-studio-muted">
+                      {artIsPublished
+                        ? artIsDirty
+                          ? 'Alterações não publicadas'
+                          : 'Disponível no programa'
+                        : 'Rascunho local'}
+                    </p>
+
+                    {artIsPublished && artIsDirty && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTopMenuOpen(false);
+                          handleDiscardArt(activeArtRecord);
+                        }}
+                        className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+                      >
+                        Descartar alterações
+                      </button>
+                    )}
+
+                    {artIsPublished && (
+                      confirmUnpublishId === activeArtRecord.id ? (
+                        <div className="flex items-center gap-1 px-1.5 py-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleUnpublishArt(activeArtRecord);
+                              setTopMenuOpen(false);
+                            }}
+                            className="h-8 flex-1 rounded-md bg-amber-600 px-2 text-xs font-semibold text-white whitespace-nowrap"
+                          >
+                            Confirmar remoção
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmUnpublishId(null)}
+                            className="flex h-8 w-8 items-center justify-center rounded-md border border-studio-border text-studio-muted"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => setConfirmUnpublishId(activeArtRecord.id)}
+                          className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs font-medium text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                        >
+                          Remover do programa
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -2970,123 +3196,22 @@ export function StudioWorkspace({
                   }
                   setExportModalOpen(true);
                 }}
-                title="Exportar em PNG ou JPG Full HD para redes e WhatsApp"
-                className="flex items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2.5 py-1.5 text-xs font-semibold text-studio-text whitespace-nowrap hover:border-blue-500 hover:text-blue-500"
+                title="Exportar em PNG ou JPG Full HD"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-studio-border bg-studio-surface px-2.5 text-xs font-semibold text-studio-text transition-colors hover:border-blue-500/60 hover:text-blue-500"
               >
                 <Download className="h-3.5 w-3.5" />
-                Exportar
+                <span>Exportar</span>
               </button>
-              <label
-                title="Importar projeto editável (.lumina-art.json) criado no celular"
-                className="flex cursor-pointer items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
-              >
-                <FileUp className="h-3.5 w-3.5 text-blue-500" />
-                Importar
-                <input
-                  type="file"
-                  accept=".json,.lumina-art.json,application/json"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) {
-                      const existingIds = new Set(catalog.arts.map((a) => a.id));
-                      void importStudioProjectFile(f, existingIds)
-                        .then(({ record }) => {
-                          onChangeCatalog({
-                            ...catalog,
-                            arts: [record, ...catalog.arts.filter((a) => a.id !== record.id)],
-                          });
-                          setSelectedArtId(record.id);
-                          setFormat(record.draft.format);
-                          clearSelection();
-                          flash(`Arte “${record.draft.name}” importada com sucesso!`);
-                        })
-                        .catch((err) => {
-                          flash(err instanceof Error ? err.message : 'Arquivo .lumina-art inválido.');
-                        });
-                    }
-                    e.currentTarget.value = '';
-                  }}
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => setReplayKey((k) => k + 1)}
-                className="flex items-center gap-1 rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-body whitespace-nowrap hover:border-blue-500 hover:text-studio-text"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Testar animação
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setReplayKey((k) => k + 1);
-                  setFullscreenPreview(true);
-                }}
-                title="Visualizar em tela cheia"
-                className="rounded-md border border-studio-border p-1.5 text-studio-muted hover:border-blue-500 hover:text-studio-text"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-              </button>
-
-              <span className="hidden text-xs text-studio-muted whitespace-nowrap xl:inline">
-                {artIsPublished
-                  ? artIsDirty
-                    ? 'Alterações não publicadas'
-                    : 'Disponível no programa'
-                  : 'Rascunho'}
-              </span>
-
-              {artIsPublished && artIsDirty && (
-                <button
-                  type="button"
-                  onClick={() => handleDiscardArt(activeArtRecord)}
-                  className="rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-muted whitespace-nowrap hover:text-studio-text"
-                >
-                  Descartar
-                </button>
-              )}
-
-              {artIsPublished && (
-                confirmUnpublishId === activeArtRecord.id ? (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleUnpublishArt(activeArtRecord)}
-                      className="rounded-md bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap"
-                    >
-                      Confirmar remoção
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmUnpublishId(null)}
-                      className="rounded-md border border-studio-border p-1.5 text-studio-muted"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmUnpublishId(activeArtRecord.id)}
-                    className="rounded-md border border-studio-border px-2.5 py-1.5 text-xs font-medium text-studio-muted whitespace-nowrap hover:border-amber-500/60 hover:text-amber-500"
-                  >
-                    Remover do programa
-                  </button>
-                )
-              )}
 
               <button
                 type="button"
                 onClick={() => handlePublishArt(activeArtRecord)}
-                className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap hover:bg-blue-500"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
               >
                 <Send className="h-3.5 w-3.5" />
-                {artIsPublished
-                  ? artIsDirty
-                    ? 'Atualizar no programa'
-                    : 'Republicar'
-                  : 'Disponibilizar no programa'}
+                <span>
+                  {artIsPublished ? (artIsDirty ? 'Atualizar' : 'Republicar') : 'Publicar'}
+                </span>
               </button>
             </>
           )}
