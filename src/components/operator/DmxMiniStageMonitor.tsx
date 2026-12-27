@@ -310,7 +310,7 @@ export const DmxMiniStageMonitor = memo(function DmxMiniStageMonitor({
           {/* 1-Click Quick Scene Buttons */}
           {config.scenes.length > 0 && (
             <div className="grid grid-cols-2 gap-1.5">
-              {config.scenes.slice(0, 6).map((scene) => {
+              {config.scenes.slice(0, 8).map((scene) => {
                 const isActive =
                   config.activeSceneId === scene.id && !config.blackout && !config.activeChaseId;
                 return (

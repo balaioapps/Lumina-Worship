@@ -470,11 +470,40 @@ export function loadDmxConfig(): DmxLightingConfig {
 
     const rawChases =
       Array.isArray(parsed.chases) && parsed.chases.length > 0 ? parsed.chases : defaults.chases;
+    const existingChaseIds = new Set(rawChases.map((c) => c?.id).filter(Boolean));
+    const mergedChases = [
+      ...rawChases,
+      ...defaults.chases.filter((c) => !existingChaseIds.has(c.id)),
+    ];
+
     const normalizedActiveChaseId =
       typeof parsed.activeChaseId === 'string' &&
-      rawChases.some((c) => c && c.id === parsed.activeChaseId)
+      mergedChases.some((c) => c && c.id === parsed.activeChaseId)
         ? parsed.activeChaseId
         : null;
+
+    const effectiveZones = parsedZones.length > 0 ? parsedZones : defaults.zones;
+    const rawScenes =
+      Array.isArray(parsed.scenes) && parsed.scenes.length > 0 ? parsed.scenes : defaults.scenes;
+    const existingSceneIds = new Set(rawScenes.map((s) => s?.id).filter(Boolean));
+    const newBuiltinSceneIds = new Set(['scene-azul-branco', 'scene-so-altar-branco']);
+    const missingBuiltinScenes = defaults.scenes
+      .filter((s) => newBuiltinSceneIds.has(s.id) && !existingSceneIds.has(s.id))
+      .map((s) => {
+        const mappedZones = Object.fromEntries(
+          effectiveZones.map((z) => {
+            if (s.zones[z.id]) return [z.id, { ...s.zones[z.id] }];
+            const isAltar =
+              z.stageZone?.toUpperCase() === 'ALTAR' ||
+              (z.group?.trim().toLowerCase() ?? '').includes('altar');
+            const fallbackSample = isAltar
+              ? s.zones['127'] ?? Object.values(s.zones)[0]
+              : s.zones['131'] ?? Object.values(s.zones)[4] ?? Object.values(s.zones)[0];
+            return [z.id, { ...fallbackSample }];
+          })
+        );
+        return { ...s, zones: mappedZones };
+      });
 
     return {
       ...defaults,
@@ -493,10 +522,9 @@ export function loadDmxConfig(): DmxLightingConfig {
         Array.isArray(parsed.customColorPads) && parsed.customColorPads.length > 0
           ? parsed.customColorPads
           : defaults.customColorPads,
-      zones: parsedZones.length > 0 ? parsedZones : defaults.zones,
-      scenes:
-        Array.isArray(parsed.scenes) && parsed.scenes.length > 0 ? parsed.scenes : defaults.scenes,
-      chases: rawChases.map((c) => ({ ...c, active: c.id === normalizedActiveChaseId })),
+      zones: effectiveZones,
+      scenes: [...rawScenes, ...missingBuiltinScenes],
+      chases: mergedChases.map((c) => ({ ...c, active: c.id === normalizedActiveChaseId })),
       activeChaseId: normalizedActiveChaseId,
       liveValues:
         parsed.liveValues && typeof parsed.liveValues === 'object'

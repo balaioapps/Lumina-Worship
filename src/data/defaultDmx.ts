@@ -314,6 +314,34 @@ export const DEFAULT_DMX_SCENES: DmxScene[] = [
       { dimmer: 175, r: 255, g: 150, b: 15, w: 0, strobe: 0 }
     ),
   },
+  {
+    id: 'scene-azul-branco',
+    name: 'Azul & Branco',
+    description: '2 cores: altar em branco limpo com laterais e fundo em azul royal',
+    accentHex: '#3B82F6',
+    fadeSeconds: 1.5,
+    masterDimmer: 255,
+    builtin: true,
+    zones: buildZonesMap(
+      LUZDMX_STAGE_V1_ZONES,
+      { dimmer: 255, r: 255, g: 225, b: 165, w: 0, strobe: 0 },
+      { dimmer: 255, r: 20, g: 80, b: 255, w: 0, strobe: 0 }
+    ),
+  },
+  {
+    id: 'scene-so-altar-branco',
+    name: 'Só Altar Branco',
+    description: 'Somente o altar aceso em branco quente; laterais e fundo apagados',
+    accentHex: '#F8FAFC',
+    fadeSeconds: 1.2,
+    masterDimmer: 255,
+    builtin: true,
+    zones: buildZonesMap(
+      LUZDMX_STAGE_V1_ZONES,
+      { dimmer: 255, r: 255, g: 225, b: 165, w: 0, strobe: 0 },
+      { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 }
+    ),
+  },
 ];
 
 export function createLuzDmxStageV1Preset(base?: Partial<DmxLightingConfig>): DmxLightingConfig {
@@ -353,6 +381,16 @@ export function createLuzDmxStageV1Preset(base?: Partial<DmxLightingConfig>): Dm
           { id: 'chase-rainbow', name: 'Ciclo de Cores (Rainbow)', speedBpm: 90, effect: 'rainbow', active: false },
           { id: 'chase-pulse', name: 'Pulso Crescente (Swelldown)', speedBpm: 72, effect: 'pulse', active: false },
           { id: 'chase-wave', name: 'Onda entre Zonas (Wave)', speedBpm: 110, effect: 'wave', active: false },
+          {
+            id: 'chase-azul-branco',
+            name: '2 Cores: Azul & Branco',
+            speedBpm: 80,
+            effect: 'wave',
+            primaryColor: { r: 20, g: 80, b: 255 },
+            secondaryColor: { r: 255, g: 225, b: 165 },
+            targetScope: 'all',
+            active: false,
+          },
         ],
     activeChaseId: null,
     rgbCalibration: { r: 255, g: 255, b: 255, w: 255 },

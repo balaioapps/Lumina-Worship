@@ -509,7 +509,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {dmx.scenes.slice(0, 6).map((sc) => {
+                {dmx.scenes.slice(0, 8).map((sc) => {
                   const isActive = dmx.activeSceneId === sc.id && !dmx.blackout && !dmx.activeChaseId;
                   return (
                     <button
