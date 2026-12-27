@@ -386,7 +386,7 @@ export function MobileInlineEditorWorkbench({
     }
     if (isImageLike) {
       return [
-        { id: 'cutout', label: 'Recorte', icon: Scissors },
+        { id: 'cutout', label: 'Remover fundo', icon: Scissors },
         { id: 'enhance', label: 'Melhorar', icon: Sparkles },
         { id: 'effects', label: 'Efeitos', icon: Palette },
         { id: 'layers', label: 'Camadas', icon: Layers },

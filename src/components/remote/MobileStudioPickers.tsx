@@ -476,7 +476,7 @@ export function MobileEffectsSheet({
         <div className="space-y-3 rounded-xl border border-studio-border bg-studio-bg p-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-xs font-semibold text-studio-text">Recorte 100% Offline</div>
+              <div className="text-xs font-semibold text-studio-text">Remover fundo (offline)</div>
               <div className="text-[11px] text-studio-muted">
                 Remove fundo sólido ou de palco sem internet
               </div>
@@ -508,7 +508,7 @@ export function MobileEffectsSheet({
                   : 'border border-studio-border bg-studio-surface text-studio-text'
               }`}
             >
-              {layer.imageAutoCutout ? 'Recorte Ativo' : 'Recortar Fundo'}
+              {layer.imageAutoCutout ? 'Fundo Removido' : 'Remover Fundo'}
             </button>
           </div>
 
@@ -612,7 +612,7 @@ export function MobileEffectsSheet({
 
           <div className="grid grid-cols-2 gap-3 border-t border-studio-border pt-2.5">
             <label className="space-y-1">
-              <span className="text-[11px] text-studio-muted">Luz de Recorte (Rim)</span>
+              <span className="text-[11px] text-studio-muted">Luz de Contorno (Rim)</span>
               <input
                 type="color"
                 value={layer.imageRimColor ?? accentColor ?? '#fbbf24'}
@@ -651,7 +651,7 @@ export function MobileEffectsSheet({
 
         {/* Máscaras Geométricas */}
         <div className="space-y-2">
-          <span className="text-xs font-semibold text-studio-muted">Recorte com máscara</span>
+          <span className="text-xs font-semibold text-studio-muted">Máscara da imagem</span>
           <div className="grid grid-cols-3 gap-1.5">
             {IMAGE_MASK_OPTIONS.map((m) => {
               const active = (layer.imageMask ?? 'none') === m.id;
@@ -2378,7 +2378,7 @@ export function MobileElementsSheet({
               { kind: 'text', label: 'Texto', desc: 'Título, metal 3D ou anel 360°' },
               { kind: 'badge', label: 'Selo / Pílula', desc: 'Etiqueta destacada' },
               { kind: 'shape', label: 'Forma / Card', desc: 'Caixa, círculo, arco, linha' },
-              { kind: 'image', label: 'Foto da Galeria', desc: 'Retrato com recorte offline' },
+              { kind: 'image', label: 'Foto da Galeria', desc: 'Retrato sem fundo offline' },
               { kind: 'effect', label: 'Flare & Fumaça', desc: 'Camada óptica sobre retratos' },
               { kind: 'pix-qr', label: 'QR Code PIX', desc: 'Ofertas com chave da igreja' },
               { kind: 'instagram-qr', label: 'Instagram QR', desc: 'Convite com @ e código' },

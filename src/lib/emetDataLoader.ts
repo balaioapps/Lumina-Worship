@@ -4,7 +4,7 @@ import { findBiblicalCitationsForVerse } from './emetBiblicalCitations';
 
 /** Saved upstream Emet repository for syncing study bases and features */
 export const EMET_UPSTREAM_REPO_URL = 'https://github.com/balaioapps/Emet';
-export const EMET_UPSTREAM_SYNCED_COMMIT = '679387b6';
+export const EMET_UPSTREAM_SYNCED_COMMIT = '8f6a9d8c';
 
 export type EmetTranslationId =
   | 'KJF'
@@ -448,7 +448,7 @@ export async function loadOriginalVerseText(
     if (!originalsInflight) {
       originalsInflight = fetchAndDecompressText(
         '/emet-data/originals_verses_ptbr.tsv.gz',
-        'originals_v1'
+        'originals_v2'
       ).then((tsv) => {
         const map = new Map<string, string>();
         const lines = tsv.split(/\r?\n/);
@@ -479,7 +479,7 @@ export async function loadInterlinearChapter(
     if (!inflight) {
       inflight = fetchAndDecompressText(
         `/emet-data/interlinear_books/book_${bookId}.tsv.gz`,
-        `interlinear_book_v3_${bookId}`
+        `interlinear_book_v4_${bookId}`
       )
         .then((tsv) => {
           const map = new Map<string, EmetInterlinearWord[]>();
@@ -542,7 +542,7 @@ export async function ensureStrongLexiconLoaded(): Promise<EmetStrongEntry[]> {
   if (!strongInflight) {
     strongInflight = fetchAndDecompressText(
       '/emet-data/strong_lexicon_ptbr.tsv.gz',
-      'strong_lexicon_v3'
+      'strong_lexicon_v4'
     ).then((tsv) => {
       const map = new Map<string, EmetStrongEntry>();
       const list: EmetStrongEntry[] = [];

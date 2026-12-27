@@ -4568,7 +4568,7 @@ export function StudioWorkspace({
                         Trocar Preletor
                       </h2>
                       <p className="mt-0.5 text-[11px] text-studio-muted">
-                        Recorte offline, degradê na base e harmonização
+                        Remover fundo offline, degradê na base e harmonização
                       </p>
                     </div>
                     <button
@@ -5074,7 +5074,7 @@ export function StudioWorkspace({
                 }}
               >
                 <UserRound className="h-3.5 w-3.5 text-blue-500" />
-                Trocar preletor (Recorte + Degradê)
+                Trocar preletor (Remover fundo + Degradê)
               </button>
             )}
             {canEditText && (

@@ -16,10 +16,13 @@ import {
 } from 'lucide-react';
 import {
   isAiCutoutModelCached,
+  loadAiCutoutQuality,
   resolveMediaSourceForProcessing,
   runAiBackgroundRemoval,
+  saveAiCutoutQuality,
   saveCutoutCanvasToMedia,
   type AiCutoutProgress,
+  type AiCutoutQuality,
 } from '../../lib/studioAiCutout';
 import type { StudioLayer } from '../../types/studio';
 
@@ -38,7 +41,7 @@ interface StudioCutoutBrushModalProps {
 }
 
 const MAX_UNDO_STEPS = 14;
-const MAX_EDITOR_EDGE = 1200;
+const MAX_EDITOR_EDGE = 1600;
 
 function loadImage(source: Blob | string): Promise<{ img: HTMLImageElement; revoke?: () => void }> {
   return new Promise((resolve, reject) => {
@@ -50,7 +53,7 @@ function loadImage(source: Blob | string): Promise<{ img: HTMLImageElement; revo
       resolve({ img, revoke: isBlob ? () => URL.revokeObjectURL(url) : undefined });
     img.onerror = () => {
       if (isBlob) URL.revokeObjectURL(url);
-      reject(new Error('Não foi possível abrir a foto no editor de recorte.'));
+      reject(new Error('Não foi possível abrir a foto para remover o fundo.'));
     };
     img.src = url;
   });
@@ -91,6 +94,7 @@ export function StudioCutoutBrushModal({
   const [aiBusy, setAiBusy] = useState(false);
   const [aiProgress, setAiProgress] = useState<AiCutoutProgress | null>(null);
   const [modelCached, setModelCached] = useState<boolean | null>(null);
+  const [aiQuality, setAiQuality] = useState<AiCutoutQuality>(() => loadAiCutoutQuality());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [imgDims, setImgDims] = useState<{ w: number; h: number } | null>(null);
 
@@ -440,6 +444,7 @@ export function StudioCutoutBrushModal({
       const res = await runAiBackgroundRemoval({
         source: origSource,
         layerName: layer.name,
+        quality: aiQuality,
         onProgress: setAiProgress,
       });
 
@@ -487,13 +492,13 @@ export function StudioCutoutBrushModal({
       ctx.drawImage(mask, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
 
-      const saved = await saveCutoutCanvasToMedia(out, `${layer.name} · Recorte`);
+      const saved = await saveCutoutCanvasToMedia(out, `${layer.name} · Sem fundo`);
       out.width = 0;
       out.height = 0;
       onApply({ mediaId: saved.mediaId, originalMediaId });
       onClose();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível salvar o recorte.');
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível salvar a imagem sem fundo.');
     } finally {
       setSaving(false);
     }
@@ -519,7 +524,7 @@ export function StudioCutoutBrushModal({
       className="fixed inset-0 z-[140] flex flex-col bg-zinc-950 text-white sm:items-center sm:justify-center sm:bg-black/80 sm:p-5 sm:backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label="Ajustar recorte com IA e pincel"
+      aria-label="Ajustar remover fundo com IA e pincel"
     >
       <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-zinc-950 sm:h-[min(860px,92dvh)] sm:max-w-4xl sm:rounded-2xl sm:border sm:border-white/12 sm:shadow-2xl">
         {/* Compact Header */}
@@ -535,7 +540,7 @@ export function StudioCutoutBrushModal({
               <X className="h-5 w-5" />
             </button>
             <div className="min-w-0">
-              <h2 className="truncate text-sm font-semibold">Recorte IA e Pincel</h2>
+              <h2 className="truncate text-sm font-semibold">Remover fundo e Pincel</h2>
               <p className="truncate text-[11px] text-white/55">
                 {modelCached ? 'IA salva offline no aparelho' : 'Modelo IA offline baixa na 1ª vez'}
               </p>
@@ -606,7 +611,7 @@ export function StudioCutoutBrushModal({
               <Loader2 className="h-7 w-7 animate-spin text-blue-400" />
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-white">
-                  {aiProgress?.label ?? 'Recortando com IA local...'}
+                  {aiProgress?.label ?? 'Removendo fundo com IA...'}
                 </p>
                 <p className="tabular-nums text-xs text-white/60">
                   {aiProgress ? `${aiProgress.percent}%` : 'Aguarde alguns segundos'}
@@ -738,7 +743,39 @@ export function StudioCutoutBrushModal({
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center rounded-xl border border-white/10 bg-white/5 p-0.5">
+                <button
+                  type="button"
+                  disabled={aiBusy}
+                  onClick={() => {
+                    setAiQuality('balanced');
+                    saveAiCutoutQuality('balanced');
+                    void isAiCutoutModelCached('balanced').then(setModelCached);
+                  }}
+                  title="Equilibrada (ISNet FP16 · rápida e nítida)"
+                  className={`h-9 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors sm:h-8 ${
+                    aiQuality === 'balanced' ? 'bg-white/15 text-white' : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  Equilibrada
+                </button>
+                <button
+                  type="button"
+                  disabled={aiBusy}
+                  onClick={() => {
+                    setAiQuality('high');
+                    saveAiCutoutQuality('high');
+                    void isAiCutoutModelCached('high').then(setModelCached);
+                  }}
+                  title="Máxima (ISNet FP32 · melhor para cabelo e retratos)"
+                  className={`h-9 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors sm:h-8 ${
+                    aiQuality === 'high' ? 'bg-blue-600/40 text-blue-200' : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  Máxima
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => void handleRunAiInsideModal()}
@@ -746,7 +783,7 @@ export function StudioCutoutBrushModal({
                 className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-400/40 bg-blue-600/20 px-3 text-xs font-semibold text-blue-200 hover:bg-blue-600/30 disabled:opacity-40 sm:h-9"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>IA Automática</span>
+                <span>Remover fundo</span>
               </button>
               {layer.imageOriginalMediaId && onRevertOriginal && (
                 <button

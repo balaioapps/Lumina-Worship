@@ -864,14 +864,14 @@ export function StudioFormatToolbar({
                 };
               })
             }
-            title="Recortar fundo automaticamente 100% offline"
+            title="Remover fundo automaticamente 100% offline"
             className={`flex h-7 items-center gap-1 rounded border px-2 text-[10px] font-semibold whitespace-nowrap transition-colors ${
               layer.imageAutoCutout
                 ? 'border-blue-500 bg-blue-600/15 text-blue-500'
                 : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
             }`}
           >
-            {layer.imageAutoCutout ? 'Recorte Ativo' : 'Recortar Fundo'}
+            {layer.imageAutoCutout ? 'Fundo Removido' : 'Remover Fundo'}
           </button>
 
           <button
@@ -883,14 +883,14 @@ export function StudioFormatToolbar({
                 imageRimColor: prev.imageRimColor ?? art.accentColor ?? '#fbbf24',
               }))
             }
-            title="Brilho de recorte (Rim Light) atrás do retrato"
+            title="Brilho de contorno (Rim Light) atrás do retrato"
             className={`flex h-7 items-center gap-1 rounded border px-2 text-[10px] font-semibold whitespace-nowrap transition-colors ${
               (layer.imageRimSize ?? 0) > 0
                 ? 'border-amber-500 bg-amber-500/15 text-amber-500'
                 : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
             }`}
           >
-            Luz Recorte
+            Luz Contorno
           </button>
 
           <select
@@ -901,7 +901,7 @@ export function StudioFormatToolbar({
                 imageMask: e.target.value as StudioImageMask,
               }))
             }
-            title="Moldura / recorte suave da imagem"
+            title="Moldura / máscara suave da imagem"
             className="h-7 rounded border border-studio-border bg-studio-bg px-1.5 text-[11px] font-medium text-studio-text outline-none focus:border-blue-500"
           >
             {IMAGE_MASK_OPTIONS.map((m) => (

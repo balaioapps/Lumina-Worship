@@ -1393,7 +1393,7 @@ export function StudioInspector({
                 className="flex w-full items-center justify-center gap-1.5 rounded-md border border-blue-500/40 bg-blue-600/15 px-2.5 py-2 text-xs font-semibold text-blue-400 transition-colors hover:bg-blue-600/25"
               >
                 <UserRound className="h-3.5 w-3.5" />
-                Assistente Trocar Preletor (Recorte + Degradê)
+                Assistente Trocar Preletor (Remover fundo + Degradê)
               </button>
             )}
 
@@ -1531,7 +1531,7 @@ export function StudioInspector({
                       className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-blue-500"
                     >
                       <Paintbrush className="h-3.5 w-3.5" />
-                      <span>{ly.imageCutoutApplied ? 'Ajustar recorte IA' : 'Recorte IA e Pincel'}</span>
+                      <span>{ly.imageCutoutApplied ? 'Ajustar fundo removido' : 'Remover fundo (IA e Pincel)'}</span>
                     </button>
                     {ly.imageOriginalMediaId && (
                       <button
@@ -1578,13 +1578,13 @@ export function StudioInspector({
                           }
                           className="accent-blue-500"
                         />
-                        Ativar recorte por cor/borda
+                        Remover fundo por cor/borda
                       </label>
 
                       {ly.imageAutoCutout && (
                         <div className="space-y-2 pt-1">
                           <div>
-                            <Label>Modo de recorte</Label>
+                            <Label>Modo de remoção</Label>
                             <select
                               value={ly.imageCutoutMode ?? 'auto-edge'}
                               onChange={(e) =>
@@ -1684,7 +1684,7 @@ export function StudioInspector({
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <Label>Luz de recorte (Rim)</Label>
+                    <Label>Luz de contorno (Rim)</Label>
                     <input
                       type="color"
                       value={ly.imageRimColor ?? art.accentColor ?? '#fbbf24'}

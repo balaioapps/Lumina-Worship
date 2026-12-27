@@ -94,7 +94,7 @@ export function StudioSpeakerSwapPanel({
           Nenhuma foto de preletor nesta arte
         </p>
         <p className="mt-1 text-[11px] leading-relaxed text-studio-muted">
-          Adicione uma imagem ao palco ou selecione uma camada de foto para recortar o fundo e aplicar degradê na base.
+          Adicione uma imagem ao palco ou selecione uma camada de foto para remover o fundo e aplicar degradê na base.
         </p>
       </div>
     );
@@ -234,7 +234,7 @@ export function StudioSpeakerSwapPanel({
           <div className="flex items-center gap-2">
             <Scissors className="h-3.5 w-3.5 text-blue-500" />
             <span className="text-xs font-semibold text-studio-text">
-              Recorte de fundo offline
+              Remover fundo offline
             </span>
           </div>
           <button
@@ -269,7 +269,7 @@ export function StudioSpeakerSwapPanel({
                 : 'border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
             }`}
           >
-            {activeLayer.imageAutoCutout ? 'Ativo' : 'Ativar recorte'}
+            {activeLayer.imageAutoCutout ? 'Ativo' : 'Remover fundo'}
           </button>
         </div>
 

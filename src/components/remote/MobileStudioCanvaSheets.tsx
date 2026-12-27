@@ -39,9 +39,12 @@ import {
 import type { StudioArt, StudioArtPage, StudioFormat, StudioLayer, StudioLayerKind } from '../../types/studio';
 import type { StudioCutoutMode } from '../../lib/studioCutout';
 import {
+  loadAiCutoutQuality,
   resolveMediaSourceForProcessing,
   runAiBackgroundRemoval,
+  saveAiCutoutQuality,
   type AiCutoutProgress,
+  type AiCutoutQuality,
 } from '../../lib/studioAiCutout';
 import { StudioPrecisionNudgePad } from '../studio/StudioPrecisionNudgePad';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
@@ -168,7 +171,7 @@ export function MobileAddSheetContent({
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">Trocar Preletor no Flyer</div>
               <div className="text-xs text-blue-100">
-                Foto, recorte offline, degradê na base e harmonização
+                Foto, remover fundo, degradê na base e harmonização
               </div>
             </div>
           </button>
@@ -483,6 +486,7 @@ export function MobileCutoutMaskSheetContent({
   const [aiRunning, setAiRunning] = useState(false);
   const [aiProgress, setAiProgress] = useState<AiCutoutProgress | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiQuality, setAiQuality] = useState<AiCutoutQuality>(() => loadAiCutoutQuality());
 
   const activeMask = layer.style.clipMask || layer.imageMask || 'none';
   const cutoutEnabled = Boolean(layer.imageAutoCutout);
@@ -503,6 +507,7 @@ export function MobileCutoutMaskSheetContent({
       const result = await runAiBackgroundRemoval({
         source,
         layerName: layer.name,
+        quality: aiQuality,
         onProgress: (p) => setAiProgress(p),
       });
       onUpdateLayer((prev) => ({
@@ -538,10 +543,43 @@ export function MobileCutoutMaskSheetContent({
       {/* Primary On-Device AI Background Removal */}
       <div className="space-y-2.5 rounded-2xl border border-studio-border bg-studio-bg p-3">
         <div>
-          <div className="text-sm font-bold text-studio-text">Recorte com IA no aparelho</div>
+          <div className="text-sm font-bold text-studio-text">Remover fundo com IA</div>
           <div className="text-xs text-studio-muted">
             Separa pessoa e cabelo · salvo 100% offline após o 1º uso
           </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-studio-border bg-studio-surface p-1">
+          <button
+            type="button"
+            disabled={aiRunning}
+            onClick={() => {
+              setAiQuality('balanced');
+              saveAiCutoutQuality('balanced');
+            }}
+            className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+              aiQuality === 'balanced'
+                ? 'bg-blue-600/15 text-blue-500 ring-1 ring-blue-500/30'
+                : 'text-studio-muted hover:text-studio-text'
+            }`}
+          >
+            Equilibrada (FP16)
+          </button>
+          <button
+            type="button"
+            disabled={aiRunning}
+            onClick={() => {
+              setAiQuality('high');
+              saveAiCutoutQuality('high');
+            }}
+            className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+              aiQuality === 'high'
+                ? 'bg-blue-600 text-white'
+                : 'text-studio-muted hover:text-studio-text'
+            }`}
+          >
+            Máxima (FP32)
+          </button>
         </div>
 
         <button
@@ -553,13 +591,13 @@ export function MobileCutoutMaskSheetContent({
           {aiRunning ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span className="truncate">{aiProgress?.label ?? 'Recortando...'}</span>
+              <span className="truncate">{aiProgress?.label ?? 'Removendo fundo...'}</span>
             </>
           ) : (
             <>
               <Sparkles className="h-4 w-4" />
               <span>
-                {layer.imageCutoutApplied ? 'Refazer IA automática' : 'Remover fundo com IA'}
+                {layer.imageCutoutApplied ? 'Refazer remover fundo' : 'Remover fundo com IA'}
               </span>
             </>
           )}
@@ -1090,7 +1128,7 @@ export function MobileMoreSheetContent({
             <div className="flex items-center gap-2 text-xs font-bold text-studio-text">
               <UserRound className="h-4 w-4 text-blue-500" /> Trocar Preletor
             </div>
-            <span className="text-[11px] text-studio-muted">Foto, recorte e degradê</span>
+            <span className="text-[11px] text-studio-muted">Foto, remover fundo e degradê</span>
           </button>
 
           <button

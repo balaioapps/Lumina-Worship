@@ -24,9 +24,12 @@ import {
 } from 'lucide-react';
 import { STUDIO_FONTS, resolveStudioFontCss } from '../../data/studioFonts';
 import {
+  loadAiCutoutQuality,
   resolveMediaSourceForProcessing,
   runAiBackgroundRemoval,
+  saveAiCutoutQuality,
   type AiCutoutProgress,
+  type AiCutoutQuality,
 } from '../../lib/studioAiCutout';
 import { getClampedLayerBoxPct } from '../../lib/studioHitTest';
 import type { StudioCutoutMode, StudioFontFamily, StudioLayer } from '../../types/studio';
@@ -111,6 +114,7 @@ export function StudioFloatingBar({
   const [aiRunning, setAiRunning] = useState(false);
   const [aiProgress, setAiProgress] = useState<AiCutoutProgress | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiQuality, setAiQuality] = useState<AiCutoutQuality>(() => loadAiCutoutQuality());
   const [showClassicCutout, setShowClassicCutout] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number; flipBelow: boolean }>({
     left: 16,
@@ -349,7 +353,7 @@ export function StudioFloatingBar({
             <Wand2 className="h-3.5 w-3.5" />
             <span>
               {layer.imageCutoutApplied
-                ? 'Recorte ✓'
+                ? 'Fundo removido ✓'
                 : layer.imageAutoCutout
                   ? 'Fundo ✓'
                   : 'Remover fundo'}
@@ -562,6 +566,7 @@ export function StudioFloatingBar({
           const result = await runAiBackgroundRemoval({
             source,
             layerName: layer.name,
+            quality: aiQuality,
             onProgress: (p) => setAiProgress(p),
           });
           onUpdateLayer(
@@ -644,7 +649,7 @@ export function StudioFloatingBar({
       return (
         <div className="flex w-[312px] max-w-[calc(100vw-32px)] flex-col gap-2 px-1 py-0.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-white/90">Recorte IA (offline)</span>
+            <span className="text-[11px] font-semibold text-white/90">Remover fundo · IA offline</span>
             <button
               type="button"
               aria-label="Fechar remover fundo"
@@ -652,6 +657,35 @@ export function StudioFloatingBar({
               className="flex h-6 w-6 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/8 p-0.5">
+            <button
+              type="button"
+              disabled={aiRunning}
+              onClick={() => {
+                setAiQuality('balanced');
+                saveAiCutoutQuality('balanced');
+              }}
+              className={`h-7 rounded-lg text-[11px] font-semibold transition-colors ${
+                aiQuality === 'balanced' ? 'bg-white/18 text-white' : 'text-white/65 hover:text-white'
+              }`}
+            >
+              Equilibrada (FP16)
+            </button>
+            <button
+              type="button"
+              disabled={aiRunning}
+              onClick={() => {
+                setAiQuality('high');
+                saveAiCutoutQuality('high');
+              }}
+              className={`h-7 rounded-lg text-[11px] font-semibold transition-colors ${
+                aiQuality === 'high' ? 'bg-blue-600/45 text-blue-100' : 'text-white/65 hover:text-white'
+              }`}
+            >
+              Máxima (FP32)
             </button>
           </div>
 
@@ -666,12 +700,14 @@ export function StudioFloatingBar({
                 {aiRunning ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span className="truncate">{aiProgress?.label ?? 'Recortando...'}</span>
+                    <span className="truncate">{aiProgress?.label ?? 'Removendo fundo...'}</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-3.5 w-3.5" />
-                    <span>{layer.imageCutoutApplied ? 'Refazer IA automática' : 'IA Automática (Offline)'}</span>
+                    <span>
+                      {layer.imageCutoutApplied ? 'Refazer remover fundo' : 'Remover fundo com IA'}
+                    </span>
                   </>
                 )}
               </button>

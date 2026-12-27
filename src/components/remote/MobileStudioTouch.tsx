@@ -3320,7 +3320,7 @@ export function MobileStudioTouch({
                 {sheet === 'speaker' && 'Trocar Preletor'}
                 {sheet === 'add' && 'Adicionar na Arte'}
                 {sheet === 'position' && (selectedLayer ? `Posição · ${selectedLayer.name}` : 'Posição')}
-                {sheet === 'cutout' && 'Recorte e Degradê'}
+                {sheet === 'cutout' && 'Remover fundo e Degradê'}
                 {sheet === 'formatPages' && 'Formato e Páginas'}
                 {sheet === 'more' && 'Mais Opções'}
                 {sheet === 'gallery' && (standaloneMode ? 'Minhas Artes' : 'Artes do PC')}

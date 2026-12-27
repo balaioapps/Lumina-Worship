@@ -60,7 +60,7 @@ function SpeakerQuickCard({
           {layer.name || 'Foto do Preletor'}
         </div>
         <div className="mt-0.5 text-[11px] text-studio-muted">
-          {layer.imageAutoCutout ? 'Recorte ativo' : 'Retrato'} ·{' '}
+          {layer.imageAutoCutout ? 'Sem fundo' : 'Retrato'} ·{' '}
           {(layer.style.clipMask || layer.imageMask) === 'fade-bottom'
             ? 'Degradê na base'
             : 'Sem degradê'}
