@@ -437,3 +437,108 @@ export async function requestDuotoneDataUrl(
     return null;
   }
 }
+
+// ─── Native Alpha / Transparency Detection Cache (for PNG, WebP, SVG & cutouts) ───
+
+const urlAlphaCache = new Map<string, boolean>();
+const MAX_ALPHA_CACHE = 64;
+
+function trimAlphaCache() {
+  if (urlAlphaCache.size > MAX_ALPHA_CACHE) {
+    const first = urlAlphaCache.keys().next().value;
+    if (first !== undefined) urlAlphaCache.delete(first);
+  }
+}
+
+function isDefinitelyOpaqueUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return (
+    lower.startsWith('data:image/jpeg') ||
+    lower.startsWith('data:image/jpg') ||
+    /\.jpe?g(?:[?#]|$)/i.test(lower)
+  );
+}
+
+/**
+ * Synchronous alpha scan on a tiny 64×64 offscreen canvas.
+ * Detects whether an image or canvas contains any transparent/semi-transparent pixels.
+ */
+export function hasCanvasOrImageTransparency(
+  src: HTMLImageElement | HTMLCanvasElement,
+  cacheKey?: string
+): boolean {
+  const key =
+    cacheKey ||
+    (src instanceof HTMLImageElement ? src.currentSrc || src.src : '');
+  if (key) {
+    const hit = urlAlphaCache.get(key);
+    if (hit !== undefined) return hit;
+    if (isDefinitelyOpaqueUrl(key)) {
+      urlAlphaCache.set(key, false);
+      trimAlphaCache();
+      return false;
+    }
+  }
+
+  const natW = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
+  const natH = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+  if (natW < 1 || natH < 1) return false;
+
+  const sampleW = Math.min(64, Math.max(1, natW));
+  const sampleH = Math.min(64, Math.max(1, natH));
+  const c = document.createElement('canvas');
+  c.width = sampleW;
+  c.height = sampleH;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+
+  try {
+    ctx.drawImage(src, 0, 0, sampleW, sampleH);
+    const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
+    let foundAlpha = false;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 248) {
+        foundAlpha = true;
+        break;
+      }
+    }
+    if (key) {
+      urlAlphaCache.set(key, foundAlpha);
+      trimAlphaCache();
+    }
+    return foundAlpha;
+  } catch {
+    return false;
+  } finally {
+    c.width = 0;
+    c.height = 0;
+  }
+}
+
+export function getCachedUrlTransparency(url: string | null | undefined): boolean | undefined {
+  if (!url) return false;
+  if (urlAlphaCache.has(url)) return urlAlphaCache.get(url);
+  if (isDefinitelyOpaqueUrl(url)) {
+    urlAlphaCache.set(url, false);
+    return false;
+  }
+  return undefined;
+}
+
+export async function detectImageUrlTransparency(url: string): Promise<boolean> {
+  if (!url) return false;
+  const cached = getCachedUrlTransparency(url);
+  if (cached !== undefined) return cached;
+
+  const img = await new Promise<HTMLImageElement | null>((resolve) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.decoding = 'async';
+    el.onload = () => resolve(el);
+    el.onerror = () => resolve(null);
+    el.src = url;
+  });
+  if (!img) return false;
+  return hasCanvasOrImageTransparency(img, url);
+}
+

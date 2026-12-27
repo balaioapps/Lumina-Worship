@@ -40,7 +40,9 @@ import {
 } from '../../lib/studioMetalFx';
 import {
   buildDuotoneCacheKey,
+  detectImageUrlTransparency,
   getCachedDuotoneDataUrl,
+  getCachedUrlTransparency,
   requestDuotoneDataUrl,
   resolveImageTint,
 } from '../../lib/studioPhotoEffects';
@@ -1712,8 +1714,35 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
   const grainDataUrl = showGrain ? getImageGrainDataUrl(polishOpts.grainMono) : null;
   const grainTileSize = getGrainTileSizePx(polishOpts.grainSize);
   const isTransparentCutout = Boolean(useCutout || layer.imageCutoutApplied);
+  const isImageLayer = layer.kind !== 'video' && media.kind !== 'video';
+  const [detectedAlpha, setDetectedAlpha] = useState<boolean | undefined>(() =>
+    baseImageUrl && isImageLayer ? getCachedUrlTransparency(baseImageUrl) : false
+  );
+
+  useEffect(() => {
+    if (!baseImageUrl || !isImageLayer || isTransparentCutout) {
+      setDetectedAlpha(isTransparentCutout);
+      return;
+    }
+    const cached = getCachedUrlTransparency(baseImageUrl);
+    if (cached !== undefined) {
+      setDetectedAlpha(cached);
+      return;
+    }
+    let cancelled = false;
+    void detectImageUrlTransparency(baseImageUrl).then((hasAlpha) => {
+      if (!cancelled) setDetectedAlpha(hasAlpha);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [baseImageUrl, isImageLayer, isTransparentCutout]);
+
+  // Default to masking while alpha is still being inspected for non-JPEG images to prevent 1-frame bleed
+  const isTransparentSubject =
+    isTransparentCutout || (isImageLayer && Boolean(baseImageUrl) && detectedAlpha !== false);
   const duotoneKey =
-    tint.hasDuotone && baseImageUrl && layer.kind !== 'video' && media.kind !== 'video'
+    tint.hasDuotone && baseImageUrl && isImageLayer
       ? buildDuotoneCacheKey(baseImageUrl, tint.duotoneShadow, tint.duotoneHighlight, 920)
       : '';
   const [duotoneUrl, setDuotoneUrl] = useState<string | null>(() =>
@@ -1769,11 +1798,27 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
     padding: padCqw > 0 ? `${padCqw}cqw` : undefined,
     backgroundColor: padCqw > 0 ? layer.style.bgColor ?? 'rgba(255,255,255,0.08)' : undefined,
     boxShadow:
-      layer.style.boxShadow && !isTransparentCutout && !isSoftFade
+      layer.style.boxShadow && !isTransparentSubject && !isSoftFade
         ? '0 16px 46px rgba(0,0,0,0.4)'
         : undefined,
     filter: rimDropFilter,
   };
+
+  const subjectMaskStyle: CSSProperties | undefined =
+    isTransparentSubject && isImageLayer && baseImageUrl
+      ? {
+          WebkitMaskImage: `url(${baseImageUrl})`,
+          maskImage: `url(${baseImageUrl})`,
+          WebkitMaskRepeat: 'no-repeat',
+          maskRepeat: 'no-repeat',
+          WebkitMaskSize: fit,
+          maskSize: fit,
+          WebkitMaskPosition: resolvedObjectPosition,
+          maskPosition: resolvedObjectPosition,
+          transform: scale > 1 ? `scale(${scale})` : undefined,
+          transformOrigin: `${posX}% ${posY}%`,
+        }
+      : undefined;
 
   const mediaStyle: CSSProperties = {
     objectFit: fit,
@@ -1876,13 +1921,14 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
             }}
           />
         )}
-        {tint.hasDuotone && !duotoneUrl && layer.kind !== 'video' && media.kind !== 'video' && (
+        {tint.hasDuotone && !duotoneUrl && isImageLayer && (
           <div
             className="pointer-events-none absolute inset-0"
             style={{
               background: `linear-gradient(135deg, ${tint.duotoneShadow}, ${tint.duotoneHighlight})`,
               opacity: tint.duotoneIntensity * 0.72,
               mixBlendMode: 'color',
+              ...subjectMaskStyle,
             }}
           />
         )}
@@ -1893,6 +1939,7 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
               backgroundColor: tint.tintColor,
               opacity: tint.tintOpacity,
               mixBlendMode: tint.blendMode,
+              ...subjectMaskStyle,
             }}
           />
         )}
@@ -1906,18 +1953,7 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
               backgroundSize: `${grainTileSize}px ${grainTileSize}px`,
               opacity: Math.min(0.68, (polishOpts.grain / 100) * 0.62),
               mixBlendMode: 'soft-light',
-              ...(isTransparentCutout && baseImageUrl
-                ? {
-                    WebkitMaskImage: `url(${baseImageUrl})`,
-                    maskImage: `url(${baseImageUrl})`,
-                    WebkitMaskRepeat: 'no-repeat',
-                    maskRepeat: 'no-repeat',
-                    WebkitMaskSize: fit,
-                    maskSize: fit,
-                    WebkitMaskPosition: resolvedObjectPosition,
-                    maskPosition: resolvedObjectPosition,
-                  }
-                : {}),
+              ...subjectMaskStyle,
             }}
           />
         )}

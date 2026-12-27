@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import {
   BookOpen,
   Camera,
@@ -72,7 +73,7 @@ import { RemoteDmxTab } from './RemoteDmxTab';
 import { RemoteEscalasTab } from './RemoteEscalasTab';
 import { RemoteMoreTab } from './RemoteMoreTab';
 
-const MobileAdvancedShell = lazy(() =>
+const MobileAdvancedShell = lazyWithRetry(() =>
   import('./MobileAdvancedShell').then((m) => ({ default: m.MobileAdvancedShell }))
 );
 

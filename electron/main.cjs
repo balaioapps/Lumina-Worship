@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, powerSaveBlocker, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, safeStorage, screen, session, shell } = require('electron');
 const express = require('express');
 const crypto = require('node:crypto');
 const dgram = require('node:dgram');
@@ -2905,43 +2905,6 @@ function createMainWindow() {
 
   attachWindowNavigationGuards(mainWindow);
 
-  const ses = mainWindow.webContents.session;
-  ses.setPermissionCheckHandler((_webContents, permission) => {
-    if (permission === 'serial' || permission === 'media') return true;
-    return false;
-  });
-  if (typeof ses.setPermissionRequestHandler === 'function') {
-    ses.setPermissionRequestHandler((_webContents, permission, callback) => {
-      if (permission === 'media' || permission === 'serial') {
-        callback(true);
-        return;
-      }
-      callback(false);
-    });
-  }
-  ses.setDevicePermissionHandler((details) => details && details.deviceType === 'serial');
-  ses.on('select-serial-port', (event, portList, _webContents, callback) => {
-    event.preventDefault();
-    if (!Array.isArray(portList) || portList.length === 0) {
-      callback('');
-      return;
-    }
-    const dmxMatch = portList.find((p) => {
-      const vid = String(p.vendorId || '').toLowerCase();
-      const label = `${p.displayName || ''} ${p.portName || ''}`.toLowerCase();
-      return (
-        vid === '0403' ||
-        vid === '1a86' ||
-        vid === '10c4' ||
-        label.includes('ftdi') ||
-        label.includes('enttec') ||
-        label.includes('dmx') ||
-        label.includes('usb')
-      );
-    });
-    callback((dmxMatch || portList[0]).portId);
-  });
-
   mainWindow.setMenuBarVisibility(false);
   mainWindow.loadURL(appBaseUrl);
 
@@ -3317,6 +3280,75 @@ if (!gotSingleInstanceLock) {
       await clearDesktopRenderCachesSafely();
       appBaseUrl = await startEmbeddedServer();
     }
+
+    const ses = session.defaultSession;
+    ses.setPermissionCheckHandler((_webContents, permission) => {
+      if (permission === 'serial' || permission === 'media' || permission === 'midi') {
+        return true;
+      }
+      return false;
+    });
+    if (typeof ses.setPermissionRequestHandler === 'function') {
+      ses.setPermissionRequestHandler((_webContents, permission, callback) => {
+        if (permission === 'media' || permission === 'serial' || permission === 'midi') {
+          callback(true);
+          return;
+        }
+        callback(false);
+      });
+    }
+    ses.setDevicePermissionHandler((details) => details && details.deviceType === 'serial');
+    ses.on('select-serial-port', (event, portList, webContents, callback) => {
+      event.preventDefault();
+      if (!Array.isArray(portList) || portList.length === 0) {
+        callback('');
+        return;
+      }
+      if (portList.length === 1) {
+        callback(portList[0].portId);
+        return;
+      }
+      const dmxIdx = portList.findIndex((p) => {
+        const vid = String(p.vendorId || '').toLowerCase();
+        const label = `${p.displayName || ''} ${p.portName || ''}`.toLowerCase();
+        return (
+          vid === '0403' ||
+          label.includes('ftdi') ||
+          label.includes('enttec') ||
+          label.includes('dmx')
+        );
+      });
+      const parentWin = BrowserWindow.fromWebContents(webContents) || mainWindow || undefined;
+      const buttons = portList.map((p) => {
+        const name = p.displayName || p.portName || 'Porta Serial';
+        const portTag = p.portName && p.displayName && p.portName !== p.displayName ? ` (${p.portName})` : '';
+        const vidPid = p.vendorId ? ` · USB ${p.vendorId}:${p.productId || '----'}` : '';
+        return `${name}${portTag}${vidPid}`;
+      });
+      const cancelId = buttons.length;
+      buttons.push('Cancelar');
+      void dialog
+        .showMessageBox(parentWin, {
+          type: 'question',
+          title: 'Selecionar Interface USB-DMX',
+          message: 'Mais de uma porta serial foi encontrada neste computador.',
+          detail: 'Escolha qual porta corresponde ao seu cabo ou interface USB-DMX:',
+          buttons,
+          defaultId: dmxIdx >= 0 ? dmxIdx : 0,
+          cancelId,
+          noLink: true,
+        })
+        .then(({ response }) => {
+          if (response >= 0 && response < portList.length) {
+            callback(portList[response].portId);
+          } else {
+            callback('');
+          }
+        })
+        .catch(() => {
+          callback(portList[dmxIdx >= 0 ? dmxIdx : 0].portId);
+        });
+    });
 
     ipcMain.handle('lumina:get-displays', () => getSerializedDisplays());
     ipcMain.handle('lumina:get-outputs', () => getOutputStatus());

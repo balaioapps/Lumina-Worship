@@ -297,14 +297,29 @@ function applyUnsharpMask(
       const xLt = Math.max(0, x - 1);
       const xRt = Math.min(w - 1, x + 1);
 
-      const n1 = (yUp * w + x) * 4;
-      const n2 = (yDn * w + x) * 4;
-      const n3 = (y * w + xLt) * 4;
-      const n4 = (y * w + xRt) * 4;
+      const neighbors = [
+        (yUp * w + x) * 4,
+        (yDn * w + x) * 4,
+        (y * w + xLt) * 4,
+        (y * w + xRt) * 4,
+      ];
 
-      const avgR = (src[n1] + src[n2] + src[n3] + src[n4] + src[idx] * 2) / 6;
-      const avgG = (src[n1 + 1] + src[n2 + 1] + src[n3 + 1] + src[n4 + 1] + src[idx + 1] * 2) / 6;
-      const avgB = (src[n1 + 2] + src[n2 + 2] + src[n3 + 2] + src[n4 + 2] + src[idx + 2] * 2) / 6;
+      let sumR = src[idx] * 2;
+      let sumG = src[idx + 1] * 2;
+      let sumB = src[idx + 2] * 2;
+      let sumW = 2;
+      for (let k = 0; k < 4; k++) {
+        const nIdx = neighbors[k];
+        if (src[nIdx + 3] < 24) continue;
+        sumR += src[nIdx];
+        sumG += src[nIdx + 1];
+        sumB += src[nIdx + 2];
+        sumW += 1;
+      }
+
+      const avgR = sumR / sumW;
+      const avgG = sumG / sumW;
+      const avgB = sumB / sumW;
 
       let dR = src[idx] - avgR;
       let dG = src[idx + 1] - avgG;

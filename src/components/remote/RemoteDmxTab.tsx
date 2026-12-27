@@ -30,6 +30,11 @@ type DmxSubTab = 'stage' | 'scenes' | 'color' | 'motion';
 const SCENE_ACCENTS = ['#2563EB', '#F59E0B', '#EA580C', '#6366F1', '#10B981', '#EC4899', '#E2E8F0'];
 const FADE_OPTIONS = [0, 0.8, 1.5, 2.5, 4.0];
 
+function clampByte(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(255, Math.round(v)));
+}
+
 export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
   const dmx = snapshot?.dmx;
   const [subTab, setSubTab] = useState<DmxSubTab>('stage');
@@ -37,6 +42,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
   const [creatingScene, setCreatingScene] = useState(false);
   const [newSceneName, setNewSceneName] = useState('');
   const [newSceneAccent, setNewSceneAccent] = useState('#2563EB');
+  const [chaseClockMs, setChaseClockMs] = useState<number>(() => performance.now());
 
   // Optimistic local state for butter-smooth dragging over Wi-Fi
   const [optimisticMaster, setOptimisticMaster] = useState<number | null>(null);
@@ -46,6 +52,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
     b: number;
     w: number;
     dimmer: number;
+    strobe: number;
   } | null>(null);
 
   const masterThrottleRef = useRef<number | null>(null);
@@ -55,11 +62,49 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
   const onSendCommandRef = useRef(onSendCommand);
   onSendCommandRef.current = onSendCommand;
 
-  // Clear optimistic overrides once authoritative server snapshot arrives
+  const zones = dmx?.zones ?? [];
+  const activeChase = dmx?.chases.find((c) => c.id === dmx.activeChaseId) ?? null;
+
+  const serverScopeColor = useMemo(() => {
+    const matched = resolveDmxScopeZones(zones, selectedScope, true);
+    const targetZone = matched[0] ?? zones[0];
+    const vals = targetZone ? dmx?.liveValues[targetZone.id] : undefined;
+    return {
+      r: vals?.r ?? 255,
+      g: vals?.g ?? 200,
+      b: vals?.b ?? 120,
+      w: vals?.w ?? 0,
+      dimmer: vals?.dimmer ?? 220,
+      strobe: vals?.strobe ?? 0,
+    };
+  }, [dmx?.liveValues, selectedScope, zones]);
+
+  const serverScopeColorKey = `${serverScopeColor.r},${serverScopeColor.g},${serverScopeColor.b},${serverScopeColor.w},${serverScopeColor.dimmer},${serverScopeColor.strobe}`;
+
+  // Clear optimistic master only when server echoes back and no local drag is queued
   useEffect(() => {
-    setOptimisticMaster(null);
-    setOptimisticColor(null);
+    if (masterThrottleRef.current === null && pendingMasterRef.current === null) {
+      setOptimisticMaster(null);
+    }
   }, [dmx?.masterDimmer, dmx?.activeSceneId, dmx?.blackout]);
+
+  // Clear optimistic color when authoritative server values update (from PC, scene, or settled drag)
+  useEffect(() => {
+    if (colorThrottleRef.current === null && pendingColorRef.current === null) {
+      setOptimisticColor(null);
+    }
+  }, [serverScopeColorKey, dmx?.activeSceneId, dmx?.blackout, selectedScope]);
+
+  // Lightweight 15fps local preview ticker for active chases on the Stage U-Map (zero extra Wi-Fi traffic)
+  useEffect(() => {
+    if (!activeChase || !activeChase.active || dmx?.blackout || subTab !== 'stage') {
+      return;
+    }
+    const id = window.setInterval(() => {
+      setChaseClockMs(performance.now());
+    }, 66);
+    return () => window.clearInterval(id);
+  }, [activeChase, dmx?.blackout, subTab]);
 
   useEffect(() => {
     return () => {
@@ -137,7 +182,6 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
     [onSendCommand]
   );
 
-  const zones = dmx?.zones ?? [];
   const stageGroups = useMemo(() => {
     const map = new Map<string, typeof zones>();
     for (const z of zones) {
@@ -158,19 +202,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
 
   const positions = useMemo(() => computeUStagePositions(zones), [zones]);
 
-  const displayedColor = useMemo(() => {
-    if (optimisticColor) return optimisticColor;
-    const matched = resolveDmxScopeZones(zones, selectedScope, true);
-    const targetZone = matched[0] ?? zones[0];
-    const vals = targetZone ? dmx?.liveValues[targetZone.id] : undefined;
-    return {
-      r: vals?.r ?? 255,
-      g: vals?.g ?? 200,
-      b: vals?.b ?? 120,
-      w: vals?.w ?? 0,
-      dimmer: vals?.dimmer ?? 220,
-    };
-  }, [dmx?.liveValues, optimisticColor, selectedScope, zones]);
+  const displayedColor = optimisticColor ?? serverScopeColor;
 
   if (!dmx) {
     return (
@@ -186,8 +218,8 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
 
   const effectiveMaster = optimisticMaster ?? dmx.masterDimmer;
   const masterPct = Math.round((effectiveMaster / 255) * 100);
+  const masterFactor = dmx.blackout ? 0 : Math.max(0, Math.min(1, effectiveMaster / 255));
   const activeScene = dmx.scenes.find((s) => s.id === dmx.activeSceneId);
-  const activeChase = dmx.chases.find((c) => c.id === dmx.activeChaseId);
   const selectedGroupLabel = selectedScope.startsWith('group:')
     ? getDmxScopeDisplayName(selectedScope)
     : null;
@@ -195,6 +227,13 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
     selectedScope !== 'all' && !selectedScope.startsWith('group:')
       ? zones.find((z) => z.id === selectedScope) ?? null
       : null;
+
+  // Compute chase-animated zone values locally so the phone U-Stage mirrors live movement effects
+  const chaseTargetIds =
+    activeChase && activeChase.active && !dmx.blackout
+      ? resolveDmxScopeZones(zones, activeChase.targetScope || 'all', true)
+      : [];
+  const chaseIndexById = new Map(chaseTargetIds.map((z, idx) => [z.id, idx]));
 
   const handleSaveNewScene = (e: React.FormEvent) => {
     e.preventDefault();
@@ -325,7 +364,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
 
               {zones.map((zone) => {
                 const pos = positions.get(zone.id) ?? { x: 0.5, y: 0.5 };
-                const live = dmx.liveValues[zone.id] ?? {
+                const base = dmx.liveValues[zone.id] ?? {
                   dimmer: 0,
                   r: 0,
                   g: 0,
@@ -334,7 +373,83 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                   strobe: 0,
                 };
                 const cal = resolveZoneCalibration(zone, dmx.rgbCalibration, dmx.groupCalibrations);
-                const visual = formatLedVisual(live, dmx.blackout || !zone.enabled, cal);
+
+                let effective: DmxRgbwValues = {
+                  dimmer: clampByte(base.dimmer * masterFactor),
+                  r: base.r,
+                  g: base.g,
+                  b: base.b,
+                  w: base.w,
+                  strobe: base.strobe ?? 0,
+                };
+                const chaseIdx = chaseIndexById.get(zone.id);
+                if (chaseIdx !== undefined && activeChase && !dmx.blackout) {
+                  const timeSec = chaseClockMs / 1000;
+                  const freq = (activeChase.speedBpm / 60) * Math.PI * 2;
+                  const hasPrimary = Boolean(activeChase.primaryColor);
+                  const hasSecondary = Boolean(activeChase.secondaryColor);
+                  const pCol = activeChase.primaryColor;
+                  const sCol = activeChase.secondaryColor ?? pCol;
+                  if (activeChase.effect === 'rainbow') {
+                    const phase = timeSec * freq * 0.45 + chaseIdx * 0.72;
+                    effective = {
+                      ...effective,
+                      r: clampByte(127.5 * (Math.sin(phase) + 1)),
+                      g: clampByte(127.5 * (Math.sin(phase + 2.094) + 1)),
+                      b: clampByte(127.5 * (Math.sin(phase + 4.188) + 1)),
+                      w: 0,
+                      dimmer: Math.max(effective.dimmer, Math.round(235 * masterFactor)),
+                    };
+                  } else if (activeChase.effect === 'pulse') {
+                    const wave = (Math.sin(timeSec * freq * 0.5) + 1) / 2;
+                    effective = {
+                      ...effective,
+                      ...(hasPrimary && pCol && sCol
+                        ? {
+                            r: clampByte(pCol.r * (1 - wave) + sCol.r * wave),
+                            g: clampByte(pCol.g * (1 - wave) + sCol.g * wave),
+                            b: clampByte(pCol.b * (1 - wave) + sCol.b * wave),
+                            w: 0,
+                          }
+                        : {}),
+                      dimmer: Math.round((55 + wave * 200) * masterFactor),
+                    };
+                  } else if (activeChase.effect === 'wave') {
+                    const wave = (Math.sin(timeSec * freq * 0.55 - chaseIdx * 0.75) + 1) / 2;
+                    effective =
+                      hasPrimary && pCol && sCol
+                        ? {
+                            ...effective,
+                            r: clampByte(pCol.r * (1 - wave) + sCol.r * wave),
+                            g: clampByte(pCol.g * (1 - wave) + sCol.g * wave),
+                            b: clampByte(pCol.b * (1 - wave) + sCol.b * wave),
+                            w: 0,
+                            dimmer: Math.round((130 + wave * 125) * masterFactor),
+                          }
+                        : {
+                            ...effective,
+                            r: clampByte(base.r * (0.3 + 0.7 * wave)),
+                            b: clampByte(base.b * (1.3 - 0.7 * wave)),
+                          };
+                  } else if (activeChase.effect === 'strobe-sweep') {
+                    const total = Math.max(1, chaseTargetIds.length);
+                    const step = Math.floor(timeSec * (activeChase.speedBpm / 22)) % total;
+                    const isLead = step === chaseIdx;
+                    const isTrail = (step - 1 + total) % total === chaseIdx;
+                    const col = hasPrimary && pCol && hasSecondary && sCol ? (isLead ? pCol : sCol) : pCol;
+                    effective = {
+                      ...effective,
+                      ...(col ? { r: col.r, g: col.g, b: col.b, w: 0 } : {}),
+                      dimmer: isLead
+                        ? Math.round(255 * masterFactor)
+                        : isTrail
+                          ? Math.round(135 * masterFactor)
+                          : Math.round(36 * masterFactor),
+                    };
+                  }
+                }
+
+                const visual = formatLedVisual(effective, dmx.blackout || !zone.enabled, cal);
                 const isDirect = selectedScope === zone.id;
                 const isSelected = isDirect || selectedZoneIdSet.has(zone.id);
 
@@ -597,12 +712,35 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
           </div>
         )}
 
-        {/* 3. CORES: Touch Color Wheel + Quick Palette + Brightness */}
+        {/* 3. CORES: Touch Color Wheel + Quick Palette + Brightness + Strobe */}
         {subTab === 'color' && (
           <div className="space-y-3">
             <div className="rounded-2xl border border-studio-border bg-studio-surface p-3.5 space-y-3">
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-studio-text">Aplicar cor em</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-studio-text">Aplicar cor em</div>
+                  <select
+                    value={
+                      selectedScope !== 'all' && !selectedScope.startsWith('group:')
+                        ? selectedScope
+                        : '__group__'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== '__group__') {
+                        setSelectedScope(e.target.value);
+                      }
+                    }}
+                    aria-label="Selecionar refletor individual"
+                    className="h-8 max-w-[170px] rounded-lg border border-studio-border bg-studio-bg px-2 text-[11px] text-studio-text focus:border-blue-500 focus:outline-none"
+                  >
+                    <option value="__group__">Refletor específico...</option>
+                    {zones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name} (CH {z.startAddress})
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {quickScopes.map((item) => (
                     <button
@@ -621,7 +759,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                 </div>
               </div>
 
-              <div className="border-t border-studio-border-subtle pt-4">
+              <div className="border-t border-studio-border-subtle pt-4 space-y-3.5">
                 <DmxColorWheel
                   value={displayedColor}
                   customPads={dmx.customColorPads}
@@ -632,7 +770,14 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                   onChangeColor={(rgb) => {
                     const nextDim = displayedColor.dimmer < 20 ? 220 : displayedColor.dimmer;
                     const nextW = rgb.w ?? 0;
-                    setOptimisticColor({ r: rgb.r, g: rgb.g, b: rgb.b, w: nextW, dimmer: nextDim });
+                    setOptimisticColor({
+                      r: rgb.r,
+                      g: rgb.g,
+                      b: rgb.b,
+                      w: nextW,
+                      dimmer: nextDim,
+                      strobe: displayedColor.strobe,
+                    });
                     emitColorThrottled(selectedScope, {
                       r: rgb.r,
                       g: rgb.g,
@@ -650,6 +795,43 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                     emitColorThrottled(selectedScope, { w });
                   }}
                 />
+
+                {/* Strobe slider */}
+                <div className="space-y-1.5 border-t border-studio-border-subtle pt-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-studio-body">Strobe (Piscar)</span>
+                    <div className="flex items-center gap-2">
+                      {displayedColor.strobe > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOptimisticColor({ ...displayedColor, strobe: 0 });
+                            emitColorThrottled(selectedScope, { strobe: 0 });
+                          }}
+                          className="rounded border border-studio-border px-2 py-0.5 text-[10px] font-medium text-studio-body"
+                        >
+                          Zerar
+                        </button>
+                      )}
+                      <span className="font-mono font-semibold text-studio-text tabular-nums">
+                        {Math.round((displayedColor.strobe / 255) * 100)}%
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={255}
+                    value={displayedColor.strobe}
+                    onChange={(e) => {
+                      const st = Number(e.target.value);
+                      setOptimisticColor({ ...displayedColor, strobe: st });
+                      emitColorThrottled(selectedScope, { strobe: st });
+                    }}
+                    aria-label="Strobe do refletor ou grupo"
+                    className="h-6 w-full cursor-pointer accent-cyan-400"
+                  />
+                </div>
               </div>
             </div>
           </div>

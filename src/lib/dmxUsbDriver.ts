@@ -281,6 +281,7 @@ class DmxUsbEngine {
   private targetMaster = 255;
   private lastTickMs = 0;
   private chaseAppliedLastTick = false;
+  private autoReconnectAttempted = false;
 
   private tickIntervalId: number | null = null;
   private txRunning = false;
@@ -322,33 +323,77 @@ class DmxUsbEngine {
     };
   }
 
+  private computeCalibratedBaseZones(nextConfig: DmxLightingConfig): Record<string, DmxRgbwValues> {
+    const out: Record<string, DmxRgbwValues> = {};
+    for (const zone of nextConfig.zones) {
+      const src = nextConfig.liveValues[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+      if (!zone.enabled) {
+        out[zone.id] = { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+        continue;
+      }
+      const cal = resolveZoneCalibration(zone, nextConfig.rgbCalibration, nextConfig.groupCalibrations);
+      out[zone.id] = {
+        dimmer: clampByte(src.dimmer),
+        r: clampByte(src.r * cal.r),
+        g: clampByte(src.g * cal.g),
+        b: clampByte(src.b * cal.b),
+        w: clampByte(src.w * cal.w),
+        strobe: clampByte(src.strobe ?? 0),
+      };
+    }
+    return out;
+  }
+
+  private applyMasterAndBlackout(
+    baseZones: Record<string, DmxRgbwValues>,
+    masterValue: number,
+    blackout: boolean
+  ): Record<string, DmxRgbwValues> {
+    const factor = blackout ? 0 : Math.max(0, Math.min(1, masterValue / 255));
+    const out: Record<string, DmxRgbwValues> = {};
+    for (const [id, vals] of Object.entries(baseZones)) {
+      out[id] = {
+        dimmer: clampByte(vals.dimmer * factor),
+        r: vals.r,
+        g: vals.g,
+        b: vals.b,
+        w: vals.w,
+        strobe: blackout ? 0 : clampByte(vals.strobe ?? 0),
+      };
+    }
+    return out;
+  }
+
   syncConfig(nextConfig: DmxLightingConfig) {
-    const firstInit = this.config === null;
+    const prevConfig = this.config;
+    const firstInit = prevConfig === null;
     this.config = nextConfig;
     this.activeMode = nextConfig.driverMode;
 
-    const effectiveTarget = computeEffectiveZoneValues(
-      nextConfig.zones,
-      nextConfig.liveValues,
-      nextConfig.masterDimmer,
-      nextConfig.blackout,
-      nextConfig.rgbCalibration,
-      nextConfig.groupCalibrations
-    );
-
-    this.targetZones = effectiveTarget;
+    const baseTarget = this.computeCalibratedBaseZones(nextConfig);
+    this.targetZones = baseTarget;
     this.targetMaster = nextConfig.blackout ? 0 : nextConfig.masterDimmer;
+
+    const sceneChanged = !firstInit && prevConfig.activeSceneId !== nextConfig.activeSceneId;
+    const enteredBlackout = !firstInit && !prevConfig.blackout && nextConfig.blackout;
+    const manualMasterChanged =
+      !firstInit &&
+      !sceneChanged &&
+      !nextConfig.blackout &&
+      prevConfig.masterDimmer !== nextConfig.masterDimmer;
 
     if (firstInit) {
       this.currentZones = Object.fromEntries(
-        Object.entries(effectiveTarget).map(([k, v]) => [k, { ...v }])
-      );
-      this.renderedZones = Object.fromEntries(
-        Object.entries(effectiveTarget).map(([k, v]) => [k, { ...v }])
+        Object.entries(baseTarget).map(([k, v]) => [k, { ...v }])
       );
       this.currentMaster = this.targetMaster;
+      this.renderedZones = this.applyMasterAndBlackout(
+        this.currentZones,
+        this.currentMaster,
+        nextConfig.blackout
+      );
     } else {
-      // Keep currentZones & renderedZones aligned with active patch: init new zones and prune deleted ones
+      // Keep currentZones aligned with active patch: init new zones and prune deleted ones
       const activeIds = new Set(nextConfig.zones.map((z) => z.id));
       for (const existingId of Object.keys(this.currentZones)) {
         if (!activeIds.has(existingId)) {
@@ -357,19 +402,51 @@ class DmxUsbEngine {
         }
       }
       for (const zone of nextConfig.zones) {
-        if (!this.currentZones[zone.id] && effectiveTarget[zone.id]) {
-          this.currentZones[zone.id] = { ...effectiveTarget[zone.id] };
-          this.renderedZones[zone.id] = { ...effectiveTarget[zone.id] };
+        if (!this.currentZones[zone.id] && baseTarget[zone.id]) {
+          this.currentZones[zone.id] = { ...baseTarget[zone.id] };
         }
+      }
+
+      // Blackout ON and manual Master Dimmer drags must react instantaneously (0ms)
+      if (enteredBlackout || nextConfig.blackout) {
+        this.currentMaster = 0;
+        this.renderedZones = this.applyMasterAndBlackout(this.currentZones, 0, true);
+      } else if (manualMasterChanged) {
+        this.currentMaster = this.targetMaster;
+        this.renderedZones = this.applyMasterAndBlackout(
+          this.currentZones,
+          this.currentMaster,
+          false
+        );
       }
     }
 
     if (nextConfig.driverMode === 'simulation' && this.port) {
       void this.disconnect();
+    } else if (
+      nextConfig.driverMode !== 'simulation' &&
+      !this.autoReconnectAttempted &&
+      this.connectionStatus === 'disconnected'
+    ) {
+      this.autoReconnectAttempted = true;
+      void this.tryAutoReconnectSinglePort(nextConfig.driverMode);
     }
 
     this.ensureEngineLoop();
     this.emit();
+  }
+
+  private async tryAutoReconnectSinglePort(mode: Exclude<DmxDriverMode, 'simulation'>) {
+    const serial = (navigator as NavigatorWithSerial).serial;
+    if (!serial) return;
+    try {
+      const ports = await serial.getPorts();
+      if (ports.length === 1 && this.connectionStatus === 'disconnected') {
+        await this.reconnectKnownPort(mode, ports[0].getInfo?.(), true);
+      }
+    } catch {
+      // silent best-effort reconnect
+    }
   }
 
   private ensureEngineLoop() {
@@ -402,7 +479,7 @@ class DmxUsbEngine {
       return Math.max(0, Math.min(255, next));
     };
 
-    const nextCurrent: Record<string, DmxRgbwValues> = {};
+    const nextCurrentBase: Record<string, DmxRgbwValues> = {};
     for (const zone of this.config.zones) {
       const curr = this.currentZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
       const tgt = this.targetZones[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
@@ -426,14 +503,20 @@ class DmxUsbEngine {
       ) {
         changed = true;
       }
-      nextCurrent[zone.id] = updated;
+      nextCurrentBase[zone.id] = updated;
     }
 
-    const nextMaster = stepVal(this.currentMaster, this.targetMaster);
+    const nextMaster = this.config.blackout ? 0 : stepVal(this.currentMaster, this.targetMaster);
     if (nextMaster !== this.currentMaster) changed = true;
 
+    const scaledOutput = this.applyMasterAndBlackout(
+      nextCurrentBase,
+      nextMaster,
+      this.config.blackout
+    );
+
     // Apply active chase / movement effects on top of base crossfade without mutating base state
-    let finalZones = nextCurrent;
+    let finalZones = scaledOutput;
     let hasActiveChase = false;
     if (this.config && this.config.activeChaseId && !this.config.blackout) {
       const activeChase = this.config.chases.find((c) => c.id === this.config?.activeChaseId);
@@ -441,7 +524,7 @@ class DmxUsbEngine {
         hasActiveChase = true;
         const timeSec = now / 1000;
         const freq = (activeChase.speedBpm / 60) * Math.PI * 2;
-        const chasedZones: Record<string, DmxRgbwValues> = { ...nextCurrent };
+        const chasedZones: Record<string, DmxRgbwValues> = { ...scaledOutput };
         const scope = activeChase.targetScope || 'all';
         const targetZones = resolveDmxScopeZones(this.config.zones, scope, true);
 
@@ -449,15 +532,15 @@ class DmxUsbEngine {
         const hasSecondary = Boolean(activeChase.secondaryColor);
         const pCol = activeChase.primaryColor;
         const sCol = activeChase.secondaryColor ?? pCol;
+        const masterFactor = Math.max(0, Math.min(1, nextMaster / 255));
 
         targetZones.forEach((zone, idx) => {
-          const base = nextCurrent[zone.id] ?? { dimmer: 220, r: 200, g: 150, b: 100, w: 0, strobe: 0 };
+          const base = scaledOutput[zone.id] ?? { dimmer: 220, r: 200, g: 150, b: 100, w: 0, strobe: 0 };
           const cal = resolveZoneCalibration(
             zone,
             this.config?.rgbCalibration,
             this.config?.groupCalibrations
           );
-          const masterFactor = Math.max(0, Math.min(1, this.currentMaster / 255));
           let modR = base.r;
           let modG = base.g;
           let modB = base.b;
@@ -535,7 +618,7 @@ class DmxUsbEngine {
     this.chaseAppliedLastTick = hasActiveChase;
 
     if (changed || chaseJustStopped) {
-      this.currentZones = nextCurrent;
+      this.currentZones = nextCurrentBase;
       this.renderedZones = finalZones;
       this.currentMaster = nextMaster;
       this.emit();
@@ -631,22 +714,41 @@ class DmxUsbEngine {
     }
   }
 
-  async reconnectKnownPort(mode: Exclude<DmxDriverMode, 'simulation'>): Promise<boolean> {
+  async reconnectKnownPort(
+    mode: Exclude<DmxDriverMode, 'simulation'>,
+    preferredInfo?: { usbVendorId?: number; usbProductId?: number },
+    silent = false
+  ): Promise<boolean> {
     const serial = (navigator as NavigatorWithSerial).serial;
     if (!serial) return false;
     try {
       const ports = await serial.getPorts();
       if (ports.length === 0) return false;
+      const targetPort =
+        preferredInfo && (preferredInfo.usbVendorId !== undefined || preferredInfo.usbProductId !== undefined)
+          ? ports.find((p) => {
+              const info = p.getInfo?.();
+              return (
+                info?.usbVendorId === preferredInfo.usbVendorId &&
+                info?.usbProductId === preferredInfo.usbProductId
+              );
+            }) ?? ports[ports.length - 1]
+          : ports[0];
       await this.disconnect(false);
       this.activeMode = mode;
       this.connectionStatus = 'connecting';
       this.lastError = null;
       this.emit();
-      await this.openPort(ports[0], mode);
+      await this.openPort(targetPort, mode);
       return true;
     } catch {
-      this.connectionStatus = 'error';
-      this.lastError = 'Falha ao reconectar à porta USB-DMX.';
+      if (silent) {
+        this.connectionStatus = 'disconnected';
+        this.lastError = null;
+      } else {
+        this.connectionStatus = 'error';
+        this.lastError = 'Falha ao reconectar à porta USB-DMX.';
+      }
       this.emit();
       return false;
     }

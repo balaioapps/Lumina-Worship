@@ -434,12 +434,40 @@ export function saveEmetOutlines(outlines: EmetOutline[]) {
   }
 }
 
+const LEGACY_GENERIC_DMX_IDS = new Set([
+  'zone-front',
+  'zone-back',
+  'zone-pulpit',
+  'zone-wall',
+]);
+
 export function loadDmxConfig(): DmxLightingConfig {
   const defaults = createDefaultDmxConfig();
   try {
     const raw = localStorage.getItem(DMX_CONFIG_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<DmxLightingConfig>;
+    const parsedZones = Array.isArray(parsed.zones) ? parsed.zones : [];
+    const hasOnlyLegacyGenericZones =
+      parsedZones.length === LEGACY_GENERIC_DMX_IDS.size &&
+      parsedZones.every((z) => z && LEGACY_GENERIC_DMX_IDS.has(z.id));
+    const hasCustomScenes =
+      Array.isArray(parsed.scenes) && parsed.scenes.some((sc) => sc && sc.builtin === false);
+
+    if (hasOnlyLegacyGenericZones && !hasCustomScenes) {
+      return {
+        ...defaults,
+        driverMode:
+          parsed.driverMode === 'enttec-pro' ? 'enttec-pro' : defaults.driverMode,
+        syncWithBlackout: Boolean(parsed.syncWithBlackout ?? defaults.syncWithBlackout),
+        midiEnabled: Boolean(parsed.midiEnabled ?? defaults.midiEnabled),
+        midiMappings:
+          parsed.midiMappings && typeof parsed.midiMappings === 'object'
+            ? parsed.midiMappings
+            : defaults.midiMappings,
+      };
+    }
+
     return {
       ...defaults,
       ...parsed,
@@ -453,10 +481,11 @@ export function loadDmxConfig(): DmxLightingConfig {
         parsed.groupCalibrations && typeof parsed.groupCalibrations === 'object'
           ? parsed.groupCalibrations
           : defaults.groupCalibrations,
-      customColorPads: Array.isArray(parsed.customColorPads)
-        ? parsed.customColorPads
-        : defaults.customColorPads,
-      zones: Array.isArray(parsed.zones) && parsed.zones.length > 0 ? parsed.zones : defaults.zones,
+      customColorPads:
+        Array.isArray(parsed.customColorPads) && parsed.customColorPads.length > 0
+          ? parsed.customColorPads
+          : defaults.customColorPads,
+      zones: parsedZones.length > 0 ? parsedZones : defaults.zones,
       scenes:
         Array.isArray(parsed.scenes) && parsed.scenes.length > 0 ? parsed.scenes : defaults.scenes,
       liveValues:

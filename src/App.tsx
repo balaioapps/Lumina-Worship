@@ -1,4 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 import {
   BookMarked,
   BookOpen,
@@ -34,7 +35,7 @@ import type {
 } from './types/desktop';
 import { BibleWorkspace } from './components/operator/BibleWorkspace';
 import { DesktopOutputsControl } from './components/operator/DesktopOutputsControl';
-const DmxWorkspace = lazy(() =>
+const DmxWorkspace = lazyWithRetry(() =>
   import('./components/operator/DmxWorkspace').then((m) => ({ default: m.DmxWorkspace }))
 );
 import { EmetPcApp } from './components/emet/EmetPcApp';
@@ -42,7 +43,7 @@ import { EmetPulpitReturnScreen } from './components/emet/EmetPulpitReturnScreen
 import { EmetImportModal } from './components/operator/EmetImportModal';
 import { EmetOutlineWorkspace } from './components/operator/EmetOutlineWorkspace';
 import { EscalasWorkspace, MEDIA_TEAM_ROLES } from './components/operator/EscalasWorkspace';
-const InstagramLiveWorkspace = lazy(() =>
+const InstagramLiveWorkspace = lazyWithRetry(() =>
   import('./components/operator/InstagramLiveWorkspace').then((m) => ({
     default: m.InstagramLiveWorkspace,
   }))
@@ -86,7 +87,7 @@ import {
   shouldShowOnboardingOnLaunch,
   shouldShowWhatsNewOnLaunch,
 } from './lib/releaseInfo';
-const StudioWorkspace = lazy(() =>
+const StudioWorkspace = lazyWithRetry(() =>
   import('./components/studio/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }))
 );
 import { ThemesWorkspace } from './components/operator/ThemesWorkspace';
@@ -114,7 +115,7 @@ import {
   InstagramLiveModuleWindow,
   StudioModuleWindow,
 } from './components/windows/StandaloneModuleWindows';
-const StandaloneMobileStudioWindow = lazy(() =>
+const StandaloneMobileStudioWindow = lazyWithRetry(() =>
   import('./components/windows/StandaloneMobileStudioWindow').then((m) => ({
     default: m.StandaloneMobileStudioWindow,
   }))
@@ -1490,6 +1491,7 @@ function OperatorStudio() {
     devices: [],
     lastMessage: null,
     learningKey: null,
+    lastError: null,
   }));
 
   // Persist local collections
@@ -3343,10 +3345,16 @@ function OperatorStudio() {
         break;
       case 'DMX_UPDATE_CONFIG':
         if (cmd.patch && typeof cmd.patch === 'object') {
-          setDmxConfig((prev) => ({
-            ...prev,
-            ...cmd.patch,
-          }));
+          setDmxConfig((prev) => {
+            const merged = { ...prev, ...cmd.patch };
+            const nextLive = { ...merged.liveValues };
+            for (const z of merged.zones) {
+              if (!nextLive[z.id]) {
+                nextLive[z.id] = { dimmer: 220, r: 255, g: 200, b: 120, w: 150, strobe: 0 };
+              }
+            }
+            return { ...merged, liveValues: nextLive };
+          });
         }
         break;
       case 'UPDATE_FULL_SETTINGS':
@@ -5864,7 +5872,7 @@ function OperatorStudio() {
         case 'dmx:connect-usb':
           void (async () => {
             if (msg.portGranted) {
-              const ok = await dmxUsbEngine.reconnectKnownPort(msg.mode);
+              const ok = await dmxUsbEngine.reconnectKnownPort(msg.mode, msg.portInfo);
               if (!ok) {
                 await dmxUsbEngine.connect(msg.mode);
               }

@@ -51,6 +51,7 @@ export type ModuleSyncMessage =
       type: 'dmx:connect-usb';
       mode: Exclude<DmxDriverMode, 'simulation'>;
       portGranted?: boolean;
+      portInfo?: { usbVendorId?: number; usbProductId?: number };
       senderId: string;
     }
   | { type: 'dmx:disconnect-usb'; senderId: string }

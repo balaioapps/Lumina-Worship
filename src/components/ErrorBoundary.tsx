@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { RefreshCw, ShieldAlert } from 'lucide-react';
+import { isDynamicImportError } from '../lib/lazyWithRetry';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -7,13 +8,14 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  isChunkError: boolean;
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { hasError: false };
+  state: ErrorBoundaryState = { hasError: false, isChunkError: false };
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, isChunkError: isDynamicImportError(error) };
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo): void {
@@ -25,7 +27,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   };
 
   private handleRetry = () => {
-    this.setState({ hasError: false });
+    if (this.state.isChunkError) {
+      window.location.reload();
+      return;
+    }
+    this.setState({ hasError: false, isChunkError: false });
   };
 
   render(): ReactNode {

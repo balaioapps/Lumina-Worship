@@ -1845,9 +1845,17 @@ export function MobileDmxModule({
               <input
                 type="number"
                 min={1}
-                max={512}
+                max={
+                  zoneProfile === 'rgb-3ch'
+                    ? 510
+                    : zoneProfile === 'rgbw-4ch'
+                      ? 509
+                      : zoneProfile === 'dimmer-rgbw-5ch'
+                        ? 508
+                        : 506
+                }
                 value={zoneAddr}
-                onChange={(e) => setZoneAddr(Number(e.target.value))}
+                onChange={(e) => setZoneAddr(Number(e.target.value) || 1)}
                 placeholder="Endereço"
                 className="h-10 rounded-xl border border-studio-border bg-studio-bg px-3 text-sm"
               />
@@ -1859,6 +1867,7 @@ export function MobileDmxModule({
                 <option value="rgb-3ch">RGB 3ch</option>
                 <option value="rgbw-4ch">RGBW 4ch</option>
                 <option value="dimmer-rgbw-5ch">D+RGBW 5ch</option>
+                <option value="dimmer-rgb-00-strobe-7ch">D+RGB+00+Strobe 7ch</option>
                 <option value="par-7ch">PAR 7ch</option>
               </select>
             </div>
@@ -1866,15 +1875,30 @@ export function MobileDmxModule({
               type="button"
               onClick={() => {
                 if (!zoneName.trim()) return;
+                const chCount =
+                  zoneProfile === 'rgb-3ch'
+                    ? 3
+                    : zoneProfile === 'rgbw-4ch'
+                      ? 4
+                      : zoneProfile === 'dimmer-rgbw-5ch'
+                        ? 5
+                        : 7;
                 const zone: DmxZone = {
                   id: makeId('zone'),
                   name: zoneName.trim(),
-                  startAddress: Math.max(1, Math.min(512, zoneAddr)),
+                  startAddress: Math.max(1, Math.min(513 - chCount, Math.round(zoneAddr || 1))),
                   profile: zoneProfile,
                   enabled: true,
                 };
-                updateDmx({ zones: [...dmx.zones, zone] });
+                updateDmx({
+                  zones: [...dmx.zones, zone],
+                  liveValues: {
+                    ...dmx.liveValues,
+                    [zone.id]: { dimmer: 220, r: 255, g: 200, b: 120, w: 150, strobe: 0 },
+                  },
+                });
                 setZoneName('');
+                setZoneAddr((prev) => Math.min(512, prev + chCount));
               }}
               className="h-10 w-full rounded-xl bg-blue-600 text-xs font-semibold text-white"
             >

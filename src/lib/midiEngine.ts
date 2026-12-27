@@ -13,6 +13,7 @@ export interface MidiEngineRuntimeState {
   devices: MidiDeviceItem[];
   lastMessage: string | null;
   learningKey: string | null;
+  lastError: string | null;
 }
 
 type MidiActionListener = (actionId: string, value: number) => void;
@@ -26,6 +27,7 @@ class MidiEngine {
     devices: [],
     lastMessage: null,
     learningKey: null,
+    lastError: null,
   };
   private actionListeners: Set<MidiActionListener> = new Set();
   private stateListeners: Set<StateListener> = new Set();
@@ -59,7 +61,12 @@ class MidiEngine {
   }
 
   public async initMidi(): Promise<boolean> {
-    if (!this.state.supported) return false;
+    if (!this.state.supported) {
+      this.state.lastError =
+        'Web MIDI não é suportado neste navegador. Use Google Chrome, Microsoft Edge ou o aplicativo Desktop.';
+      this.notifyState();
+      return false;
+    }
     try {
       const nav = navigator as unknown as { requestMIDIAccess?: (options?: { sysex?: boolean }) => Promise<any> };
       if (!nav.requestMIDIAccess) return false;
@@ -67,6 +74,7 @@ class MidiEngine {
       const access = await nav.requestMIDIAccess({ sysex: false });
       this.midiAccess = access;
       this.state.permissionGranted = true;
+      this.state.lastError = null;
       this.updateDevicesList();
 
       access.onstatechange = () => {
@@ -81,8 +89,12 @@ class MidiEngine {
 
       this.notifyState();
       return true;
-    } catch {
+    } catch (err) {
       this.state.permissionGranted = false;
+      this.state.lastError =
+        err instanceof Error && err.message
+          ? `Acesso MIDI bloqueado: ${err.message}`
+          : 'Permissão MIDI negada pelo navegador ou sistema operacional.';
       this.notifyState();
       return false;
     }
@@ -120,6 +132,7 @@ class MidiEngine {
     this.state.permissionGranted = false;
     this.state.devices = [];
     this.state.lastMessage = null;
+    this.state.lastError = null;
     this.notifyState();
   }
 
@@ -160,8 +173,9 @@ class MidiEngine {
     this.state.lastMessage = `${type.toUpperCase()} #${number} (Val: ${data2})`;
     this.notifyState();
 
-    // If MIDI Learn is active, capture it!
+    // If MIDI Learn is active, capture it (ignore CC release 0 during learn if a button was just released)
     if (this.state.learningKey && this.learningCallback) {
+      if (isCc && data2 === 0) return;
       const capturedMapping = { type, number };
       const cb = this.learningCallback;
       this.cancelLearn();
@@ -175,7 +189,12 @@ class MidiEngine {
     const mappings = this.currentConfig.midiMappings ?? {};
     for (const [actionId, mapping] of Object.entries(mappings)) {
       if (mapping.type === type && mapping.number === number) {
-        // Trigger action
+        // Trigger/toggle actions (buttons/pads) ignore CC release value 0 so momentary pads only fire on press.
+        // Continuous fader actions (like action-master-dimmer) receive the full 0..127 CC range.
+        const isContinuousAction = actionId === 'action-master-dimmer';
+        if (isCc && !isContinuousAction && data2 === 0) {
+          continue;
+        }
         for (const listener of this.actionListeners) {
           listener(actionId, data2);
         }

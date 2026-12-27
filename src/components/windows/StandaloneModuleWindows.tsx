@@ -1,4 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { ArrowUpRight, Instagram, Lightbulb } from 'lucide-react';
 import { useInstagramLiveEngine } from '../../hooks/useInstagramLiveEngine';
 import { useUiPreferences } from '../../hooks/useUiPreferences';
@@ -45,13 +46,13 @@ import type {
 import { EmetPcApp } from '../emet/EmetPcApp';
 import type { CameraFeedStatus } from '../operator/LiveCameraModal';
 
-const StudioWorkspace = lazy(() =>
+const StudioWorkspace = lazyWithRetry(() =>
   import('../studio/StudioWorkspace').then((m) => ({ default: m.StudioWorkspace }))
 );
-const DmxWorkspace = lazy(() =>
+const DmxWorkspace = lazyWithRetry(() =>
   import('../operator/DmxWorkspace').then((m) => ({ default: m.DmxWorkspace }))
 );
-const InstagramLiveWorkspace = lazy(() =>
+const InstagramLiveWorkspace = lazyWithRetry(() =>
   import('../operator/InstagramLiveWorkspace').then((m) => ({
     default: m.InstagramLiveWorkspace,
   }))
@@ -359,6 +360,7 @@ const INITIAL_MIDI_RUNTIME: MidiEngineRuntimeState = {
   devices: [],
   lastMessage: null,
   learningKey: null,
+  lastError: null,
 };
 
 export function DmxModuleWindow() {
@@ -411,18 +413,24 @@ export function DmxModuleWindow() {
 
   const handleConnectUsb = useCallback(async (mode: Exclude<DmxDriverMode, 'simulation'>) => {
     let portGranted = false;
+    let portInfo: { usbVendorId?: number; usbProductId?: number } | undefined;
     try {
       const nav = navigator as Navigator & {
-        serial?: { requestPort?: () => Promise<unknown> };
+        serial?: {
+          requestPort?: () => Promise<{
+            getInfo?: () => { usbVendorId?: number; usbProductId?: number };
+          }>;
+        };
       };
       if (nav.serial && typeof nav.serial.requestPort === 'function') {
-        await nav.serial.requestPort();
+        const granted = await nav.serial.requestPort();
         portGranted = true;
+        portInfo = granted?.getInfo?.();
       }
     } catch {
       // User cancelled or port already granted; let main window attempt reconnect if available
     }
-    postModuleSync({ type: 'dmx:connect-usb', mode, portGranted });
+    postModuleSync({ type: 'dmx:connect-usb', mode, portGranted, portInfo });
   }, []);
 
   return (

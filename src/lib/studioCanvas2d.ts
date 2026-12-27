@@ -32,6 +32,7 @@ import {
 import {
   buildDuotoneCacheKey,
   ensureDuotoneCanvas,
+  hasCanvasOrImageTransparency,
   resolveImageTint,
 } from './studioPhotoEffects';
 import { buildSpeakerSilhouetteSvgDataUri } from './studioPlaceholders';
@@ -1340,6 +1341,9 @@ export function drawStudioArtOnLiveCanvas(
 
         const srcW = srcImg instanceof HTMLImageElement ? srcImg.naturalWidth : srcImg.width;
         const srcH = srcImg instanceof HTMLImageElement ? srcImg.naturalHeight : srcImg.height;
+        const alphaCacheKey = `${img.currentSrc || img.src || layer.mediaId || layer.id}:${layer.imageAutoCutout ? 'cut' : 'raw'}`;
+        const isTransparentSubject =
+          isCutoutLayer || hasCanvasOrImageTransparency(srcImg, alphaCacheKey);
 
         const traceMask = (targetCtx: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) => {
           targetCtx.beginPath();
@@ -1425,13 +1429,77 @@ export function drawStudioArtOnLiveCanvas(
         const dy = iy + (ih - dh) * posY;
 
         const drawSubject = (targetCtx: CanvasRenderingContext2D, ox = 0, oy = 0) => {
+          const hasTint = tint.tintOpacity > 0 && Boolean(tint.tintColor);
+          const hasGrain = hasFilmGrain(polishOpts);
+          const needsAlphaScratch = isTransparentSubject && (hasTint || hasGrain);
+
+          if (needsAlphaScratch) {
+            const sw = Math.max(1, Math.round(dw));
+            const sh = Math.max(1, Math.round(dh));
+            const scratch = document.createElement('canvas');
+            scratch.width = sw;
+            scratch.height = sh;
+            const sCtx = scratch.getContext('2d');
+            if (sCtx) {
+              if (combinedPhotoFilter && 'filter' in sCtx) {
+                sCtx.filter = combinedPhotoFilter;
+              }
+              sCtx.drawImage(srcImg, 0, 0, sw, sh);
+              if (tint.hasDuotone && tint.duotoneIntensity > 0.005) {
+                const duoKey = buildDuotoneCacheKey(
+                  alphaCacheKey,
+                  tint.duotoneShadow,
+                  tint.duotoneHighlight,
+                  1400
+                );
+                const duoCanvas = ensureDuotoneCanvas(
+                  srcImg,
+                  duoKey,
+                  tint.duotoneShadow,
+                  tint.duotoneHighlight,
+                  1400
+                );
+                if (duoCanvas) {
+                  sCtx.save();
+                  sCtx.globalAlpha = Math.max(0, Math.min(1, tint.duotoneIntensity));
+                  sCtx.drawImage(duoCanvas, 0, 0, sw, sh);
+                  sCtx.restore();
+                }
+              }
+              if ('filter' in sCtx) sCtx.filter = 'none';
+              if (hasTint) {
+                sCtx.save();
+                sCtx.globalCompositeOperation = mapBlendToComposite(tint.blendMode);
+                sCtx.globalAlpha = Math.max(0, Math.min(1, tint.tintOpacity));
+                sCtx.fillStyle = tint.tintColor;
+                sCtx.fillRect(0, 0, sw, sh);
+                sCtx.restore();
+              }
+              if (hasGrain) {
+                drawImageGrainOverlayOnCtx(sCtx, sw, sh, polishOpts, false);
+              }
+              // Guarantee zero tint/grain/filter bleed into transparent PNG pixels
+              sCtx.save();
+              sCtx.globalCompositeOperation = 'destination-in';
+              sCtx.drawImage(srcImg, 0, 0, sw, sh);
+              sCtx.restore();
+
+              targetCtx.save();
+              targetCtx.drawImage(scratch, dx - ox, dy - oy, dw, dh);
+              targetCtx.restore();
+            }
+            scratch.width = 0;
+            scratch.height = 0;
+            return;
+          }
+
           if (combinedPhotoFilter && 'filter' in targetCtx) {
             targetCtx.filter = combinedPhotoFilter;
           }
           targetCtx.drawImage(srcImg, dx - ox, dy - oy, dw, dh);
           if (tint.hasDuotone && tint.duotoneIntensity > 0.005) {
             const duoKey = buildDuotoneCacheKey(
-              `${img.currentSrc || img.src || layer.mediaId || layer.id}:${layer.imageAutoCutout ? 'cut' : 'raw'}`,
+              alphaCacheKey,
               tint.duotoneShadow,
               tint.duotoneHighlight,
               1400
@@ -1451,7 +1519,7 @@ export function drawStudioArtOnLiveCanvas(
             }
           }
           if ('filter' in targetCtx) targetCtx.filter = 'none';
-          if (tint.tintOpacity > 0 && tint.tintColor) {
+          if (hasTint) {
             targetCtx.save();
             targetCtx.globalCompositeOperation = mapBlendToComposite(tint.blendMode);
             targetCtx.globalAlpha = Math.max(0, Math.min(1, tint.tintOpacity));
@@ -1459,30 +1527,11 @@ export function drawStudioArtOnLiveCanvas(
             targetCtx.fillRect(ix - ox, iy - oy, iw, ih);
             targetCtx.restore();
           }
-          if (hasFilmGrain(polishOpts)) {
-            if (isCutoutLayer) {
-              const gBuf = document.createElement('canvas');
-              gBuf.width = Math.max(1, Math.round(dw));
-              gBuf.height = Math.max(1, Math.round(dh));
-              const gCtx = gBuf.getContext('2d');
-              if (gCtx) {
-                gCtx.drawImage(srcImg, 0, 0, gBuf.width, gBuf.height);
-                drawImageGrainOverlayOnCtx(gCtx, gBuf.width, gBuf.height, polishOpts, false);
-                gCtx.globalCompositeOperation = 'destination-in';
-                gCtx.drawImage(srcImg, 0, 0, gBuf.width, gBuf.height);
-                targetCtx.save();
-                targetCtx.globalCompositeOperation = 'source-over';
-                targetCtx.drawImage(gBuf, dx - ox, dy - oy, dw, dh);
-                targetCtx.restore();
-              }
-              gBuf.width = 0;
-              gBuf.height = 0;
-            } else {
-              targetCtx.save();
-              targetCtx.translate(ix - ox, iy - oy);
-              drawImageGrainOverlayOnCtx(targetCtx, iw, ih, polishOpts, false);
-              targetCtx.restore();
-            }
+          if (hasGrain) {
+            targetCtx.save();
+            targetCtx.translate(ix - ox, iy - oy);
+            drawImageGrainOverlayOnCtx(targetCtx, iw, ih, polishOpts, false);
+            targetCtx.restore();
           }
         };
 

@@ -236,7 +236,10 @@ export function exportDmxMarkdown(config: DmxLightingConfig): string {
 
   lines.push('## 4. Chases & Movimentos Automáticos');
   for (const chase of config.chases) {
-    lines.push(`- **${chase.name}** (${chase.speedBpm} BPM) — Efeito: \`${chase.effect}\``);
+    const scopePart = chase.targetScope && chase.targetScope !== 'all' ? ` | Escopo: \`${chase.targetScope}\`` : '';
+    const c1 = chase.primaryColor ? ` | Cor1: ${rgbToHex(chase.primaryColor.r, chase.primaryColor.g, chase.primaryColor.b)}` : '';
+    const c2 = chase.secondaryColor ? ` | Cor2: ${rgbToHex(chase.secondaryColor.r, chase.secondaryColor.g, chase.secondaryColor.b)}` : '';
+    lines.push(`- **${chase.name}** (${chase.speedBpm} BPM) — Efeito: \`${chase.effect}\`${scopePart}${c1}${c2}`);
   }
 
   lines.push(
@@ -505,6 +508,17 @@ function normalizeJsonConfig(
       ? normalizeCustomColorPads(parsedObj.customColorPads)
       : defaults.customColorPads ?? [];
 
+  const parseChaseRgb = (raw: unknown): { r: number; g: number; b: number } | undefined => {
+    if (!raw || typeof raw !== 'object') return undefined;
+    const obj = raw as Record<string, unknown>;
+    if (obj.r === undefined && obj.g === undefined && obj.b === undefined) return undefined;
+    return {
+      r: clampByte(Number(obj.r ?? 0)),
+      g: clampByte(Number(obj.g ?? 0)),
+      b: clampByte(Number(obj.b ?? 0)),
+    };
+  };
+
   const chases: DmxChase[] = Array.isArray(parsedObj.chases)
     ? parsedObj.chases
         .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
@@ -512,12 +526,19 @@ function normalizeJsonConfig(
           const eff = String(c.effect ?? 'rainbow');
           const effect: DmxChase['effect'] =
             eff === 'pulse' || eff === 'wave' || eff === 'strobe-sweep' ? eff : 'rainbow';
+          const primaryColor = parseChaseRgb(c.primaryColor);
+          const secondaryColor = parseChaseRgb(c.secondaryColor);
+          const targetScope =
+            typeof c.targetScope === 'string' && c.targetScope.trim() ? c.targetScope.trim() : undefined;
           return {
             id: String(c.id ?? `chase-${idx + 1}`),
             name: String(c.name ?? `Chase ${idx + 1}`),
             speedBpm: Math.max(20, Math.min(260, Math.round(Number(c.speedBpm ?? 90)) || 90)),
             effect,
             active: Boolean(c.active),
+            ...(primaryColor ? { primaryColor } : {}),
+            ...(secondaryColor ? { secondaryColor } : {}),
+            ...(targetScope ? { targetScope } : {}),
           };
         })
     : defaults.chases;
@@ -1010,20 +1031,41 @@ function parseDmxMarkdownDocument(
     // Section 4: Chases
     if (currentSection === 'chases') {
       const chaseMatch = line.match(
-        /^[-*]\s+\*?\*?([^*()]+?)\*?\*?\s*\((\d{2,3})\s*bpm\)\s*[—–-]+\s*efeito\s*:\s*`?([a-z-]+)`?/i
+        /^[-*]\s+\*?\*?([^*()]+?)\*?\*?\s*\((\d{2,3})\s*bpm\)\s*[—–-]+\s*efeito\s*:\s*`?([a-z-]+)`?(.*)$/i
       );
       if (chaseMatch) {
         const name = chaseMatch[1].trim();
         const speedBpm = Math.max(20, Math.min(260, Number(chaseMatch[2]) || 90));
         const effRaw = chaseMatch[3].trim().toLowerCase();
+        const tail = chaseMatch[4] || '';
         const effect: DmxChase['effect'] =
           effRaw === 'pulse' || effRaw === 'wave' || effRaw === 'strobe-sweep' ? effRaw : 'rainbow';
+
+        const parseHexColor = (hex: string | undefined) => {
+          if (!hex) return undefined;
+          const clean = hex.replace('#', '');
+          if (clean.length !== 6) return undefined;
+          const n = parseInt(clean, 16);
+          if (!Number.isFinite(n)) return undefined;
+          return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+        };
+
+        const scopeMatch = tail.match(/escopo\s*:\s*`?([^`|]+)`?/i);
+        const c1Match = tail.match(/cor1\s*:\s*(#[0-9a-f]{6})/i);
+        const c2Match = tail.match(/cor2\s*:\s*(#[0-9a-f]{6})/i);
+        const targetScope = scopeMatch ? scopeMatch[1].trim() : undefined;
+        const primaryColor = parseHexColor(c1Match?.[1]);
+        const secondaryColor = parseHexColor(c2Match?.[1]);
+
         parsedChases.push({
           id: slugifyId(name, 'chase', parsedChases.length),
           name,
           speedBpm,
           effect,
           active: false,
+          ...(targetScope ? { targetScope } : {}),
+          ...(primaryColor ? { primaryColor } : {}),
+          ...(secondaryColor ? { secondaryColor } : {}),
         });
         recognizedAnySection = true;
       }

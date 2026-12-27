@@ -11,6 +11,7 @@ import {
   Plus,
   Printer,
   Radio,
+  RotateCcw,
   Save,
   Sliders,
   Sparkles,
@@ -19,6 +20,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  createDefaultDmxConfig,
   DMX_PROFILE_CHANNEL_COUNT,
   DMX_PROFILE_LABELS,
 } from '../../data/defaultDmx';
@@ -526,13 +528,14 @@ export function DmxWorkspace({
             <button
               type="button"
               onClick={() => onUpdateConfig((prev) => ({ ...prev, driverMode: 'open-dmx-ftdi' }))}
+              title="Compatível com Sour Light SL3000, Enttec Open DMX e adaptadores FTDI USB-RS485"
               className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 config.driverMode === 'open-dmx-ftdi'
                   ? 'bg-studio-elevated text-studio-text'
                   : 'text-studio-muted hover:text-studio-text'
               }`}
             >
-              Open DMX / FTDI RS-485
+              Open DMX / FTDI (SL3000)
             </button>
             <button
               type="button"
@@ -1083,13 +1086,13 @@ export function DmxWorkspace({
                     className="flex h-7 items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-[11px] font-medium text-studio-body transition-colors hover:bg-studio-elevated whitespace-nowrap"
                   >
                     <Sliders className="h-3 w-3" />
-                    {showFineFaders ? 'Ocultar faders RGBW' : 'Faders RGBW'}
+                    {showFineFaders ? 'Ocultar faders RGBW / Strobe' : 'Faders RGBW / Strobe'}
                   </button>
                 </div>
 
-                {/* Collapsible Fine Vertical RGBW Faders */}
+                {/* Collapsible Fine Vertical RGBW + Strobe Faders */}
                 {showFineFaders && (
-                  <div className="grid grid-cols-2 gap-3 border-t border-studio-border-subtle pt-4 sm:grid-cols-3 lg:grid-cols-5">
+                  <div className="grid grid-cols-2 gap-3 border-t border-studio-border-subtle pt-4 sm:grid-cols-3 lg:grid-cols-6">
                     {(
                       [
                         {
@@ -1122,9 +1125,15 @@ export function DmxWorkspace({
                           accent: 'accent-amber-200',
                           dot: '#FDE68A',
                         },
+                        {
+                          key: 'strobe' as const,
+                          label: 'Strobe',
+                          accent: 'accent-cyan-400',
+                          dot: '#22D3EE',
+                        },
                       ] as const
                     ).map((ch) => {
-                      const val = displayedValues[ch.key];
+                      const val = displayedValues[ch.key] ?? 0;
                       const pct = Math.round((val / 255) * 100);
                       return (
                         <div
@@ -1154,6 +1163,15 @@ export function DmxWorkspace({
                           <span className="font-mono text-[11px] text-studio-subtle tabular-nums">
                             DMX {val}
                           </span>
+                          {ch.key === 'strobe' && val > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handleFaderChange('strobe', 0)}
+                              className="mt-1 rounded border border-studio-border px-2 py-0.5 text-[10px] font-medium text-studio-body hover:bg-studio-elevated"
+                            >
+                              Zerar
+                            </button>
+                          )}
                         </div>
                       );
                     })}
@@ -1251,7 +1269,9 @@ export function DmxWorkspace({
             {/* DMX Address Quick Overview */}
             <div className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-studio-text">Patch DMX (Universo 1)</span>
+                <span className="text-xs font-semibold text-studio-text">
+                  Patch DMX (Universo {config.universe || 1})
+                </span>
                 <button
                   type="button"
                   onClick={() => setShowDmxMonitor((v) => !v)}
@@ -1480,14 +1500,36 @@ export function DmxWorkspace({
                 Adicione projetores PAR LED, barras de LED ou moving heads, defina o canal DMX inicial e o perfil de canais.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('export')}
-              className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/40 bg-emerald-600/15 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-600/25 dark:text-emerald-300"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Importar Palco (LuzDMX / JSON)
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateConfig((prev) => {
+                    const fresh = createDefaultDmxConfig();
+                    return {
+                      ...fresh,
+                      syncWithBlackout: prev.syncWithBlackout,
+                      midiEnabled: prev.midiEnabled,
+                      midiMappings: prev.midiMappings,
+                    };
+                  });
+                  setSelectedScope('all');
+                }}
+                title="Aplicar o palco padrão de 14 refletores (Altar + Laterais + Fundo) com interface Sour Light SL3000"
+                className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-500/40 bg-blue-600/15 px-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600/25 dark:text-blue-300"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Restaurar Palco Padrão (SL3000)
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('export')}
+                className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/40 bg-emerald-600/15 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-600/25 dark:text-emerald-300"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Importar Palco (LuzDMX / JSON)
+              </button>
+            </div>
           </div>
 
           {/* Add Fixture Form */}
@@ -1677,6 +1719,13 @@ export function DmxWorkspace({
               </label>
             </div>
           </div>
+
+          {midiRuntime.lastError && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+              <span>{midiRuntime.lastError}</span>
+            </div>
+          )}
 
           {/* Connected Devices & Live Message Monitor */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
