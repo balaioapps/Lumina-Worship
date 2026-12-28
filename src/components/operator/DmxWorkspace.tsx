@@ -3,18 +3,26 @@ import {
   AlertTriangle,
   Cable,
   Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   EyeOff,
   FileText,
   Lightbulb,
   Link2,
+  Pause,
+  Play,
   Plus,
   Printer,
   Radio,
+  Repeat,
   RotateCcw,
   Save,
+  SkipBack,
+  SkipForward,
   Sliders,
   Sparkles,
+  Square,
   Trash2,
   Unplug,
   Upload,
@@ -43,8 +51,21 @@ import {
 } from '../../lib/dmxUsbDriver';
 import { DmxColorWheel } from '../shared/DmxColorWheel';
 import { DmxMotionCreator } from '../shared/DmxMotionCreator';
+import {
+  AUTO_CYCLE_INTERVAL_PRESETS,
+  CHASE_TRANSITION_PRESETS,
+  DEFAULT_AUTO_CYCLE,
+  DEFAULT_CHASE_TRANSITION_SECONDS,
+  SCENE_FADE_PRESETS,
+  clampTransitionSeconds,
+  formatSecondsPt,
+  normalizeAutoCycle,
+  resolveChaseTiming,
+} from '../../lib/dmxTiming';
 import type {
+  DmxAutoCycleConfig,
   DmxChase,
+  DmxChaseDirection,
   DmxDriverMode,
   DmxFixtureProfile,
   DmxLightingConfig,
@@ -70,7 +91,7 @@ interface DmxWorkspaceProps {
   onCancelLearn: () => void;
 }
 
-const FADE_OPTIONS = [0, 0.8, 1.5, 2.5, 4.0];
+const FADE_OPTIONS = SCENE_FADE_PRESETS;
 
 const COLOR_CHIPS: Array<{
   label: string;
@@ -142,6 +163,8 @@ export function DmxWorkspace({
   const [newSceneAccent, setNewSceneAccent] = useState('#2563EB');
   const [showDmxMonitor, setShowDmxMonitor] = useState(false);
   const [showFineFaders, setShowFineFaders] = useState(false);
+  const [showAutoCycle, setShowAutoCycle] = useState(() => Boolean(config.autoCycle?.enabled));
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // New Fixture Form State
   const [newFixtureName, setNewFixtureName] = useState('');
@@ -163,6 +186,20 @@ export function DmxWorkspace({
       }
     };
   }, []);
+
+  const autoCycle = useMemo(
+    () => normalizeAutoCycle(config.autoCycle ?? DEFAULT_AUTO_CYCLE),
+    [config.autoCycle]
+  );
+
+  useEffect(() => {
+    if (!autoCycle.enabled || autoCycle.paused || config.blackout || !autoCycle.nextSwitchAt) {
+      return;
+    }
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [autoCycle.enabled, autoCycle.paused, autoCycle.nextSwitchAt, config.blackout]);
 
   const markdownPreview = useMemo(
     () => (activeSubTab === 'export' ? exportDmxMarkdown(config) : ''),
@@ -417,26 +454,39 @@ export function DmxWorkspace({
     name: string;
     effect: DmxChase['effect'];
     speedBpm: number;
+    cycleSeconds: number;
+    holdSeconds: number;
+    minBrightness: number;
+    maxBrightness: number;
+    direction: DmxChaseDirection;
     primaryColor?: { r: number; g: number; b: number };
     secondaryColor?: { r: number; g: number; b: number };
     targetScope?: string;
     activate?: boolean;
   }) => {
     const id = payload.id || `chase-${Date.now().toString(36)}`;
-    const newChase: DmxChase = {
-      id,
-      name: payload.name.trim() || 'Movimento',
-      speedBpm: payload.speedBpm,
-      effect: payload.effect,
-      active: Boolean(payload.activate),
-      ...(payload.primaryColor ? { primaryColor: payload.primaryColor } : {}),
-      ...(payload.secondaryColor ? { secondaryColor: payload.secondaryColor } : {}),
-      ...(payload.targetScope ? { targetScope: payload.targetScope } : {}),
-    };
     onUpdateConfig((prev) => {
-      const exists = prev.chases.some((c) => c.id === id);
-      const nextChases = exists
-        ? prev.chases.map((c) => (c.id === id ? newChase : payload.activate ? { ...c, active: false } : c))
+      const existing = prev.chases.find((c) => c.id === id);
+      const keepActive = payload.activate ? true : existing ? existing.active && prev.activeChaseId === id : false;
+      const newChase: DmxChase = {
+        id,
+        name: payload.name.trim() || 'Movimento',
+        speedBpm: payload.speedBpm,
+        cycleSeconds: payload.cycleSeconds,
+        holdSeconds: payload.holdSeconds,
+        minBrightness: payload.minBrightness,
+        maxBrightness: payload.maxBrightness,
+        direction: payload.direction,
+        effect: payload.effect,
+        active: keepActive,
+        ...(payload.primaryColor ? { primaryColor: payload.primaryColor } : {}),
+        ...(payload.secondaryColor ? { secondaryColor: payload.secondaryColor } : {}),
+        ...(payload.targetScope ? { targetScope: payload.targetScope } : {}),
+      };
+      const nextChases = existing
+        ? prev.chases.map((c) =>
+            c.id === id ? newChase : payload.activate ? { ...c, active: false } : c
+          )
         : [
             ...prev.chases.map((c) => (payload.activate ? { ...c, active: false } : c)),
             newChase,
@@ -444,28 +494,149 @@ export function DmxWorkspace({
       return {
         ...prev,
         activeChaseId: payload.activate ? id : prev.activeChaseId,
+        chasePaused: payload.activate ? false : prev.chasePaused,
         chases: nextChases,
       };
     });
   };
 
   const handleToggleChase = (chaseId: string) => {
-    onUpdateConfig((prev) => ({
-      ...prev,
-      activeChaseId: prev.activeChaseId === chaseId ? null : chaseId,
-      chases: prev.chases.map((c) => ({
-        ...c,
-        active: c.id === chaseId ? prev.activeChaseId !== chaseId : false,
-      })),
-    }));
+    onUpdateConfig((prev) => {
+      const turningOff = prev.activeChaseId === chaseId;
+      return {
+        ...prev,
+        activeChaseId: turningOff ? null : chaseId,
+        chasePaused: false,
+        chases: prev.chases.map((c) => ({
+          ...c,
+          active: c.id === chaseId ? !turningOff : false,
+        })),
+      };
+    });
+  };
+
+  const handleToggleChasePause = () => {
+    onUpdateConfig((prev) => {
+      if (!prev.activeChaseId) return prev;
+      return {
+        ...prev,
+        chasePaused: !prev.chasePaused,
+      };
+    });
+  };
+
+  const handleStepChase = (dir: 'prev' | 'next') => {
+    onUpdateConfig((prev) => {
+      if (prev.chases.length === 0) return prev;
+      const currentIdx = prev.chases.findIndex((c) => c.id === prev.activeChaseId);
+      const nextIdx =
+        currentIdx < 0
+          ? 0
+          : (currentIdx + (dir === 'next' ? 1 : -1) + prev.chases.length) % prev.chases.length;
+      const nextId = prev.chases[nextIdx].id;
+      return {
+        ...prev,
+        activeChaseId: nextId,
+        chasePaused: false,
+        chases: prev.chases.map((c) => ({ ...c, active: c.id === nextId })),
+      };
+    });
   };
 
   const handleDeleteChase = (chaseId: string) => {
-    onUpdateConfig((prev) => ({
-      ...prev,
-      activeChaseId: prev.activeChaseId === chaseId ? null : prev.activeChaseId,
-      chases: prev.chases.filter((c) => c.id !== chaseId),
-    }));
+    onUpdateConfig((prev) => {
+      const deletingActive = prev.activeChaseId === chaseId;
+      return {
+        ...prev,
+        activeChaseId: deletingActive ? null : prev.activeChaseId,
+        chasePaused: deletingActive ? false : prev.chasePaused,
+        chases: prev.chases.filter((c) => c.id !== chaseId),
+      };
+    });
+  };
+
+  const handleUpdateAutoCycle = (patch: Partial<DmxAutoCycleConfig>) => {
+    onUpdateConfig((prev) => {
+      const current = normalizeAutoCycle(prev.autoCycle ?? DEFAULT_AUTO_CYCLE);
+      const nextMode = patch.mode ?? current.mode;
+      const availableIds =
+        nextMode === 'scenes' ? prev.scenes.map((s) => s.id) : prev.chases.map((c) => c.id);
+      let nextItemIds =
+        patch.itemIds !== undefined
+          ? patch.itemIds.filter((id) => availableIds.includes(id))
+          : current.itemIds.filter((id) => availableIds.includes(id));
+
+      // Auto-populate all items when enabling or switching mode with empty list
+      if (patch.mode && patch.mode !== current.mode && patch.itemIds === undefined) {
+        nextItemIds = availableIds;
+      } else if (patch.enabled && nextItemIds.length === 0 && availableIds.length > 0) {
+        nextItemIds = availableIds;
+      }
+
+      const nextInterval =
+        patch.intervalSeconds !== undefined
+          ? Math.max(2, Math.min(300, Math.round(patch.intervalSeconds)))
+          : current.intervalSeconds;
+      const nextEnabled = patch.enabled ?? current.enabled;
+      const nextPaused = patch.paused ?? current.paused;
+      const shouldSchedule = nextEnabled && !nextPaused && nextItemIds.length >= 2;
+      const nextSwitchAt = shouldSchedule
+        ? patch.nextSwitchAt !== undefined
+          ? patch.nextSwitchAt
+          : Date.now() + nextInterval * 1000
+        : null;
+
+      return {
+        ...prev,
+        autoCycle: {
+          enabled: nextEnabled,
+          mode: nextMode,
+          intervalSeconds: nextInterval,
+          itemIds: nextItemIds,
+          paused: nextPaused,
+          nextSwitchAt,
+        },
+      };
+    });
+  };
+
+  const handleStepAutoCycle = (dir: 'prev' | 'next') => {
+    const mode = autoCycle.mode;
+    const pool =
+      mode === 'scenes'
+        ? config.scenes.filter((s) => autoCycle.itemIds.length === 0 || autoCycle.itemIds.includes(s.id))
+        : config.chases.filter((c) => autoCycle.itemIds.length === 0 || autoCycle.itemIds.includes(c.id));
+    if (pool.length === 0) return;
+
+    const currentId = mode === 'scenes' ? config.activeSceneId : config.activeChaseId;
+    const currentIdx = pool.findIndex((item) => item.id === currentId);
+    const nextIdx =
+      currentIdx < 0
+        ? 0
+        : (currentIdx + (dir === 'next' ? 1 : -1) + pool.length) % pool.length;
+    const targetId = pool[nextIdx].id;
+
+    if (mode === 'scenes') {
+      onTriggerScene(targetId);
+      if (autoCycle.enabled && !autoCycle.paused) {
+        handleUpdateAutoCycle({ nextSwitchAt: Date.now() + autoCycle.intervalSeconds * 1000 });
+      }
+    } else {
+      onUpdateConfig((prev) => ({
+        ...prev,
+        blackout: false,
+        activeChaseId: targetId,
+        chasePaused: false,
+        chases: prev.chases.map((c) => ({ ...c, active: c.id === targetId })),
+        autoCycle: {
+          ...normalizeAutoCycle(prev.autoCycle ?? DEFAULT_AUTO_CYCLE),
+          nextSwitchAt:
+            autoCycle.enabled && !autoCycle.paused
+              ? Date.now() + autoCycle.intervalSeconds * 1000
+              : null,
+        },
+      }));
+    }
   };
 
   const handleCalibrationChange = (channel: 'r' | 'g' | 'b' | 'w', value: number) => {
@@ -683,10 +854,10 @@ export function DmxWorkspace({
           </button>
         </div>
 
-        {/* Crossfade & Master Lighting Blackout */}
-        <div className="flex items-center gap-3">
+        {/* Crossfade, Movement Transition & Master Lighting Blackout */}
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 text-xs text-studio-muted">
-            <span>Fade</span>
+            <span className="whitespace-nowrap">Fade</span>
             <div className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5">
               {FADE_OPTIONS.map((sec) => (
                 <button
@@ -699,9 +870,39 @@ export function DmxWorkspace({
                       : 'text-studio-muted hover:text-studio-text'
                   }`}
                 >
-                  {sec.toFixed(1).replace('.0', '')}s
+                  {sec === 0 ? '0s' : formatSecondsPt(sec)}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div
+            className="flex items-center gap-1.5 text-xs text-studio-muted"
+            title="Tempo único de transição ao trocar de um movimento para outro"
+          >
+            <span className="whitespace-nowrap">Trans. Mov.</span>
+            <div className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+              {CHASE_TRANSITION_PRESETS.map((sec) => {
+                const currentTrans = clampTransitionSeconds(
+                  config.chaseTransitionSeconds ?? DEFAULT_CHASE_TRANSITION_SECONDS
+                );
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() =>
+                      onUpdateConfig((prev) => ({ ...prev, chaseTransitionSeconds: sec }))
+                    }
+                    className={`h-7 rounded-md px-2 font-mono text-[11px] tabular-nums transition-colors ${
+                      Math.abs(currentTrans - sec) < 0.08
+                        ? 'bg-studio-elevated font-semibold text-blue-700 dark:text-blue-300'
+                        : 'text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    {sec === 0 ? '0s' : formatSecondsPt(sec)}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -811,23 +1012,57 @@ export function DmxWorkspace({
                   ? config.chases.find((c) => c.id === config.activeChaseId && c.active)
                   : null;
                 if (!runningChase) return null;
+                const timing = resolveChaseTiming(runningChase);
                 return (
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/40 bg-blue-600/12 px-3.5 py-2.5 text-xs">
                     <div className="min-w-0">
                       <span className="font-semibold text-blue-700 dark:text-blue-300">
                         Movimento ativo: {runningChase.name}
+                        {config.chasePaused ? ' (Pausado)' : ''}
                       </span>
-                      <span className="ml-2 text-studio-muted">
-                        ({runningChase.speedBpm} BPM · sobrepondo a cena)
+                      <span className="ml-2 text-studio-muted tabular-nums">
+                        {formatSecondsPt(timing.cycleSeconds)}
+                        {timing.holdSeconds > 0 ? ` · segura ${formatSecondsPt(timing.holdSeconds)}` : ''}
+                        {' · sobrepondo a cena'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleChase(runningChase.id)}
-                      className="h-7 shrink-0 rounded-lg border border-blue-500/50 bg-blue-600 px-3 text-[11px] font-semibold text-white hover:bg-blue-500"
-                    >
-                      Parar Movimento
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleToggleChasePause}
+                        className="flex h-7 items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-[11px] font-semibold text-studio-text hover:bg-studio-elevated whitespace-nowrap"
+                      >
+                        {config.chasePaused ? (
+                          <>
+                            <Play className="h-3 w-3" />
+                            Retomar
+                          </>
+                        ) : (
+                          <>
+                            <Pause className="h-3 w-3" />
+                            Pausar
+                          </>
+                        )}
+                      </button>
+                      {config.chases.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleStepChase('next')}
+                          className="flex h-7 items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-[11px] font-semibold text-studio-text hover:bg-studio-elevated whitespace-nowrap"
+                        >
+                          <SkipForward className="h-3 w-3" />
+                          Próximo
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleChase(runningChase.id)}
+                        className="flex h-7 items-center gap-1 rounded-lg border border-blue-500/50 bg-blue-600 px-3 text-[11px] font-semibold text-white hover:bg-blue-500 whitespace-nowrap"
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                        Parar
+                      </button>
+                    </div>
                   </div>
                 );
               })()}
@@ -914,6 +1149,257 @@ export function DmxWorkspace({
                 })}
               </div>
             </section>
+
+            {/* Collapsible Auto-Rotation (Lista Automática de Cenas ou Movimentos) */}
+            {(() => {
+              const items = autoCycle.mode === 'scenes' ? config.scenes : config.chases;
+              const selectedIds = autoCycle.itemIds.filter((id) =>
+                items.some((item) => item.id === id)
+              );
+              const remainingSec =
+                autoCycle.enabled &&
+                !autoCycle.paused &&
+                !config.blackout &&
+                autoCycle.nextSwitchAt
+                  ? Math.max(0, Math.ceil((autoCycle.nextSwitchAt - nowMs) / 1000))
+                  : null;
+              const toggleItem = (id: string) => {
+                const exists = selectedIds.includes(id);
+                const next = exists
+                  ? selectedIds.filter((itemId) => itemId !== id)
+                  : [...selectedIds, id];
+                handleUpdateAutoCycle({ itemIds: next });
+              };
+              return (
+                <section className="rounded-xl border border-studio-border bg-studio-panel">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowAutoCycle((v) => !v)}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    >
+                      <Repeat
+                        className={`h-4 w-4 shrink-0 ${
+                          autoCycle.enabled ? 'text-blue-500' : 'text-studio-muted'
+                        }`}
+                      />
+                      <span className="truncate text-sm font-semibold text-studio-text">
+                        Rotação Automática
+                      </span>
+                      <span className="truncate text-[11px] text-studio-muted tabular-nums">
+                        {autoCycle.enabled
+                          ? `· ${autoCycle.mode === 'scenes' ? 'Cenas' : 'Movimentos'} · ${selectedIds.length} itens · ${formatSecondsPt(autoCycle.intervalSeconds)}${
+                              autoCycle.paused
+                                ? ' · Pausada'
+                                : remainingSec !== null
+                                  ? ` · próxima em ${remainingSec}s`
+                                  : ''
+                            }`
+                          : '· Desligada'}
+                      </span>
+                      {showAutoCycle ? (
+                        <ChevronUp className="h-4 w-4 shrink-0 text-studio-muted" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 shrink-0 text-studio-muted" />
+                      )}
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {autoCycle.enabled && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleStepAutoCycle('prev')}
+                            title="Item anterior"
+                            aria-label="Item anterior da rotação"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated"
+                          >
+                            <SkipBack className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateAutoCycle({ paused: !autoCycle.paused })}
+                            title={autoCycle.paused ? 'Retomar rotação' : 'Pausar rotação'}
+                            className="flex h-8 items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2.5 text-xs font-medium text-studio-text hover:bg-studio-elevated whitespace-nowrap"
+                          >
+                            {autoCycle.paused ? (
+                              <>
+                                <Play className="h-3.5 w-3.5" />
+                                Retomar
+                              </>
+                            ) : (
+                              <>
+                                <Pause className="h-3.5 w-3.5" />
+                                Pausar
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStepAutoCycle('next')}
+                            title="Próximo item"
+                            aria-label="Próximo item da rotação"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated"
+                          >
+                            <SkipForward className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const enabling = !autoCycle.enabled;
+                          handleUpdateAutoCycle({ enabled: enabling, paused: false });
+                          if (enabling) setShowAutoCycle(true);
+                        }}
+                        className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                          autoCycle.enabled
+                            ? 'bg-blue-600 text-white hover:bg-blue-500'
+                            : 'border border-studio-border bg-studio-bg text-studio-text hover:bg-studio-elevated'
+                        }`}
+                      >
+                        {autoCycle.enabled ? (
+                          <>
+                            <Square className="h-3 w-3 fill-current" />
+                            Parar
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-3 w-3" />
+                            Ligar
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {showAutoCycle && (
+                    <div className="space-y-4 border-t border-studio-border-subtle px-4 py-3.5">
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <span className="block text-xs font-medium text-studio-body">
+                            O que girar automaticamente
+                          </span>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateAutoCycle({ mode: 'scenes' })}
+                              className={`h-8 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors ${
+                                autoCycle.mode === 'scenes'
+                                  ? 'border-blue-500 bg-blue-600 text-white'
+                                  : 'border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
+                              }`}
+                            >
+                              Cenas ({config.scenes.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateAutoCycle({ mode: 'chases' })}
+                              className={`h-8 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors ${
+                                autoCycle.mode === 'chases'
+                                  ? 'border-blue-500 bg-blue-600 text-white'
+                                  : 'border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
+                              }`}
+                            >
+                              Movimentos ({config.chases.length})
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-medium text-studio-body">Tempo por item</span>
+                            <span className="font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+                              {formatSecondsPt(autoCycle.intervalSeconds)}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={3}
+                            max={120}
+                            step={1}
+                            value={autoCycle.intervalSeconds}
+                            onChange={(e) =>
+                              handleUpdateAutoCycle({ intervalSeconds: Number(e.target.value) })
+                            }
+                            aria-label="Tempo em segundos para cada item na rotação"
+                            className="h-6 w-full cursor-pointer accent-blue-600"
+                          />
+                          <div className="flex gap-1">
+                            {AUTO_CYCLE_INTERVAL_PRESETS.map((sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => handleUpdateAutoCycle({ intervalSeconds: sec })}
+                                className={`h-6 flex-1 rounded border text-[11px] font-medium tabular-nums transition-colors ${
+                                  autoCycle.intervalSeconds === sec
+                                    ? 'border-blue-500/70 bg-blue-600/15 text-blue-700 dark:text-blue-300'
+                                    : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                                }`}
+                              >
+                                {sec}s
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-studio-body">
+                            Selecione pelo menos 2 {autoCycle.mode === 'scenes' ? 'cenas' : 'movimentos'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateAutoCycle({
+                                itemIds:
+                                  selectedIds.length === items.length
+                                    ? []
+                                    : items.map((item) => item.id),
+                              })
+                            }
+                            className="text-[11px] font-medium text-blue-500 hover:underline"
+                          >
+                            {selectedIds.length === items.length ? 'Limpar' : 'Marcar todos'}
+                          </button>
+                        </div>
+
+                        {items.length === 0 ? (
+                          <p className="text-xs text-studio-muted">
+                            Nenhum item disponível para girar neste modo.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                            {items.map((item) => {
+                              const checked = selectedIds.includes(item.id);
+                              return (
+                                <label
+                                  key={item.id}
+                                  className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs transition-colors ${
+                                    checked
+                                      ? 'border-blue-500/60 bg-blue-600/10 text-studio-text'
+                                      : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleItem(item.id)}
+                                    className="h-3.5 w-3.5 shrink-0 accent-blue-600"
+                                  />
+                                  <span className="truncate">{item.name}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
 
             {/* Quick Group Scene Builder (Altar / Laterais / Fundo) */}
             {stageGroups.length > 0 && (
@@ -1742,6 +2228,17 @@ export function DmxWorkspace({
             activeChaseId={config.activeChaseId}
             groupNames={stageGroups.map((g) => g.name)}
             customPads={config.customColorPads}
+            chaseTransitionSeconds={
+              config.chaseTransitionSeconds ?? DEFAULT_CHASE_TRANSITION_SECONDS
+            }
+            onChangeTransitionSeconds={(sec) =>
+              onUpdateConfig((prev) => ({
+                ...prev,
+                chaseTransitionSeconds: clampTransitionSeconds(sec),
+              }))
+            }
+            chasePaused={Boolean(config.chasePaused)}
+            onTogglePauseChase={handleToggleChasePause}
             onToggleChase={handleToggleChase}
             onSaveChase={handleSaveChase}
             onDeleteChase={handleDeleteChase}

@@ -173,7 +173,12 @@ export const DmxMiniStageMonitor = memo(function DmxMiniStageMonitor({
           <Lightbulb className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
           <span className="truncate">Palco DMX</span>
           <span className="truncate font-normal text-studio-muted">
-            · {config.blackout ? 'Blackout' : activeChase ? activeChase.name : activeScene?.name ?? 'Manual'}
+            ·{' '}
+            {config.blackout
+              ? 'Blackout'
+              : activeChase
+                ? `${activeChase.name}${config.chasePaused ? ' (Pausado)' : ''}`
+                : activeScene?.name ?? 'Manual'}
           </span>
         </button>
 

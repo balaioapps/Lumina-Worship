@@ -1,5 +1,11 @@
 import { DEFAULT_BIBLE_THEME_ID } from '../data/themes';
 import { createDefaultDmxConfig } from '../data/defaultDmx';
+import {
+  clampTransitionSeconds,
+  DEFAULT_CHASE_TRANSITION_SECONDS,
+  normalizeAutoCycle,
+  resolveChaseTiming,
+} from './dmxTiming';
 import { DEFAULT_NOTICES } from '../data/defaultNotices';
 import { DEFAULT_SONGS, LEGACY_DEFAULT_SONG_IDS } from '../data/defaultSongs';
 import {
@@ -524,7 +530,25 @@ export function loadDmxConfig(): DmxLightingConfig {
           : defaults.customColorPads,
       zones: effectiveZones,
       scenes: [...rawScenes, ...missingBuiltinScenes],
-      chases: mergedChases.map((c) => ({ ...c, active: c.id === normalizedActiveChaseId })),
+      chaseTransitionSeconds:
+        typeof parsed.chaseTransitionSeconds === 'number'
+          ? clampTransitionSeconds(parsed.chaseTransitionSeconds)
+          : DEFAULT_CHASE_TRANSITION_SECONDS,
+      chasePaused: Boolean(parsed.chasePaused),
+      autoCycle: normalizeAutoCycle(parsed.autoCycle),
+      chases: mergedChases.map((c) => {
+        const timing = resolveChaseTiming(c);
+        return {
+          ...c,
+          speedBpm: timing.speedBpm,
+          cycleSeconds: timing.cycleSeconds,
+          holdSeconds: timing.holdSeconds,
+          minBrightness: timing.minBrightness,
+          maxBrightness: timing.maxBrightness,
+          direction: timing.direction,
+          active: c.id === normalizedActiveChaseId,
+        };
+      }),
       activeChaseId: normalizedActiveChaseId,
       liveValues:
         parsed.liveValues && typeof parsed.liveValues === 'object'

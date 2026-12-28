@@ -806,6 +806,9 @@ export interface RemoteSnapshot {
     blackout: boolean;
     masterDimmer: number;
     fadeSeconds: number;
+    chaseTransitionSeconds?: number;
+    chasePaused?: boolean;
+    autoCycle?: DmxAutoCycleConfig;
     activeSceneId: string | null;
     activeChaseId: string | null;
     syncWithBlackout: boolean;
@@ -991,6 +994,10 @@ export type RemoteCommandPayload =
   | { action: 'DMX_TOGGLE_BLACKOUT' }
   | { action: 'DMX_SET_MASTER'; value: number }
   | { action: 'DMX_SET_FADE'; seconds: number }
+  | { action: 'DMX_SET_CHASE_TRANSITION'; seconds: number }
+  | { action: 'DMX_TOGGLE_CHASE_PAUSE'; paused?: boolean }
+  | { action: 'DMX_SET_AUTO_CYCLE'; patch: Partial<DmxAutoCycleConfig> }
+  | { action: 'DMX_AUTO_CYCLE_STEP'; direction: 'prev' | 'next' }
   | {
       action: 'DMX_SET_SCOPE_COLOR';
       scope: string;
@@ -1007,6 +1014,11 @@ export type RemoteCommandPayload =
         name: string;
         effect: DmxChase['effect'];
         speedBpm: number;
+        cycleSeconds?: number;
+        holdSeconds?: number;
+        minBrightness?: number;
+        maxBrightness?: number;
+        direction?: DmxChaseDirection;
         primaryColor?: { r: number; g: number; b: number };
         secondaryColor?: { r: number; g: number; b: number };
         targetScope?: string;
@@ -1182,10 +1194,32 @@ export interface DmxScene {
   builtin?: boolean;
 }
 
+export type DmxChaseDirection = 'normal' | 'reverse' | 'bounce';
+
+export interface DmxAutoCycleConfig {
+  enabled: boolean;
+  mode: 'scenes' | 'chases';
+  intervalSeconds: number;
+  itemIds: string[];
+  paused: boolean;
+  nextSwitchAt?: number | null;
+}
+
 export interface DmxChase {
   id: string;
   name: string;
+  /** Legacy / optional BPM representation kept in sync with cycleSeconds */
   speedBpm: number;
+  /** Primary duration in seconds for one color change / cycle */
+  cycleSeconds?: number;
+  /** Optional pause in seconds holding each color/peak before transitioning */
+  holdSeconds?: number;
+  /** Minimum brightness percent (0..100) during the effect */
+  minBrightness?: number;
+  /** Maximum brightness percent (0..100) during the effect */
+  maxBrightness?: number;
+  /** Movement travel direction */
+  direction?: DmxChaseDirection;
   effect: 'rainbow' | 'pulse' | 'wave' | 'strobe-sweep';
   active: boolean;
   /** Optional primary RGB color (0..255) for wave/pulse/strobe-sweep effects */
@@ -1204,6 +1238,12 @@ export interface DmxLightingConfig {
   masterDimmer: number; // 0..255
   activeSceneId: string | null;
   fadeSeconds: number;
+  /** Global transition duration in seconds when starting, stopping, or switching movements */
+  chaseTransitionSeconds?: number;
+  /** Freezes the currently running movement at its current frame/phase */
+  chasePaused?: boolean;
+  /** Optional automatic playlist rotating between selected scenes or movements */
+  autoCycle?: DmxAutoCycleConfig;
   syncWithBlackout: boolean;
   logoSceneId: string | null;
   bibleSceneId?: string | null;

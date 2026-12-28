@@ -3,9 +3,15 @@ import {
   EyeOff,
   Lightbulb,
   Palette,
+  Pause,
+  Play,
   Plus,
+  Repeat,
   Save,
+  SkipBack,
+  SkipForward,
   Sparkles,
+  Square,
   Trash2,
   Waves,
 } from 'lucide-react';
@@ -15,7 +21,18 @@ import {
   resolveDmxScopeZones,
 } from '../../lib/dmxScopes';
 import {
+  AUTO_CYCLE_INTERVAL_PRESETS,
+  CHASE_TRANSITION_PRESETS,
+  DEFAULT_AUTO_CYCLE,
+  DEFAULT_CHASE_TRANSITION_SECONDS,
+  SCENE_FADE_PRESETS,
+  clampTransitionSeconds,
+  formatSecondsPt,
+  normalizeAutoCycle,
+} from '../../lib/dmxTiming';
+import {
   evaluateChaseFrameZones,
+  getChaseTotalPeriodSeconds,
   resolveZoneCalibration,
 } from '../../lib/dmxUsbDriver';
 import { computeUStagePositions, formatLedVisual } from '../operator/DmxMiniStageMonitor';
@@ -31,7 +48,7 @@ interface RemoteDmxTabProps {
 type DmxSubTab = 'stage' | 'scenes' | 'color' | 'motion';
 
 const SCENE_ACCENTS = ['#2563EB', '#F59E0B', '#EA580C', '#6366F1', '#10B981', '#EC4899', '#E2E8F0'];
-const FADE_OPTIONS = [0, 0.8, 1.5, 2.5, 4.0];
+const FADE_OPTIONS = SCENE_FADE_PRESETS;
 
 function clampByte(v: number): number {
   if (!Number.isFinite(v)) return 0;
@@ -45,7 +62,11 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
   const [creatingScene, setCreatingScene] = useState(false);
   const [newSceneName, setNewSceneName] = useState('');
   const [newSceneAccent, setNewSceneAccent] = useState('#2563EB');
-  const [chaseClockMs, setChaseClockMs] = useState<number>(() => performance.now());
+  const [chasePhaseCycles, setChasePhaseCycles] = useState<number>(0);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const chasePhaseRef = useRef<number>(0);
+  const chaseLastTickRef = useRef<number>(performance.now());
+  const lastChaseIdRef = useRef<string | null>(null);
 
   // Optimistic local state for butter-smooth dragging over Wi-Fi
   const [optimisticMaster, setOptimisticMaster] = useState<number | null>(null);
@@ -98,16 +119,44 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
     }
   }, [serverScopeColorKey, dmx?.activeSceneId, dmx?.blackout, selectedScope]);
 
-  // Lightweight 15fps local preview ticker for active chases on the Stage U-Map (zero extra Wi-Fi traffic)
+  // Lightweight 15fps local phase accumulator for active chases (freezes cleanly when paused)
   useEffect(() => {
-    if (!activeChase || !activeChase.active || dmx?.blackout || subTab !== 'stage') {
+    const activeId = activeChase?.id ?? null;
+    if (lastChaseIdRef.current !== activeId) {
+      lastChaseIdRef.current = activeId;
+      chasePhaseRef.current = 0;
+      chaseLastTickRef.current = performance.now();
+      setChasePhaseCycles(0);
+    }
+    if (!activeChase || !activeChase.active || dmx?.blackout || dmx?.chasePaused || subTab !== 'stage') {
       return;
     }
+    chaseLastTickRef.current = performance.now();
     const id = window.setInterval(() => {
-      setChaseClockMs(performance.now());
+      const now = performance.now();
+      const dt = Math.min(0.25, Math.max(0, (now - chaseLastTickRef.current) / 1000));
+      chaseLastTickRef.current = now;
+      const period = Math.max(0.3, getChaseTotalPeriodSeconds(activeChase));
+      chasePhaseRef.current += dt / period;
+      setChasePhaseCycles(chasePhaseRef.current);
     }, 66);
     return () => window.clearInterval(id);
-  }, [activeChase, dmx?.blackout, subTab]);
+  }, [activeChase, dmx?.blackout, dmx?.chasePaused, subTab]);
+
+  // Countdown tick for auto-rotation display
+  const autoCycle = useMemo(
+    () => normalizeAutoCycle(dmx?.autoCycle ?? DEFAULT_AUTO_CYCLE),
+    [dmx?.autoCycle]
+  );
+
+  useEffect(() => {
+    if (!autoCycle.enabled || autoCycle.paused || dmx?.blackout || !autoCycle.nextSwitchAt) {
+      return;
+    }
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [autoCycle.enabled, autoCycle.paused, autoCycle.nextSwitchAt, dmx?.blackout]);
 
   useEffect(() => {
     return () => {
@@ -261,7 +310,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
             })
           ),
           activeChase,
-          chaseClockMs / 1000,
+          chasePhaseCycles,
           effectiveMaster,
           dmx.rgbCalibration,
           dmx.groupCalibrations
@@ -292,25 +341,46 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
               {dmx.blackout
                 ? 'BLACKOUT ATIVO'
                 : activeChase
-                  ? `Movimento: ${activeChase.name}`
+                  ? `Movimento: ${activeChase.name}${dmx.chasePaused ? ' (Pausado)' : ''}`
                   : activeScene?.name ?? 'Ajuste Manual'}
             </div>
             <div className="truncate text-[11px] text-studio-muted tabular-nums">
-              {zones.filter((z) => z.enabled).length} PAR ativos · Fade {dmx.fadeSeconds.toFixed(1)}s
+              {zones.filter((z) => z.enabled).length} PAR ativos · Fade {formatSecondsPt(dmx.fadeSeconds)}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void onSendCommand({ action: 'DMX_TOGGLE_BLACKOUT' })}
-            className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap ${
-              dmx.blackout
-                ? 'bg-rose-600 text-white shadow-sm'
-                : 'border border-rose-500/40 bg-rose-600/12 text-rose-700 dark:text-rose-300'
-            }`}
-          >
-            <EyeOff className="h-4 w-4" />
-            {dmx.blackout ? 'Voltar Luz' : 'Blackout'}
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {activeChase && !dmx.blackout && (
+              <button
+                type="button"
+                onClick={() => void onSendCommand({ action: 'DMX_TOGGLE_CHASE_PAUSE' })}
+                className="flex min-h-[44px] items-center gap-1 rounded-xl border border-studio-border bg-studio-bg px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+              >
+                {dmx.chasePaused ? (
+                  <>
+                    <Play className="h-3.5 w-3.5" />
+                    Retomar
+                  </>
+                ) : (
+                  <>
+                    <Pause className="h-3.5 w-3.5" />
+                    Pausar
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void onSendCommand({ action: 'DMX_TOGGLE_BLACKOUT' })}
+              className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                dmx.blackout
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'border border-rose-500/40 bg-rose-600/12 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              <EyeOff className="h-4 w-4" />
+              {dmx.blackout ? 'Voltar Luz' : 'Blackout'}
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -540,31 +610,234 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
         {/* 2. CENAS: Full Scene Pads + Save New Scene + Fade Control */}
         {subTab === 'scenes' && (
           <div className="space-y-3">
-            {/* Fade Speed Row */}
-            <div className="rounded-2xl border border-studio-border bg-studio-surface p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-studio-text">Transição (Fade)</span>
-                <span className="font-mono text-studio-muted tabular-nums">
-                  {dmx.fadeSeconds.toFixed(1)}s
-                </span>
+            {/* Fade Speed & Movement Transition Row */}
+            <div className="rounded-2xl border border-studio-border bg-studio-surface p-3 space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-studio-text">Fade de Cena</span>
+                  <span className="font-mono text-studio-muted tabular-nums">
+                    {formatSecondsPt(dmx.fadeSeconds)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {FADE_OPTIONS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => void onSendCommand({ action: 'DMX_SET_FADE', seconds: sec })}
+                      className={`min-h-[40px] rounded-lg border font-mono text-xs font-semibold tabular-nums ${
+                        Math.abs(dmx.fadeSeconds - sec) < 0.05
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-studio-border bg-studio-bg text-studio-body'
+                      }`}
+                    >
+                      {sec === 0 ? '0s' : formatSecondsPt(sec)}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
-                {FADE_OPTIONS.map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => void onSendCommand({ action: 'DMX_SET_FADE', seconds: sec })}
-                    className={`min-h-[40px] rounded-lg border font-mono text-xs font-semibold tabular-nums ${
-                      Math.abs(dmx.fadeSeconds - sec) < 0.05
-                        ? 'border-blue-500 bg-blue-600 text-white'
-                        : 'border-studio-border bg-studio-bg text-studio-body'
-                    }`}
-                  >
-                    {sec === 0 ? '0s' : `${sec}s`}
-                  </button>
-                ))}
+
+              <div className="space-y-1.5 border-t border-studio-border-subtle pt-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-studio-text">Transição de Movimento</span>
+                  <span className="font-mono text-studio-muted tabular-nums">
+                    {formatSecondsPt(
+                      clampTransitionSeconds(
+                        dmx.chaseTransitionSeconds ?? DEFAULT_CHASE_TRANSITION_SECONDS
+                      )
+                    )}
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 gap-1">
+                  {CHASE_TRANSITION_PRESETS.map((sec) => {
+                    const currentTrans = clampTransitionSeconds(
+                      dmx.chaseTransitionSeconds ?? DEFAULT_CHASE_TRANSITION_SECONDS
+                    );
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() =>
+                          void onSendCommand({ action: 'DMX_SET_CHASE_TRANSITION', seconds: sec })
+                        }
+                        className={`min-h-[36px] rounded-lg border font-mono text-[11px] font-semibold tabular-nums ${
+                          Math.abs(currentTrans - sec) < 0.08
+                            ? 'border-blue-500 bg-blue-600 text-white'
+                            : 'border-studio-border bg-studio-bg text-studio-body'
+                        }`}
+                      >
+                        {sec === 0 ? '0s' : formatSecondsPt(sec)}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
+
+            {/* Compact Touch Auto-Rotation */}
+            {(() => {
+              const items = autoCycle.mode === 'scenes' ? dmx.scenes : dmx.chases;
+              const selectedIds = autoCycle.itemIds.filter((id) =>
+                items.some((item) => item.id === id)
+              );
+              const remainingSec =
+                autoCycle.enabled && !autoCycle.paused && !dmx.blackout && autoCycle.nextSwitchAt
+                  ? Math.max(0, Math.ceil((autoCycle.nextSwitchAt - nowMs) / 1000))
+                  : null;
+              return (
+                <div className="space-y-2.5 rounded-2xl border border-studio-border bg-studio-surface p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-studio-text">
+                        <Repeat className={`h-3.5 w-3.5 ${autoCycle.enabled ? 'text-blue-500' : 'text-studio-muted'}`} />
+                        <span>Rotação Automática</span>
+                      </div>
+                      <div className="truncate text-[11px] text-studio-muted tabular-nums">
+                        {autoCycle.enabled
+                          ? `${autoCycle.mode === 'scenes' ? 'Cenas' : 'Movimentos'} · ${selectedIds.length} itens · ${formatSecondsPt(autoCycle.intervalSeconds)}${
+                              autoCycle.paused
+                                ? ' · Pausada'
+                                : remainingSec !== null
+                                  ? ` · ${remainingSec}s`
+                                  : ''
+                            }`
+                          : 'Troca automática de cenas ou movimentos'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void onSendCommand({
+                          action: 'DMX_SET_AUTO_CYCLE',
+                          patch: { enabled: !autoCycle.enabled, paused: false },
+                        })
+                      }
+                      className={`flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold whitespace-nowrap ${
+                        autoCycle.enabled
+                          ? 'bg-blue-600 text-white'
+                          : 'border border-studio-border bg-studio-bg text-studio-text'
+                      }`}
+                    >
+                      {autoCycle.enabled ? (
+                        <>
+                          <Square className="h-3 w-3 fill-current" />
+                          Parar
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3 w-3" />
+                          Ligar
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void onSendCommand({
+                          action: 'DMX_SET_AUTO_CYCLE',
+                          patch: { mode: 'scenes' },
+                        })
+                      }
+                      className={`min-h-[36px] rounded-lg border text-xs font-medium ${
+                        autoCycle.mode === 'scenes'
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-studio-border bg-studio-bg text-studio-body'
+                      }`}
+                    >
+                      Cenas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void onSendCommand({
+                          action: 'DMX_SET_AUTO_CYCLE',
+                          patch: { mode: 'chases' },
+                        })
+                      }
+                      className={`min-h-[36px] rounded-lg border text-xs font-medium ${
+                        autoCycle.mode === 'chases'
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-studio-border bg-studio-bg text-studio-body'
+                      }`}
+                    >
+                      Movimentos
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-1">
+                    {AUTO_CYCLE_INTERVAL_PRESETS.map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() =>
+                          void onSendCommand({
+                            action: 'DMX_SET_AUTO_CYCLE',
+                            patch: { intervalSeconds: sec },
+                          })
+                        }
+                        className={`min-h-[34px] rounded-lg border font-mono text-[11px] font-semibold tabular-nums ${
+                          autoCycle.intervalSeconds === sec
+                            ? 'border-blue-500/70 bg-blue-600/15 text-blue-700 dark:text-blue-300'
+                            : 'border-studio-border bg-studio-bg text-studio-muted'
+                        }`}
+                      >
+                        {sec}s
+                      </button>
+                    ))}
+                  </div>
+
+                  {autoCycle.enabled && (
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onSendCommand({ action: 'DMX_AUTO_CYCLE_STEP', direction: 'prev' })
+                        }
+                        className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-studio-border bg-studio-bg text-xs font-medium text-studio-text"
+                      >
+                        <SkipBack className="h-3.5 w-3.5" />
+                        Anterior
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onSendCommand({
+                            action: 'DMX_SET_AUTO_CYCLE',
+                            patch: { paused: !autoCycle.paused },
+                          })
+                        }
+                        className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-studio-border bg-studio-bg text-xs font-medium text-studio-text"
+                      >
+                        {autoCycle.paused ? (
+                          <>
+                            <Play className="h-3.5 w-3.5" />
+                            Retomar
+                          </>
+                        ) : (
+                          <>
+                            <Pause className="h-3.5 w-3.5" />
+                            Pausar
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onSendCommand({ action: 'DMX_AUTO_CYCLE_STEP', direction: 'next' })
+                        }
+                        className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-studio-border bg-studio-bg text-xs font-medium text-studio-text"
+                      >
+                        Próximo
+                        <SkipForward className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Save Current Look as New Scene */}
             {creatingScene ? (
@@ -819,6 +1092,14 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
             groupNames={stageGroups.map((g) => g.name)}
             customPads={dmx.customColorPads}
             compact
+            chaseTransitionSeconds={
+              dmx.chaseTransitionSeconds ?? DEFAULT_CHASE_TRANSITION_SECONDS
+            }
+            onChangeTransitionSeconds={(seconds) =>
+              void onSendCommand({ action: 'DMX_SET_CHASE_TRANSITION', seconds })
+            }
+            chasePaused={Boolean(dmx.chasePaused)}
+            onTogglePauseChase={() => void onSendCommand({ action: 'DMX_TOGGLE_CHASE_PAUSE' })}
             onToggleChase={(chaseId) =>
               void onSendCommand({ action: 'DMX_TOGGLE_CHASE', chaseId })
             }

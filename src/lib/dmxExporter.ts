@@ -16,6 +16,15 @@ import type {
 } from '../types/worship';
 
 import { escapeHtml } from './htmlUtils';
+import {
+  DEFAULT_CHASE_TRANSITION_SECONDS,
+  clampTransitionSeconds,
+  formatDirectionLabel,
+  formatSecondsPt,
+  normalizeAutoCycle,
+  normalizeChaseDirection,
+  resolveChaseTiming,
+} from './dmxTiming';
 
 function clampByte(v: number, fallback = 0): number {
   if (!Number.isFinite(v)) return fallback;
@@ -235,11 +244,24 @@ export function exportDmxMarkdown(config: DmxLightingConfig): string {
   }
 
   lines.push('## 4. Chases & Movimentos Automáticos');
+  const transSec = clampTransitionSeconds(
+    config.chaseTransitionSeconds ?? DEFAULT_CHASE_TRANSITION_SECONDS
+  );
+  lines.push(`- Transição entre movimentos: \`${transSec}s\``);
   for (const chase of config.chases) {
-    const scopePart = chase.targetScope && chase.targetScope !== 'all' ? ` | Escopo: \`${chase.targetScope}\`` : '';
-    const c1 = chase.primaryColor ? ` | Cor1: ${rgbToHex(chase.primaryColor.r, chase.primaryColor.g, chase.primaryColor.b)}` : '';
-    const c2 = chase.secondaryColor ? ` | Cor2: ${rgbToHex(chase.secondaryColor.r, chase.secondaryColor.g, chase.secondaryColor.b)}` : '';
-    lines.push(`- **${chase.name}** (${chase.speedBpm} BPM) — Efeito: \`${chase.effect}\`${scopePart}${c1}${c2}`);
+    const timing = resolveChaseTiming(chase);
+    const scopePart =
+      chase.targetScope && chase.targetScope !== 'all' ? ` | Escopo: \`${chase.targetScope}\`` : '';
+    const c1 = chase.primaryColor
+      ? ` | Cor1: ${rgbToHex(chase.primaryColor.r, chase.primaryColor.g, chase.primaryColor.b)}`
+      : '';
+    const c2 = chase.secondaryColor
+      ? ` | Cor2: ${rgbToHex(chase.secondaryColor.r, chase.secondaryColor.g, chase.secondaryColor.b)}`
+      : '';
+    const extraTiming = ` | Ciclo: ${timing.cycleSeconds}s | Segurar: ${timing.holdSeconds}s | Brilho: ${timing.minBrightness}-${timing.maxBrightness}% | Direção: ${timing.direction}`;
+    lines.push(
+      `- **${chase.name}** (${formatSecondsPt(timing.cycleSeconds)} · ${timing.speedBpm} BPM) — Efeito: \`${chase.effect}\`${extraTiming}${scopePart}${c1}${c2}`
+    );
   }
 
   lines.push(
@@ -530,10 +552,23 @@ function normalizeJsonConfig(
           const secondaryColor = parseChaseRgb(c.secondaryColor);
           const targetScope =
             typeof c.targetScope === 'string' && c.targetScope.trim() ? c.targetScope.trim() : undefined;
+          const resolved = resolveChaseTiming({
+            cycleSeconds: typeof c.cycleSeconds === 'number' ? c.cycleSeconds : undefined,
+            holdSeconds: typeof c.holdSeconds === 'number' ? c.holdSeconds : undefined,
+            minBrightness: typeof c.minBrightness === 'number' ? c.minBrightness : undefined,
+            maxBrightness: typeof c.maxBrightness === 'number' ? c.maxBrightness : undefined,
+            direction: c.direction as DmxChase['direction'],
+            speedBpm: Number(c.speedBpm ?? 0) || undefined,
+          });
           return {
             id: String(c.id ?? `chase-${idx + 1}`),
             name: String(c.name ?? `Chase ${idx + 1}`),
-            speedBpm: Math.max(20, Math.min(260, Math.round(Number(c.speedBpm ?? 90)) || 90)),
+            speedBpm: resolved.speedBpm,
+            cycleSeconds: resolved.cycleSeconds,
+            holdSeconds: resolved.holdSeconds,
+            minBrightness: resolved.minBrightness,
+            maxBrightness: resolved.maxBrightness,
+            direction: resolved.direction,
             effect,
             active: Boolean(c.active),
             ...(primaryColor ? { primaryColor } : {}),
@@ -573,6 +608,11 @@ function normalizeJsonConfig(
     fadeSeconds: Number.isFinite(Number(parsedObj.fadeSeconds))
       ? Math.max(0, Number(parsedObj.fadeSeconds))
       : defaults.fadeSeconds,
+    chaseTransitionSeconds: Number.isFinite(Number(parsedObj.chaseTransitionSeconds))
+      ? clampTransitionSeconds(Number(parsedObj.chaseTransitionSeconds))
+      : defaults.chaseTransitionSeconds,
+    chasePaused: Boolean(parsedObj.chasePaused ?? false),
+    autoCycle: normalizeAutoCycle(parsedObj.autoCycle ?? defaults.autoCycle),
     syncWithBlackout:
       parsedObj.syncWithBlackout !== undefined ? Boolean(parsedObj.syncWithBlackout) : defaults.syncWithBlackout,
     logoSceneId:
@@ -664,6 +704,9 @@ function parseDmxMarkdownDocument(
   let driverMode: DmxDriverMode = defaults.driverMode;
   let masterDimmer = defaults.masterDimmer;
   let fadeSeconds = defaults.fadeSeconds;
+  let chaseTransitionSeconds = clampTransitionSeconds(
+    defaults.chaseTransitionSeconds ?? DEFAULT_CHASE_TRANSITION_SECONDS
+  );
 
   const rgbCalibration = { ...defaults.rgbCalibration };
   const groupCalibrations: Record<string, DmxGroupCalibration> = {};
@@ -1030,12 +1073,20 @@ function parseDmxMarkdownDocument(
 
     // Section 4: Chases
     if (currentSection === 'chases') {
+      const transMatch = line.match(
+        /^[-*]\s+transi[cç][aã]o\s+entre\s+movimentos\s*:\s*`?([\d.,]+)\s*s`?/i
+      );
+      if (transMatch) {
+        chaseTransitionSeconds = clampTransitionSeconds(Number(transMatch[1].replace(',', '.')));
+        recognizedAnySection = true;
+        continue;
+      }
       const chaseMatch = line.match(
-        /^[-*]\s+\*?\*?([^*()]+?)\*?\*?\s*\((\d{2,3})\s*bpm\)\s*[—–-]+\s*efeito\s*:\s*`?([a-z-]+)`?(.*)$/i
+        /^[-*]\s+\*?\*?([^*()]+?)\*?\*?\s*\(([^)]+)\)\s*[—–-]+\s*efeito\s*:\s*`?([a-z-]+)`?(.*)$/i
       );
       if (chaseMatch) {
         const name = chaseMatch[1].trim();
-        const speedBpm = Math.max(20, Math.min(260, Number(chaseMatch[2]) || 90));
+        const parenInfo = chaseMatch[2].trim();
         const effRaw = chaseMatch[3].trim().toLowerCase();
         const tail = chaseMatch[4] || '';
         const effect: DmxChase['effect'] =
@@ -1050,9 +1101,25 @@ function parseDmxMarkdownDocument(
           return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
         };
 
+        const bpmMatch = parenInfo.match(/(\d{1,3})\s*bpm/i);
+        const cycleMatch = tail.match(/ciclo\s*:\s*([\d.,]+)\s*s/i) ?? parenInfo.match(/([\d.,]+)\s*s/i);
+        const holdMatch = tail.match(/segurar\s*:\s*([\d.,]+)\s*s/i);
+        const brightMatch = tail.match(/brilho\s*:\s*(\d{1,3})\s*[-–]\s*(\d{1,3})%/i);
+        const dirMatch = tail.match(/dire[cç][aã]o\s*:\s*(normal|reverse|bounce)/i);
         const scopeMatch = tail.match(/escopo\s*:\s*`?([^`|]+)`?/i);
         const c1Match = tail.match(/cor1\s*:\s*(#[0-9a-f]{6})/i);
         const c2Match = tail.match(/cor2\s*:\s*(#[0-9a-f]{6})/i);
+
+        const toNum = (s: string | undefined) => (s ? Number(s.replace(',', '.')) : undefined);
+        const resolved = resolveChaseTiming({
+          cycleSeconds: toNum(cycleMatch?.[1]),
+          holdSeconds: toNum(holdMatch?.[1]),
+          minBrightness: brightMatch ? Number(brightMatch[1]) : undefined,
+          maxBrightness: brightMatch ? Number(brightMatch[2]) : undefined,
+          direction: normalizeChaseDirection(dirMatch?.[1]),
+          speedBpm: bpmMatch ? Number(bpmMatch[1]) : undefined,
+        });
+
         const targetScope = scopeMatch ? scopeMatch[1].trim() : undefined;
         const primaryColor = parseHexColor(c1Match?.[1]);
         const secondaryColor = parseHexColor(c2Match?.[1]);
@@ -1060,7 +1127,12 @@ function parseDmxMarkdownDocument(
         parsedChases.push({
           id: slugifyId(name, 'chase', parsedChases.length),
           name,
-          speedBpm,
+          speedBpm: resolved.speedBpm,
+          cycleSeconds: resolved.cycleSeconds,
+          holdSeconds: resolved.holdSeconds,
+          minBrightness: resolved.minBrightness,
+          maxBrightness: resolved.maxBrightness,
+          direction: resolved.direction,
           effect,
           active: false,
           ...(targetScope ? { targetScope } : {}),
@@ -1107,6 +1179,8 @@ function parseDmxMarkdownDocument(
     blackout: false,
     masterDimmer,
     fadeSeconds,
+    chaseTransitionSeconds,
+    chasePaused: false,
     activeSceneId: firstScene?.id ?? null,
     zones: finalZones,
     scenes: finalScenes,
@@ -1252,10 +1326,10 @@ export function printDmxPdfReport(config: DmxLightingConfig) {
       <h2>4. Chases &amp; Movimentos Automáticos</h2>
       <ul>
         ${config.chases
-          .map(
-            (ch) =>
-              `<li><strong>${escapeHtml(ch.name)}</strong> (${ch.speedBpm} BPM) — Efeito: <code>${escapeHtml(ch.effect)}</code></li>`
-          )
+          .map((ch) => {
+            const timing = resolveChaseTiming(ch);
+            return `<li><strong>${escapeHtml(ch.name)}</strong> (${formatSecondsPt(timing.cycleSeconds)}${timing.holdSeconds > 0 ? ` · segura ${formatSecondsPt(timing.holdSeconds)}` : ''} · ${timing.minBrightness}%–${timing.maxBrightness}% · ${formatDirectionLabel(timing.direction)} · ${timing.speedBpm} BPM) — Efeito: <code>${escapeHtml(ch.effect)}</code></li>`;
+          })
           .join('')}
       </ul>
 

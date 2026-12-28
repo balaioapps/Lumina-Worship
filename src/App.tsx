@@ -191,6 +191,17 @@ import {
   type SyncMessage,
 } from './lib/liveSync';
 import {
+  DEFAULT_AUTO_CYCLE,
+  DEFAULT_CHASE_TRANSITION_SECONDS,
+  clampBrightnessRange,
+  clampCycleSeconds,
+  clampHoldSeconds,
+  clampTransitionSeconds,
+  normalizeAutoCycle,
+  normalizeChaseDirection,
+  secondsToBpm,
+} from './lib/dmxTiming';
+import {
   addSermonDeck,
   deleteChurchLogoFile,
   deleteCustomMediaFile,
@@ -457,6 +468,10 @@ function buildRemoteSnapshot(
             blackout: dmxCfg.blackout,
             masterDimmer: dmxCfg.masterDimmer,
             fadeSeconds: dmxCfg.fadeSeconds,
+            chaseTransitionSeconds:
+              dmxCfg.chaseTransitionSeconds ?? DEFAULT_CHASE_TRANSITION_SECONDS,
+            chasePaused: Boolean(dmxCfg.chasePaused),
+            autoCycle: normalizeAutoCycle(dmxCfg.autoCycle ?? DEFAULT_AUTO_CYCLE),
             activeSceneId: dmxCfg.activeSceneId,
             activeChaseId: dmxCfg.activeChaseId,
             syncWithBlackout: dmxCfg.syncWithBlackout,
@@ -1539,6 +1554,7 @@ function OperatorStudio() {
         blackout: false,
         activeSceneId: scene.id,
         activeChaseId: null,
+        chasePaused: false,
         chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
         fadeSeconds: scene.fadeSeconds,
         masterDimmer: scene.masterDimmer,
@@ -1546,6 +1562,117 @@ function OperatorStudio() {
       };
     });
   }, []);
+
+  const handleStepDmxAutoCycle = useCallback((direction: 'prev' | 'next') => {
+    setDmxConfig((prev) => {
+      const cycle = normalizeAutoCycle(prev.autoCycle ?? DEFAULT_AUTO_CYCLE);
+      const pool =
+        cycle.mode === 'scenes'
+          ? prev.scenes.filter(
+              (s) => cycle.itemIds.length === 0 || cycle.itemIds.includes(s.id)
+            )
+          : prev.chases.filter(
+              (c) => cycle.itemIds.length === 0 || cycle.itemIds.includes(c.id)
+            );
+      if (pool.length === 0) return prev;
+
+      const currentId = cycle.mode === 'scenes' ? prev.activeSceneId : prev.activeChaseId;
+      const currentIdx = pool.findIndex((item) => item.id === currentId);
+      const nextIdx =
+        currentIdx < 0
+          ? 0
+          : (currentIdx + (direction === 'next' ? 1 : -1) + pool.length) % pool.length;
+      const targetId = pool[nextIdx].id;
+      const nextSwitchAt =
+        cycle.enabled && !cycle.paused && pool.length >= 2
+          ? Date.now() + cycle.intervalSeconds * 1000
+          : null;
+
+      if (cycle.mode === 'scenes') {
+        const scene = prev.scenes.find((s) => s.id === targetId);
+        if (!scene) return prev;
+        const nextLive = { ...prev.liveValues };
+        for (const zone of prev.zones) {
+          if (scene.zones[zone.id]) {
+            nextLive[zone.id] = { ...scene.zones[zone.id] };
+          }
+        }
+        return {
+          ...prev,
+          blackout: false,
+          activeSceneId: scene.id,
+          activeChaseId: null,
+          chasePaused: false,
+          chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
+          fadeSeconds: prev.fadeSeconds,
+          masterDimmer: scene.masterDimmer,
+          liveValues: nextLive,
+          autoCycle: {
+            ...cycle,
+            nextSwitchAt,
+          },
+        };
+      }
+
+      return {
+        ...prev,
+        blackout: false,
+        activeChaseId: targetId,
+        chasePaused: false,
+        chases: prev.chases.map((c) => ({ ...c, active: c.id === targetId })),
+        autoCycle: {
+          ...cycle,
+          nextSwitchAt,
+        },
+      };
+    });
+  }, []);
+
+  // Authoritative single auto-rotation timer (prevents competing timers across windows/phones)
+  useEffect(() => {
+    if (!dmxEnabled || dmxConfig.blackout) return;
+    const cycle = normalizeAutoCycle(dmxConfig.autoCycle ?? DEFAULT_AUTO_CYCLE);
+    if (!cycle.enabled || cycle.paused) return;
+
+    const pool =
+      cycle.mode === 'scenes'
+        ? dmxConfig.scenes.filter(
+            (s) => cycle.itemIds.length === 0 || cycle.itemIds.includes(s.id)
+          )
+        : dmxConfig.chases.filter(
+            (c) => cycle.itemIds.length === 0 || cycle.itemIds.includes(c.id)
+          );
+    if (pool.length < 2) return;
+
+    const now = Date.now();
+    const targetAt =
+      cycle.nextSwitchAt && cycle.nextSwitchAt > now + 200
+        ? cycle.nextSwitchAt
+        : now + cycle.intervalSeconds * 1000;
+
+    if (!cycle.nextSwitchAt) {
+      setDmxConfig((prev) => ({
+        ...prev,
+        autoCycle: {
+          ...normalizeAutoCycle(prev.autoCycle ?? DEFAULT_AUTO_CYCLE),
+          nextSwitchAt: targetAt,
+        },
+      }));
+    }
+
+    const delay = Math.max(250, targetAt - Date.now());
+    const timer = window.setTimeout(() => {
+      handleStepDmxAutoCycle('next');
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [
+    dmxEnabled,
+    dmxConfig.blackout,
+    dmxConfig.autoCycle,
+    dmxConfig.scenes,
+    dmxConfig.chases,
+    handleStepDmxAutoCycle,
+  ]);
 
   const handleToggleDmxBlackout = useCallback(() => {
     setDmxConfig((prev) => ({ ...prev, blackout: !prev.blackout }));
@@ -3165,6 +3292,69 @@ function OperatorStudio() {
           setDmxConfig((prev) => ({ ...prev, fadeSeconds: clamped }));
         }
         break;
+      case 'DMX_SET_CHASE_TRANSITION':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          const clamped = clampTransitionSeconds(Number(cmd.seconds));
+          setDmxConfig((prev) => ({ ...prev, chaseTransitionSeconds: clamped }));
+        }
+        break;
+      case 'DMX_TOGGLE_CHASE_PAUSE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => {
+            if (!prev.activeChaseId) return prev;
+            return { ...prev, chasePaused: !prev.chasePaused };
+          });
+        }
+        break;
+      case 'DMX_SET_AUTO_CYCLE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => {
+            const current = normalizeAutoCycle(prev.autoCycle ?? DEFAULT_AUTO_CYCLE);
+            const nextMode = cmd.patch.mode ?? current.mode;
+            const availableIds =
+              nextMode === 'scenes'
+                ? prev.scenes.map((s) => s.id)
+                : prev.chases.map((c) => c.id);
+            let nextItemIds =
+              cmd.patch.itemIds !== undefined
+                ? cmd.patch.itemIds.filter((id) => availableIds.includes(id))
+                : current.itemIds.filter((id) => availableIds.includes(id));
+            if (cmd.patch.mode && cmd.patch.mode !== current.mode && cmd.patch.itemIds === undefined) {
+              nextItemIds = availableIds;
+            } else if (cmd.patch.enabled && nextItemIds.length === 0 && availableIds.length > 0) {
+              nextItemIds = availableIds;
+            }
+            const nextInterval =
+              cmd.patch.intervalSeconds !== undefined
+                ? Math.max(2, Math.min(300, Math.round(cmd.patch.intervalSeconds)))
+                : current.intervalSeconds;
+            const nextEnabled = cmd.patch.enabled ?? current.enabled;
+            const nextPaused = cmd.patch.paused ?? current.paused;
+            const shouldSchedule = nextEnabled && !nextPaused && nextItemIds.length >= 2;
+            const nextSwitchAt = shouldSchedule
+              ? cmd.patch.nextSwitchAt !== undefined
+                ? cmd.patch.nextSwitchAt
+                : Date.now() + nextInterval * 1000
+              : null;
+            return {
+              ...prev,
+              autoCycle: {
+                enabled: nextEnabled,
+                mode: nextMode,
+                intervalSeconds: nextInterval,
+                itemIds: nextItemIds,
+                paused: nextPaused,
+                nextSwitchAt,
+              },
+            };
+          });
+        }
+        break;
+      case 'DMX_AUTO_CYCLE_STEP':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          handleStepDmxAutoCycle(cmd.direction);
+        }
+        break;
       case 'DMX_SET_SCOPE_COLOR':
         if (features.director.dmxControls || features.tabs.dmx) {
           const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
@@ -3293,6 +3483,7 @@ function OperatorStudio() {
             return {
               ...prev,
               activeChaseId: nextId,
+              chasePaused: false,
               chases: prev.chases.map((c) => ({ ...c, active: c.id === nextId })),
             };
           });
@@ -3304,24 +3495,49 @@ function OperatorStudio() {
           if (!trimmed) break;
           setDmxConfig((prev) => {
             const id = cmd.chase.id || `chase-${Date.now().toString(36)}`;
+            const existing = prev.chases.find((c) => c.id === id);
+            const cycleSeconds = clampCycleSeconds(
+              typeof cmd.chase.cycleSeconds === 'number'
+                ? cmd.chase.cycleSeconds
+                : cmd.chase.speedBpm > 0
+                  ? 60 / cmd.chase.speedBpm
+                  : 4
+            );
+            const holdSeconds = clampHoldSeconds(cmd.chase.holdSeconds ?? 0);
+            const { minBrightness, maxBrightness } = clampBrightnessRange(
+              cmd.chase.minBrightness,
+              cmd.chase.maxBrightness
+            );
+            const direction = normalizeChaseDirection(cmd.chase.direction);
+            const speedBpm = secondsToBpm(cycleSeconds);
+            const keepActive = cmd.chase.activate
+              ? true
+              : existing
+                ? existing.active && prev.activeChaseId === id
+                : false;
             const saved: DmxChase = {
               id,
               name: trimmed,
               effect: cmd.chase.effect,
-              speedBpm: Math.max(10, Math.min(240, Math.round(cmd.chase.speedBpm || 80))),
-              active: Boolean(cmd.chase.activate),
+              speedBpm,
+              cycleSeconds,
+              holdSeconds,
+              minBrightness,
+              maxBrightness,
+              direction,
+              active: keepActive,
               ...(cmd.chase.primaryColor ? { primaryColor: cmd.chase.primaryColor } : {}),
               ...(cmd.chase.secondaryColor ? { secondaryColor: cmd.chase.secondaryColor } : {}),
               ...(cmd.chase.targetScope ? { targetScope: cmd.chase.targetScope } : {}),
             };
-            const exists = prev.chases.some((c) => c.id === id);
-            const nextList = exists
+            const nextList = existing
               ? prev.chases.map((c) => (c.id === id ? saved : c))
               : [...prev.chases, saved];
             const nextActiveId = cmd.chase.activate ? id : prev.activeChaseId;
             return {
               ...prev,
               activeChaseId: nextActiveId,
+              chasePaused: cmd.chase.activate ? false : prev.chasePaused,
               chases: nextList.map((c) => ({ ...c, active: c.id === nextActiveId })),
             };
           });
@@ -3329,11 +3545,15 @@ function OperatorStudio() {
         break;
       case 'DMX_DELETE_CHASE':
         if (features.director.dmxControls || features.tabs.dmx) {
-          setDmxConfig((prev) => ({
-            ...prev,
-            activeChaseId: prev.activeChaseId === cmd.chaseId ? null : prev.activeChaseId,
-            chases: prev.chases.filter((c) => c.id !== cmd.chaseId),
-          }));
+          setDmxConfig((prev) => {
+            const deletingActive = prev.activeChaseId === cmd.chaseId;
+            return {
+              ...prev,
+              activeChaseId: deletingActive ? null : prev.activeChaseId,
+              chasePaused: deletingActive ? false : prev.chasePaused,
+              chases: prev.chases.filter((c) => c.id !== cmd.chaseId),
+            };
+          });
         }
         break;
       case 'DMX_SET_AUTOMATION':

@@ -1,5 +1,11 @@
 import { DMX_PROFILE_CHANNEL_COUNT } from '../data/defaultDmx';
 import { resolveDmxScopeZones } from './dmxScopes';
+import {
+  applyHoldEase01,
+  clampTransitionSeconds,
+  resolveChaseTiming,
+  resolveDirectionalProgress,
+} from './dmxTiming';
 import type {
   DmxCalibrationMultipliers,
   DmxChase,
@@ -339,16 +345,29 @@ function encodeEnttecProPacket(universe: Uint8Array): Uint8Array {
   return packet;
 }
 
+export function getChaseTotalPeriodSeconds(chase: DmxChase): number {
+  const timing = resolveChaseTiming(chase);
+  return Math.max(0.3, timing.cycleSeconds + timing.holdSeconds);
+}
+
+/**
+ * Evaluates a single frame of a DMX movement/chase using a continuous phase accumulator
+ * (`phaseCycles`), where `1.0` equals one full `cycleSeconds + holdSeconds` period.
+ */
 export function evaluateChaseFrameZones(
   zones: DmxZone[],
   scaledOutput: Record<string, DmxRgbwValues>,
   chase: DmxChase,
-  timeSec: number,
+  phaseCycles: number,
   masterDimmer: number,
   rgbCalibration?: { r: number; g: number; b: number; w: number },
   groupCalibrations?: Record<string, DmxGroupCalibration>
 ): Record<string, DmxRgbwValues> {
-  const freq = (chase.speedBpm / 60) * Math.PI * 2;
+  const timing = resolveChaseTiming(chase);
+  const totalPeriod = Math.max(0.3, timing.cycleSeconds + timing.holdSeconds);
+  const holdRatio = Math.min(0.85, timing.holdSeconds / totalPeriod);
+  const dirPhase = resolveDirectionalProgress(phaseCycles, timing.direction);
+
   const targetZones = resolveDmxScopeZones(zones, chase.targetScope || 'all', true);
   const { stepIdxByZoneId, totalSteps } = buildChaseAddressGroups(targetZones);
 
@@ -357,6 +376,11 @@ export function evaluateChaseFrameZones(
   const pCol = chase.primaryColor;
   const sCol = chase.secondaryColor ?? pCol;
   const masterFactor = Math.max(0, Math.min(1, masterDimmer / 255));
+
+  const minDim = Math.round((timing.minBrightness / 100) * 255 * masterFactor);
+  const maxDim = Math.round((timing.maxBrightness / 100) * 255 * masterFactor);
+  const mapDim = (t01: number): number =>
+    clampByte(minDim + Math.max(0, Math.min(1, t01)) * (maxDim - minDim));
 
   const out: Record<string, DmxRgbwValues> = { ...scaledOutput };
 
@@ -373,41 +397,52 @@ export function evaluateChaseFrameZones(
     const modStrobe = base.strobe ?? 0;
 
     if (chase.effect === 'rainbow') {
-      const hue = (timeSec * (chase.speedBpm / 60) * 0.14 + stepIdx / Math.max(4, totalSteps)) % 1;
+      const stepped = Math.floor(dirPhase) + applyHoldEase01(dirPhase, holdRatio);
+      const hueSpread = stepIdx / Math.max(4, totalSteps);
+      const hue = (((stepped / 6) + hueSpread) % 1 + 1) % 1;
       const [rr, gg, bb] = hsvToRgb(hue, 0.96, 1);
       modR = clampByte(rr * cal.r);
       modG = clampByte(gg * cal.g);
       modB = clampByte(bb * cal.b);
       modW = 0;
-      modDim = Math.max(base.dimmer, Math.round(235 * masterFactor));
+      modDim = mapDim(1);
     } else if (chase.effect === 'pulse') {
-      const wave = (1 - Math.cos(timeSec * freq * 0.25)) / 2;
+      const seg = Math.floor(dirPhase);
+      const eased = applyHoldEase01(dirPhase, holdRatio);
+      const wave = Math.abs(seg) % 2 === 0 ? eased : 1 - eased;
       if (hasPrimary && pCol && sCol) {
         modR = clampByte((pCol.r * (1 - wave) + sCol.r * wave) * cal.r);
         modG = clampByte((pCol.g * (1 - wave) + sCol.g * wave) * cal.g);
         modB = clampByte((pCol.b * (1 - wave) + sCol.b * wave) * cal.b);
         modW = 0;
       }
-      modDim = Math.round((56 + wave * 199) * masterFactor);
+      modDim = mapDim(wave);
     } else if (chase.effect === 'wave') {
-      const wave =
-        (Math.sin(timeSec * freq * 0.35 - (stepIdx / Math.max(1, totalSteps)) * Math.PI * 2) + 1) / 2;
+      const zonePhase = dirPhase - stepIdx / Math.max(1, totalSteps);
+      const seg = Math.floor(zonePhase);
+      const eased = applyHoldEase01(zonePhase, holdRatio);
+      const wave = Math.abs(seg) % 2 === 0 ? eased : 1 - eased;
       if (hasPrimary && pCol && sCol) {
         modR = clampByte((pCol.r * (1 - wave) + sCol.r * wave) * cal.r);
         modG = clampByte((pCol.g * (1 - wave) + sCol.g * wave) * cal.g);
         modB = clampByte((pCol.b * (1 - wave) + sCol.b * wave) * cal.b);
         modW = 0;
-        modDim = Math.round((115 + wave * 140) * masterFactor);
-      } else {
-        // Scene-respecting intensity wave (never shifts color hue into green)
-        const baseDim = Math.max(base.dimmer, Math.round(180 * masterFactor));
-        modDim = Math.round(baseDim * (0.35 + 0.65 * wave));
       }
+      modDim = mapDim(wave);
     } else if (chase.effect === 'strobe-sweep') {
-      const head = (timeSec * (chase.speedBpm / 60)) % totalSteps;
+      let head: number;
+      if (timing.direction === 'bounce' && totalSteps > 1) {
+        const clampedBounce = Math.max(0, Math.min(1, dirPhase));
+        head = clampedBounce * (totalSteps - 1);
+      } else {
+        const rawPos = dirPhase * totalSteps;
+        const posInStep = Math.floor(rawPos) + applyHoldEase01(rawPos, holdRatio);
+        head = ((posInStep % totalSteps) + totalSteps) % totalSteps;
+      }
       const rawDiff = Math.abs(stepIdx - head);
-      const circDist = Math.min(rawDiff, totalSteps - rawDiff);
-      const spread = Math.max(1.5, totalSteps * 0.24);
+      const circDist =
+        timing.direction === 'bounce' ? rawDiff : Math.min(rawDiff, totalSteps - rawDiff);
+      const spread = Math.max(1.35, totalSteps * 0.24);
       const beam = Math.max(0, Math.cos(Math.min(1, circDist / spread) * (Math.PI / 2)));
       const highlight = beam * beam;
       if (hasPrimary && pCol && hasSecondary && sCol) {
@@ -421,7 +456,7 @@ export function evaluateChaseFrameZones(
         modB = clampByte(pCol.b * cal.b);
         modW = 0;
       }
-      modDim = Math.round((52 + highlight * 203) * masterFactor);
+      modDim = mapDim(highlight);
     }
 
     out[zone.id] = {
@@ -459,8 +494,11 @@ class DmxUsbEngine {
   private lastTickMs = 0;
   private lastEmitMs = 0;
   private lastConfigSyncMs = 0;
-  private chaseBlend = 0;
-  private lastActiveChase: DmxChase | null = null;
+  private chasePhaseCycles = 0;
+  private lastRenderedChaseId: string | null = null;
+  private chaseTransitionFromZones: Record<string, DmxRgbwValues> = {};
+  private chaseTransitionElapsedSec = 0;
+  private chaseTransitionDurationSec = 0;
   private autoReconnectAttempted = false;
 
   private tickIntervalId: number | null = null;
@@ -619,8 +657,10 @@ class DmxUsbEngine {
       if (enteredBlackout || nextConfig.blackout) {
         this.transitionDurationSec = 0;
         this.currentMaster = 0;
-        this.chaseBlend = 0;
-        this.lastActiveChase = null;
+        this.chaseTransitionDurationSec = 0;
+        this.chaseTransitionElapsedSec = 0;
+        this.chaseTransitionFromZones = {};
+        this.lastRenderedChaseId = null;
         this.renderedZones = this.applyMasterAndBlackout(this.currentZones, 0, true);
       } else if (manualMasterChanged) {
         this.transitionDurationSec = 0;
@@ -761,60 +801,87 @@ class DmxUsbEngine {
       this.config.blackout
     );
 
-    // Smooth chase activation / deactivation fade (0.65s blend in & blend out)
+    // Pausable phase accumulator + global movement-to-movement crossfade in seconds
     const activeChase =
       this.config && this.config.activeChaseId && !this.config.blackout
         ? this.config.chases.find((c) => c.id === this.config?.activeChaseId && c.active) ?? null
         : null;
+    const nextChaseId = activeChase?.id ?? null;
+    const isPaused = Boolean(this.config.chasePaused);
 
-    const chaseFadeRate = dtSec / 0.65;
-    if (activeChase) {
-      this.lastActiveChase = activeChase;
-      this.chaseBlend = Math.min(1, this.chaseBlend + chaseFadeRate);
-      changed = true;
-    } else if (!this.config.blackout && this.chaseBlend > 0 && this.lastActiveChase) {
-      this.chaseBlend = Math.max(0, this.chaseBlend - chaseFadeRate);
-      changed = true;
-      if (this.chaseBlend <= 0) {
-        this.lastActiveChase = null;
-        settledThisTick = true;
+    if (nextChaseId !== this.lastRenderedChaseId) {
+      // Capture current live rendered frame so switching A -> B or ON/OFF crossfades smoothly
+      this.chaseTransitionFromZones = Object.fromEntries(
+        Object.entries(this.renderedZones).map(([k, v]) => [k, { ...v }])
+      );
+      this.chaseTransitionElapsedSec = 0;
+      this.chaseTransitionDurationSec = this.config.blackout
+        ? 0
+        : clampTransitionSeconds(this.config.chaseTransitionSeconds ?? 1.5);
+      if (this.lastRenderedChaseId === null && nextChaseId !== null) {
+        this.chasePhaseCycles = 0;
       }
-    } else if (this.config.blackout && this.chaseBlend > 0) {
-      this.chaseBlend = 0;
-      this.lastActiveChase = null;
+      this.lastRenderedChaseId = nextChaseId;
       changed = true;
     }
 
-    let finalZones = scaledOutput;
-    const chaseToEval = activeChase ?? (this.chaseBlend > 0 ? this.lastActiveChase : null);
-    if (chaseToEval && this.chaseBlend > 0 && !this.config.blackout) {
-      const chased = evaluateChaseFrameZones(
+    let targetOutput = scaledOutput;
+    if (activeChase && !this.config.blackout) {
+      if (!isPaused) {
+        const totalPeriod = getChaseTotalPeriodSeconds(activeChase);
+        this.chasePhaseCycles += dtSec / totalPeriod;
+        changed = true;
+      }
+      targetOutput = evaluateChaseFrameZones(
         this.config.zones,
         scaledOutput,
-        chaseToEval,
-        now / 1000,
+        activeChase,
+        this.chasePhaseCycles,
         nextMaster,
         this.config.rgbCalibration,
         this.config.groupCalibrations
       );
-      const blend = smoothstep(this.chaseBlend);
-      if (blend < 0.999) {
-        const blended: Record<string, DmxRgbwValues> = {};
-        for (const zone of this.config.zones) {
-          const b = scaledOutput[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
-          const c = chased[zone.id] ?? b;
-          blended[zone.id] = {
-            dimmer: clampByte(b.dimmer + (c.dimmer - b.dimmer) * blend),
-            r: clampByte(b.r + (c.r - b.r) * blend),
-            g: clampByte(b.g + (c.g - b.g) * blend),
-            b: clampByte(b.b + (c.b - b.b) * blend),
-            w: clampByte(b.w + (c.w - b.w) * blend),
-            strobe: c.strobe ?? b.strobe ?? 0,
-          };
-        }
-        finalZones = blended;
-      } else {
-        finalZones = chased;
+    }
+
+    let finalZones = targetOutput;
+    let chaseTransitioning = false;
+    if (
+      !this.config.blackout &&
+      this.chaseTransitionDurationSec > 0.03 &&
+      this.chaseTransitionElapsedSec < this.chaseTransitionDurationSec
+    ) {
+      chaseTransitioning = true;
+      this.chaseTransitionElapsedSec = Math.min(
+        this.chaseTransitionDurationSec,
+        this.chaseTransitionElapsedSec + dtSec
+      );
+      const blend = smoothstep(this.chaseTransitionElapsedSec / this.chaseTransitionDurationSec);
+      const blended: Record<string, DmxRgbwValues> = {};
+      for (const zone of this.config.zones) {
+        const from = this.chaseTransitionFromZones[zone.id] ?? targetOutput[zone.id] ?? {
+          dimmer: 0,
+          r: 0,
+          g: 0,
+          b: 0,
+          w: 0,
+          strobe: 0,
+        };
+        const to = targetOutput[zone.id] ?? from;
+        blended[zone.id] = {
+          dimmer: clampByte(from.dimmer + (to.dimmer - from.dimmer) * blend),
+          r: clampByte(from.r + (to.r - from.r) * blend),
+          g: clampByte(from.g + (to.g - from.g) * blend),
+          b: clampByte(from.b + (to.b - from.b) * blend),
+          w: clampByte(from.w + (to.w - from.w) * blend),
+          strobe: to.strobe ?? from.strobe ?? 0,
+        };
+      }
+      finalZones = blended;
+      changed = true;
+      if (this.chaseTransitionElapsedSec >= this.chaseTransitionDurationSec) {
+        this.chaseTransitionDurationSec = 0;
+        this.chaseTransitionFromZones = {};
+        settledThisTick = true;
       }
     }
 
@@ -825,8 +892,8 @@ class DmxUsbEngine {
       this.emit(settledThisTick);
     } else if (
       this.connectionStatus !== 'connected' &&
-      !activeChase &&
-      this.chaseBlend <= 0 &&
+      (!activeChase || isPaused) &&
+      !chaseTransitioning &&
       this.tickIntervalId !== null
     ) {
       // Suspend idle simulation loop once crossfade & chase fade-out settle
