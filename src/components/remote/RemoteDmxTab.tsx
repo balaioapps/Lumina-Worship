@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
   EyeOff,
   Lightbulb,
   Palette,
@@ -15,6 +19,7 @@ import {
   Trash2,
   Waves,
 } from 'lucide-react';
+import { DEFAULT_DMX_FLASH_BUTTONS } from '../../data/defaultDmx';
 import {
   buildDmxQuickScopes,
   getDmxScopeDisplayName,
@@ -31,12 +36,14 @@ import {
   normalizeAutoCycle,
 } from '../../lib/dmxTiming';
 import {
+  applyFlashOverlayZones,
   evaluateChaseFrameZones,
   getChaseTotalPeriodSeconds,
   resolveZoneCalibration,
 } from '../../lib/dmxUsbDriver';
 import { computeUStagePositions, formatLedVisual } from '../operator/DmxMiniStageMonitor';
 import { DmxColorWheel } from '../shared/DmxColorWheel';
+import { DmxFlashPadBar } from '../shared/DmxFlashPadBar';
 import { DmxMotionCreator } from '../shared/DmxMotionCreator';
 import type { DmxRgbwValues, RemoteCommand, RemoteSnapshot } from '../../types/worship';
 
@@ -62,6 +69,8 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
   const [creatingScene, setCreatingScene] = useState(false);
   const [newSceneName, setNewSceneName] = useState('');
   const [newSceneAccent, setNewSceneAccent] = useState('#2563EB');
+  const [newSceneFade, setNewSceneFade] = useState<number>(dmx?.fadeSeconds ?? 1.5);
+  const [heldFlashId, setHeldFlashId] = useState<string | null>(null);
   const [chasePhaseCycles, setChasePhaseCycles] = useState<number>(0);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const chasePhaseRef = useRef<number>(0);
@@ -280,35 +289,46 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
       ? zones.find((z) => z.id === selectedScope) ?? null
       : null;
 
+  const flashButtons =
+    dmx.flashButtons && dmx.flashButtons.length > 0
+      ? dmx.flashButtons
+      : DEFAULT_DMX_FLASH_BUTTONS;
+  const effectiveActiveFlashId = dmx.blackout ? null : heldFlashId ?? dmx.activeFlashId ?? null;
+  const activeFlashButton = effectiveActiveFlashId
+    ? flashButtons.find((b) => b.id === effectiveActiveFlashId) ?? null
+    : null;
+
+  const baseCalibratedZones = Object.fromEntries(
+    zones.map((z) => {
+      const base = dmx.liveValues[z.id] ?? {
+        dimmer: 0,
+        r: 0,
+        g: 0,
+        b: 0,
+        w: 0,
+        strobe: 0,
+      };
+      const cal = resolveZoneCalibration(z, dmx.rgbCalibration, dmx.groupCalibrations);
+      return [
+        z.id,
+        {
+          dimmer: clampByte(base.dimmer * masterFactor),
+          r: clampByte(base.r * cal.r),
+          g: clampByte(base.g * cal.g),
+          b: clampByte(base.b * cal.b),
+          w: clampByte(base.w * cal.w),
+          strobe: clampByte(base.strobe ?? 0),
+        },
+      ];
+    })
+  );
+
   // Compute chase-animated zone values locally using the exact same engine math as the USB DMX driver
   const chasedZoneMap =
     activeChase && activeChase.active && !dmx.blackout
       ? evaluateChaseFrameZones(
           zones,
-          Object.fromEntries(
-            zones.map((z) => {
-              const base = dmx.liveValues[z.id] ?? {
-                dimmer: 0,
-                r: 0,
-                g: 0,
-                b: 0,
-                w: 0,
-                strobe: 0,
-              };
-              const cal = resolveZoneCalibration(z, dmx.rgbCalibration, dmx.groupCalibrations);
-              return [
-                z.id,
-                {
-                  dimmer: clampByte(base.dimmer * masterFactor),
-                  r: clampByte(base.r * cal.r),
-                  g: clampByte(base.g * cal.g),
-                  b: clampByte(base.b * cal.b),
-                  w: clampByte(base.w * cal.w),
-                  strobe: clampByte(base.strobe ?? 0),
-                },
-              ];
-            })
-          ),
+          baseCalibratedZones,
           activeChase,
           chasePhaseCycles,
           effectiveMaster,
@@ -316,6 +336,44 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
           dmx.groupCalibrations
         )
       : null;
+
+  const previewZoneMap =
+    activeFlashButton && !dmx.blackout
+      ? applyFlashOverlayZones(
+          zones,
+          chasedZoneMap ?? baseCalibratedZones,
+          activeFlashButton,
+          1,
+          dmx.rgbCalibration,
+          dmx.groupCalibrations
+        )
+      : chasedZoneMap;
+
+  const suggestDominantAccent = () => {
+    let sumR = 0;
+    let sumG = 0;
+    let sumB = 0;
+    let weight = 0;
+    for (const z of zones) {
+      if (!z.enabled) continue;
+      const v = dmx.liveValues[z.id];
+      if (!v || v.dimmer <= 5) continue;
+      const w = v.dimmer / 255;
+      sumR += Math.min(255, v.r + v.w * 0.85) * w;
+      sumG += Math.min(255, v.g + v.w * 0.85) * w;
+      sumB += Math.min(255, v.b + v.w * 0.85) * w;
+      weight += w;
+    }
+    if (weight <= 0.01) return '#2563EB';
+    const toHex = (n: number) => clampByte(n).toString(16).padStart(2, '0');
+    return `#${toHex(sumR / weight)}${toHex(sumG / weight)}${toHex(sumB / weight)}`;
+  };
+
+  const openMobileCreateScene = () => {
+    setNewSceneAccent(suggestDominantAccent());
+    setNewSceneFade(dmx.fadeSeconds);
+    setCreatingScene(true);
+  };
 
   const handleSaveNewScene = (e: React.FormEvent) => {
     e.preventDefault();
@@ -325,10 +383,21 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
       action: 'DMX_SAVE_SCENE',
       name: clean,
       accentHex: newSceneAccent,
+      fadeSeconds: newSceneFade,
       description: 'Criada pelo celular',
     });
     setNewSceneName('');
     setCreatingScene(false);
+  };
+
+  const handleHoldFlash = (buttonId: string) => {
+    setHeldFlashId(buttonId);
+    void onSendCommand({ action: 'DMX_FLASH_HOLD', buttonId });
+  };
+
+  const handleReleaseFlash = (buttonId?: string) => {
+    setHeldFlashId((cur) => (!buttonId || cur === buttonId ? null : cur));
+    void onSendCommand({ action: 'DMX_FLASH_RELEASE', buttonId });
   };
 
   return (
@@ -340,9 +409,11 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
             <div className="truncate text-xs font-bold text-studio-text">
               {dmx.blackout
                 ? 'BLACKOUT ATIVO'
-                : activeChase
-                  ? `Movimento: ${activeChase.name}${dmx.chasePaused ? ' (Pausado)' : ''}`
-                  : activeScene?.name ?? 'Ajuste Manual'}
+                : activeFlashButton
+                  ? `Destaque: ${activeFlashButton.label}`
+                  : activeChase
+                    ? `Movimento: ${activeChase.name}${dmx.chasePaused ? ' (Pausado)' : ''}`
+                    : activeScene?.name ?? 'Ajuste Manual'}
             </div>
             <div className="truncate text-[11px] text-studio-muted tabular-nums">
               {zones.filter((z) => z.enabled).length} PAR ativos · Fade {formatSecondsPt(dmx.fadeSeconds)}
@@ -477,9 +548,9 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                 };
                 const cal = resolveZoneCalibration(zone, dmx.rgbCalibration, dmx.groupCalibrations);
 
-                const chased = chasedZoneMap?.[zone.id];
-                const effective: DmxRgbwValues = chased
-                  ? chased
+                const previewed = previewZoneMap?.[zone.id];
+                const effective: DmxRgbwValues = previewed
+                  ? previewed
                   : {
                       dimmer: clampByte(base.dimmer * masterFactor),
                       r: base.r,
@@ -492,7 +563,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                 const visual = formatLedVisual(
                   effective,
                   dmx.blackout || !zone.enabled,
-                  chased ? undefined : cal
+                  previewed ? undefined : cal
                 );
                 const isDirect = selectedScope === zone.id;
                 const isSelected = isDirect || selectedZoneIdSet.has(zone.id);
@@ -537,6 +608,80 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
               </div>
             </div>
 
+            {/* Destaques Rápidos (Hold-to-Flash) */}
+            <DmxFlashPadBar
+              buttons={flashButtons}
+              activeFlashId={effectiveActiveFlashId}
+              blackout={dmx.blackout}
+              zones={zones}
+              onHold={handleHoldFlash}
+              onRelease={handleReleaseFlash}
+              heartbeatMs={700}
+              haptic
+              compact
+            />
+
+            {/* Quick Active Movement Strip directly on Palco */}
+            {activeChase && !dmx.blackout && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-500/40 bg-blue-600/12 px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold text-blue-700 dark:text-blue-300">
+                    {activeChase.name}
+                    {dmx.chasePaused ? ' · Pausado' : ''}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void onSendCommand({ action: 'DMX_TOGGLE_CHASE_PAUSE' })}
+                    className="flex min-h-[40px] items-center gap-1 rounded-xl border border-studio-border bg-studio-bg px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+                  >
+                    {dmx.chasePaused ? (
+                      <>
+                        <Play className="h-3.5 w-3.5" />
+                        Retomar
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="h-3.5 w-3.5" />
+                        Pausar
+                      </>
+                    )}
+                  </button>
+                  {dmx.chases.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const curIdx = dmx.chases.findIndex((c) => c.id === activeChase.id);
+                        const nextChase =
+                          dmx.chases[(curIdx + 1) % dmx.chases.length] ?? dmx.chases[0];
+                        if (nextChase) {
+                          void onSendCommand({
+                            action: 'DMX_TOGGLE_CHASE',
+                            chaseId: nextChase.id,
+                          });
+                        }
+                      }}
+                      className="flex min-h-[40px] items-center gap-1 rounded-xl border border-studio-border bg-studio-bg px-3 text-xs font-semibold text-studio-text whitespace-nowrap"
+                    >
+                      <SkipForward className="h-3.5 w-3.5" />
+                      Próximo
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void onSendCommand({ action: 'DMX_TOGGLE_CHASE', chaseId: activeChase.id })
+                    }
+                    className="flex min-h-[40px] items-center gap-1 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+                  >
+                    <Square className="h-3 w-3 fill-current" />
+                    Parar
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Group Quick Select (Altar, U Completo, Laterais, Fundo) */}
             <div className="flex flex-wrap gap-1.5">
               {quickScopes.map((item) => {
@@ -559,7 +704,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
               <button
                 type="button"
                 onClick={() => setSubTab('color')}
-                className="ml-auto flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-600/12 px-3 text-xs font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap"
+                className="ml-auto flex min-h-[44px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-600/12 px-3 text-xs font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap"
               >
                 <Palette className="h-3.5 w-3.5" />
                 Trocar Cor
@@ -588,17 +733,29 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                       onClick={() =>
                         void onSendCommand({ action: 'DMX_TRIGGER_SCENE', sceneId: sc.id })
                       }
-                      className={`flex min-h-[52px] items-center gap-2.5 rounded-xl border px-3 text-left transition-colors ${
+                      className={`relative flex min-h-[58px] flex-col justify-between overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-colors ${
                         isActive
                           ? 'border-blue-500 bg-blue-600/15 text-studio-text font-semibold'
                           : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated'
                       }`}
                     >
                       <span
-                        className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/25"
+                        className="absolute inset-x-0 top-0 h-1"
                         style={{ backgroundColor: sc.accentHex }}
                       />
-                      <span className="min-w-0 truncate text-xs">{sc.name}</span>
+                      <span className="w-full truncate pt-0.5 text-xs font-semibold text-studio-text">
+                        {sc.name}
+                      </span>
+                      <span className="mt-1 flex items-center gap-1 font-mono text-[10px] text-studio-muted tabular-nums">
+                        {isActive ? (
+                          <span className="flex items-center gap-0.5 font-sans font-semibold text-blue-600 dark:text-blue-400">
+                            <Check className="h-3 w-3" />
+                            Ativa
+                          </span>
+                        ) : (
+                          formatSecondsPt(sc.fadeSeconds)
+                        )}
+                      </span>
                     </button>
                   );
                 })}
@@ -789,7 +946,42 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                     ))}
                   </div>
 
-                  {autoCycle.enabled && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map((item) => {
+                      const checked = selectedIds.includes(item.id);
+                      const toggle = () => {
+                        const nextIds = checked
+                          ? selectedIds.filter((id) => id !== item.id)
+                          : [...selectedIds, item.id];
+                        void onSendCommand({
+                          action: 'DMX_SET_AUTO_CYCLE',
+                          patch: { itemIds: nextIds },
+                        });
+                      };
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={toggle}
+                          className={`min-h-[32px] rounded-lg border px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                            checked
+                              ? 'border-blue-500/70 bg-blue-600/15 text-blue-700 dark:text-blue-300'
+                              : 'border-studio-border bg-studio-bg text-studio-muted'
+                          }`}
+                        >
+                          {item.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {autoCycle.enabled && selectedIds.length < 2 && (
+                    <div className="text-[11px] text-amber-600 dark:text-amber-400">
+                      Selecione pelo menos 2 {autoCycle.mode === 'scenes' ? 'cenas' : 'movimentos'} para iniciar a troca.
+                    </div>
+                  )}
+
+                  {autoCycle.enabled && selectedIds.length >= 2 && (
                     <div className="grid grid-cols-3 gap-1.5">
                       <button
                         type="button"
@@ -854,7 +1046,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                   autoFocus
                   className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-sm text-studio-text focus:border-blue-500 focus:outline-none"
                 />
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {SCENE_ACCENTS.map((hex) => (
                     <button
                       key={hex}
@@ -862,11 +1054,39 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                       onClick={() => setNewSceneAccent(hex)}
                       style={{ backgroundColor: hex }}
                       className={`h-8 w-8 rounded-full border-2 ${
-                        newSceneAccent === hex ? 'border-white ring-2 ring-blue-500' : 'border-black/20'
+                        newSceneAccent.toLowerCase() === hex.toLowerCase()
+                          ? 'border-white ring-2 ring-blue-500'
+                          : 'border-black/20'
                       }`}
                       aria-label={`Cor ${hex}`}
                     />
                   ))}
+                  <input
+                    type="color"
+                    value={newSceneAccent}
+                    onChange={(e) => setNewSceneAccent(e.target.value)}
+                    aria-label="Cor personalizada da cena"
+                    className="h-8 w-8 cursor-pointer rounded-lg border border-studio-border bg-transparent p-0"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[11px] font-medium text-studio-muted">Fade desta cena</span>
+                  <div className="grid grid-cols-5 gap-1">
+                    {FADE_OPTIONS.map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => setNewSceneFade(sec)}
+                        className={`min-h-[36px] rounded-lg border font-mono text-xs font-semibold tabular-nums ${
+                          Math.abs(newSceneFade - sec) < 0.05
+                            ? 'border-blue-500 bg-blue-600 text-white'
+                            : 'border-studio-border bg-studio-bg text-studio-body'
+                        }`}
+                      >
+                        {sec === 0 ? '0s' : formatSecondsPt(sec)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div className="flex gap-2">
                   <button
@@ -888,7 +1108,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
             ) : (
               <button
                 type="button"
-                onClick={() => setCreatingScene(true)}
+                onClick={openMobileCreateScene}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-blue-500/40 bg-blue-600/12 text-xs font-semibold text-blue-700 dark:text-blue-300"
               >
                 <Plus className="h-4 w-4" />
@@ -898,46 +1118,89 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
 
             {/* All Scenes Grid */}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {dmx.scenes.map((sc) => {
+              {dmx.scenes.map((sc, idx) => {
                 const isActive = dmx.activeSceneId === sc.id && !dmx.blackout && !dmx.activeChaseId;
                 return (
                   <div
                     key={sc.id}
-                    className={`rounded-2xl border p-3.5 space-y-2.5 transition-colors ${
+                    className={`relative overflow-hidden rounded-2xl border p-3.5 space-y-2.5 transition-colors ${
                       isActive
                         ? 'border-blue-500 bg-blue-600/12'
                         : 'border-studio-border bg-studio-surface'
                     }`}
                   >
+                    <span
+                      className="absolute inset-x-0 top-0 h-1"
+                      style={{ backgroundColor: sc.accentHex }}
+                    />
                     <button
                       type="button"
                       onClick={() =>
                         void onSendCommand({ action: 'DMX_TRIGGER_SCENE', sceneId: sc.id })
                       }
-                      className="flex w-full items-center gap-3 text-left"
+                      className="flex w-full items-center gap-3 pt-0.5 text-left"
                     >
-                      <span
-                        className="h-9 w-9 shrink-0 rounded-xl border border-black/15 dark:border-white/20"
-                        style={{ backgroundColor: sc.accentHex }}
-                      />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold text-studio-text">{sc.name}</div>
                         <div className="truncate text-[11px] text-studio-muted tabular-nums">
-                          {isActive ? 'Ativa agora' : sc.description || 'Toque para ativar'} · {sc.fadeSeconds.toFixed(1)}s
+                          {isActive ? 'Ativa agora' : sc.description || 'Toque para ativar'} · {formatSecondsPt(sc.fadeSeconds)}
                         </div>
                       </div>
+                      {isActive && (
+                        <Check className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                      )}
                     </button>
 
-                    <div className="flex items-center gap-2 border-t border-studio-border-subtle pt-2">
+                    <div className="flex items-center gap-1.5 border-t border-studio-border-subtle pt-2">
                       <button
                         type="button"
                         onClick={() =>
                           void onSendCommand({ action: 'DMX_UPDATE_SCENE', sceneId: sc.id })
                         }
-                        className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-studio-border bg-studio-bg text-[11px] font-medium text-studio-body"
+                        className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-studio-border bg-studio-bg px-2 text-[11px] font-medium text-studio-body whitespace-nowrap"
                       >
                         <Save className="h-3.5 w-3.5" />
-                        Atualizar com luz atual
+                        Atualizar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onSendCommand({ action: 'DMX_DUPLICATE_SCENE', sceneId: sc.id })
+                        }
+                        aria-label={`Duplicar ${sc.name}`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() =>
+                          void onSendCommand({
+                            action: 'DMX_REORDER_SCENE',
+                            sceneId: sc.id,
+                            direction: 'up',
+                          })
+                        }
+                        aria-label={`Mover ${sc.name} para cima`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === dmx.scenes.length - 1}
+                        onClick={() =>
+                          void onSendCommand({
+                            action: 'DMX_REORDER_SCENE',
+                            sceneId: sc.id,
+                            direction: 'down',
+                          })
+                        }
+                        aria-label={`Mover ${sc.name} para baixo`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
                       </button>
                       {!sc.builtin && (
                         <button
@@ -946,7 +1209,7 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
                             void onSendCommand({ action: 'DMX_DELETE_SCENE', sceneId: sc.id })
                           }
                           aria-label={`Excluir ${sc.name}`}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-studio-muted hover:text-rose-500"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-studio-muted hover:text-rose-500"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

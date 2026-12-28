@@ -47,6 +47,8 @@ export type ModuleSyncMessage =
   | { type: 'dmx:update-config'; config: DmxLightingConfig; senderId: string }
   | { type: 'dmx:trigger-scene'; sceneId: string; senderId: string }
   | { type: 'dmx:toggle-blackout'; senderId: string }
+  | { type: 'dmx:flash-hold'; buttonId: string; senderId: string }
+  | { type: 'dmx:flash-release'; buttonId?: string; senderId: string }
   | {
       type: 'dmx:connect-usb';
       mode: Exclude<DmxDriverMode, 'simulation'>;

@@ -536,6 +536,10 @@ export function loadDmxConfig(): DmxLightingConfig {
           : DEFAULT_CHASE_TRANSITION_SECONDS,
       chasePaused: Boolean(parsed.chasePaused),
       autoCycle: normalizeAutoCycle(parsed.autoCycle),
+      flashButtons:
+        Array.isArray(parsed.flashButtons) && parsed.flashButtons.length > 0
+          ? parsed.flashButtons
+          : defaults.flashButtons,
       chases: mergedChases.map((c) => {
         const timing = resolveChaseTiming(c);
         return {

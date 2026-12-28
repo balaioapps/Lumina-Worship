@@ -125,6 +125,7 @@ import { getBibleBookById, parseBibleReference } from './data/bibleBooks';
 import { normalizeBibleTranslation } from './data/bibleTranslations';
 import { fetchBibleChapter } from './data/offlineBible';
 import { getStudioAssetById, studioAssetToPresentationItem } from './data/studioAssetPack';
+import { DEFAULT_DMX_FLASH_BUTTONS } from './data/defaultDmx';
 import { DEFAULT_BIBLE_THEME_ID, resolveActiveProjectionCustomMediaId } from './data/themes';
 import { useCustomMediaUrl } from './hooks/useCustomMediaUrl';
 import { useFavorites } from './hooks/useFavorites';
@@ -321,7 +322,8 @@ function buildRemoteSnapshot(
   dmxCfg?: DmxLightingConfig | null,
   escalasData?: { members: TeamMember[]; rosters: ScheduleRoster[] } | null,
   thumbReadyIds?: Set<string>,
-  igLiveSummary?: RemoteInstagramLiveSummary | null
+  igLiveSummary?: RemoteInstagramLiveSummary | null,
+  dmxActiveFlashId?: string | null
 ): RemoteSnapshot {
   const activeService =
     servicesList.find((s) => s.id === activeServiceId) ?? servicesList[0] ?? null;
@@ -492,6 +494,11 @@ function buildRemoteSnapshot(
             })),
             chases: dmxCfg.chases,
             customColorPads: dmxCfg.customColorPads,
+            flashButtons:
+              dmxCfg.flashButtons && dmxCfg.flashButtons.length > 0
+                ? dmxCfg.flashButtons
+                : DEFAULT_DMX_FLASH_BUTTONS,
+            activeFlashId: dmxActiveFlashId ?? null,
             rgbCalibration: dmxCfg.rgbCalibration,
             groupCalibrations: dmxCfg.groupCalibrations,
           },
@@ -1568,12 +1575,8 @@ function OperatorStudio() {
       const cycle = normalizeAutoCycle(prev.autoCycle ?? DEFAULT_AUTO_CYCLE);
       const pool =
         cycle.mode === 'scenes'
-          ? prev.scenes.filter(
-              (s) => cycle.itemIds.length === 0 || cycle.itemIds.includes(s.id)
-            )
-          : prev.chases.filter(
-              (c) => cycle.itemIds.length === 0 || cycle.itemIds.includes(c.id)
-            );
+          ? prev.scenes.filter((s) => cycle.itemIds.includes(s.id))
+          : prev.chases.filter((c) => cycle.itemIds.includes(c.id));
       if (pool.length === 0) return prev;
 
       const currentId = cycle.mode === 'scenes' ? prev.activeSceneId : prev.activeChaseId;
@@ -1636,12 +1639,8 @@ function OperatorStudio() {
 
     const pool =
       cycle.mode === 'scenes'
-        ? dmxConfig.scenes.filter(
-            (s) => cycle.itemIds.length === 0 || cycle.itemIds.includes(s.id)
-          )
-        : dmxConfig.chases.filter(
-            (c) => cycle.itemIds.length === 0 || cycle.itemIds.includes(c.id)
-          );
+        ? dmxConfig.scenes.filter((s) => cycle.itemIds.includes(s.id))
+        : dmxConfig.chases.filter((c) => cycle.itemIds.includes(c.id));
     if (pool.length < 2) return;
 
     const now = Date.now();
@@ -2656,7 +2655,8 @@ function OperatorStudio() {
         features.director.dmxControls || features.tabs.dmx ? dmxConfig : null,
         { members: teamMembers, rosters: scheduleRosters },
         thumbReadyIds,
-        igLiveEnabled ? igLiveSummary : null
+        igLiveEnabled ? igLiveSummary : null,
+        dmxRuntime.activeFlashId
       ),
     [
       liveState,
@@ -2676,6 +2676,7 @@ function OperatorStudio() {
       features.director.dmxControls,
       features.tabs.dmx,
       dmxConfig,
+      dmxRuntime.activeFlashId,
       teamMembers,
       scheduleRosters,
       thumbReadyIds,
@@ -3397,6 +3398,7 @@ function OperatorStudio() {
               ...(chaseOverlaps
                 ? {
                     activeChaseId: null,
+                    chasePaused: false,
                     chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
                   }
                 : {}),
@@ -3426,7 +3428,10 @@ function OperatorStudio() {
                   name: trimmed,
                   ...(cmd.description?.trim() ? { description: cmd.description.trim() } : {}),
                   accentHex: cmd.accentHex || '#3b82f6',
-                  fadeSeconds: prev.fadeSeconds,
+                  fadeSeconds:
+                    typeof cmd.fadeSeconds === 'number' && Number.isFinite(cmd.fadeSeconds)
+                      ? Math.max(0, cmd.fadeSeconds)
+                      : prev.fadeSeconds,
                   masterDimmer: prev.masterDimmer,
                   zones: sceneZones,
                 },
@@ -3457,6 +3462,71 @@ function OperatorStudio() {
               ),
             };
           });
+        }
+        break;
+      case 'DMX_DUPLICATE_SCENE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => {
+            const idx = prev.scenes.findIndex((s) => s.id === cmd.sceneId);
+            if (idx < 0) return prev;
+            const orig = prev.scenes[idx];
+            const copyId = `scene-${Date.now().toString(36)}`;
+            const clonedZones: Record<string, DmxRgbwValues> = {};
+            for (const [zId, vals] of Object.entries(orig.zones)) {
+              clonedZones[zId] = { ...vals };
+            }
+            const copy = {
+              ...orig,
+              id: copyId,
+              name: `${orig.name} (Cópia)`,
+              builtin: false,
+              zones: clonedZones,
+            };
+            const nextScenes = [...prev.scenes];
+            nextScenes.splice(idx + 1, 0, copy);
+            return {
+              ...prev,
+              scenes: nextScenes,
+            };
+          });
+        }
+        break;
+      case 'DMX_REORDER_SCENE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => {
+            const idx = prev.scenes.findIndex((s) => s.id === cmd.sceneId);
+            if (idx < 0) return prev;
+            const targetIdx = cmd.direction === 'up' ? idx - 1 : idx + 1;
+            if (targetIdx < 0 || targetIdx >= prev.scenes.length) return prev;
+            const nextScenes = [...prev.scenes];
+            const [moved] = nextScenes.splice(idx, 1);
+            nextScenes.splice(targetIdx, 0, moved);
+            return {
+              ...prev,
+              scenes: nextScenes,
+            };
+          });
+        }
+        break;
+      case 'DMX_FLASH_HOLD':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          dmxUsbEngine.holdFlash(cmd.buttonId, 2400);
+        }
+        break;
+      case 'DMX_FLASH_RELEASE':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          dmxUsbEngine.releaseFlash(cmd.buttonId);
+        }
+        break;
+      case 'DMX_SAVE_FLASH_BUTTONS':
+        if (features.director.dmxControls || features.tabs.dmx) {
+          setDmxConfig((prev) => ({
+            ...prev,
+            flashButtons:
+              Array.isArray(cmd.buttons) && cmd.buttons.length > 0
+                ? cmd.buttons.slice(0, 8)
+                : DEFAULT_DMX_FLASH_BUTTONS,
+          }));
         }
         break;
       case 'DMX_DELETE_SCENE':
@@ -6128,6 +6198,12 @@ function OperatorStudio() {
         case 'dmx:toggle-blackout':
           refs.handleToggleDmxBlackout();
           break;
+        case 'dmx:flash-hold':
+          dmxUsbEngine.holdFlash(msg.buttonId, 2600);
+          break;
+        case 'dmx:flash-release':
+          dmxUsbEngine.releaseFlash(msg.buttonId);
+          break;
         case 'dmx:connect-usb':
           void (async () => {
             if (msg.portGranted) {
@@ -7579,6 +7655,8 @@ function OperatorStudio() {
               onUpdateConfig={setDmxConfig}
               onTriggerScene={handleTriggerDmxScene}
               onToggleBlackout={handleToggleDmxBlackout}
+              onHoldFlash={(buttonId) => dmxUsbEngine.holdFlash(buttonId)}
+              onReleaseFlash={(buttonId) => dmxUsbEngine.releaseFlash(buttonId)}
               onConnectUsb={async (mode: Exclude<DmxDriverMode, 'simulation'>) => {
                 await dmxUsbEngine.connect(mode);
               }}
@@ -8222,6 +8300,8 @@ function OperatorStudio() {
                     onUpdateConfig={setDmxConfig}
                     onTriggerScene={handleTriggerDmxScene}
                     onToggleBlackout={handleToggleDmxBlackout}
+                    onHoldFlash={(buttonId) => dmxUsbEngine.holdFlash(buttonId)}
+                    onReleaseFlash={(buttonId) => dmxUsbEngine.releaseFlash(buttonId)}
                     onConnectUsb={async (mode: Exclude<DmxDriverMode, 'simulation'>) => {
                       await dmxUsbEngine.connect(mode);
                     }}

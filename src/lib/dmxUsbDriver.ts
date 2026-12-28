@@ -1,4 +1,4 @@
-import { DMX_PROFILE_CHANNEL_COUNT } from '../data/defaultDmx';
+import { DEFAULT_DMX_FLASH_BUTTONS, DMX_PROFILE_CHANNEL_COUNT } from '../data/defaultDmx';
 import { resolveDmxScopeZones } from './dmxScopes';
 import {
   applyHoldEase01,
@@ -10,6 +10,7 @@ import type {
   DmxCalibrationMultipliers,
   DmxChase,
   DmxDriverMode,
+  DmxFlashButton,
   DmxGroupCalibration,
   DmxLightingConfig,
   DmxRgbwValues,
@@ -46,6 +47,7 @@ export interface DmxDriverRuntimeState {
   driverMode: DmxDriverMode;
   fps: number;
   lastError: string | null;
+  activeFlashId: string | null;
   renderedZones: Record<string, DmxRgbwValues>;
   universePreview: number[]; // channels 1..N covering all patched fixtures (min 48, up to 512)
 }
@@ -433,7 +435,9 @@ export function evaluateChaseFrameZones(
       let head: number;
       if (timing.direction === 'bounce' && totalSteps > 1) {
         const clampedBounce = Math.max(0, Math.min(1, dirPhase));
-        head = clampedBounce * (totalSteps - 1);
+        const rawPos = clampedBounce * (totalSteps - 1);
+        const easedPos = Math.floor(rawPos) + applyHoldEase01(rawPos, holdRatio);
+        head = Math.max(0, Math.min(totalSteps - 1, easedPos));
       } else {
         const rawPos = dirPhase * totalSteps;
         const posInStep = Math.floor(rawPos) + applyHoldEase01(rawPos, holdRatio);
@@ -472,6 +476,54 @@ export function evaluateChaseFrameZones(
   return out;
 }
 
+/**
+ * Applies a temporary momentary Flash/Bump highlight layer above the current rendered frame.
+ * Never mutates liveValues, activeSceneId, or activeChaseId; releasing smoothly restores the exact previous state.
+ */
+export function applyFlashOverlayZones(
+  zones: DmxZone[],
+  baseOutput: Record<string, DmxRgbwValues>,
+  flashButton: DmxFlashButton,
+  blend01: number,
+  rgbCalibration?: { r: number; g: number; b: number; w: number },
+  groupCalibrations?: Record<string, DmxGroupCalibration>
+): Record<string, DmxRgbwValues> {
+  const b = Math.max(0, Math.min(1, blend01));
+  if (b <= 0.001) return baseOutput;
+
+  const scopedZones = resolveDmxScopeZones(zones, flashButton.targetScope || 'all', true);
+  if (scopedZones.length === 0) return baseOutput;
+
+  // Include sibling fixtures sharing the exact same DMX startAddress to prevent HTP divergence
+  const sharedAddresses = new Set(scopedZones.map((z) => Math.round(z.startAddress)));
+  const affectedZones = zones.filter(
+    (z) => z.enabled && sharedAddresses.has(Math.round(z.startAddress))
+  );
+
+  const out: Record<string, DmxRgbwValues> = { ...baseOutput };
+  for (const zone of affectedZones) {
+    const prev = baseOutput[zone.id] ?? { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+    const cal = resolveZoneCalibration(zone, rgbCalibration, groupCalibrations);
+    const targetDim = clampByte(flashButton.dimmer);
+    const targetR = clampByte(flashButton.r * cal.r);
+    const targetG = clampByte(flashButton.g * cal.g);
+    const targetB = clampByte(flashButton.b * cal.b);
+    const targetW = clampByte(flashButton.w * cal.w);
+    const targetStrobe = clampByte(flashButton.strobe ?? 0);
+
+    out[zone.id] = {
+      dimmer: clampByte(prev.dimmer + (targetDim - prev.dimmer) * b),
+      r: clampByte(prev.r + (targetR - prev.r) * b),
+      g: clampByte(prev.g + (targetG - prev.g) * b),
+      b: clampByte(prev.b + (targetB - prev.b) * b),
+      w: clampByte(prev.w + (targetW - prev.w) * b),
+      strobe: b > 0.25 ? targetStrobe : prev.strobe ?? 0,
+    };
+  }
+
+  return out;
+}
+
 class DmxUsbEngine {
   private port: SerialPortLike | null = null;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
@@ -499,6 +551,10 @@ class DmxUsbEngine {
   private chaseTransitionFromZones: Record<string, DmxRgbwValues> = {};
   private chaseTransitionElapsedSec = 0;
   private chaseTransitionDurationSec = 0;
+  private activeFlashId: string | null = null;
+  private renderedFlashId: string | null = null;
+  private flashLevel = 0;
+  private flashSafetyTimerId: number | null = null;
   private autoReconnectAttempted = false;
 
   private tickIntervalId: number | null = null;
@@ -543,9 +599,75 @@ class DmxUsbEngine {
       driverMode: this.activeMode,
       fps: this.connectionStatus === 'connected' ? recentFrames : 0,
       lastError: this.lastError,
+      activeFlashId: this.activeFlashId,
       renderedZones: { ...this.renderedZones },
       universePreview: Array.from(universe.slice(0, previewLen)),
     };
+  }
+
+  private getFlashButtons(): DmxFlashButton[] {
+    if (this.config?.flashButtons && this.config.flashButtons.length > 0) {
+      return this.config.flashButtons;
+    }
+    return DEFAULT_DMX_FLASH_BUTTONS;
+  }
+
+  private clearFlashSafetyTimer() {
+    if (this.flashSafetyTimerId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.flashSafetyTimerId);
+      this.flashSafetyTimerId = null;
+    }
+  }
+
+  holdFlash(buttonId: string, safetyTimeoutMs?: number) {
+    if (!this.config || this.config.blackout) return;
+    const btn = this.getFlashButtons().find((b) => b.id === buttonId);
+    if (!btn) return;
+
+    const changedButton = this.activeFlashId !== buttonId;
+    this.activeFlashId = buttonId;
+    this.renderedFlashId = buttonId;
+
+    this.clearFlashSafetyTimer();
+    if (safetyTimeoutMs && safetyTimeoutMs > 0 && typeof window !== 'undefined') {
+      this.flashSafetyTimerId = window.setTimeout(() => {
+        this.flashSafetyTimerId = null;
+        this.releaseFlash(buttonId);
+      }, safetyTimeoutMs);
+    }
+
+    if (btn.fadeInSeconds <= 0.02) {
+      this.flashLevel = 1;
+    } else if (changedButton && this.flashLevel <= 0) {
+      this.flashLevel = 0.02;
+    }
+
+    this.ensureEngineLoop();
+    this.stepCrossfade();
+    this.emit(true);
+  }
+
+  releaseFlash(buttonId?: string) {
+    if (buttonId && this.activeFlashId && this.activeFlashId !== buttonId) {
+      return;
+    }
+    this.clearFlashSafetyTimer();
+    const prevId = this.activeFlashId;
+    this.activeFlashId = null;
+
+    const btn = this.renderedFlashId
+      ? this.getFlashButtons().find((b) => b.id === this.renderedFlashId)
+      : null;
+    if (!btn || btn.fadeOutSeconds <= 0.02) {
+      this.flashLevel = 0;
+      this.renderedFlashId = null;
+    }
+
+    if (prevId !== null || this.flashLevel > 0) {
+      this.ensureEngineLoop();
+      this.stepCrossfade();
+      this.emit(true);
+    }
   }
 
   private computeCalibratedBaseZones(nextConfig: DmxLightingConfig): Record<string, DmxRgbwValues> {
@@ -597,6 +719,8 @@ class DmxUsbEngine {
     this.activeMode = nextConfig.driverMode;
 
     const baseTarget = this.computeCalibratedBaseZones(nextConfig);
+    const prevTargetZones = this.targetZones;
+    const prevTargetMaster = this.targetMaster;
     this.targetZones = baseTarget;
     this.targetMaster = nextConfig.blackout ? 0 : nextConfig.masterDimmer;
 
@@ -608,13 +732,55 @@ class DmxUsbEngine {
       !sceneChanged &&
       !nextConfig.blackout &&
       prevConfig.masterDimmer !== nextConfig.masterDimmer;
+
+    let zonesTargetChanged = firstInit;
+    if (!zonesTargetChanged) {
+      const prevIds = Object.keys(prevTargetZones);
+      const nextIds = Object.keys(baseTarget);
+      if (prevIds.length !== nextIds.length) {
+        zonesTargetChanged = true;
+      } else {
+        for (const id of nextIds) {
+          const a = prevTargetZones[id];
+          const b = baseTarget[id];
+          if (
+            !a ||
+            !b ||
+            a.dimmer !== b.dimmer ||
+            a.r !== b.r ||
+            a.g !== b.g ||
+            a.b !== b.b ||
+            a.w !== b.w ||
+            (a.strobe ?? 0) !== (b.strobe ?? 0)
+          ) {
+            zonesTargetChanged = true;
+            break;
+          }
+        }
+      }
+    }
+
+    const lightingTargetChanged =
+      firstInit ||
+      sceneChanged ||
+      enteredBlackout ||
+      exitedBlackout ||
+      manualMasterChanged ||
+      zonesTargetChanged ||
+      prevTargetMaster !== this.targetMaster;
+
     const isRapidSliderDrag =
       !firstInit &&
       !sceneChanged &&
       !enteredBlackout &&
       !exitedBlackout &&
+      nextConfig.activeSceneId === null &&
+      prevConfig.activeSceneId === null &&
+      zonesTargetChanged &&
       now - this.lastConfigSyncMs < 180;
-    this.lastConfigSyncMs = now;
+    if (zonesTargetChanged || manualMasterChanged) {
+      this.lastConfigSyncMs = now;
+    }
 
     if (firstInit) {
       this.currentZones = Object.fromEntries(
@@ -640,6 +806,7 @@ class DmxUsbEngine {
           delete this.currentZones[existingId];
           delete this.renderedZones[existingId];
           delete this.transitionFromZones[existingId];
+          delete this.chaseTransitionFromZones[existingId];
         }
       }
       for (const zone of nextConfig.zones) {
@@ -648,32 +815,65 @@ class DmxUsbEngine {
         }
       }
 
-      this.transitionFromZones = Object.fromEntries(
-        Object.entries(this.currentZones).map(([k, v]) => [k, { ...v }])
-      );
-      this.transitionFromMaster = this.currentMaster;
-      this.transitionElapsedSec = 0;
-
       if (enteredBlackout || nextConfig.blackout) {
+        this.transitionFromZones = Object.fromEntries(
+          Object.entries(this.currentZones).map(([k, v]) => [k, { ...v }])
+        );
+        this.transitionFromMaster = this.currentMaster;
+        this.transitionElapsedSec = 0;
         this.transitionDurationSec = 0;
         this.currentMaster = 0;
         this.chaseTransitionDurationSec = 0;
         this.chaseTransitionElapsedSec = 0;
         this.chaseTransitionFromZones = {};
         this.lastRenderedChaseId = null;
+        this.clearFlashSafetyTimer();
+        this.activeFlashId = null;
+        this.renderedFlashId = null;
+        this.flashLevel = 0;
         this.renderedZones = this.applyMasterAndBlackout(this.currentZones, 0, true);
       } else if (manualMasterChanged) {
-        this.transitionDurationSec = 0;
         this.currentMaster = this.targetMaster;
-        this.renderedZones = this.applyMasterAndBlackout(
+        this.transitionFromMaster = this.targetMaster;
+        // Re-evaluate active chase immediately so dragging Master never flashes the base scene
+        const scaledNow = this.applyMasterAndBlackout(
           this.currentZones,
           this.currentMaster,
           false
         );
-      } else if (isRapidSliderDrag) {
-        this.transitionDurationSec = 0.04;
-      } else {
-        this.transitionDurationSec = Math.max(0, nextConfig.fadeSeconds);
+        const activeChase =
+          nextConfig.activeChaseId
+            ? nextConfig.chases.find((c) => c.id === nextConfig.activeChaseId && c.active) ?? null
+            : null;
+        this.renderedZones = activeChase
+          ? evaluateChaseFrameZones(
+              nextConfig.zones,
+              scaledNow,
+              activeChase,
+              this.chasePhaseCycles,
+              this.currentMaster,
+              nextConfig.rgbCalibration,
+              nextConfig.groupCalibrations
+            )
+          : scaledNow;
+        if (zonesTargetChanged) {
+          this.transitionFromZones = Object.fromEntries(
+            Object.entries(this.currentZones).map(([k, v]) => [k, { ...v }])
+          );
+          this.transitionElapsedSec = 0;
+          this.transitionDurationSec = isRapidSliderDrag
+            ? 0.04
+            : Math.max(0, nextConfig.fadeSeconds);
+        }
+      } else if (lightingTargetChanged) {
+        this.transitionFromZones = Object.fromEntries(
+          Object.entries(this.currentZones).map(([k, v]) => [k, { ...v }])
+        );
+        this.transitionFromMaster = this.currentMaster;
+        this.transitionElapsedSec = 0;
+        this.transitionDurationSec = isRapidSliderDrag
+          ? 0.04
+          : Math.max(0, nextConfig.fadeSeconds);
       }
     }
 
@@ -885,6 +1085,57 @@ class DmxUsbEngine {
       }
     }
 
+    // Momentary Flash/Bump overlay layer (above base scene & active chase, returns cleanly on release)
+    let flashAnimating = false;
+    if (this.config.blackout) {
+      if (this.flashLevel > 0 || this.activeFlashId !== null || this.renderedFlashId !== null) {
+        this.clearFlashSafetyTimer();
+        this.activeFlashId = null;
+        this.renderedFlashId = null;
+        this.flashLevel = 0;
+        changed = true;
+      }
+    } else {
+      const flashId = this.activeFlashId ?? this.renderedFlashId;
+      const flashBtn = flashId
+        ? this.getFlashButtons().find((b) => b.id === flashId) ?? null
+        : null;
+
+      if (this.activeFlashId && flashBtn) {
+        if (this.flashLevel < 1) {
+          const fadeIn = Math.max(0, flashBtn.fadeInSeconds);
+          this.flashLevel = fadeIn <= 0.02 ? 1 : Math.min(1, this.flashLevel + dtSec / fadeIn);
+          changed = true;
+          if (this.flashLevel < 1) flashAnimating = true;
+        }
+      } else if (this.flashLevel > 0) {
+        const fadeOut = Math.max(0, flashBtn?.fadeOutSeconds ?? 0.35);
+        this.flashLevel = fadeOut <= 0.02 ? 0 : Math.max(0, this.flashLevel - dtSec / fadeOut);
+        changed = true;
+        if (this.flashLevel <= 0.001) {
+          this.flashLevel = 0;
+          this.renderedFlashId = null;
+          settledThisTick = true;
+        } else {
+          flashAnimating = true;
+        }
+      } else if (this.renderedFlashId !== null && !this.activeFlashId) {
+        this.renderedFlashId = null;
+      }
+
+      if (this.flashLevel > 0 && flashBtn) {
+        finalZones = applyFlashOverlayZones(
+          this.config.zones,
+          finalZones,
+          flashBtn,
+          smoothstep(this.flashLevel),
+          this.config.rgbCalibration,
+          this.config.groupCalibrations
+        );
+        changed = true;
+      }
+    }
+
     if (changed || settledThisTick) {
       this.currentZones = nextCurrentBase;
       this.renderedZones = finalZones;
@@ -894,9 +1145,12 @@ class DmxUsbEngine {
       this.connectionStatus !== 'connected' &&
       (!activeChase || isPaused) &&
       !chaseTransitioning &&
+      !flashAnimating &&
+      this.activeFlashId === null &&
+      this.flashLevel <= 0 &&
       this.tickIntervalId !== null
     ) {
-      // Suspend idle simulation loop once crossfade & chase fade-out settle
+      // Suspend idle simulation loop once crossfade, chase fade-out & flash release settle
       window.clearInterval(this.tickIntervalId);
       this.tickIntervalId = null;
     }
@@ -1127,6 +1381,10 @@ class DmxUsbEngine {
   }
 
   stopEngine() {
+    this.clearFlashSafetyTimer();
+    this.activeFlashId = null;
+    this.renderedFlashId = null;
+    this.flashLevel = 0;
     if (this.tickIntervalId !== null && typeof window !== 'undefined') {
       window.clearInterval(this.tickIntervalId);
       this.tickIntervalId = null;

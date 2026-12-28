@@ -349,6 +349,7 @@ const INITIAL_DMX_RUNTIME: DmxDriverRuntimeState = {
   driverMode: 'simulation',
   fps: 0,
   lastError: null,
+  activeFlashId: null,
   renderedZones: {},
   universePreview: new Array(48).fill(0),
 };
@@ -469,6 +470,9 @@ export function DmxModuleWindow() {
             onUpdateConfig={handleUpdateConfig}
             onTriggerScene={(sceneId) => postModuleSync({ type: 'dmx:trigger-scene', sceneId })}
             onToggleBlackout={() => postModuleSync({ type: 'dmx:toggle-blackout' })}
+            onHoldFlash={(buttonId) => postModuleSync({ type: 'dmx:flash-hold', buttonId })}
+            onReleaseFlash={(buttonId) => postModuleSync({ type: 'dmx:flash-release', buttonId })}
+            flashHeartbeatMs={700}
             onConnectUsb={handleConnectUsb}
             onDisconnectUsb={async () => {
               postModuleSync({ type: 'dmx:disconnect-usb' });

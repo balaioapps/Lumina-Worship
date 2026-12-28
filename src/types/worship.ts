@@ -828,6 +828,8 @@ export interface RemoteSnapshot {
       builtin?: boolean;
     }>;
     chases: DmxChase[];
+    flashButtons?: DmxFlashButton[];
+    activeFlashId?: string | null;
     customColorPads?: DmxCustomColorPad[];
     rgbCalibration: { r: number; g: number; b: number; w: number };
     groupCalibrations?: Record<string, DmxGroupCalibration>;
@@ -1003,9 +1005,14 @@ export type RemoteCommandPayload =
       scope: string;
       values: Partial<DmxRgbwValues>;
     }
-  | { action: 'DMX_SAVE_SCENE'; name: string; accentHex: string; description?: string }
+  | { action: 'DMX_SAVE_SCENE'; name: string; accentHex: string; description?: string; fadeSeconds?: number }
   | { action: 'DMX_UPDATE_SCENE'; sceneId: string }
+  | { action: 'DMX_DUPLICATE_SCENE'; sceneId: string }
+  | { action: 'DMX_REORDER_SCENE'; sceneId: string; direction: 'up' | 'down' }
   | { action: 'DMX_DELETE_SCENE'; sceneId: string }
+  | { action: 'DMX_FLASH_HOLD'; buttonId: string }
+  | { action: 'DMX_FLASH_RELEASE'; buttonId?: string }
+  | { action: 'DMX_SAVE_FLASH_BUTTONS'; buttons: DmxFlashButton[] }
   | { action: 'DMX_TOGGLE_CHASE'; chaseId: string }
   | {
       action: 'DMX_SAVE_CHASE';
@@ -1230,6 +1237,21 @@ export interface DmxChase {
   targetScope?: string;
 }
 
+export interface DmxFlashButton {
+  id: string;
+  label: string;
+  accentHex: string;
+  targetScope: string; // 'all' | 'group:altar' | 'group:u-surround' | 'group:<name>'
+  r: number;
+  g: number;
+  b: number;
+  w: number;
+  dimmer: number; // 0..255
+  strobe?: number; // 0..255
+  fadeInSeconds: number; // 0..2
+  fadeOutSeconds: number; // 0..3
+}
+
 export interface DmxLightingConfig {
   formatVersion?: string; // e.g. 'luzdmx_stage_v1'
   universe?: number; // default 1
@@ -1244,6 +1266,8 @@ export interface DmxLightingConfig {
   chasePaused?: boolean;
   /** Optional automatic playlist rotating between selected scenes or movements */
   autoCycle?: DmxAutoCycleConfig;
+  /** Momentary hold-to-flash buttons that temporarily override stage output and smoothly return on release */
+  flashButtons?: DmxFlashButton[];
   syncWithBlackout: boolean;
   logoSceneId: string | null;
   bibleSceneId?: string | null;

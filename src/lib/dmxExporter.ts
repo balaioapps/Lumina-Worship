@@ -1,5 +1,6 @@
 import {
   createDefaultDmxConfig,
+  DEFAULT_DMX_FLASH_BUTTONS,
   DMX_PROFILE_MD_LABELS,
 } from '../data/defaultDmx';
 import type {
@@ -8,6 +9,7 @@ import type {
   DmxCustomColorPad,
   DmxDriverMode,
   DmxFixtureProfile,
+  DmxFlashButton,
   DmxGroupCalibration,
   DmxLightingConfig,
   DmxRgbwValues,
@@ -331,6 +333,48 @@ function normalizeCustomColorPads(raw: unknown): DmxCustomColorPad[] {
   return pads;
 }
 
+function normalizeFlashButtons(raw: unknown, fallback: DmxFlashButton[]): DmxFlashButton[] {
+  if (!Array.isArray(raw)) return fallback;
+  const result: DmxFlashButton[] = [];
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const obj = item as Record<string, unknown>;
+    const r = clampByte(Number(obj.r ?? 255), 255);
+    const g = clampByte(Number(obj.g ?? 255), 255);
+    const b = clampByte(Number(obj.b ?? 255), 255);
+    const w = clampByte(Number(obj.w ?? 0), 0);
+    const dimmer = clampByte(Number(obj.dimmer ?? 255), 255);
+    const strobe = clampByte(Number(obj.strobe ?? 0), 0);
+    const label = String(obj.label ?? `Destaque ${idx + 1}`).trim() || `Destaque ${idx + 1}`;
+    const id = String(obj.id ?? slugifyId(label, 'flash', idx)).trim();
+    const accentHex =
+      typeof obj.accentHex === 'string' && obj.accentHex.trim()
+        ? obj.accentHex.trim()
+        : rgbToHex(r, g, b);
+    const targetScope =
+      typeof obj.targetScope === 'string' && obj.targetScope.trim()
+        ? obj.targetScope.trim()
+        : 'all';
+    const fadeIn = Number(obj.fadeInSeconds);
+    const fadeOut = Number(obj.fadeOutSeconds);
+    result.push({
+      id,
+      label,
+      accentHex,
+      targetScope,
+      dimmer,
+      r,
+      g,
+      b,
+      w,
+      strobe,
+      fadeInSeconds: Number.isFinite(fadeIn) ? Math.max(0, Math.min(5, fadeIn)) : 0.15,
+      fadeOutSeconds: Number.isFinite(fadeOut) ? Math.max(0, Math.min(5, fadeOut)) : 0.4,
+    });
+  });
+  return result.length > 0 ? result.slice(0, 8) : fallback;
+}
+
 function normalizeGroupCalibrations(raw: unknown): Record<string, DmxGroupCalibration> {
   if (!raw || typeof raw !== 'object') return {};
   const result: Record<string, DmxGroupCalibration> = {};
@@ -639,6 +683,12 @@ function normalizeJsonConfig(
     rgbCalibration,
     groupCalibrations,
     customColorPads,
+    flashButtons: normalizeFlashButtons(
+      parsedObj.flashButtons,
+      defaults.flashButtons && defaults.flashButtons.length > 0
+        ? defaults.flashButtons
+        : DEFAULT_DMX_FLASH_BUTTONS
+    ),
   };
 }
 

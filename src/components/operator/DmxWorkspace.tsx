@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Cable,
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   Download,
   EyeOff,
   FileText,
@@ -29,6 +32,7 @@ import {
 } from 'lucide-react';
 import {
   createDefaultDmxConfig,
+  DEFAULT_DMX_FLASH_BUTTONS,
   DMX_PROFILE_CHANNEL_COUNT,
   DMX_PROFILE_LABELS,
 } from '../../data/defaultDmx';
@@ -50,6 +54,7 @@ import {
   type DmxDriverRuntimeState,
 } from '../../lib/dmxUsbDriver';
 import { DmxColorWheel } from '../shared/DmxColorWheel';
+import { DmxFlashPadBar } from '../shared/DmxFlashPadBar';
 import { DmxMotionCreator } from '../shared/DmxMotionCreator';
 import {
   AUTO_CYCLE_INTERVAL_PRESETS,
@@ -58,6 +63,7 @@ import {
   DEFAULT_CHASE_TRANSITION_SECONDS,
   SCENE_FADE_PRESETS,
   clampTransitionSeconds,
+  formatDirectionLabel,
   formatSecondsPt,
   normalizeAutoCycle,
   resolveChaseTiming,
@@ -68,6 +74,7 @@ import type {
   DmxChaseDirection,
   DmxDriverMode,
   DmxFixtureProfile,
+  DmxFlashButton,
   DmxLightingConfig,
   DmxRgbwValues,
   DmxScene,
@@ -83,6 +90,9 @@ interface DmxWorkspaceProps {
   onUpdateConfig: (updater: (prev: DmxLightingConfig) => DmxLightingConfig) => void;
   onTriggerScene: (sceneId: string) => void;
   onToggleBlackout: () => void;
+  onHoldFlash?: (buttonId: string) => void;
+  onReleaseFlash?: (buttonId?: string) => void;
+  flashHeartbeatMs?: number;
   onConnectUsb: (mode: Exclude<DmxDriverMode, 'simulation'>) => Promise<void>;
   onDisconnectUsb: () => Promise<void>;
   onInitMidi: () => Promise<void>;
@@ -138,6 +148,34 @@ function channelRangeLabel(zone: DmxZone): string {
   return `CH ${start}–${end}`;
 }
 
+const DMX_VIEW_MODE_STORAGE_KEY = 'lumina_dmx_view_mode_v1';
+
+function suggestDominantAccentHex(
+  zones: DmxZone[],
+  liveValues: Record<string, DmxRgbwValues>
+): string {
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  let weight = 0;
+  for (const z of zones) {
+    if (!z.enabled) continue;
+    const v = liveValues[z.id];
+    if (!v || v.dimmer <= 5) continue;
+    const w = v.dimmer / 255;
+    sumR += Math.min(255, v.r + v.w * 0.85) * w;
+    sumG += Math.min(255, v.g + v.w * 0.85) * w;
+    sumB += Math.min(255, v.b + v.w * 0.85) * w;
+    weight += w;
+  }
+  if (weight <= 0.01) return '#2563EB';
+  const r = Math.max(0, Math.min(255, Math.round(sumR / weight)));
+  const g = Math.max(0, Math.min(255, Math.round(sumG / weight)));
+  const b = Math.max(0, Math.min(255, Math.round(sumB / weight)));
+  const toHex = (n: number) => n.toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
 export function DmxWorkspace({
   config,
   runtime,
@@ -147,6 +185,9 @@ export function DmxWorkspace({
   onUpdateConfig,
   onTriggerScene,
   onToggleBlackout,
+  onHoldFlash,
+  onReleaseFlash,
+  flashHeartbeatMs,
   onConnectUsb,
   onDisconnectUsb,
   onInitMidi,
@@ -155,16 +196,52 @@ export function DmxWorkspace({
   onCancelLearn,
 }: DmxWorkspaceProps) {
   const [activeSubTab, setActiveSubTab] = useState<'live' | 'calibration' | 'fixtures' | 'chases' | 'midi' | 'export'>('live');
+  const [viewMode, setViewMode] = useState<'culto' | 'completo'>(() => {
+    try {
+      const saved = window.localStorage.getItem(DMX_VIEW_MODE_STORAGE_KEY);
+      if (saved === 'culto' || saved === 'completo') return saved;
+    } catch {
+      // Ignore storage failures
+    }
+    return 'completo';
+  });
   const [localScope, setLocalScope] = useState<string>('all');
   const selectedScope = controlledScope ?? localScope;
   const setSelectedScope = onSelectScope ?? setLocalScope;
   const [creatingScene, setCreatingScene] = useState(false);
   const [newSceneName, setNewSceneName] = useState('');
   const [newSceneAccent, setNewSceneAccent] = useState('#2563EB');
+  const [newSceneFade, setNewSceneFade] = useState<number>(config.fadeSeconds);
+  const [groupQuickSceneName, setGroupQuickSceneName] = useState('');
+  const [groupSavedFeedback, setGroupSavedFeedback] = useState<string | null>(null);
   const [showDmxMonitor, setShowDmxMonitor] = useState(false);
   const [showFineFaders, setShowFineFaders] = useState(false);
   const [showAutoCycle, setShowAutoCycle] = useState(() => Boolean(config.autoCycle?.enabled));
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const handleChangeViewMode = (mode: 'culto' | 'completo') => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem(DMX_VIEW_MODE_STORAGE_KEY, mode);
+    } catch {
+      // Ignore storage failures
+    }
+  };
+
+  const flashButtons = useMemo(
+    () =>
+      config.flashButtons && config.flashButtons.length > 0
+        ? config.flashButtons
+        : DEFAULT_DMX_FLASH_BUTTONS,
+    [config.flashButtons]
+  );
+
+  const handleSaveFlashButtons = (nextButtons: DmxFlashButton[]) => {
+    onUpdateConfig((prev) => ({
+      ...prev,
+      flashButtons: nextButtons,
+    }));
+  };
 
   // New Fixture Form State
   const [newFixtureName, setNewFixtureName] = useState('');
@@ -274,12 +351,13 @@ export function DmxWorkspace({
   const stopOverlappingChase = (prev: DmxLightingConfig, affectedIds: string[]) => {
     if (!prev.activeChaseId) return {};
     const activeChase = prev.chases.find((c) => c.id === prev.activeChaseId && c.active);
-    if (!activeChase) return { activeChaseId: null };
+    if (!activeChase) return { activeChaseId: null, chasePaused: false };
     const chaseIds = resolveScopeZoneIds(prev.zones, activeChase.targetScope || 'all');
     const affectedSet = new Set(affectedIds);
     if (!chaseIds.some((id) => affectedSet.has(id))) return {};
     return {
       activeChaseId: null,
+      chasePaused: false,
       chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
     };
   };
@@ -347,10 +425,15 @@ export function DmxWorkspace({
     });
   };
 
-  const handleCreateScene = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = newSceneName.trim();
-    if (!clean) return;
+  const openCreateSceneForm = () => {
+    setNewSceneAccent(suggestDominantAccentHex(config.zones, config.liveValues));
+    setNewSceneFade(config.fadeSeconds);
+    setCreatingScene(true);
+  };
+
+  const saveCurrentStageAsScene = (nameRaw: string, accentHex: string, fadeSec: number) => {
+    const clean = nameRaw.trim();
+    if (!clean) return false;
     const id = `scene-${Date.now().toString(36)}`;
     const snapshotZones = Object.fromEntries(
       config.zones.map((z) => [
@@ -362,8 +445,8 @@ export function DmxWorkspace({
       id,
       name: clean,
       description: 'Cena personalizada do palco',
-      accentHex: newSceneAccent,
-      fadeSeconds: config.fadeSeconds,
+      accentHex,
+      fadeSeconds: fadeSec,
       masterDimmer: config.masterDimmer,
       zones: snapshotZones,
       builtin: false,
@@ -373,8 +456,27 @@ export function DmxWorkspace({
       activeSceneId: id,
       scenes: [...prev.scenes, created],
     }));
-    setNewSceneName('');
-    setCreatingScene(false);
+    return true;
+  };
+
+  const handleCreateScene = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saveCurrentStageAsScene(newSceneName, newSceneAccent, newSceneFade)) {
+      setNewSceneName('');
+      setCreatingScene(false);
+    }
+  };
+
+  const handleQuickSaveGroupScene = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = groupQuickSceneName.trim();
+    if (!clean) return;
+    const autoAccent = suggestDominantAccentHex(config.zones, config.liveValues);
+    if (saveCurrentStageAsScene(clean, autoAccent, config.fadeSeconds)) {
+      setGroupQuickSceneName('');
+      setGroupSavedFeedback(`Cena "${clean}" salva`);
+      window.setTimeout(() => setGroupSavedFeedback(null), 2600);
+    }
   };
 
   const handleOverwriteScene = (sceneId: string) => {
@@ -397,6 +499,48 @@ export function DmxWorkspace({
           : sc
       ),
     }));
+  };
+
+  const handleDuplicateScene = (sceneId: string) => {
+    onUpdateConfig((prev) => {
+      const idx = prev.scenes.findIndex((sc) => sc.id === sceneId);
+      if (idx < 0) return prev;
+      const orig = prev.scenes[idx];
+      const copyId = `scene-${Date.now().toString(36)}`;
+      const clonedZones: Record<string, DmxRgbwValues> = {};
+      for (const [zId, vals] of Object.entries(orig.zones)) {
+        clonedZones[zId] = { ...vals };
+      }
+      const copy: DmxScene = {
+        ...orig,
+        id: copyId,
+        name: `${orig.name} (Cópia)`,
+        builtin: false,
+        zones: clonedZones,
+      };
+      const nextScenes = [...prev.scenes];
+      nextScenes.splice(idx + 1, 0, copy);
+      return {
+        ...prev,
+        scenes: nextScenes,
+      };
+    });
+  };
+
+  const handleReorderScene = (sceneId: string, dir: 'up' | 'down') => {
+    onUpdateConfig((prev) => {
+      const idx = prev.scenes.findIndex((sc) => sc.id === sceneId);
+      if (idx < 0) return prev;
+      const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= prev.scenes.length) return prev;
+      const nextScenes = [...prev.scenes];
+      const [moved] = nextScenes.splice(idx, 1);
+      nextScenes.splice(targetIdx, 0, moved);
+      return {
+        ...prev,
+        scenes: nextScenes,
+      };
+    });
   };
 
   const handleDeleteScene = (sceneId: string) => {
@@ -601,42 +745,63 @@ export function DmxWorkspace({
   };
 
   const handleStepAutoCycle = (dir: 'prev' | 'next') => {
-    const mode = autoCycle.mode;
-    const pool =
-      mode === 'scenes'
-        ? config.scenes.filter((s) => autoCycle.itemIds.length === 0 || autoCycle.itemIds.includes(s.id))
-        : config.chases.filter((c) => autoCycle.itemIds.length === 0 || autoCycle.itemIds.includes(c.id));
-    if (pool.length === 0) return;
+    onUpdateConfig((prev) => {
+      const cycle = normalizeAutoCycle(prev.autoCycle ?? DEFAULT_AUTO_CYCLE);
+      const pool =
+        cycle.mode === 'scenes'
+          ? prev.scenes.filter((s) => cycle.itemIds.includes(s.id))
+          : prev.chases.filter((c) => cycle.itemIds.includes(c.id));
+      if (pool.length === 0) return prev;
 
-    const currentId = mode === 'scenes' ? config.activeSceneId : config.activeChaseId;
-    const currentIdx = pool.findIndex((item) => item.id === currentId);
-    const nextIdx =
-      currentIdx < 0
-        ? 0
-        : (currentIdx + (dir === 'next' ? 1 : -1) + pool.length) % pool.length;
-    const targetId = pool[nextIdx].id;
+      const currentId = cycle.mode === 'scenes' ? prev.activeSceneId : prev.activeChaseId;
+      const currentIdx = pool.findIndex((item) => item.id === currentId);
+      const nextIdx =
+        currentIdx < 0
+          ? 0
+          : (currentIdx + (dir === 'next' ? 1 : -1) + pool.length) % pool.length;
+      const targetId = pool[nextIdx].id;
+      const nextSwitchAt =
+        cycle.enabled && !cycle.paused && pool.length >= 2
+          ? Date.now() + cycle.intervalSeconds * 1000
+          : null;
 
-    if (mode === 'scenes') {
-      onTriggerScene(targetId);
-      if (autoCycle.enabled && !autoCycle.paused) {
-        handleUpdateAutoCycle({ nextSwitchAt: Date.now() + autoCycle.intervalSeconds * 1000 });
+      if (cycle.mode === 'scenes') {
+        const scene = prev.scenes.find((s) => s.id === targetId);
+        if (!scene) return prev;
+        const nextLive = { ...prev.liveValues };
+        for (const zone of prev.zones) {
+          if (scene.zones[zone.id]) {
+            nextLive[zone.id] = { ...scene.zones[zone.id] };
+          }
+        }
+        return {
+          ...prev,
+          blackout: false,
+          activeSceneId: scene.id,
+          activeChaseId: null,
+          chasePaused: false,
+          chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
+          masterDimmer: scene.masterDimmer,
+          liveValues: nextLive,
+          autoCycle: {
+            ...cycle,
+            nextSwitchAt,
+          },
+        };
       }
-    } else {
-      onUpdateConfig((prev) => ({
+
+      return {
         ...prev,
         blackout: false,
         activeChaseId: targetId,
         chasePaused: false,
         chases: prev.chases.map((c) => ({ ...c, active: c.id === targetId })),
         autoCycle: {
-          ...normalizeAutoCycle(prev.autoCycle ?? DEFAULT_AUTO_CYCLE),
-          nextSwitchAt:
-            autoCycle.enabled && !autoCycle.paused
-              ? Date.now() + autoCycle.intervalSeconds * 1000
-              : null,
+          ...cycle,
+          nextSwitchAt,
         },
-      }));
-    }
+      };
+    });
   };
 
   const handleCalibrationChange = (channel: 'r' | 'g' | 'b' | 'w', value: number) => {
@@ -662,6 +827,7 @@ export function DmxWorkspace({
         masterDimmer: 255,
         activeSceneId: null,
         activeChaseId: null,
+        chasePaused: false,
         chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
         rgbCalibration: { r: 255, g: 255, b: 255, w: 255 },
         liveValues: nextLive,
@@ -943,11 +1109,441 @@ export function DmxWorkspace({
         </div>
       )}
 
-      {/* Sub-Tab 1: Mesa ao Vivo & Cenas (Stage PAR monitor now lives cleanly below the Projector preview) */}
-      {activeSubTab === 'live' && (
+      {/* Sub-Tab 1: Mesa ao Vivo & Cenas */}
+      {activeSubTab === 'live' && viewMode === 'culto' && (() => {
+        const runningChase = config.activeChaseId
+          ? config.chases.find((c) => c.id === config.activeChaseId && c.active)
+          : null;
+        const activeScene = config.activeSceneId
+          ? config.scenes.find((s) => s.id === config.activeSceneId)
+          : null;
+        const activeFlash = runtime.activeFlashId
+          ? flashButtons.find((b) => b.id === runtime.activeFlashId)
+          : null;
+        const statusSummary = config.blackout
+          ? 'Blackout ativo'
+          : activeFlash
+            ? `Destaque: ${activeFlash.label}`
+            : runningChase
+              ? `Movimento: ${runningChase.name}${config.chasePaused ? ' (Pausado)' : ''}`
+              : activeScene
+                ? `Cena: ${activeScene.name}`
+                : 'Ajuste manual';
+        const masterPct = Math.round((config.masterDimmer / 255) * 100);
+        const autoItems = autoCycle.mode === 'scenes' ? config.scenes : config.chases;
+        const autoSelectedIds = autoCycle.itemIds.filter((id) =>
+          autoItems.some((item) => item.id === id)
+        );
+        const autoRemainingSec =
+          autoCycle.enabled &&
+          !autoCycle.paused &&
+          !config.blackout &&
+          autoCycle.nextSwitchAt
+            ? Math.max(0, Math.ceil((autoCycle.nextSwitchAt - nowMs) / 1000))
+            : null;
+
+        return (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto max-w-6xl space-y-5 p-6">
+              {/* Modo Culto Header + Master Dimmer Strip */}
+              <div className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-semibold text-studio-text">
+                        Operação de Culto
+                      </h2>
+                      <span className="text-xs text-studio-muted">·</span>
+                      <span
+                        className={`truncate text-xs font-semibold ${
+                          config.blackout
+                            ? 'text-rose-500'
+                            : activeFlash
+                              ? 'text-amber-500 dark:text-amber-300'
+                              : 'text-blue-600 dark:text-blue-400'
+                        }`}
+                      >
+                        {statusSummary}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-studio-muted">
+                      Botões grandes para operar o culto ao vivo sem distrações técnicas.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
+                    <button
+                      type="button"
+                      onClick={() => handleChangeViewMode('culto')}
+                      className="h-8 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+                    >
+                      Modo Culto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleChangeViewMode('completo')}
+                      className="h-8 rounded-md px-3 text-xs font-medium text-studio-muted hover:text-studio-text whitespace-nowrap"
+                    >
+                      Modo Completo
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 border-t border-studio-border-subtle pt-3">
+                  <span className="text-xs font-semibold text-studio-body whitespace-nowrap">
+                    Brilho Geral (Master)
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={255}
+                    value={config.masterDimmer}
+                    onChange={(e) =>
+                      onUpdateConfig((prev) => ({
+                        ...prev,
+                        masterDimmer: Number(e.target.value),
+                      }))
+                    }
+                    aria-label="Brilho geral do palco"
+                    className="h-7 min-w-[160px] flex-1 cursor-pointer accent-blue-600"
+                  />
+                  <span className="w-12 text-right font-mono text-sm font-bold text-studio-text tabular-nums">
+                    {masterPct}%
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[35, 65, 100].map((pct) => {
+                      const val = Math.round((pct / 100) * 255);
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() =>
+                            onUpdateConfig((prev) => ({ ...prev, masterDimmer: val }))
+                          }
+                          className={`h-8 rounded-lg border px-2.5 font-mono text-xs font-semibold tabular-nums transition-colors ${
+                            Math.abs(masterPct - pct) <= 3
+                              ? 'border-blue-500 bg-blue-600/15 text-blue-700 dark:text-blue-300'
+                              : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                          }`}
+                        >
+                          {pct}%
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Destaques Rápidos (Hold-to-Flash) */}
+              {onHoldFlash && onReleaseFlash && (
+                <DmxFlashPadBar
+                  buttons={flashButtons}
+                  activeFlashId={runtime.activeFlashId}
+                  blackout={config.blackout}
+                  zones={config.zones}
+                  onHold={onHoldFlash}
+                  onRelease={onReleaseFlash}
+                  heartbeatMs={flashHeartbeatMs}
+                  large
+                />
+              )}
+
+              {/* Large Worship Scene Pads */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-studio-text">
+                    <Sparkles className="h-4 w-4 text-blue-400" />
+                    Cenas do Culto
+                  </h3>
+                  <span className="text-xs text-studio-muted tabular-nums">
+                    {config.scenes.length} cenas · fade {formatSecondsPt(config.fadeSeconds)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {config.scenes.map((scene) => {
+                    const isActive =
+                      config.activeSceneId === scene.id &&
+                      !config.blackout &&
+                      !config.activeChaseId;
+                    return (
+                      <button
+                        key={scene.id}
+                        type="button"
+                        onClick={() => onTriggerScene(scene.id)}
+                        className={`relative flex min-h-[84px] flex-col justify-between overflow-hidden rounded-xl border p-4 text-left transition-colors ${
+                          isActive
+                            ? 'border-blue-500 bg-blue-600/12'
+                            : 'border-studio-border bg-studio-panel hover:bg-studio-surface'
+                        }`}
+                      >
+                        <span
+                          className="absolute inset-x-0 top-0 h-1.5"
+                          style={{ backgroundColor: scene.accentHex }}
+                        />
+                        <div className="flex w-full items-start justify-between gap-2 pt-0.5">
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-semibold text-studio-text">
+                              {scene.name}
+                            </div>
+                            <p className="mt-0.5 line-clamp-1 text-xs text-studio-muted">
+                              {scene.description || 'Cena DMX'}
+                            </p>
+                          </div>
+                          <span className="shrink-0 font-mono text-[11px] text-studio-muted tabular-nums">
+                            {formatSecondsPt(scene.fadeSeconds)}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 flex items-center gap-1.5 text-xs font-semibold">
+                          {isActive ? (
+                            <span className="flex items-center gap-1 text-blue-600 dark:text-blue-400">
+                              <Check className="h-3.5 w-3.5" />
+                              Cena Ativa
+                            </span>
+                          ) : (
+                            <span className="text-studio-subtle">Toque para aplicar</span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Quick Movements Grid */}
+              {config.chases.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-studio-text">
+                      Movimentos Rápidos
+                    </h3>
+                    {runningChase && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleToggleChasePause}
+                          className="flex h-8 items-center gap-1 rounded-lg border border-studio-border bg-studio-panel px-3 text-xs font-semibold text-studio-text hover:bg-studio-elevated whitespace-nowrap"
+                        >
+                          {config.chasePaused ? (
+                            <>
+                              <Play className="h-3.5 w-3.5" />
+                              Retomar
+                            </>
+                          ) : (
+                            <>
+                              <Pause className="h-3.5 w-3.5" />
+                              Pausar
+                            </>
+                          )}
+                        </button>
+                        {config.chases.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleStepChase('next')}
+                            className="flex h-8 items-center gap-1 rounded-lg border border-studio-border bg-studio-panel px-3 text-xs font-semibold text-studio-text hover:bg-studio-elevated whitespace-nowrap"
+                          >
+                            <SkipForward className="h-3.5 w-3.5" />
+                            Próximo
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleChase(runningChase.id)}
+                          className="flex h-8 items-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500 whitespace-nowrap"
+                        >
+                          <Square className="h-3 w-3 fill-current" />
+                          Parar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {config.chases.map((chase) => {
+                      const isRunning = config.activeChaseId === chase.id && chase.active;
+                      const timing = resolveChaseTiming(chase);
+                      return (
+                        <div
+                          key={chase.id}
+                          className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition-colors ${
+                            isRunning
+                              ? 'border-blue-500 bg-blue-600/12'
+                              : 'border-studio-border bg-studio-panel'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold text-studio-text">
+                              {chase.name}
+                            </div>
+                            <div className="mt-0.5 truncate font-mono text-[11px] text-studio-muted tabular-nums">
+                              {formatSecondsPt(timing.cycleSeconds)} ·{' '}
+                              {formatDirectionLabel(timing.direction)}
+                              {isRunning && config.chasePaused ? ' · Pausado' : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleChase(chase.id)}
+                            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                              isRunning
+                                ? 'bg-blue-600 text-white hover:bg-blue-500'
+                                : 'border border-studio-border bg-studio-bg text-studio-text hover:bg-studio-elevated'
+                            }`}
+                          >
+                            {isRunning ? (
+                              <>
+                                <Square className="h-3 w-3 fill-current" />
+                                Parar
+                              </>
+                            ) : (
+                              <>
+                                <Play className="h-3 w-3" />
+                                Ligar
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Compact Auto-Rotation bar in Modo Culto */}
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-studio-border bg-studio-panel px-4 py-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Repeat
+                    className={`h-4 w-4 shrink-0 ${
+                      autoCycle.enabled ? 'text-blue-500' : 'text-studio-muted'
+                    }`}
+                  />
+                  <span className="text-sm font-semibold text-studio-text">
+                    Rotação Automática
+                  </span>
+                  <span className="truncate text-xs text-studio-muted tabular-nums">
+                    {autoCycle.enabled
+                      ? `· ${autoCycle.mode === 'scenes' ? 'Cenas' : 'Movimentos'} · ${autoSelectedIds.length} itens · ${formatSecondsPt(autoCycle.intervalSeconds)}${
+                          autoCycle.paused
+                            ? ' · Pausada'
+                            : autoRemainingSec !== null
+                              ? ` · próxima em ${autoRemainingSec}s`
+                              : ''
+                        }`
+                      : '· Desligada'}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {autoCycle.enabled && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleStepAutoCycle('prev')}
+                        aria-label="Item anterior da rotação"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated"
+                      >
+                        <SkipBack className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateAutoCycle({ paused: !autoCycle.paused })}
+                        className="flex h-9 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-bg px-3 text-xs font-semibold text-studio-text hover:bg-studio-elevated whitespace-nowrap"
+                      >
+                        {autoCycle.paused ? (
+                          <>
+                            <Play className="h-3.5 w-3.5" />
+                            Retomar
+                          </>
+                        ) : (
+                          <>
+                            <Pause className="h-3.5 w-3.5" />
+                            Pausar
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStepAutoCycle('next')}
+                        aria-label="Próximo item da rotação"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated"
+                      >
+                        <SkipForward className="h-4 w-4" />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateAutoCycle({ enabled: !autoCycle.enabled, paused: false })
+                    }
+                    className={`flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                      autoCycle.enabled
+                        ? 'bg-blue-600 text-white hover:bg-blue-500'
+                        : 'border border-studio-border bg-studio-bg text-studio-text hover:bg-studio-elevated'
+                    }`}
+                  >
+                    {autoCycle.enabled ? (
+                      <>
+                        <Square className="h-3 w-3 fill-current" />
+                        Parar
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3 w-3" />
+                        Ligar
+                      </>
+                    )}
+                  </button>
+                </div>
+              </section>
+            </div>
+          </div>
+        );
+      })()}
+
+      {activeSubTab === 'live' && viewMode === 'completo' && (
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto xl:grid-cols-[1fr_340px]">
-          {/* Left/Center Console: Quick Scenes + RGBW Faders */}
+          {/* Left/Center Console: Mode Switcher + Flash Bar + Quick Scenes + Group Builder + RGBW Faders */}
           <div className="space-y-6 p-6">
+            {/* Compact Mode Switcher Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-studio-border bg-studio-panel px-4 py-2.5">
+              <div className="min-w-0 text-xs text-studio-muted">
+                <span className="font-semibold text-studio-text">Mesa Completa</span>
+                <span> · Todos os controles, grupos, faders e edição rápida</span>
+              </div>
+              <div className="flex items-center gap-1 rounded-lg border border-studio-border bg-studio-bg p-1">
+                <button
+                  type="button"
+                  onClick={() => handleChangeViewMode('culto')}
+                  className="h-7 rounded-md px-2.5 text-xs font-medium text-studio-muted hover:text-studio-text whitespace-nowrap"
+                >
+                  Modo Culto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeViewMode('completo')}
+                  className="h-7 rounded-md bg-blue-600 px-2.5 text-xs font-semibold text-white whitespace-nowrap"
+                >
+                  Modo Completo
+                </button>
+              </div>
+            </div>
+
+            {/* Destaques Rápidos (Hold-to-Flash, customizable) */}
+            {onHoldFlash && onReleaseFlash && (
+              <DmxFlashPadBar
+                buttons={flashButtons}
+                activeFlashId={runtime.activeFlashId}
+                blackout={config.blackout}
+                zones={config.zones}
+                onHold={onHoldFlash}
+                onRelease={onReleaseFlash}
+                heartbeatMs={flashHeartbeatMs}
+                editable
+                onSaveButtons={handleSaveFlashButtons}
+              />
+            )}
+
             {/* Quick Scenes Section */}
             <section>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -957,13 +1553,13 @@ export function DmxWorkspace({
                     Cenas Rápidas do Palco
                   </h2>
                   <p className="text-xs text-studio-muted">
-                    Dispare atmosferas prontas com crossfade suave ou salve a regulagem atual dos faders.
+                    Dispare atmosferas com crossfade suave, atualize, duplique ou reordene em 1 clique.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setCreatingScene((v) => !v)}
-                  className="flex h-8 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated"
+                  onClick={() => (creatingScene ? setCreatingScene(false) : openCreateSceneForm())}
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-3 text-xs font-medium text-studio-body transition-colors hover:bg-studio-elevated whitespace-nowrap"
                 >
                   <Plus className="h-3.5 w-3.5 text-blue-400" />
                   Salvar Cena Atual
@@ -991,15 +1587,37 @@ export function DmxWorkspace({
                         onClick={() => setNewSceneAccent(hex)}
                         aria-label={`Cor ${hex}`}
                         className={`h-5 w-5 rounded-full border transition-transform ${
-                          newSceneAccent === hex ? 'scale-110 border-white' : 'border-transparent'
+                          newSceneAccent.toLowerCase() === hex.toLowerCase()
+                            ? 'scale-110 border-white'
+                            : 'border-transparent'
                         }`}
                         style={{ backgroundColor: hex }}
                       />
                     ))}
+                    <input
+                      type="color"
+                      value={newSceneAccent}
+                      onChange={(e) => setNewSceneAccent(e.target.value)}
+                      title="Cor sugerida automaticamente (clique para mudar)"
+                      aria-label="Cor da cena"
+                      className="h-6 w-6 cursor-pointer rounded border border-studio-border bg-transparent p-0"
+                    />
                   </div>
+                  <select
+                    value={newSceneFade}
+                    onChange={(e) => setNewSceneFade(Number(e.target.value))}
+                    aria-label="Tempo de fade da cena"
+                    className="h-8 rounded-lg border border-studio-border bg-studio-bg px-2 font-mono text-xs text-studio-text focus:border-blue-500 focus:outline-none"
+                  >
+                    {FADE_OPTIONS.map((sec) => (
+                      <option key={sec} value={sec}>
+                        Fade {sec === 0 ? '0s' : formatSecondsPt(sec)}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="submit"
-                    className="flex h-8 items-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500"
+                    className="flex h-8 items-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500 whitespace-nowrap"
                   >
                     <Check className="h-3.5 w-3.5" />
                     Criar
@@ -1068,7 +1686,7 @@ export function DmxWorkspace({
               })()}
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {config.scenes.map((scene) => {
+                {config.scenes.map((scene, idx) => {
                   const isActive =
                     config.activeSceneId === scene.id && !config.blackout && !config.activeChaseId;
                   return (
@@ -1083,17 +1701,17 @@ export function DmxWorkspace({
                           onTriggerScene(scene.id);
                         }
                       }}
-                      className={`group relative cursor-pointer overflow-hidden rounded-xl border p-3.5 transition-colors ${
+                      className={`relative cursor-pointer overflow-hidden rounded-xl border p-3.5 transition-colors ${
                         isActive
                           ? 'border-blue-500 bg-studio-elevated'
-                          : 'border-studio-border bg-studio-panel hover:border-studio-border hover:bg-studio-surface'
+                          : 'border-studio-border bg-studio-panel hover:bg-studio-surface'
                       }`}
                     >
                       <div
-                        className="absolute inset-y-0 left-0 w-1"
+                        className="absolute inset-x-0 top-0 h-1"
                         style={{ backgroundColor: scene.accentHex }}
                       />
-                      <div className="flex items-start justify-between gap-2 pl-1.5">
+                      <div className="flex items-start justify-between gap-2 pt-0.5">
                         <div className="min-w-0">
                           <div className="truncate text-xs font-semibold text-studio-text">
                             {scene.name}
@@ -1103,31 +1721,76 @@ export function DmxWorkspace({
                           </p>
                         </div>
                         <span className="shrink-0 font-mono text-[10px] text-studio-muted tabular-nums">
-                          {scene.fadeSeconds.toFixed(1)}s
+                          {formatSecondsPt(scene.fadeSeconds)}
                         </span>
                       </div>
 
-                      <div className="mt-2.5 flex items-center justify-between gap-2 pl-1.5">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-studio-border-subtle pt-2">
                         <span
-                          className={`text-[11px] font-medium ${
-                            isActive ? 'text-blue-400' : 'text-studio-subtle'
+                          className={`flex items-center gap-1 text-[11px] font-medium ${
+                            isActive ? 'text-blue-500 dark:text-blue-400' : 'text-studio-subtle'
                           }`}
                         >
-                          {isActive ? 'Cena Ativa' : 'Clique para aplicar'}
+                          {isActive ? (
+                            <>
+                              <Check className="h-3 w-3" />
+                              Ativa
+                            </>
+                          ) : (
+                            'Aplicar'
+                          )}
                         </span>
 
-                        <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               handleOverwriteScene(scene.id);
                             }}
-                            title="Sobrescrever esta cena com os faders atuais"
-                            className="flex h-6 items-center gap-1 rounded border border-studio-border bg-studio-bg px-1.5 text-[10px] text-studio-body hover:border-blue-500/60 hover:text-studio-text"
+                            title="Atualizar esta cena com a iluminação atual"
+                            className="flex h-6 items-center gap-1 rounded border border-studio-border bg-studio-bg px-1.5 text-[10px] font-medium text-studio-body hover:border-blue-500/60 hover:text-studio-text whitespace-nowrap"
                           >
                             <Save className="h-3 w-3" />
                             Atualizar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDuplicateScene(scene.id);
+                            }}
+                            title="Duplicar cena"
+                            aria-label={`Duplicar ${scene.name}`}
+                            className="flex h-6 w-6 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:border-blue-500/60 hover:text-studio-text"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleReorderScene(scene.id, 'up');
+                            }}
+                            title="Mover para cima"
+                            aria-label={`Mover ${scene.name} para cima`}
+                            className="flex h-6 w-6 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === config.scenes.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleReorderScene(scene.id, 'down');
+                            }}
+                            title="Mover para baixo"
+                            aria-label={`Mover ${scene.name} para baixo`}
+                            className="flex h-6 w-6 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3 w-3" />
                           </button>
                           {!scene.builtin && (
                             <button
@@ -1137,6 +1800,7 @@ export function DmxWorkspace({
                                 handleDeleteScene(scene.id);
                               }}
                               title="Excluir cena"
+                              aria-label={`Excluir ${scene.name}`}
                               className="flex h-6 w-6 items-center justify-center rounded border border-studio-border bg-studio-bg text-studio-muted hover:text-rose-400"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -1411,17 +2075,15 @@ export function DmxWorkspace({
                       Montar Cena por Grupo
                     </h2>
                     <p className="text-xs text-studio-muted">
-                      Combine cores e brilho por setor do palco em 1 clique e clique em <strong>Salvar Cena Atual</strong> acima para guardar.
+                      Combine cores e brilho por setor do palco em 1 clique e salve direto aqui embaixo.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setCreatingScene(true)}
-                    className="flex h-7 items-center gap-1 rounded-lg border border-blue-500/40 bg-blue-600/12 px-2.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-600/20 dark:text-blue-300 whitespace-nowrap"
-                  >
-                    <Save className="h-3 w-3" />
-                    Salvar combinação
-                  </button>
+                  {groupSavedFeedback && (
+                    <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      <Check className="h-3.5 w-3.5" />
+                      {groupSavedFeedback}
+                    </span>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -1516,6 +2178,28 @@ export function DmxWorkspace({
                     );
                   })}
                 </div>
+
+                {/* Direct Inline Save Bar */}
+                <form
+                  onSubmit={handleQuickSaveGroupScene}
+                  className="flex flex-wrap items-center gap-2 border-t border-studio-border-subtle pt-3"
+                >
+                  <input
+                    type="text"
+                    value={groupQuickSceneName}
+                    onChange={(e) => setGroupQuickSceneName(e.target.value)}
+                    placeholder="Nome para salvar esta combinação como cena..."
+                    className="h-8 min-w-[200px] flex-1 rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!groupQuickSceneName.trim()}
+                    className="flex h-8 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-45 whitespace-nowrap"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    Salvar como Cena
+                  </button>
+                </form>
               </section>
             )}
 
