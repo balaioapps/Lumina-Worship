@@ -111,6 +111,7 @@ export const DEFAULT_AUTO_LISTEN_PREFS: AutoListenPreferences = {
   confidenceThreshold: 0.52,
   cooldownSeconds: 2.4,
   manualHoldSeconds: 6,
+  verseDetectionEnabled: true,
 };
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -147,6 +148,10 @@ export function loadAutoListenPreferences(): AutoListenPreferences {
         15,
         DEFAULT_AUTO_LISTEN_PREFS.manualHoldSeconds
       ),
+      verseDetectionEnabled:
+        typeof parsed.verseDetectionEnabled === 'boolean'
+          ? parsed.verseDetectionEnabled
+          : true,
     };
   } catch {
     return { ...DEFAULT_AUTO_LISTEN_PREFS };

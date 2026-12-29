@@ -721,6 +721,22 @@ export type SyncMessage =
       type: 'STAGE_AUTO_LISTEN';
       payload: { enabled?: boolean; toggle?: boolean };
     }
+  | {
+      type: 'STAGE_VERSE_ACTION';
+      payload: {
+        action: 'preview' | 'project' | 'dismiss';
+        verse?: {
+          id?: string;
+          bookId: number;
+          chapter: number;
+          startVerse: number;
+          endVerse?: number;
+          translation: string;
+          sourceTranslation?: string;
+          text?: string;
+        };
+      };
+    }
   | { type: 'REQUEST_STATE' }
   | { type: 'PING_SCREEN'; screen: 'projector' | 'stage' };
 

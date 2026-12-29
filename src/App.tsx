@@ -137,6 +137,7 @@ import {
   useUiPreferences,
 } from './hooks/useUiPreferences';
 import {
+  loadEmetChapter,
   mapEmetToLuminaTranslation,
   type EmetTranslationId,
 } from './lib/emetDataLoader';
@@ -1445,6 +1446,21 @@ function OperatorStudio() {
   const stageAutoListenHandlerRef = useRef<
     (payload: { enabled?: boolean; toggle?: boolean }) => void
   >(() => {});
+  const stageVerseActionHandlerRef = useRef<
+    (payload: {
+      action: 'preview' | 'project' | 'dismiss';
+      verse?: {
+        id?: string;
+        bookId: number;
+        chapter: number;
+        startVerse: number;
+        endVerse?: number;
+        translation: string;
+        sourceTranslation?: string;
+        text?: string;
+      };
+    }) => void
+  >(() => {});
   const autoListenManualHoldRef = useRef<() => void>(() => {});
 
   // Initialize BroadcastChannel for instant multi-window sync
@@ -1473,6 +1489,11 @@ function OperatorStudio() {
       } else if (event.data?.type === 'STAGE_AUTO_LISTEN') {
         const payload = event.data.payload ?? {};
         stageAutoListenHandlerRef.current(payload);
+      } else if (event.data?.type === 'STAGE_VERSE_ACTION') {
+        const payload = event.data.payload;
+        if (payload && payload.action) {
+          stageVerseActionHandlerRef.current(payload);
+        }
       }
     };
 
@@ -2135,8 +2156,133 @@ function OperatorStudio() {
   const autoListen = useAutoListen({
     liveState,
     songs,
+    activeBibleTranslation: activeBibleChapter?.translation ?? 'NVI',
     onAutoJumpSlide: handleAutoListenJump,
   });
+
+  const handlePreviewSuggestedVerse = useCallback(
+    (v: {
+      bookId: number;
+      chapter: number;
+      startVerse: number;
+      endVerse?: number;
+      projectionTranslation?: BibleTranslation;
+      translation?: BibleTranslation;
+    }) => {
+      const tr = normalizeBibleTranslation(
+        v.projectionTranslation ?? v.translation ?? activeBibleChapterRef.current?.translation ?? 'NVI'
+      );
+      setBibleJump({
+        bookId: v.bookId,
+        chapter: v.chapter,
+        verse: v.startVerse,
+        translation: tr,
+      });
+      setActiveTab('bible');
+    },
+    []
+  );
+
+  const handleProjectSuggestedVerse = useCallback(
+    async (v: {
+      bookId: number;
+      chapter: number;
+      startVerse: number;
+      endVerse?: number;
+      projectionTranslation?: BibleTranslation;
+      translation?: BibleTranslation;
+      sourceTranslation?: string;
+      text?: string;
+    }) => {
+      const startV = v.startVerse;
+      const endV = v.endVerse && v.endVerse >= startV ? v.endVerse : startV;
+      const book = getBibleBookById(v.bookId);
+      const emetCandidates: EmetTranslationId[] = [
+        'KJF', 'NVI', 'NVT', 'ARA', 'ARC', 'ACF', 'KJA', 'NAA', 'NTLH', 'AA',
+      ];
+      const srcEmet =
+        v.sourceTranslation && emetCandidates.includes(v.sourceTranslation as EmetTranslationId)
+          ? (v.sourceTranslation as EmetTranslationId)
+          : undefined;
+      const luminaTr = normalizeBibleTranslation(
+        v.projectionTranslation ??
+          v.translation ??
+          (srcEmet ? mapEmetToLuminaTranslation(srcEmet) : activeBibleChapterRef.current?.translation ?? 'NVI')
+      );
+
+      // Prefer exact offline Emet wording when available (preserves KJF/AA exact text too)
+      if (srcEmet) {
+        try {
+          const rows = await loadEmetChapter(srcEmet, v.bookId, v.chapter);
+          const rangeRows = rows.filter((r) => r.verse >= startV && r.verse <= endV);
+          if (rangeRows.length > 0) {
+            const endIdx = rows.findIndex((r) => r.verse === endV);
+            const nextV = endIdx >= 0 ? rows[endIdx + 1] : undefined;
+            const combined =
+              rangeRows.length === 1
+                ? rangeRows[0].text
+                : rangeRows.map((r) => `${r.verse}. ${r.text}`).join(' ');
+            handleProjectBible({
+              translation: luminaTr,
+              bookId: v.bookId,
+              bookName: book.name,
+              chapter: v.chapter,
+              startVerse: startV,
+              endVerse: endV,
+              text: combined,
+              nextPreview: nextV
+                ? `${book.abbrev} ${v.chapter}:${nextV.verse} — ${nextV.text}`
+                : null,
+            });
+            return;
+          }
+        } catch {
+          // fallback to chapter fetch below
+        }
+      }
+
+      if (v.text) {
+        handleProjectBible({
+          translation: luminaTr,
+          bookId: v.bookId,
+          bookName: book.name,
+          chapter: v.chapter,
+          startVerse: startV,
+          endVerse: endV,
+          text: v.text,
+          nextPreview: null,
+        });
+        return;
+      }
+
+      try {
+        const res = await fetchBibleChapter(luminaTr, v.bookId, v.chapter);
+        const rangeRows = res.verses.filter((r) => r.verse >= startV && r.verse <= endV);
+        if (rangeRows.length === 0) return;
+        const endIdx = res.verses.findIndex((r) => r.verse === endV);
+        const nextV = endIdx >= 0 ? res.verses[endIdx + 1] : undefined;
+        const combined =
+          rangeRows.length === 1
+            ? rangeRows[0].text
+            : rangeRows.map((r) => `${r.verse}. ${r.text}`).join(' ');
+        handleProjectBible({
+          translation: luminaTr,
+          bookId: v.bookId,
+          bookName: book.name,
+          chapter: v.chapter,
+          startVerse: startV,
+          endVerse: endV,
+          text: combined,
+          nextPreview: nextV
+            ? `${book.abbrev} ${v.chapter}:${nextV.verse} — ${nextV.text}`
+            : null,
+        });
+      } catch {
+        // ignore fetch error
+      }
+    },
+    [handleProjectBible]
+  );
 
   autoListenManualHoldRef.current = autoListen.notifyManualNavigation;
   stageAutoListenHandlerRef.current = (payload: { enabled?: boolean; toggle?: boolean }) => {
@@ -2144,6 +2290,35 @@ function OperatorStudio() {
       void autoListen.toggle(payload.enabled);
     } else {
       void autoListen.toggle();
+    }
+  };
+  stageVerseActionHandlerRef.current = (payload) => {
+    if (payload.action === 'dismiss') {
+      autoListen.dismissSuggestedVerse(payload.verse?.id);
+      return;
+    }
+    if (!payload.verse) return;
+    if (payload.action === 'preview') {
+      handlePreviewSuggestedVerse({
+        bookId: payload.verse.bookId,
+        chapter: payload.verse.chapter,
+        startVerse: payload.verse.startVerse,
+        endVerse: payload.verse.endVerse,
+        translation: normalizeBibleTranslation(payload.verse.translation),
+      });
+      return;
+    }
+    if (payload.action === 'project') {
+      void handleProjectSuggestedVerse({
+        bookId: payload.verse.bookId,
+        chapter: payload.verse.chapter,
+        startVerse: payload.verse.startVerse,
+        endVerse: payload.verse.endVerse,
+        translation: normalizeBibleTranslation(payload.verse.translation),
+        sourceTranslation: payload.verse.sourceTranslation,
+        text: payload.verse.text,
+      });
+      autoListen.dismissSuggestedVerse(payload.verse.id);
     }
   };
 
@@ -2165,6 +2340,12 @@ function OperatorStudio() {
       downloadProgress: autoListen.state.downloadProgress,
       downloadLabel: autoListen.state.downloadLabel,
       errorMessage: autoListen.state.errorMessage,
+      listenFocus: autoListen.state.listenFocus,
+      suggestedVerse: autoListen.state.suggestedVerse ?? null,
+      recentSuggestedVerses: autoListen.state.recentSuggestedVerses ?? [],
+      bibleIndexStatus: autoListen.state.bibleIndexStatus,
+      bibleIndexedCount: autoListen.state.bibleIndexedCount,
+      bibleIndexTotal: autoListen.state.bibleIndexTotal,
     }),
     [
       autoListen.state.enabled,
@@ -2181,6 +2362,12 @@ function OperatorStudio() {
       autoListen.state.downloadProgress,
       autoListen.state.downloadLabel,
       autoListen.state.errorMessage,
+      autoListen.state.listenFocus,
+      autoListen.state.suggestedVerse,
+      autoListen.state.recentSuggestedVerses,
+      autoListen.state.bibleIndexStatus,
+      autoListen.state.bibleIndexedCount,
+      autoListen.state.bibleIndexTotal,
     ]
   );
 
@@ -3084,6 +3271,30 @@ function OperatorStudio() {
         break;
       case 'TOGGLE_AUTO_LISTEN':
         void autoListen.toggle();
+        break;
+      case 'OPEN_SUGGESTED_VERSE':
+        handlePreviewSuggestedVerse({
+          bookId: cmd.verse.bookId,
+          chapter: cmd.verse.chapter,
+          startVerse: cmd.verse.startVerse,
+          endVerse: cmd.verse.endVerse,
+          translation: cmd.verse.translation,
+        });
+        break;
+      case 'PROJECT_SUGGESTED_VERSE':
+        void handleProjectSuggestedVerse({
+          bookId: cmd.verse.bookId,
+          chapter: cmd.verse.chapter,
+          startVerse: cmd.verse.startVerse,
+          endVerse: cmd.verse.endVerse,
+          translation: cmd.verse.translation,
+          sourceTranslation: cmd.verse.sourceTranslation,
+          text: cmd.verse.text,
+        });
+        autoListen.dismissSuggestedVerse();
+        break;
+      case 'DISMISS_SUGGESTED_VERSE':
+        autoListen.dismissSuggestedVerse(cmd.id);
         break;
       case 'SELECT_SERVICE': {
         if (services.some((s) => s.id === cmd.serviceId)) {
@@ -4305,6 +4516,29 @@ function OperatorStudio() {
           toggle?: boolean;
         };
         stageAutoListenHandlerRef.current(payload);
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('stage_verse_action', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as {
+          action: 'preview' | 'project' | 'dismiss';
+          verse?: {
+            id?: string;
+            bookId: number;
+            chapter: number;
+            startVerse: number;
+            endVerse?: number;
+            translation: string;
+            sourceTranslation?: string;
+            text?: string;
+          };
+        };
+        if (payload && payload.action) {
+          stageVerseActionHandlerRef.current(payload);
+        }
       } catch {
         // ignore
       }
@@ -7972,6 +8206,12 @@ function OperatorStudio() {
             onDownloadModel: (profile) => void autoListen.downloadModel(profile),
             onCancelDownload: autoListen.cancelDownload,
             onRemoveModels: () => void autoListen.removeCachedModels(),
+            onPreviewSuggestedVerse: (verse) => handlePreviewSuggestedVerse(verse),
+            onProjectSuggestedVerse: (verse) => {
+              void handleProjectSuggestedVerse(verse);
+              autoListen.dismissSuggestedVerse(verse.id);
+            },
+            onDismissSuggestedVerse: (id) => autoListen.dismissSuggestedVerse(id),
           }}
         />
       )}

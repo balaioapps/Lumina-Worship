@@ -398,6 +398,37 @@ export async function loadEmetChapter(
   return bibleCache.get(id)?.get(`${bookId}:${chapter}`) ?? [];
 }
 
+export function getLoadedBibleFlat(id: EmetTranslationId): EmetVerseRow[] | null {
+  return bibleFlatCache.get(id) ?? null;
+}
+
+export function getLoadedEmetVerseText(
+  id: EmetTranslationId,
+  bookId: number,
+  chapter: number,
+  verse: number
+): string | null {
+  const list = bibleCache.get(id)?.get(`${bookId}:${chapter}`);
+  if (!list) return null;
+  const row = list.find((r) => r.verse === verse);
+  return row ? row.text : null;
+}
+
+export function getLoadedEmetRangeText(
+  id: EmetTranslationId,
+  bookId: number,
+  chapter: number,
+  startVerse: number,
+  endVerse: number
+): string | null {
+  const list = bibleCache.get(id)?.get(`${bookId}:${chapter}`);
+  if (!list) return null;
+  const rows = list.filter((r) => r.verse >= startVerse && r.verse <= endVerse);
+  if (rows.length === 0) return null;
+  if (rows.length === 1) return rows[0].text;
+  return rows.map((r) => `${r.verse}. ${r.text}`).join(' ');
+}
+
 export async function searchEmetBible(
   id: EmetTranslationId,
   query: string,

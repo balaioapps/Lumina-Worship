@@ -366,10 +366,12 @@ export function MusiciansStageView({
                 }
                 className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
                   payload?.autoListen?.enabled
-                    ? payload.autoListen.status === 'paused-manual' ||
-                      payload.autoListen.status === 'waiting-song'
+                    ? payload.autoListen.status === 'paused-manual'
                       ? 'border-amber-500/70 bg-amber-600/85 text-white'
-                      : 'border-emerald-500/70 bg-emerald-600 text-white'
+                      : payload.autoListen.status === 'listening-bible' ||
+                          payload.autoListen.status === 'waiting-song'
+                        ? 'border-sky-500/70 bg-sky-600 text-white'
+                        : 'border-emerald-500/70 bg-emerald-600 text-white'
                     : palette.button
                 }`}
               >
@@ -378,7 +380,14 @@ export function MusiciansStageView({
                 ) : (
                   <MicOff className="h-3.5 w-3.5 shrink-0" />
                 )}
-                <span>{payload?.autoListen?.enabled ? 'Ouvindo' : 'Ouvir'}</span>
+                <span>
+                  {payload?.autoListen?.enabled
+                    ? payload.autoListen.status === 'listening-bible' ||
+                      payload.autoListen.status === 'waiting-song'
+                      ? 'Ouvindo · Bíblia'
+                      : 'Ouvindo'
+                    : 'Ouvir'}
+                </span>
               </button>
             )}
 

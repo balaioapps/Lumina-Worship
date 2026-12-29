@@ -88,14 +88,14 @@ import '@fontsource/barlow-condensed/latin-ext-700.css';
 import '@fontsource/barlow-condensed/latin-800.css';
 import '@fontsource/barlow-condensed/latin-ext-800.css';
 
-import '@fontsource/big-shoulders-display/latin-600.css';
-import '@fontsource/big-shoulders-display/latin-ext-600.css';
-import '@fontsource/big-shoulders-display/latin-700.css';
-import '@fontsource/big-shoulders-display/latin-ext-700.css';
-import '@fontsource/big-shoulders-display/latin-800.css';
-import '@fontsource/big-shoulders-display/latin-ext-800.css';
-import '@fontsource/big-shoulders-display/latin-900.css';
-import '@fontsource/big-shoulders-display/latin-ext-900.css';
+import '@fontsource/big-shoulders-display/latin-600';
+import '@fontsource/big-shoulders-display/latin-ext-600';
+import '@fontsource/big-shoulders-display/latin-700';
+import '@fontsource/big-shoulders-display/latin-ext-700';
+import '@fontsource/big-shoulders-display/latin-800';
+import '@fontsource/big-shoulders-display/latin-ext-800';
+import '@fontsource/big-shoulders-display/latin-900';
+import '@fontsource/big-shoulders-display/latin-ext-900';
 
 import '@fontsource/unbounded/latin-300.css';
 import '@fontsource/unbounded/latin-ext-300.css';

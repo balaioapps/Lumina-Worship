@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  BookOpen,
   Maximize2,
   Mic,
   MicOff,
   Minimize2,
+  Play,
   Wifi,
   WifiOff,
   X,
@@ -119,6 +121,52 @@ export function StageReturnScreen() {
       // ignore transient network errors
     });
   }, []);
+
+  const handleStageVerseAction = useCallback(
+    (
+      action: 'preview' | 'project' | 'dismiss',
+      verse: {
+        id: string;
+        bookId: number;
+        chapter: number;
+        startVerse: number;
+        endVerse: number;
+        projectionTranslation: string;
+        sourceTranslation: string;
+        text: string;
+      }
+    ) => {
+      const payload = {
+        action,
+        verse: {
+          id: verse.id,
+          bookId: verse.bookId,
+          chapter: verse.chapter,
+          startVerse: verse.startVerse,
+          endVerse: verse.endVerse,
+          translation: verse.projectionTranslation,
+          sourceTranslation: verse.sourceTranslation,
+          ...(action === 'project' ? { text: verse.text } : {}),
+        },
+      };
+      try {
+        channelRef.current?.postMessage({
+          type: 'STAGE_VERSE_ACTION',
+          payload,
+        } satisfies SyncMessage);
+      } catch {
+        // ignore closed channel
+      }
+      void fetch('/api/stage/verse-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(() => {
+        // ignore transient network errors
+      });
+    },
+    []
+  );
 
   const selectProfile = (next: StageProfile | null) => {
     setProfile(next);
@@ -345,38 +393,94 @@ export function StageReturnScreen() {
     return <StageProfilePicker connected={isConnected} onSelect={(p) => selectProfile(p)} />;
   }
 
+  const suggestedVerse = stagePayload?.autoListen?.suggestedVerse ?? null;
+  const suggestedBanner = suggestedVerse ? (
+    <div className="fixed bottom-16 left-5 z-50 w-[min(92vw,440px)] rounded-xl border border-amber-400/50 bg-[#11161D]/95 p-3 text-white shadow-2xl backdrop-blur-md">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <BookOpen className="h-4 w-4 shrink-0 text-amber-300" />
+            <span className="text-sm font-bold text-white">{suggestedVerse.referenceLabel}</span>
+            <span className="rounded bg-amber-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
+              {suggestedVerse.sourceTranslation}
+            </span>
+            <span className="text-[10px] text-slate-300">
+              {suggestedVerse.matchedBy === 'reference' ? 'Ref. falada' : 'Trecho citado'}
+            </span>
+          </div>
+          <p className="mt-1 line-clamp-2 text-xs leading-snug text-slate-200">
+            {suggestedVerse.text}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => handleStageVerseAction('dismiss', suggestedVerse)}
+          title="Dispensar sugestão"
+          aria-label="Dispensar sugestão de versículo"
+          className="shrink-0 rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="mt-2.5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => handleStageVerseAction('preview', suggestedVerse)}
+          className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/15"
+        >
+          <BookOpen className="h-3.5 w-3.5" />
+          Prévia
+        </button>
+        <button
+          type="button"
+          onClick={() => handleStageVerseAction('project', suggestedVerse)}
+          className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+        >
+          <Play className="h-3.5 w-3.5" />
+          Projetar
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   // Dedicated Musicians Screen
   if (profile === 'musicians') {
     return (
-      <MusiciansStageView
-        liveState={liveState}
-        payload={stagePayload}
-        now={now}
-        connected={isConnected}
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={() => void toggleFullscreen()}
-        onSwitchProfile={() => selectProfile(null)}
-        onExit={handleExitStage}
-        onGlobalTranspose={handleGlobalTranspose}
-        onToggleAutoListen={handleToggleAutoListen}
-      />
+      <>
+        <MusiciansStageView
+          liveState={liveState}
+          payload={stagePayload}
+          now={now}
+          connected={isConnected}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={() => void toggleFullscreen()}
+          onSwitchProfile={() => selectProfile(null)}
+          onExit={handleExitStage}
+          onGlobalTranspose={handleGlobalTranspose}
+          onToggleAutoListen={handleToggleAutoListen}
+        />
+        {suggestedBanner}
+      </>
     );
   }
 
   // Dedicated Pulpit Screen
   if (profile === 'pulpit') {
     return (
-      <PulpitStageView
-        liveState={liveState}
-        payload={stagePayload}
-        now={now}
-        connected={isConnected}
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={() => void toggleFullscreen()}
-        onSwitchProfile={() => selectProfile(null)}
-        onExit={handleExitStage}
-        onToggleAutoListen={handleToggleAutoListen}
-      />
+      <>
+        <PulpitStageView
+          liveState={liveState}
+          payload={stagePayload}
+          now={now}
+          connected={isConnected}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={() => void toggleFullscreen()}
+          onSwitchProfile={() => selectProfile(null)}
+          onExit={handleExitStage}
+          onToggleAutoListen={handleToggleAutoListen}
+        />
+        {suggestedBanner}
+      </>
     );
   }
 
@@ -769,10 +873,12 @@ export function StageReturnScreen() {
           }
           className={`flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold backdrop-blur-md transition-colors disabled:opacity-50 ${
             stagePayload?.autoListen?.enabled
-              ? stagePayload.autoListen.status === 'paused-manual' ||
-                stagePayload.autoListen.status === 'waiting-song'
+              ? stagePayload.autoListen.status === 'paused-manual'
                 ? 'border-amber-500/70 bg-amber-600/85 text-white'
-                : 'border-emerald-500/70 bg-emerald-600/90 text-white'
+                : stagePayload.autoListen.status === 'listening-bible' ||
+                    stagePayload.autoListen.status === 'waiting-song'
+                  ? 'border-sky-500/70 bg-sky-600/90 text-white'
+                  : 'border-emerald-500/70 bg-emerald-600/90 text-white'
               : 'border-[#2A3544] bg-[#11161D]/90 text-white hover:bg-[#171E27]'
           }`}
         >
@@ -781,7 +887,12 @@ export function StageReturnScreen() {
           ) : (
             <MicOff className="h-3.5 w-3.5 shrink-0" />
           )}
-          {stagePayload?.autoListen?.enabled ? 'Ouvindo' : 'Ouvir'}
+          {stagePayload?.autoListen?.enabled
+            ? stagePayload.autoListen.status === 'listening-bible' ||
+              stagePayload.autoListen.status === 'waiting-song'
+              ? 'Ouvindo · Bíblia'
+              : 'Ouvindo · Louvor'
+            : 'Ouvir'}
         </button>
         <button
           type="button"
@@ -834,6 +945,7 @@ export function StageReturnScreen() {
           Voltar / Fechar (Esc)
         </button>
       </div>
+      {suggestedBanner}
     </div>
   );
 }

@@ -1034,6 +1034,92 @@ async function startEmbeddedServer() {
     res.json({ ok: true, ...payload });
   });
 
+  // Stage-driven suggested-verse action (preview / project / dismiss)
+  const stageVerseActionRateMap = new Map();
+
+  serverApp.post('/api/stage/verse-action', (req, res) => {
+    const ipKey = String(req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : 'unknown')
+      .replace(/^::ffff:/, '')
+      .trim();
+    const now = Date.now();
+    const bucket = stageVerseActionRateMap.get(ipKey);
+    if (bucket && bucket.resetAt > now && bucket.count >= 60) {
+      res.status(429).json({ error: 'Muitas ações de versículo em sequência. Aguarde um instante.' });
+      return;
+    }
+    if (!bucket || bucket.resetAt <= now) {
+      if (stageVerseActionRateMap.size >= 200) {
+        const oldest = stageVerseActionRateMap.keys().next().value;
+        if (oldest !== undefined) stageVerseActionRateMap.delete(oldest);
+      }
+      stageVerseActionRateMap.set(ipKey, { count: 1, resetAt: now + 60_000 });
+    } else {
+      bucket.count += 1;
+    }
+
+    const body = req.body || {};
+    const action = body.action;
+    if (action !== 'preview' && action !== 'project' && action !== 'dismiss') {
+      res.status(400).json({ error: 'Ação de versículo inválida.' });
+      return;
+    }
+
+    let safeVerse;
+    if (action !== 'dismiss') {
+      const v = body.verse || {};
+      const bookId = Number(v.bookId);
+      const chapter = Number(v.chapter);
+      const startVerse = Number(v.startVerse);
+      const endVerse = v.endVerse !== undefined ? Number(v.endVerse) : undefined;
+      if (
+        !Number.isInteger(bookId) ||
+        bookId < 1 ||
+        bookId > 66 ||
+        !Number.isInteger(chapter) ||
+        chapter < 1 ||
+        chapter > 150 ||
+        !Number.isInteger(startVerse) ||
+        startVerse < 1 ||
+        startVerse > 200
+      ) {
+        res.status(400).json({ error: 'Referência bíblica inválida.' });
+        return;
+      }
+      const allowedTrans = new Set(['NVI', 'NVT', 'ARA', 'ARC', 'ACF', 'KJA', 'NAA', 'NTLH', 'KJF', 'AA']);
+      const tr = typeof v.translation === 'string' && allowedTrans.has(v.translation) ? v.translation : 'NVI';
+      const srcTr =
+        typeof v.sourceTranslation === 'string' && allowedTrans.has(v.sourceTranslation)
+          ? v.sourceTranslation
+          : undefined;
+      safeVerse = {
+        ...(typeof v.id === 'string' && v.id.length <= 80 ? { id: v.id } : {}),
+        bookId,
+        chapter,
+        startVerse,
+        ...(endVerse && Number.isInteger(endVerse) && endVerse >= startVerse && endVerse <= 200
+          ? { endVerse }
+          : {}),
+        translation: tr,
+        ...(srcTr ? { sourceTranslation: srcTr } : {}),
+        ...(typeof v.text === 'string' && v.text.length <= 2400 ? { text: v.text } : {}),
+      };
+    } else if (body.verse && typeof body.verse.id === 'string' && body.verse.id.length <= 80) {
+      safeVerse = {
+        id: body.verse.id,
+        bookId: 1,
+        chapter: 1,
+        startVerse: 1,
+        translation: 'NVI',
+      };
+    }
+
+    const payload = { action, ...(safeVerse ? { verse: safeVerse } : {}) };
+    for (const op of operatorStreams) {
+      sendSse(op, 'stage_verse_action', payload);
+    }
+    res.json({ ok: true, ...payload });
+  });
+
   serverApp.post('/api/remote/command', (req, res) => {
     const body = req.body || {};
     const check = verifyRemotePin(req, String(body.pin || ''));
@@ -1054,6 +1140,9 @@ async function startEmbeddedServer() {
       'CLEAR_LIVE',
       'SET_AUTO_LISTEN',
       'TOGGLE_AUTO_LISTEN',
+      'OPEN_SUGGESTED_VERSE',
+      'PROJECT_SUGGESTED_VERSE',
+      'DISMISS_SUGGESTED_VERSE',
       'SELECT_SERVICE',
       'ACTIVATE_SERVICE_ITEM',
       'NEXT_SERVICE_ITEM',

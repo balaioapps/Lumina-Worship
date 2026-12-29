@@ -1178,63 +1178,153 @@ export function MobileRemoteScreen() {
         </button>
       </div>
 
-      {/* Auto-Listen Remote Toggle (>=44px touch target) */}
+      {/* Auto-Listen Remote Toggle & Suggested Bible Verse Card (>=44px touch targets) */}
       {(() => {
         const al = snapshot?.autoListen;
         const isOn = Boolean(al?.enabled);
         const isBusy = al?.status === 'loading' || al?.status === 'downloading';
-        const isHold = isOn && (al?.status === 'paused-manual' || al?.status === 'waiting-song');
+        const isBibleListen =
+          isOn && (al?.status === 'listening-bible' || al?.status === 'waiting-song');
+        const isHold = isOn && al?.status === 'paused-manual';
         const label =
           al?.status === 'downloading'
             ? `Baixando modelo offline (${Math.round((al.downloadProgress ?? 0) * 100)}%)`
             : al?.status === 'loading'
               ? 'Iniciando escuta no PC...'
               : isOn
-                ? al?.status === 'paused-manual'
-                  ? 'Escuta em pausa manual · Toque para parar'
-                  : al?.status === 'waiting-song'
-                    ? 'Escuta ativa · Aguardando música'
-                    : 'Ouvindo e trocando · Parar'
+                ? isHold
+                  ? 'Escuta em pausa manual · Parar'
+                  : isBibleListen
+                    ? 'Ouvindo · Bíblia · Parar'
+                    : 'Ouvindo · Louvor · Parar'
                 : al && !al.modelReady
                   ? 'Escuta offline (baixar modelo no PC)'
-                  : 'Ouvir e trocar sozinho';
+                  : 'Ouvir e trocar / sugerir versículo';
+        const suggested = al?.suggestedVerse ?? null;
         return (
-          <button
-            type="button"
-            disabled={!connected || isBusy || (Boolean(al) && !al?.modelReady && !isOn)}
-            onClick={() => void sendCommand({ action: 'TOGGLE_AUTO_LISTEN' })}
-            className={`flex min-h-[44px] w-full shrink-0 items-center justify-between gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors active:scale-[0.99] disabled:opacity-50 ${
-              isOn && !isHold
-                ? 'border-emerald-500 bg-emerald-600 text-white'
-                : isHold
-                  ? 'border-amber-500 bg-amber-600/20 text-amber-800 dark:text-amber-200'
-                  : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
-            }`}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              {isBusy ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-              ) : isOn ? (
-                <Mic className="h-4 w-4 shrink-0" />
+          <div className="flex shrink-0 flex-col gap-2">
+            <button
+              type="button"
+              disabled={!connected || isBusy || (Boolean(al) && !al?.modelReady && !isOn)}
+              onClick={() => void sendCommand({ action: 'TOGGLE_AUTO_LISTEN' })}
+              className={`flex min-h-[44px] w-full shrink-0 items-center justify-between gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors active:scale-[0.99] disabled:opacity-50 ${
+                isOn && isBibleListen
+                  ? 'border-sky-500 bg-sky-600 text-white'
+                  : isOn && !isHold
+                    ? 'border-emerald-500 bg-emerald-600 text-white'
+                    : isHold
+                      ? 'border-amber-500 bg-amber-600/20 text-amber-800 dark:text-amber-200'
+                      : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                {isBusy ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                ) : isOn ? (
+                  <Mic className="h-4 w-4 shrink-0" />
+                ) : (
+                  <MicOff className="h-4 w-4 shrink-0 text-studio-muted" />
+                )}
+                <span className="truncate">{label}</span>
+              </span>
+              {isOn && al?.lastHeardText ? (
+                <span className="max-w-[36%] shrink-0 truncate text-[10px] font-normal italic opacity-90">
+                  “{al.lastHeardText}”
+                </span>
               ) : (
-                <MicOff className="h-4 w-4 shrink-0 text-studio-muted" />
+                <span
+                  className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide ${
+                    isOn ? 'opacity-90' : 'text-studio-muted'
+                  }`}
+                >
+                  {isOn ? 'Ativa' : 'Off'}
+                </span>
               )}
-              <span className="truncate">{label}</span>
-            </span>
-            {isOn && al?.lastHeardText ? (
-              <span className="max-w-[38%] shrink-0 truncate text-[10px] font-normal italic opacity-90">
-                “{al.lastHeardText}”
-              </span>
-            ) : (
-              <span
-                className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide ${
-                  isOn ? 'opacity-90' : 'text-studio-muted'
-                }`}
-              >
-                {isOn ? 'Ativa' : 'Off'}
-              </span>
+            </button>
+
+            {suggested && (
+              <div className="rounded-xl border border-amber-500/45 bg-amber-500/10 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <BookOpen className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+                      <span className="text-xs font-bold text-studio-text">
+                        {suggested.referenceLabel}
+                      </span>
+                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:text-amber-200">
+                        {suggested.sourceTranslation}
+                      </span>
+                      <span className="text-[10px] font-medium text-studio-muted">
+                        {suggested.matchedBy === 'reference' ? 'Ref. falada' : 'Trecho citado'}
+                      </span>
+                      <span className="font-mono text-[10px] tabular-nums text-studio-muted">
+                        {Math.round(suggested.confidence * 100)}%
+                      </span>
+                    </div>
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-snug text-studio-body">
+                      {suggested.text}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!connected}
+                    onClick={() =>
+                      void sendCommand({ action: 'DISMISS_SUGGESTED_VERSE', id: suggested.id })
+                    }
+                    aria-label="Dispensar sugestão de versículo"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-studio-muted hover:bg-studio-elevated hover:text-studio-text"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!connected}
+                    onClick={() =>
+                      void sendCommand({
+                        action: 'OPEN_SUGGESTED_VERSE',
+                        verse: {
+                          bookId: suggested.bookId,
+                          chapter: suggested.chapter,
+                          startVerse: suggested.startVerse,
+                          endVerse: suggested.endVerse,
+                          translation: suggested.projectionTranslation,
+                          sourceTranslation: suggested.sourceTranslation,
+                        },
+                      })
+                    }
+                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-studio-border bg-studio-panel px-3 text-xs font-semibold text-studio-text transition-colors active:scale-[0.99] disabled:opacity-50"
+                  >
+                    <BookOpen className="h-4 w-4" />
+                    Prévia
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!connected}
+                    onClick={() =>
+                      void sendCommand({
+                        action: 'PROJECT_SUGGESTED_VERSE',
+                        verse: {
+                          bookId: suggested.bookId,
+                          chapter: suggested.chapter,
+                          startVerse: suggested.startVerse,
+                          endVerse: suggested.endVerse,
+                          translation: suggested.projectionTranslation,
+                          sourceTranslation: suggested.sourceTranslation,
+                          text: suggested.text,
+                        },
+                      })
+                    }
+                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white transition-colors active:scale-[0.99] disabled:opacity-50"
+                  >
+                    <Play className="h-4 w-4" />
+                    Projetar
+                  </button>
+                </div>
+              </div>
             )}
-          </button>
+          </div>
         );
       })()}
 

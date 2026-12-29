@@ -638,12 +638,35 @@ export interface StageOutlineBlockSummary {
   stageNotes?: string;
 }
 
+export type SuggestedVerseSource = 'reference' | 'quote';
+
+export type BibleIndexStatus = 'idle' | 'indexing' | 'ready' | 'error';
+
+export interface SuggestedVerse {
+  id: string;
+  bookId: number;
+  bookName: string;
+  bookAbbrev: string;
+  chapter: number;
+  startVerse: number;
+  endVerse: number;
+  referenceLabel: string;
+  sourceTranslation: string;
+  projectionTranslation: BibleTranslation;
+  text: string;
+  confidence: number;
+  matchedBy: SuggestedVerseSource;
+  heardSnippet: string;
+  detectedAt: number;
+}
+
 export type AutoListenStatus =
   | 'idle'
   | 'model-missing'
   | 'downloading'
   | 'loading'
   | 'listening'
+  | 'listening-bible'
   | 'paused-manual'
   | 'waiting-song'
   | 'error';
@@ -666,6 +689,12 @@ export interface AutoListenState {
   downloadProgress: number; // 0..1
   downloadLabel?: string;
   errorMessage: string | null;
+  listenFocus?: 'song' | 'bible';
+  suggestedVerse?: SuggestedVerse | null;
+  recentSuggestedVerses?: SuggestedVerse[];
+  bibleIndexStatus?: BibleIndexStatus;
+  bibleIndexedCount?: number;
+  bibleIndexTotal?: number;
 }
 
 export interface AutoListenPreferences {
@@ -675,6 +704,7 @@ export interface AutoListenPreferences {
   confidenceThreshold: number; // 0.35..0.85
   cooldownSeconds: number; // 1.5..8
   manualHoldSeconds: number; // 3..15
+  verseDetectionEnabled?: boolean;
 }
 
 export interface StageBroadcastPayload {
@@ -960,6 +990,30 @@ export type RemoteCommandPayload =
   | { action: 'CLEAR_LIVE' }
   | { action: 'SET_AUTO_LISTEN'; enabled: boolean }
   | { action: 'TOGGLE_AUTO_LISTEN' }
+  | {
+      action: 'OPEN_SUGGESTED_VERSE';
+      verse: {
+        bookId: number;
+        chapter: number;
+        startVerse: number;
+        endVerse?: number;
+        translation: BibleTranslation;
+        sourceTranslation?: string;
+      };
+    }
+  | {
+      action: 'PROJECT_SUGGESTED_VERSE';
+      verse: {
+        bookId: number;
+        chapter: number;
+        startVerse: number;
+        endVerse?: number;
+        translation: BibleTranslation;
+        sourceTranslation?: string;
+        text?: string;
+      };
+    }
+  | { action: 'DISMISS_SUGGESTED_VERSE'; id?: string }
   | { action: 'SELECT_SERVICE'; serviceId: string }
   | { action: 'ACTIVATE_SERVICE_ITEM'; itemId: string }
   | { action: 'PROJECT_SONG'; songId: string; slideIndex?: number }

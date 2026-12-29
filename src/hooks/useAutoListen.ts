@@ -14,12 +14,19 @@ import {
   loadCachedAutoListenAssets,
   saveAutoListenPreferences,
 } from '../lib/autoListenModelStore';
+import {
+  resolveSuggestedVerseFromTranscript,
+  sharedBibleQuoteIndex,
+} from '../lib/bibleVerseRecognizer';
+import type { EmetTranslationId } from '../lib/emetDataLoader';
 import type {
   AutoListenModelProfile,
   AutoListenPreferences,
   AutoListenState,
+  BibleTranslation,
   LiveOutputState,
   Song,
+  SuggestedVerse,
 } from '../types/worship';
 
 export interface AudioInputOption {
@@ -30,13 +37,33 @@ export interface AudioInputOption {
 interface UseAutoListenOptions {
   liveState: LiveOutputState;
   songs: Song[];
+  activeBibleTranslation?: BibleTranslation;
   onAutoJumpSlide: (song: Song, slideIndex: number) => void;
 }
 
 const TARGET_SAMPLE_RATE = 16000;
-const RING_SECONDS = 3.6;
+const RING_SECONDS = 5.6;
+const SONG_WINDOW_SECONDS = 3.6;
 const RING_SAMPLES = Math.round(TARGET_SAMPLE_RATE * RING_SECONDS);
+const SONG_WINDOW_SAMPLES = Math.round(TARGET_SAMPLE_RATE * SONG_WINDOW_SECONDS);
 const TRANSCRIBE_INTERVAL_MS = 1150;
+const VERSE_DISMISS_TTL_MS = 30_000;
+
+function mapLuminaToEmetTranslation(tr?: BibleTranslation): EmetTranslationId {
+  switch (tr) {
+    case 'NVI':
+    case 'NVT':
+    case 'ARA':
+    case 'ARC':
+    case 'ACF':
+    case 'KJA':
+    case 'NAA':
+    case 'NTLH':
+      return tr;
+    default:
+      return 'NVI';
+  }
+}
 
 function downsampleTo16k(input: Float32Array, sourceRate: number): Float32Array {
   if (sourceRate === TARGET_SAMPLE_RATE) return input;
@@ -74,10 +101,21 @@ function createInitialState(prefs: AutoListenPreferences): AutoListenState {
     downloadProgress: 0,
     downloadLabel: undefined,
     errorMessage: null,
+    listenFocus: 'song',
+    suggestedVerse: null,
+    recentSuggestedVerses: [],
+    bibleIndexStatus: 'idle',
+    bibleIndexedCount: 0,
+    bibleIndexTotal: sharedBibleQuoteIndex.totalTranslations,
   };
 }
 
-export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoListenOptions) {
+export function useAutoListen({
+  liveState,
+  songs,
+  activeBibleTranslation = 'NVI',
+  onAutoJumpSlide,
+}: UseAutoListenOptions) {
   const [prefs, setPrefs] = useState<AutoListenPreferences>(() => loadAutoListenPreferences());
   const [state, setState] = useState<AutoListenState>(() => createInitialState(prefs));
   const [devices, setDevices] = useState<AudioInputOption[]>([]);
@@ -89,6 +127,10 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
   liveStateRef.current = liveState;
   const songsRef = useRef(songs);
   songsRef.current = songs;
+  const activeBibleTransRef = useRef<EmetTranslationId>(
+    mapLuminaToEmetTranslation(activeBibleTranslation)
+  );
+  activeBibleTransRef.current = mapLuminaToEmetTranslation(activeBibleTranslation);
   const onAutoJumpSlideRef = useRef(onAutoJumpSlide);
   onAutoJumpSlideRef.current = onAutoJumpSlide;
 
@@ -115,6 +157,8 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
   const tickTimerRef = useRef<number | null>(null);
   const manualHoldTimerRef = useRef<number | null>(null);
   const songIndexCacheRef = useRef<SongLyricIndex | null>(null);
+  const dismissedVersesRef = useRef<Map<string, number>>(new Map());
+  const verseLookupSeqRef = useRef(0);
 
   const activeSong = useMemo(() => {
     if (liveState.content.kind !== 'song') return null;
@@ -225,69 +269,198 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
     workerProfileRef.current = null;
   }, []);
 
-  const handleWorkerResult = useCallback((text: string) => {
-    const trimmed = text.trim();
-    const current = liveStateRef.current;
-    const now = Date.now();
-    const curState = stateRef.current;
+  const ensureBibleIndexStarted = useCallback(() => {
+    if (prefsRef.current.verseDetectionEnabled === false) return;
+    if (sharedBibleQuoteIndex.isReady) {
+      setState((prev) =>
+        prev.bibleIndexStatus === 'ready'
+          ? prev
+          : {
+              ...prev,
+              bibleIndexStatus: 'ready',
+              bibleIndexedCount: sharedBibleQuoteIndex.indexedCount,
+              bibleIndexTotal: sharedBibleQuoteIndex.totalTranslations,
+            }
+      );
+      return;
+    }
+    void sharedBibleQuoteIndex.ensureAllIndexed(
+      activeBibleTransRef.current,
+      (indexed, total, status) => {
+        setState((prev) => ({
+          ...prev,
+          bibleIndexStatus: status,
+          bibleIndexedCount: indexed,
+          bibleIndexTotal: total,
+        }));
+      }
+    );
+  }, []);
 
-    if (!curState.enabled) return;
+  const maybeSuggestVerse = useCallback((trimmed: string, isSongLive: boolean) => {
+    if (prefsRef.current.verseDetectionEnabled === false) return;
+    if (!trimmed || trimmed.length < 4) return;
+    const seq = (verseLookupSeqRef.current += 1);
+    const activeEmet = activeBibleTransRef.current;
 
-    if (trimmed) {
+    void resolveSuggestedVerseFromTranscript(trimmed, {
+      activeEmetTranslation: activeEmet,
+      strictSongMode: isSongLive,
+    }).then((suggestion: SuggestedVerse | null) => {
+      if (!suggestion) return;
+      if (seq !== verseLookupSeqRef.current) return;
+      if (!stateRef.current.enabled) return;
+
+      const now = Date.now();
+      const refKey = `${suggestion.bookId}:${suggestion.chapter}:${suggestion.startVerse}-${suggestion.endVerse}`;
+
+      // Suppress if the exact verse is already projected live
+      const curLive = liveStateRef.current.content;
+      if (
+        curLive.kind === 'bible' &&
+        curLive.bookId === suggestion.bookId &&
+        curLive.chapter === suggestion.chapter &&
+        curLive.startVerse === suggestion.startVerse &&
+        curLive.endVerse === suggestion.endVerse
+      ) {
+        return;
+      }
+
+      // Suppress recently dismissed verse reference
+      const dismissedUntil = dismissedVersesRef.current.get(refKey);
+      if (dismissedUntil && now < dismissedUntil) {
+        return;
+      }
+
+      setState((prev) => {
+        const cur = prev.suggestedVerse;
+        if (
+          cur &&
+          cur.bookId === suggestion.bookId &&
+          cur.chapter === suggestion.chapter &&
+          cur.startVerse === suggestion.startVerse &&
+          cur.endVerse === suggestion.endVerse &&
+          cur.sourceTranslation === suggestion.sourceTranslation
+        ) {
+          // Keep fresh timestamp/confidence only if improved
+          if (suggestion.confidence <= cur.confidence + 0.04) return prev;
+          return {
+            ...prev,
+            suggestedVerse: { ...cur, confidence: suggestion.confidence, detectedAt: now },
+          };
+        }
+
+        const prevRecent = prev.recentSuggestedVerses ?? [];
+        const nextRecent = cur
+          ? [
+              cur,
+              ...prevRecent.filter(
+                (item) =>
+                  !(
+                    item.bookId === cur.bookId &&
+                    item.chapter === cur.chapter &&
+                    item.startVerse === cur.startVerse
+                  ) &&
+                  !(
+                    item.bookId === suggestion.bookId &&
+                    item.chapter === suggestion.chapter &&
+                    item.startVerse === suggestion.startVerse
+                  )
+              ),
+            ].slice(0, 2)
+          : prevRecent
+              .filter(
+                (item) =>
+                  !(
+                    item.bookId === suggestion.bookId &&
+                    item.chapter === suggestion.chapter &&
+                    item.startVerse === suggestion.startVerse
+                  )
+              )
+              .slice(0, 2);
+
+        return {
+          ...prev,
+          suggestedVerse: suggestion,
+          recentSuggestedVerses: nextRecent,
+        };
+      });
+    });
+  }, []);
+
+  const handleWorkerResult = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      const current = liveStateRef.current;
+      const now = Date.now();
+      const curState = stateRef.current;
+
+      if (!curState.enabled) return;
+
+      if (trimmed) {
+        setState((prev) => ({
+          ...prev,
+          lastHeardText: trimmed,
+        }));
+      }
+
+      const content = current.content;
+      const isSongLive = content.kind === 'song';
+
+      // Always watch for spoken Bible references or quoted passages (stricter threshold when singing)
+      if (trimmed) {
+        maybeSuggestVerse(trimmed, isSongLive);
+      }
+
+      if (curState.manualHoldUntil && now < curState.manualHoldUntil) {
+        return;
+      }
+
+      if (!isSongLive) {
+        return;
+      }
+
+      const song = songsRef.current.find((s) => s.id === content.songId);
+      if (!song || song.slides.length < 2) return;
+
+      let index = songIndexCacheRef.current;
+      if (!index || index.songId !== song.id) {
+        index = buildSongLyricIndex(song.id, song.slides);
+        songIndexCacheRef.current = index;
+      }
+
+      const match = matchTranscriptToSlide(
+        trimmed,
+        index,
+        content.slideIndex,
+        prefsRef.current.confidenceThreshold
+      );
+
+      if (!match) return;
+
       setState((prev) => ({
         ...prev,
-        lastHeardText: trimmed,
+        lastMatchConfidence: match.confidence,
+        lastMatchSlideIndex: match.slideIndex,
       }));
-    }
 
-    if (curState.manualHoldUntil && now < curState.manualHoldUntil) {
-      return;
-    }
+      if (match.slideIndex === content.slideIndex) return;
 
-    const content = current.content;
-    if (content.kind !== 'song') {
-      return;
-    }
+      const cooldownMs = prefsRef.current.cooldownSeconds * 1000;
+      if (curState.lastJumpAt && now - curState.lastJumpAt < cooldownMs) {
+        return;
+      }
 
-    const song = songsRef.current.find((s) => s.id === content.songId);
-    if (!song || song.slides.length < 2) return;
-
-    let index = songIndexCacheRef.current;
-    if (!index || index.songId !== song.id) {
-      index = buildSongLyricIndex(song.id, song.slides);
-      songIndexCacheRef.current = index;
-    }
-
-    const match = matchTranscriptToSlide(
-      trimmed,
-      index,
-      content.slideIndex,
-      prefsRef.current.confidenceThreshold
-    );
-
-    if (!match) return;
-
-    setState((prev) => ({
-      ...prev,
-      lastMatchConfidence: match.confidence,
-      lastMatchSlideIndex: match.slideIndex,
-    }));
-
-    if (match.slideIndex === content.slideIndex) return;
-
-    const cooldownMs = prefsRef.current.cooldownSeconds * 1000;
-    if (curState.lastJumpAt && now - curState.lastJumpAt < cooldownMs) {
-      return;
-    }
-
-    setState((prev) => ({
-      ...prev,
-      lastJumpAt: now,
-      lastMatchConfidence: match.confidence,
-      lastMatchSlideIndex: match.slideIndex,
-    }));
-    onAutoJumpSlideRef.current(song, match.slideIndex);
-  }, []);
+      setState((prev) => ({
+        ...prev,
+        lastJumpAt: now,
+        lastMatchConfidence: match.confidence,
+        lastMatchSlideIndex: match.slideIndex,
+      }));
+      onAutoJumpSlideRef.current(song, match.slideIndex);
+    },
+    [maybeSuggestVerse]
+  );
 
   const ensureWorkerReady = useCallback(
     async (profile: AutoListenModelProfile) => {
@@ -362,8 +535,8 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
     [disposeWorker, handleWorkerResult]
   );
 
-  const readLatestRingAudio = useCallback((): Float32Array => {
-    const filled = ringFilledRef.current;
+  const readLatestRingAudio = useCallback((maxSamples: number): Float32Array => {
+    const filled = Math.min(ringFilledRef.current, Math.max(1, maxSamples));
     const buf = ringBufferRef.current;
     const out = new Float32Array(filled);
     const start = (ringWritePosRef.current - filled + RING_SAMPLES) % RING_SAMPLES;
@@ -424,6 +597,8 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
     }));
 
     try {
+      // Begin indexing all 10 offline Bible translations progressively without blocking audio setup
+      ensureBibleIndexStarted();
       await ensureWorkerReady(profile);
 
       const preferredId = prefsRef.current.preferredDeviceId;
@@ -525,18 +700,25 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
       sourceNodeRef.current = source;
       processorRef.current = processor;
 
-      const computeActiveStatus = () => {
+      const computeActiveStatus = (): { status: AutoListenState['status']; focus: 'song' | 'bible' } => {
         const curLive = liveStateRef.current;
-        if (curLive.content.kind !== 'song') return 'waiting-song';
+        const isSong = curLive.content.kind === 'song';
         const hold = stateRef.current.manualHoldUntil;
-        if (hold && Date.now() < hold) return 'paused-manual';
-        return 'listening';
+        if (isSong && hold && Date.now() < hold) {
+          return { status: 'paused-manual', focus: 'song' };
+        }
+        if (isSong) {
+          return { status: 'listening', focus: 'song' };
+        }
+        return { status: 'listening-bible', focus: 'bible' };
       };
 
+      const initial = computeActiveStatus();
       setState((prev) => ({
         ...prev,
         enabled: true,
-        status: computeActiveStatus(),
+        status: initial.status,
+        listenFocus: initial.focus,
         deviceId: activeDeviceId,
         deviceLabel: activeDeviceLabel,
         errorMessage: null,
@@ -546,19 +728,24 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
         const curState = stateRef.current;
         if (!curState.enabled) return;
 
-        const nextStatus = computeActiveStatus();
-        if (curState.status !== nextStatus) {
-          setState((prev) => ({ ...prev, status: nextStatus }));
+        const next = computeActiveStatus();
+        if (curState.status !== next.status || curState.listenFocus !== next.focus) {
+          setState((prev) => ({ ...prev, status: next.status, listenFocus: next.focus }));
         }
 
-        if (nextStatus !== 'listening') return;
+        // Keep transcribing in both song mode and Bible/preaching mode (only skip when paused manually during a song without Bible detection)
+        const shouldSkipForHold =
+          next.status === 'paused-manual' && prefsRef.current.verseDetectionEnabled === false;
+        if (shouldSkipForHold) return;
         if (!workerRef.current || !workerReadyRef.current || workerBusyRef.current) return;
         if (ringFilledRef.current < TARGET_SAMPLE_RATE * 1.4) return;
 
-        const recentlyActive = Date.now() - lastHeardAtRef.current < 1600;
+        const recentlyActive = Date.now() - lastHeardAtRef.current < 1800;
         if (!recentlyActive) return;
 
-        const audioChunk = readLatestRingAudio();
+        // Shorter window for snappy song slide switching, wider window for spoken biblical quotes
+        const windowSamples = next.focus === 'song' ? SONG_WINDOW_SAMPLES : RING_SAMPLES;
+        const audioChunk = readLatestRingAudio(windowSamples);
         workerBusyRef.current = true;
         requestIdRef.current += 1;
         workerRef.current.postMessage(
@@ -588,18 +775,23 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
         errorMessage: message,
       }));
     }
-  }, [ensureWorkerReady, readLatestRingAudio, refreshDevices, stopAudioPipeline]);
+  }, [ensureBibleIndexStarted, ensureWorkerReady, readLatestRingAudio, refreshDevices, stopAudioPipeline]);
 
   useEffect(() => {
     if (!state.enabled) return;
     if (state.status === 'loading' || state.status === 'downloading') return;
     const isSong = liveState.content.kind === 'song';
-    const isHold = Boolean(state.manualHoldUntil && Date.now() < state.manualHoldUntil);
-    const desired = !isSong ? 'waiting-song' : isHold ? 'paused-manual' : 'listening';
-    if (state.status !== desired) {
-      setState((prev) => ({ ...prev, status: desired }));
+    const isHold = isSong && Boolean(state.manualHoldUntil && Date.now() < state.manualHoldUntil);
+    const desired: AutoListenState['status'] = !isSong
+      ? 'listening-bible'
+      : isHold
+        ? 'paused-manual'
+        : 'listening';
+    const desiredFocus: 'song' | 'bible' = isSong ? 'song' : 'bible';
+    if (state.status !== desired || state.listenFocus !== desiredFocus) {
+      setState((prev) => ({ ...prev, status: desired, listenFocus: desiredFocus }));
     }
-  }, [liveState.content.kind, state.enabled, state.manualHoldUntil, state.status]);
+  }, [liveState.content.kind, state.enabled, state.listenFocus, state.manualHoldUntil, state.status]);
 
   const toggle = useCallback(
     async (forceEnabled?: boolean) => {
@@ -619,7 +811,8 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
     setState((prev) => ({
       ...prev,
       manualHoldUntil: holdUntil,
-      status: liveStateRef.current.content.kind === 'song' ? 'paused-manual' : 'waiting-song',
+      status: liveStateRef.current.content.kind === 'song' ? 'paused-manual' : 'listening-bible',
+      listenFocus: liveStateRef.current.content.kind === 'song' ? 'song' : 'bible',
     }));
     if (manualHoldTimerRef.current !== null) {
       window.clearTimeout(manualHoldTimerRef.current);
@@ -628,13 +821,43 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
       manualHoldTimerRef.current = null;
       setState((prev) => {
         if (!prev.enabled) return prev;
+        const isSong = liveStateRef.current.content.kind === 'song';
         return {
           ...prev,
           manualHoldUntil: null,
-          status: liveStateRef.current.content.kind === 'song' ? 'listening' : 'waiting-song',
+          status: isSong ? 'listening' : 'listening-bible',
+          listenFocus: isSong ? 'song' : 'bible',
         };
       });
     }, prefsRef.current.manualHoldSeconds * 1000 + 80);
+  }, []);
+
+  const dismissSuggestedVerse = useCallback((id?: string) => {
+    const now = Date.now();
+    setState((prev) => {
+      const target =
+        id && prev.suggestedVerse?.id === id
+          ? prev.suggestedVerse
+          : id
+            ? (prev.recentSuggestedVerses ?? []).find((v) => v.id === id)
+            : prev.suggestedVerse;
+      if (target) {
+        const refKey = `${target.bookId}:${target.chapter}:${target.startVerse}-${target.endVerse}`;
+        dismissedVersesRef.current.set(refKey, now + VERSE_DISMISS_TTL_MS);
+      }
+      if (!id || prev.suggestedVerse?.id === id) {
+        const remaining = (prev.recentSuggestedVerses ?? []).filter((v) => v.id !== id);
+        return {
+          ...prev,
+          suggestedVerse: null,
+          recentSuggestedVerses: remaining,
+        };
+      }
+      return {
+        ...prev,
+        recentSuggestedVerses: (prev.recentSuggestedVerses ?? []).filter((v) => v.id !== id),
+      };
+    });
   }, []);
 
   const updatePreferences = useCallback(
@@ -667,8 +890,11 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
       ) {
         await startListening();
       }
+      if (patch.verseDetectionEnabled === true && stateRef.current.enabled) {
+        ensureBibleIndexStarted();
+      }
     },
-    [disposeWorker, refreshModelCacheInfo, startListening, stopAudioPipeline]
+    [disposeWorker, ensureBibleIndexStarted, refreshModelCacheInfo, startListening, stopAudioPipeline]
   );
 
   const downloadModel = useCallback(async (targetProfile?: AutoListenModelProfile) => {
@@ -774,6 +1000,7 @@ export function useAutoListen({ liveState, songs, onAutoJumpSlide }: UseAutoList
     startListening,
     stopListening,
     notifyManualNavigation,
+    dismissSuggestedVerse,
     updatePreferences,
     refreshDevices,
     downloadModel,

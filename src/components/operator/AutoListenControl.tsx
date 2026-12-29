@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   Download,
   Loader2,
   Mic,
   MicOff,
+  Play,
   RefreshCw,
   Trash2,
   X,
@@ -17,6 +19,7 @@ import type {
   AutoListenModelProfile,
   AutoListenPreferences,
   AutoListenState,
+  SuggestedVerse,
 } from '../../types/worship';
 
 export interface AutoListenControlProps {
@@ -30,6 +33,9 @@ export interface AutoListenControlProps {
   onDownloadModel: (profile?: AutoListenModelProfile) => void;
   onCancelDownload: () => void;
   onRemoveModels: () => void;
+  onPreviewSuggestedVerse?: (verse: SuggestedVerse) => void;
+  onProjectSuggestedVerse?: (verse: SuggestedVerse) => void;
+  onDismissSuggestedVerse?: (id?: string) => void;
 }
 
 function getButtonLabel(state: AutoListenState): string {
@@ -40,8 +46,10 @@ function getButtonLabel(state: AutoListenState): string {
   if (state.status === 'loading') return 'Iniciando...';
   if (state.enabled) {
     if (state.status === 'paused-manual') return 'Pausa manual';
-    if (state.status === 'waiting-song') return 'Aguardando música';
-    return 'Ouvindo · Parar';
+    if (state.status === 'listening-bible' || state.status === 'waiting-song') {
+      return 'Ouvindo · Bíblia';
+    }
+    return 'Ouvindo · Louvor';
   }
   return 'Ouvir e trocar';
 }
@@ -57,17 +65,25 @@ export function AutoListenControl({
   onDownloadModel,
   onCancelDownload,
   onRemoveModels,
+  onPreviewSuggestedVerse,
+  onProjectSuggestedVerse,
+  onDismissSuggestedVerse,
 }: AutoListenControlProps) {
   const [open, setOpen] = useState(false);
 
-  const isListening = state.enabled && state.status === 'listening';
+  const isListeningSong = state.enabled && state.status === 'listening';
+  const isListeningBible =
+    state.enabled && (state.status === 'listening-bible' || state.status === 'waiting-song');
+  const isListening = isListeningSong || isListeningBible;
   const isPausedManual = state.enabled && state.status === 'paused-manual';
-  const isWaiting = state.enabled && state.status === 'waiting-song';
   const isDownloading = state.status === 'downloading';
   const isLoading = state.status === 'loading';
   const hasError = state.status === 'error' || Boolean(state.errorMessage);
   const vuPct = Math.round(Math.max(0, Math.min(1, state.audioLevel)) * 100);
   const confPct = Math.round(Math.max(0, Math.min(1, state.lastMatchConfidence)) * 100);
+  const suggested = state.suggestedVerse ?? null;
+  const recentSuggested = state.recentSuggestedVerses ?? [];
+  const verseDetectionOn = prefs.verseDetectionEnabled !== false;
 
   const handleMainClick = () => {
     if (isDownloading) {
@@ -89,13 +105,15 @@ export function AutoListenControl({
           onClick={handleMainClick}
           disabled={isLoading}
           className={`flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors disabled:opacity-70 ${
-            isListening
+            isListeningSong
               ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-              : isPausedManual || isWaiting
-                ? 'bg-amber-600/90 text-white hover:bg-amber-500'
-                : isDownloading
-                  ? 'bg-blue-600/20 text-blue-700 dark:text-blue-200'
-                  : 'text-studio-text hover:bg-studio-elevated'
+              : isListeningBible
+                ? 'bg-sky-600 text-white hover:bg-sky-500'
+                : isPausedManual
+                  ? 'bg-amber-600/90 text-white hover:bg-amber-500'
+                  : isDownloading
+                    ? 'bg-blue-600/20 text-blue-700 dark:text-blue-200'
+                    : 'text-studio-text hover:bg-studio-elevated'
           }`}
         >
           {isLoading || isDownloading ? (
@@ -132,14 +150,92 @@ export function AutoListenControl({
         <div className="h-1 w-full overflow-hidden rounded-b-lg bg-studio-border/50">
           <div
             className={`h-full transition-[width] duration-75 ${
-              isListening
+              isListeningSong
                 ? 'bg-emerald-500'
-                : isPausedManual || isWaiting
-                  ? 'bg-amber-500'
-                  : 'bg-blue-500'
+                : isListeningBible
+                  ? 'bg-sky-500'
+                  : isPausedManual
+                    ? 'bg-amber-500'
+                    : 'bg-blue-500'
             }`}
             style={{ width: `${vuPct}%` }}
           />
+        </div>
+      )}
+
+      {/* Recognized Bible verse / passage suggestion card */}
+      {suggested && (
+        <div className="border-t border-amber-500/35 bg-amber-500/10 px-2.5 py-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <BookOpen className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+                <span className="text-[11px] font-bold text-studio-text">
+                  {suggested.referenceLabel}
+                </span>
+                <span className="rounded bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-bold text-amber-800 dark:text-amber-200">
+                  {suggested.sourceTranslation}
+                </span>
+                <span className="text-[9px] font-medium text-studio-muted">
+                  {suggested.matchedBy === 'reference' ? 'Ref. falada' : 'Trecho citado'}
+                </span>
+                <span className="font-mono text-[9px] tabular-nums text-studio-muted">
+                  {Math.round(suggested.confidence * 100)}%
+                </span>
+              </div>
+              <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-studio-body">
+                {suggested.text}
+              </p>
+            </div>
+            {onDismissSuggestedVerse && (
+              <button
+                type="button"
+                onClick={() => onDismissSuggestedVerse(suggested.id)}
+                title="Dispensar sugestão"
+                aria-label="Dispensar sugestão de versículo"
+                className="shrink-0 rounded p-0.5 text-studio-muted transition-colors hover:bg-studio-elevated hover:text-studio-text"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="mt-2 flex items-center gap-1.5">
+            {onPreviewSuggestedVerse && (
+              <button
+                type="button"
+                onClick={() => onPreviewSuggestedVerse(suggested)}
+                className="flex h-7 flex-1 items-center justify-center gap-1 rounded-md border border-studio-border bg-studio-panel px-2 text-[10px] font-semibold text-studio-text transition-colors hover:bg-studio-elevated"
+              >
+                <BookOpen className="h-3 w-3" />
+                Prévia
+              </button>
+            )}
+            {onProjectSuggestedVerse && (
+              <button
+                type="button"
+                onClick={() => onProjectSuggestedVerse(suggested)}
+                className="flex h-7 flex-1 items-center justify-center gap-1 rounded-md bg-blue-600 px-2 text-[10px] font-semibold text-white transition-colors hover:bg-blue-500"
+              >
+                <Play className="h-3 w-3" />
+                Projetar
+              </button>
+            )}
+          </div>
+          {recentSuggested.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-amber-500/20 pt-1.5">
+              {recentSuggested.map((alt) => (
+                <button
+                  key={alt.id}
+                  type="button"
+                  onClick={() => onPreviewSuggestedVerse?.(alt)}
+                  title={`${alt.referenceLabel} (${alt.sourceTranslation}) — clique para abrir na prévia`}
+                  className="rounded border border-studio-border/80 bg-studio-panel/80 px-1.5 py-0.5 text-[9px] font-medium text-studio-body transition-colors hover:border-amber-500/50 hover:text-studio-text"
+                >
+                  {alt.referenceLabel} · {alt.sourceTranslation}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -380,6 +476,37 @@ export function AutoListenControl({
                   <option value="15">15s</option>
                 </select>
               </label>
+            </div>
+
+            {/* Bible recognition toggle & 10-translation index progress */}
+            <div className="space-y-1 border-t border-studio-border/60 pt-2">
+              <label className="flex cursor-pointer items-center justify-between gap-2 text-[10px]">
+                <span className="font-medium text-studio-text">
+                  Reconhecer versículos (10 traduções)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={verseDetectionOn}
+                  onChange={(e) =>
+                    onUpdatePrefs({ verseDetectionEnabled: e.target.checked })
+                  }
+                  className="h-3.5 w-3.5 accent-amber-500"
+                />
+              </label>
+              {verseDetectionOn && state.bibleIndexStatus && state.bibleIndexStatus !== 'idle' && (
+                <div className="flex items-center justify-between text-[9px] text-studio-muted">
+                  <span>
+                    {state.bibleIndexStatus === 'indexing'
+                      ? 'Preparando índice offline...'
+                      : state.bibleIndexStatus === 'ready'
+                        ? 'Busca offline ativa nas traduções'
+                        : 'Falha ao indexar traduções'}
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {state.bibleIndexedCount ?? 0}/{state.bibleIndexTotal ?? 10}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
