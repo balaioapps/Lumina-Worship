@@ -547,7 +547,7 @@ async function startServer() {
       return false;
     }
     const secFetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
-    if (secFetchSite === 'same-origin' || secFetchSite === 'none') {
+    if (secFetchSite === 'same-origin') {
       return true;
     }
     const origin = String(req.headers.origin ?? '');
@@ -989,7 +989,7 @@ async function startServer() {
     const secFetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
     const origin = String(req.headers.origin ?? '');
     const host = String(req.headers.host ?? '');
-    let sameOrigin = secFetchSite === 'same-origin' || secFetchSite === 'none';
+    let sameOrigin = secFetchSite === 'same-origin';
     if (!sameOrigin && origin && host) {
       try {
         sameOrigin = new URL(origin).host === host;
@@ -2337,14 +2337,37 @@ async function startServer() {
       res.status(404).json({ ok: false, status: 'expired', error: 'Solicitação não encontrada.' });
       return;
     }
-    if (record.status === 'approved' && record.token) {
+    if (record.status === 'approved') {
+      const callerIp = extractClientIp(req);
+      if (record.ip && callerIp && record.ip !== callerIp) {
+        res.status(403).json({
+          ok: false,
+          status: 'forbidden',
+          error: 'A solicitação de pareamento pertence a outro dispositivo.',
+        });
+        return;
+      }
+      if (record.token) {
+        const deliveredToken = record.token;
+        record.token = undefined;
+        record.updatedAt = Date.now();
+        res.json({
+          ok: true,
+          status: 'approved',
+          requestId: record.requestId,
+          clientId: record.clientId,
+          deviceName: record.deviceName,
+          token: deliveredToken,
+        });
+        return;
+      }
       res.json({
         ok: true,
         status: 'approved',
         requestId: record.requestId,
         clientId: record.clientId,
         deviceName: record.deviceName,
-        token: record.token,
+        alreadyDelivered: true,
       });
       return;
     }
