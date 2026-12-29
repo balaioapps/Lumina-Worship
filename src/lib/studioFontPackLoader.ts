@@ -31,6 +31,12 @@ function getPackZipUrl(packNumber: number): string {
   return `${normalizedBase}assets/studio-fonts-pack/fonts-pack-${packNumber}.zip`;
 }
 
+function getLooseFontUrl(filename: string): string {
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}assets/studio-fonts-pack/${encodeURIComponent(filename)}`;
+}
+
 function loadFontPackZip(packNumber: number): Promise<JSZip | null> {
   const existing = packZipPromises.get(packNumber);
   if (existing) return existing;
@@ -100,8 +106,8 @@ export function isExtraPackFontId(familyId?: string | null): boolean {
 }
 
 /**
- * Ensures the given extra font family is extracted from its ZIP pack and registered
- * into document.fonts. Deduplicated and safe to call repeatedly.
+ * Ensures the given extra font family is loaded (from loose files when unpacked,
+ * or extracted from its ZIP pack) and registered into document.fonts.
  */
 export function ensureExtraFontLoaded(familyId?: string | null): Promise<boolean> {
   if (!familyId || typeof document === 'undefined') {
@@ -119,20 +125,37 @@ export function ensureExtraFontLoaded(familyId?: string | null): Promise<boolean
   if (inFlight) return inFlight;
 
   const promise = (async (): Promise<boolean> => {
-    const zip = await loadFontPackZip(entry.p);
-    if (!zip) {
-      familyLoadPromises.delete(familyId);
-      return false;
-    }
+    let results: boolean[];
 
-    const results = await Promise.all(
-      entry.v.map(async ([filename, weight, style]) => {
-        const zipEntry = zip.file(filename);
-        if (!zipEntry) return false;
-        const buffer = await zipEntry.async('arraybuffer');
-        return registerFaceFromBuffer(entry.f, buffer, weight, style);
-      })
-    );
+    if (entry.p === 0) {
+      results = await Promise.all(
+        entry.v.map(async ([filename, weight, style]) => {
+          try {
+            const response = await fetch(getLooseFontUrl(filename));
+            if (!response.ok) return false;
+            const buffer = await response.arrayBuffer();
+            return registerFaceFromBuffer(entry.f, buffer, weight, style);
+          } catch {
+            return false;
+          }
+        })
+      );
+    } else {
+      const zip = await loadFontPackZip(entry.p);
+      if (!zip) {
+        familyLoadPromises.delete(familyId);
+        return false;
+      }
+
+      results = await Promise.all(
+        entry.v.map(async ([filename, weight, style]) => {
+          const zipEntry = zip.file(filename);
+          if (!zipEntry) return false;
+          const buffer = await zipEntry.async('arraybuffer');
+          return registerFaceFromBuffer(entry.f, buffer, weight, style);
+        })
+      );
+    }
 
     const ok = results.some(Boolean);
     if (ok) {
