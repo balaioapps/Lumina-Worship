@@ -268,9 +268,11 @@ function buildTextShadowCss(style: StudioLayerStyle): string | undefined {
 function StudioCurvedText({
   layer,
   isVertical,
+  artRatio,
 }: {
   layer: StudioLayer;
   isVertical: boolean;
+  artRatio: number;
 }) {
   const style = layer.style;
   const curveMode = style.textCurveMode ?? 'arc';
@@ -290,20 +292,31 @@ function StudioCurvedText({
   const strokeW = style.textStrokeWidth ?? 0;
 
   const isCircle = curveMode === 'circle';
+  const boxWPct = Math.max(2, layer.width || 40);
+  const boxHPct = Math.max(2, layer.height || 10);
+  const safeRatio = Math.max(0.2, artRatio || 1);
+  // Match viewBox aspect ratio to the layer box so arc text never shrinks inside wide PSD boxes
+  const vbW = 1000;
+  const vbH = isCircle
+    ? 1000
+    : Math.max(80, Math.min(900, Math.round(1000 * ((boxHPct / safeRatio) / boxWPct))));
   const circleRadius = Math.max(200, Math.min(460, (style.textCurveRadius ?? 38) * 10));
   const circleRot = (curve / 100) * 180;
 
-  // Quadratic arc in 1000×400 coordinate space
-  const ctrlY = 200 - (curve / 100) * 190;
-  const endY = 200 + (curve / 100) * 85;
+  // Match drawCurvedText2d geometry in studioCanvas2d.ts (positive = arch upward, negative = smile downward)
+  const cy = vbH / 2;
+  const tNorm = curve / 100;
+  const endY = cy + tNorm * vbH * 0.21;
+  const ctrlY = endY - tNorm * vbH * 0.95;
   const d = isCircle
     ? `M 500,${500 - circleRadius} A ${circleRadius},${circleRadius} 0 1,1 499.9,${500 - circleRadius}`
     : `M 55,${endY.toFixed(1)} Q 500,${ctrlY.toFixed(1)} 945,${endY.toFixed(1)}`;
 
-  const fs = Math.max(
-    isCircle ? 18 : 24,
-    Math.min(130, (style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8)) * (isCircle ? 14.5 : 18))
-  );
+  const minSidePct = Math.max(4, Math.min(boxWPct, boxHPct / safeRatio));
+  const baseFsCqw = style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8);
+  const fs = isCircle
+    ? Math.max(14, Math.min(340, baseFsCqw * (1000 / minSidePct)))
+    : Math.max(16, Math.min(360, baseFsCqw * (1000 / boxWPct)));
 
   const filterCss = (() => {
     if (hasCustomTextShadow(style)) {
@@ -342,7 +355,7 @@ function StudioCurvedText({
 
   return (
     <svg
-      viewBox={isCircle ? '0 0 1000 1000' : '0 0 1000 400'}
+      viewBox={`0 0 ${vbW} ${vbH}`}
       preserveAspectRatio="xMidYMid meet"
       className="h-full w-full overflow-visible"
       style={{ filter: filterCss }}
@@ -1973,6 +1986,7 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
 function InlineLayerEditor({
   value,
   singleLine,
+  noWrap = false,
   style,
   textareaRef,
   onChange,
@@ -1982,6 +1996,7 @@ function InlineLayerEditor({
 }: {
   value: string;
   singleLine: boolean;
+  noWrap?: boolean;
   style: CSSProperties;
   textareaRef: { current: HTMLTextAreaElement | null };
   onChange: (nextText: string) => void;
@@ -2050,15 +2065,18 @@ function InlineLayerEditor({
             onCommit();
           }
         }}
-        className="w-full min-w-[4.5ch] max-w-full resize-none overflow-y-auto rounded-md border-none bg-black/45 px-1.5 py-0.5 shadow-xl outline-none ring-2 ring-blue-400 backdrop-blur-[2px]"
+        className={`w-full min-w-[4.5ch] resize-none overflow-y-auto rounded-md border-none bg-black/45 px-0.5 py-0 shadow-xl outline-none ring-2 ring-blue-400 backdrop-blur-[2px] ${
+          noWrap || singleLine ? 'max-w-none' : 'max-w-full'
+        }`}
         style={{
           ...style,
-          minHeight: '1.45em',
+          minHeight: '1.15em',
           maxHeight: '62vh',
           cursor: 'text',
-          whiteSpace: singleLine ? 'nowrap' : 'pre-wrap',
-          overflowWrap: 'anywhere',
-          wordBreak: 'break-word',
+          whiteSpace: singleLine ? 'nowrap' : noWrap ? 'pre' : 'pre-wrap',
+          overflowX: noWrap || singleLine ? 'visible' : 'hidden',
+          overflowWrap: noWrap || singleLine ? 'normal' : 'anywhere',
+          wordBreak: noWrap || singleLine ? 'normal' : 'break-word',
         }}
       />
     </div>
@@ -2403,7 +2421,8 @@ export function StudioArtCanvas({
   onFinishInlineEdit,
   onCancelInlineEdit,
 }: StudioArtCanvasProps) {
-  const isVertical = getStudioArtDimensions(art).ratio < 0.9;
+  const artRatio = getStudioArtDimensions(art).ratio;
+  const isVertical = artRatio < 0.9;
   const [mountTime] = useState<number>(() => Date.now());
   const effectiveCountdownStart = countdownStartedAt ?? mountTime;
   const [, setExtraFontTick] = useState(0);
@@ -2414,10 +2433,11 @@ export function StudioArtCanvas({
     });
   }, []);
 
+  const isInteractiveCanvas = Boolean(onFinishInlineEdit) || Boolean(renderLayerOverlay);
   useEffect(() => {
-    if (isPreview) return;
+    if (isPreview && !isInteractiveCanvas) return;
     void ensureExtraFontsForArt(art);
-  }, [art, isPreview]);
+  }, [art, isPreview, isInteractiveCanvas]);
 
   const [inlineDraft, setInlineDraft] = useState<{
     layerId: string;
@@ -2916,8 +2936,11 @@ export function StudioArtCanvas({
 
               case 'text': {
                 const curveVal = layer.style.textCurve ?? 0;
-                const isCurved = Math.abs(curveVal) >= 2 && editingLayerId !== layer.id;
+                const isCurved =
+                  (layer.style.textCurveMode === 'circle' || Math.abs(curveVal) >= 2) &&
+                  editingLayerId !== layer.id;
                 const hasExplicitNewline = Boolean(layer.text?.includes('\n'));
+                const keepPsdFlow = Boolean(layer.psdOriginSnapshot);
                 return (
                   <div
                     className="flex h-full w-full flex-col justify-center overflow-visible"
@@ -2950,7 +2973,10 @@ export function StudioArtCanvas({
                           : undefined,
                       padding: layer.style.paddingCqw ? `${layer.style.paddingCqw}cqw` : undefined,
                       whiteSpace: layer.style.noWrap ? 'nowrap' : 'pre-wrap',
-                      textWrap: layer.style.noWrap || hasExplicitNewline ? undefined : 'balance',
+                      textWrap:
+                        layer.style.noWrap || hasExplicitNewline || keepPsdFlow
+                          ? undefined
+                          : 'balance',
                     }}
                   >
                     {editingLayerId === layer.id && onFinishInlineEdit ? (
@@ -2961,6 +2987,7 @@ export function StudioArtCanvas({
                             : layer.text ?? ''
                         }
                         singleLine={false}
+                        noWrap={Boolean(layer.style.noWrap)}
                         textareaRef={inlineTextareaRef}
                         style={{
                           fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
@@ -2974,7 +3001,7 @@ export function StudioArtCanvas({
                           wordSpacing: layer.style.wordSpacingEm
                             ? `${layer.style.wordSpacingEm}em`
                             : undefined,
-                          lineHeight: Math.max(1.08, layer.style.lineHeight ?? 1.18),
+                          lineHeight: layer.style.lineHeight ?? 1.18,
                           textAlign: layer.style.textAlign ?? 'center',
                           color:
                             layer.style.color && layer.style.color !== 'transparent'
@@ -2990,7 +3017,7 @@ export function StudioArtCanvas({
                         onCancel={cancelInlineEdit}
                       />
                     ) : isCurved ? (
-                      <StudioCurvedText layer={layer} isVertical={isVertical} />
+                      <StudioCurvedText layer={layer} isVertical={isVertical} artRatio={artRatio} />
                     ) : !hasTextAccentRuns(layer.style) && layer.style.textBlockJustify && (layer.text ?? '').includes('\n') ? (
                       <StudioBlockJustifiedText layer={layer} isVertical={isVertical} />
                     ) : (

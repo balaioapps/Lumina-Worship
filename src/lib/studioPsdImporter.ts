@@ -1560,6 +1560,32 @@ function getMeasureCtx(): CanvasRenderingContext2D | null {
  * Measures actual Studio font glyph width/height using Canvas 2D so converted editable
  * PSD text fits accurately inside its original bounding box (no 2x-3x blowups or overlaps).
  */
+function extractPsdTextCurve(td: Layer['text']): {
+  textCurve?: number;
+  textCurveMode?: 'arc' | 'circle';
+} {
+  const warp = (td as unknown as { warp?: { style?: string; value?: number } } | undefined)?.warp;
+  if (!warp || typeof warp.style !== 'string') return {};
+  const styleKey = warp.style.toLowerCase();
+  if (styleKey === 'none') return {};
+  const bend = typeof warp.value === 'number' && Number.isFinite(warp.value) ? warp.value : 0;
+  if (Math.abs(bend) < 2) return {};
+  if (
+    styleKey.includes('arc') ||
+    styleKey.includes('arch') ||
+    styleKey.includes('bulge') ||
+    styleKey.includes('shell') ||
+    styleKey.includes('rise')
+  ) {
+    const sign = styleKey.includes('lower') ? -1 : 1;
+    const clamped = Math.max(-100, Math.min(100, Math.round(bend * sign)));
+    if (Math.abs(clamped) >= 2) {
+      return { textCurveMode: 'arc', textCurve: clamped };
+    }
+  }
+  return {};
+}
+
 function measureFittedFontSizeCqw(opts: {
   text: string;
   boxW: number;
@@ -1572,11 +1598,10 @@ function measureFittedFontSizeCqw(opts: {
   letterSpacingEm: number;
   lineHeight: number;
   fallbackPx: number;
+  rotation?: number;
 }): number {
   const {
     text,
-    boxW,
-    boxH,
     docW,
     fontFamily,
     fontWeight,
@@ -1585,7 +1610,12 @@ function measureFittedFontSizeCqw(opts: {
     letterSpacingEm,
     lineHeight,
     fallbackPx,
+    rotation = 0,
   } = opts;
+  const isNear90 = Math.abs(Math.abs(rotation) - 90) <= 15;
+  const swapDims = isNear90 && opts.boxH > opts.boxW * 1.4;
+  const boxW = swapDims ? opts.boxH : opts.boxW;
+  const boxH = swapDims ? opts.boxW : opts.boxH;
   const lines = (uppercase ? text.toUpperCase() : text)
     .split('\n')
     .map((l) => l.trimEnd());
@@ -1783,10 +1813,12 @@ function buildTextStyleFromPsd(
   const boxW = Math.max(24, pixelBounds ? pixelBounds.w : (node.right ?? left + 200) - left);
   const boxH = Math.max(18, pixelBounds ? pixelBounds.h : (node.bottom ?? top + 60) - top);
 
-  const lineHeight =
+  const rawLineHeight =
     typeof base.leading === 'number' && base.leading > 0 && rawSize > 0
       ? Math.max(0.85, Math.min(2.0, round2(base.leading / rawSize)))
       : 1.08;
+  // Single-line text should not carry huge PSD leading multipliers that shift edit boxes
+  const lineHeight = isSingleLine ? Math.min(rawLineHeight, 1.25) : rawLineHeight;
 
   const alignRaw = (td.paragraphStyle?.justification ?? 'left').toLowerCase();
   const textAlign: 'left' | 'center' | 'right' = alignRaw.includes('center')
@@ -1811,6 +1843,7 @@ function buildTextStyleFromPsd(
     letterSpacingEm,
     lineHeight,
     fallbackPx: effSizePx,
+    rotation,
   });
 
   const fillColor = psdColorToHex(base.fillColor) ?? '#FFFFFF';
@@ -1883,11 +1916,16 @@ function buildTextStyleFromPsd(
     }
   }
 
+  const warpCurve = extractPsdTextCurve(td);
+  const effBoxHPct = (boxH / docH) * 100;
+  const looksLikeWrappedParagraph = isSingleLine && cleanText.trim().length > 52 && effBoxHPct > 4.2;
   const style: StudioLayerStyle = {
     fontFamily: mappedFont.fontFamily,
     ...(primaryFont ? { psdFontName: primaryFont } : {}),
     ...(allFonts.length > 0 ? { psdFonts: allFonts } : {}),
     ...(textAccentRuns ? { textAccentRuns } : {}),
+    ...(warpCurve.textCurveMode ? { textCurveMode: warpCurve.textCurveMode } : {}),
+    ...(warpCurve.textCurve !== undefined ? { textCurve: warpCurve.textCurve } : {}),
     fontSizeCqw,
     fontWeight,
     italic: mappedFont.italic,
@@ -1897,7 +1935,7 @@ function buildTextStyleFromPsd(
     textAlign,
     lineHeight,
     letterSpacingEm,
-    noWrap: isSingleLine && !isCurved,
+    noWrap: isSingleLine && !isCurved && !looksLikeWrappedParagraph,
     color: fillColor,
     blendMode: mapStudioBlendMode(node.blendMode),
   };
@@ -1951,12 +1989,20 @@ function buildTextStyleFromPsd(
   }
 
   // Generous horizontal padding so edited text has breathing room without wrapping
-  const padX = Math.max(boxW * 0.08, 12);
-  const padY = Math.max(boxH * 0.14, 8);
-  const x = round2(((left - padX * 0.5) / docW) * 100);
-  const y = round2(((top - padY * 0.5) / docH) * 100);
-  const width = round2(Math.min(115, ((boxW + padX) / docW) * 100));
-  const height = round2(Math.max(3, ((boxH + padY) / docH) * 100));
+  const isNear90 = Math.abs(Math.abs(rotation) - 90) <= 15;
+  const shouldPreSwap = isNear90 && boxH > boxW * 1.4;
+  const effBoxW = shouldPreSwap ? boxH : boxW;
+  const effBoxH = shouldPreSwap ? boxW : boxH;
+  const cxPx = left + boxW * 0.5;
+  const cyPx = top + boxH * 0.5;
+  const padX = Math.max(effBoxW * 0.08, 12);
+  const padY = Math.max(effBoxH * 0.14, 8);
+  const outW = Math.min(115, ((effBoxW + padX) / docW) * 100);
+  const outH = Math.max(3, ((effBoxH + padY) / docH) * 100);
+  const x = round2((cxPx / docW) * 100 - outW * 0.5);
+  const y = round2((cyPx / docH) * 100 - outH * 0.5);
+  const width = round2(outW);
+  const height = round2(outH);
 
   return {
     text: cleanText,
@@ -2019,11 +2065,62 @@ export function convertPsdImageLayerToTextLayer(layer: StudioLayer): StudioLayer
   if (!data) return layer;
   const cx = layer.x + layer.width / 2;
   const cy = layer.y + layer.height / 2;
-  const nextW = Math.max(layer.width, data.width);
-  const nextH = Math.max(layer.height, data.height);
+  const targetRot = data.rotation ?? layer.rotation ?? 0;
+  const isNear90 = Math.abs(Math.abs(targetRot) - 90) <= 15 && Math.abs(layer.rotation ?? 0) < 2;
+  const dataIsVertical = data.height > data.width * 1.4;
+  const dataIsPreSwapped = data.width > data.height * 1.4;
+  const layerIsVertical = layer.height > layer.width * 1.4;
+
+  let nextW: number;
+  let nextH: number;
+  let swappedFromVertical = false;
+  if (isNear90 && dataIsPreSwapped) {
+    // Saved metadata is already horizontal-for-rotation (e.g. pack-005, pack-3quarta-profetica)
+    nextW = data.width;
+    nextH = data.height;
+  } else if (isNear90 && dataIsVertical) {
+    // Saved metadata was captured as the post-rotation vertical bounding box; swap around center
+    swappedFromVertical = true;
+    const baseW = layerIsVertical ? layer.height : layer.width;
+    const baseH = layerIsVertical ? layer.width : layer.height;
+    nextW = Math.max(baseW, data.height);
+    nextH = Math.max(baseH, Math.min(data.width, baseH * 1.6 + 1.2));
+  } else {
+    nextW = Math.max(layer.width, data.width);
+    nextH = Math.max(layer.height, data.height);
+  }
+
   const preservedFontName = data.psdFontName ?? data.style.psdFontName;
   const preservedFonts = data.psdFonts ?? data.style.psdFonts;
-  const resolvedStyle = upgradePsdStyleFallback(data.style, preservedFontName);
+  const baseStyle = upgradePsdStyleFallback(data.style, preservedFontName);
+  const resolvedStyle: StudioLayerStyle = { ...baseStyle };
+  const textLen = (data.text ?? '').trim().length;
+  const hasNewline = (data.text ?? '').includes('\n');
+  const isCircleMode = resolvedStyle.textCurveMode === 'circle';
+  const hasArcCurve = Math.abs(resolvedStyle.textCurve ?? 0) >= 2;
+
+  // Guard single-line layers from extreme PSD leading multipliers (e.g. lineHeight: 2)
+  if (!hasNewline && !isCircleMode && (resolvedStyle.noWrap || textLen <= 36)) {
+    if ((resolvedStyle.lineHeight ?? 1.18) > 1.25) {
+      resolvedStyle.lineHeight = 1.1;
+    }
+  }
+  // Prevent tall multi-line paragraphs accidentally flagged noWrap from overflowing horizontally
+  if (!hasNewline && !isCircleMode && !hasArcCurve && textLen > 52 && nextH > 4.2 && resolvedStyle.noWrap) {
+    resolvedStyle.noWrap = false;
+  }
+  // Recover readable size when an older un-swapped ±90° import crushed fontSizeCqw to the 1.2 floor
+  if (swappedFromVertical && (resolvedStyle.fontSizeCqw ?? 0) <= 1.25) {
+    const lineCount = Math.max(1, (data.text ?? '').split('\n').length);
+    const estByH = (nextH * 0.72) / lineCount;
+    const maxLineChars = Math.max(
+      1,
+      ...(data.text ?? '').split('\n').map((s) => s.trim().length)
+    );
+    const estByW = (nextW * 0.92) / (maxLineChars * 0.62);
+    resolvedStyle.fontSizeCqw = Math.max(1.2, Math.min(28, round2(Math.min(estByH, estByW))));
+  }
+
   const originSnapshot =
     layer.psdOriginSnapshot ??
     ({
@@ -2046,7 +2143,7 @@ export function convertPsdImageLayerToTextLayer(layer: StudioLayer): StudioLayer
     y: round2(cy - nextH / 2),
     width: round2(nextW),
     height: round2(nextH),
-    rotation: data.rotation ?? layer.rotation,
+    rotation: targetRot,
     mediaId: null,
     mediaKind: undefined,
     imageMask: undefined,
