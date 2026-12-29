@@ -169,10 +169,12 @@ import {
   restorePsdLayerToOriginalImage,
 } from '../../lib/studioPsdImporter';
 import { useLongPressAction } from '../../hooks/useLongPressAction';
+import { useTemplateRemovalSelection } from '../../hooks/useTemplateRemovalSelection';
 import { StudioCutoutBrushModal } from '../studio/StudioCutoutBrushModal';
 import { StudioSeriesGeneratorModal } from '../studio/StudioSeriesGeneratorModal';
 import { StudioStylesPanel } from '../studio/StudioStylesPanel';
 import { StudioVersionHistoryPanel } from '../studio/StudioVersionHistoryPanel';
+import { TemplateRemovalBar } from '../studio/TemplateRemovalBar';
 import {
   createUserTemplateFromArt,
   loadUserTemplates,
@@ -626,6 +628,12 @@ export function MobileStudioTouch({
     durationMs: 4000,
     revealDelayMs: 450,
     onTrigger: () => setPsdBlueprintOpen(true),
+  });
+  const templateRemoval = useTemplateRemovalSelection();
+  const todosTierLongPress = useLongPressAction({
+    durationMs: 1200,
+    revealDelayMs: 650,
+    onTrigger: () => templateRemoval.activateCuration(),
   });
   const [colorTarget, setColorTarget] = useState<MobileColorTarget>('text');
   const [inlineTab, setInlineTab] = useState<InlineEditorTab | null>(null);
@@ -3806,24 +3814,56 @@ export function MobileStudioTouch({
                         { id: 'extra', label: `Extras (${STUDIO_EXTRA_TEMPLATES.length})` },
                         { id: 'all', label: `Todos (${STUDIO_TEMPLATES.length})` },
                       ] as const
-                    ).map((tierBtn) => (
-                      <button
-                        key={tierBtn.id}
-                        type="button"
-                        onClick={() => {
-                          setTemplateTier(tierBtn.id);
-                          setTemplateVisibleCount(24);
-                        }}
-                        className={`h-9 rounded-lg px-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
-                          templateTier === tierBtn.id
-                            ? 'bg-blue-600 text-white'
-                            : 'text-studio-muted hover:text-studio-text'
-                        }`}
-                      >
-                        {tierBtn.label}
-                      </button>
-                    ))}
+                    ).map((tierBtn) => {
+                      const isSecretAnchor = tierBtn.id === 'all';
+                      return (
+                        <button
+                          key={tierBtn.id}
+                          type="button"
+                          {...(isSecretAnchor ? todosTierLongPress.handlers : {})}
+                          onClick={() => {
+                            if (isSecretAnchor && todosTierLongPress.shouldSuppressClick()) return;
+                            if (isSecretAnchor) {
+                              templateRemoval.registerSecretTap();
+                            }
+                            setTemplateTier(tierBtn.id);
+                            setTemplateVisibleCount(24);
+                          }}
+                          className={`relative overflow-hidden h-9 rounded-lg px-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors select-none ${
+                            templateTier === tierBtn.id
+                              ? 'bg-blue-600 text-white'
+                              : 'text-studio-muted hover:text-studio-text'
+                          }`}
+                        >
+                          {tierBtn.label}
+                          {isSecretAnchor && todosTierLongPress.holdProgress > 0 && (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute left-0 bottom-0 h-[2px] bg-rose-400"
+                              style={{ width: `${Math.round(todosTierLongPress.holdProgress * 100)}%` }}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
+                  {templateRemoval.curationActive && (
+                    <TemplateRemovalBar
+                      compact
+                      selectedCount={templateRemoval.selectedCount}
+                      visibleCount={filteredTemplates.slice(0, templateVisibleCount).length}
+                      exporting={templateRemoval.exporting}
+                      statusMessage={templateRemoval.statusMessage}
+                      onSelectVisible={() =>
+                        templateRemoval.selectVisible(
+                          filteredTemplates.slice(0, templateVisibleCount).map((t) => t.id)
+                        )
+                      }
+                      onClear={templateRemoval.clearSelection}
+                      onExit={templateRemoval.exitCuration}
+                      onExportPdf={templateRemoval.generatePdfReport}
+                    />
+                  )}
                   {templateTier !== 'extra' && <OfflineTemplatesStatusRow />}
                   {(templateTier === 'extra' || templateTier === 'all') && (
                     <ExtraTemplatesOfflineRow
@@ -3886,14 +3926,26 @@ export function MobileStudioTouch({
                     {filteredTemplates.slice(0, templateVisibleCount).map((tpl) => {
                       const isExtra = tpl.tier === 'extra';
                       const extraReady = Boolean(tpl.packSlug && extraCachedSlugs.has(tpl.packSlug));
+                      const isMarkedForRemoval =
+                        templateRemoval.curationActive && templateRemoval.selectedIds.has(tpl.id);
                       return (
                       <div
                         key={tpl.id}
-                        className="relative flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg"
+                        className={`relative flex flex-col overflow-hidden rounded-xl border bg-studio-bg transition-all ${
+                          isMarkedForRemoval
+                            ? 'border-rose-500 ring-2 ring-rose-500/80 bg-rose-950/20'
+                            : 'border-studio-border'
+                        }`}
                       >
                         <button
                           type="button"
-                          onClick={() => handleCreateFromTemplate(tpl.id, newArtFormat)}
+                          onClick={() => {
+                            if (templateRemoval.curationActive) {
+                              templateRemoval.toggleSelected(tpl.id);
+                              return;
+                            }
+                            handleCreateFromTemplate(tpl.id, newArtFormat);
+                          }}
                           className="flex w-full flex-col text-left"
                         >
                           <div className="relative w-full">
@@ -3906,7 +3958,7 @@ export function MobileStudioTouch({
                               churchLogoId={churchLogoId}
                               churchName={churchName}
                             />
-                            {isExtra && (
+                            {isExtra && !templateRemoval.curationActive && (
                               <span
                                 className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${
                                   extraReady
@@ -3924,6 +3976,24 @@ export function MobileStudioTouch({
                                     <CloudDownload className="h-3 w-3" />
                                     Sob demanda
                                   </>
+                                )}
+                              </span>
+                            )}
+                            {templateRemoval.curationActive && (
+                              <span
+                                className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold shadow-sm backdrop-blur-sm ${
+                                  isMarkedForRemoval
+                                    ? 'bg-rose-600 text-white'
+                                    : 'border border-white/30 bg-black/65 text-white/90'
+                                }`}
+                              >
+                                {isMarkedForRemoval ? (
+                                  <>
+                                    <Check className="h-3 w-3" />
+                                    Remover
+                                  </>
+                                ) : (
+                                  'Marcar'
                                 )}
                               </span>
                             )}

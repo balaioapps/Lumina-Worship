@@ -46,10 +46,12 @@ import {
 import { getArtPages } from '../../lib/studioPages';
 import type { StudioArtRecord, StudioFormat } from '../../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../../types/worship';
+import { useTemplateRemovalSelection } from '../../hooks/useTemplateRemovalSelection';
 import { OfflineTemplatesStatusRow } from './OfflineTemplatesStatusRow';
 import { StudioArtThumbnail } from './StudioArtThumbnail';
 import { StudioSeriesGeneratorModal } from './StudioSeriesGeneratorModal';
 import { StudioTemplateThumbnail } from './StudioTemplateThumbnail';
+import { TemplateRemovalBar } from './TemplateRemovalBar';
 
 interface StudioHomeScreenProps {
   variant: 'mobile' | 'desktop';
@@ -185,6 +187,7 @@ export function StudioHomeScreen({
 }: StudioHomeScreenProps) {
   const isMobile = variant === 'mobile';
   const { favorites, toggle: toggleFavorite, isFavorite } = useStudioFavorites();
+  const templateRemoval = useTemplateRemovalSelection();
   const [homeTab, setHomeTab] = useState<HomeFilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [newArtModalOpen, setNewArtModalOpen] = useState(false);
@@ -1206,7 +1209,8 @@ export function StudioHomeScreen({
               <div>
                 <h2
                   id="studio-home-templates-heading"
-                  className="text-base font-bold tracking-tight text-studio-text sm:text-lg"
+                  onClick={() => templateRemoval.registerSecretTap()}
+                  className="select-none text-base font-bold tracking-tight text-studio-text sm:text-lg"
                 >
                   {homeTab === 'favorites'
                     ? 'Modelos favoritos'
@@ -1227,6 +1231,21 @@ export function StudioHomeScreen({
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
+
+            {templateRemoval.curationActive && (
+              <TemplateRemovalBar
+                selectedCount={templateRemoval.selectedCount}
+                visibleCount={filteredBuiltinTemplates.length}
+                exporting={templateRemoval.exporting}
+                statusMessage={templateRemoval.statusMessage}
+                onSelectVisible={() =>
+                  templateRemoval.selectVisible(filteredBuiltinTemplates.map((t) => t.id))
+                }
+                onClear={templateRemoval.clearSelection}
+                onExit={templateRemoval.exitCuration}
+                onExportPdf={templateRemoval.generatePdfReport}
+              />
+            )}
 
             {homeTab === 'all' && !searchQuery.trim() && <OfflineTemplatesStatusRow />}
 
@@ -1257,15 +1276,27 @@ export function StudioHomeScreen({
                   isExtra ? 'Extra sob demanda' : isPsdPack ? 'Principal offline' : 'Modelo pronto'
                 }`;
                 const fav = isFavorite('templates', tpl.id);
+                const isMarkedForRemoval =
+                  templateRemoval.curationActive && templateRemoval.selectedIds.has(tpl.id);
 
                 return (
                   <div
                     key={tpl.id}
-                    className="group relative flex flex-col rounded-2xl border border-studio-border bg-studio-surface p-2 text-left transition-all hover:border-blue-500/50 hover:shadow-sm"
+                    className={`group relative flex flex-col rounded-2xl border bg-studio-surface p-2 text-left transition-all ${
+                      isMarkedForRemoval
+                        ? 'border-rose-500 ring-2 ring-rose-500/80 bg-rose-950/15'
+                        : 'border-studio-border hover:border-blue-500/50 hover:shadow-sm'
+                    }`}
                   >
                     <button
                       type="button"
-                      onClick={() => onUseTemplate(tpl.id, targetFmt)}
+                      onClick={() => {
+                        if (templateRemoval.curationActive) {
+                          templateRemoval.toggleSelected(tpl.id);
+                          return;
+                        }
+                        onUseTemplate(tpl.id, targetFmt);
+                      }}
                       className="flex flex-1 flex-col text-left active:scale-[0.99]"
                     >
                       <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-studio-bg p-2.5">
@@ -1293,6 +1324,24 @@ export function StudioHomeScreen({
                             churchName={churchName}
                           />
                         </div>
+                        {templateRemoval.curationActive && (
+                          <span
+                            className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-bold shadow-sm backdrop-blur-sm ${
+                              isMarkedForRemoval
+                                ? 'bg-rose-600 text-white'
+                                : 'border border-white/30 bg-black/65 text-white/90'
+                            }`}
+                          >
+                            {isMarkedForRemoval ? (
+                              <>
+                                <Check className="h-3 w-3" />
+                                Remover
+                              </>
+                            ) : (
+                              'Marcar'
+                            )}
+                          </span>
+                        )}
                       </div>
                       <div className="mt-2.5 px-1 pb-1">
                         <p className="truncate text-[13px] font-semibold leading-snug text-studio-text group-hover:text-blue-600 dark:group-hover:text-blue-400">

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Clock,
   CloudDownload,
@@ -75,13 +76,16 @@ import {
   matchesThemeFilterAndSearch,
   type ThemeTopicFilterKey,
 } from '../../data/themes';
+import { useLongPressAction } from '../../hooks/useLongPressAction';
 import { useExtraTemplatesOfflineStatus } from '../../hooks/useOfflineTemplatesStatus';
+import { useTemplateRemovalSelection } from '../../hooks/useTemplateRemovalSelection';
 import { useStudioFavorites } from '../../lib/studioFavorites';
 import { getStudioFormatMeta } from '../../lib/studioFormats';
 import type { StudioUserTemplate } from '../../lib/studioLibrary';
 import { ExtraTemplatesOfflineRow, OfflineTemplatesStatusRow } from './OfflineTemplatesStatusRow';
 import { StudioArtCanvas } from './StudioArtCanvas';
 import { StudioTemplateThumbnail } from './StudioTemplateThumbnail';
+import { TemplateRemovalBar } from './TemplateRemovalBar';
 import {
   STUDIO_CATEGORY_LABELS,
   STUDIO_FX_VARIANT_META,
@@ -249,6 +253,12 @@ export function StudioGalleryPanel({
 }: StudioGalleryPanelProps) {
   const { favorites, toggle: toggleFav, isFavorite } = useStudioFavorites();
   const { cachedSlugSet: extraCachedSlugs } = useExtraTemplatesOfflineStatus();
+  const templateRemoval = useTemplateRemovalSelection();
+  const todosTierLongPress = useLongPressAction({
+    durationMs: 1200,
+    revealDelayMs: 650,
+    onTrigger: () => templateRemoval.activateCuration(),
+  });
 
   // Shared search & favorites filter state per tab
   const [query, setQuery] = useState('');
@@ -484,26 +494,61 @@ export function StudioGalleryPanel({
                 title: 'Todos os modelos principais e extras',
               },
             ] as const
-          ).map((tierBtn) => (
-            <button
-              key={tierBtn.id}
-              type="button"
-              title={tierBtn.title}
-              onClick={() => {
-                setTplTier(tierBtn.id);
-                if (tplCat === 'mine') setTplCat('all');
-                setTplVisibleCount(24);
-              }}
-              className={`rounded-md px-1.5 py-1.5 text-[10px] font-semibold whitespace-nowrap transition-colors tabular-nums ${
-                tplTier === tierBtn.id
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-studio-muted hover:text-studio-text'
-              }`}
-            >
-              {tierBtn.label}
-            </button>
-          ))}
+          ).map((tierBtn) => {
+            const isSecretAnchor = tierBtn.id === 'all';
+            return (
+              <button
+                key={tierBtn.id}
+                type="button"
+                title={tierBtn.title}
+                {...(isSecretAnchor ? todosTierLongPress.handlers : {})}
+                onClick={() => {
+                  if (isSecretAnchor && todosTierLongPress.shouldSuppressClick()) return;
+                  if (isSecretAnchor) {
+                    templateRemoval.registerSecretTap();
+                  }
+                  setTplTier(tierBtn.id);
+                  if (tplCat === 'mine') setTplCat('all');
+                  setTplVisibleCount(24);
+                }}
+                className={`relative overflow-hidden rounded-md px-1.5 py-1.5 text-[10px] font-semibold whitespace-nowrap transition-colors tabular-nums select-none ${
+                  tplTier === tierBtn.id
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                {tierBtn.label}
+                {isSecretAnchor && todosTierLongPress.holdProgress > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-0 bottom-0 h-[2px] bg-rose-400"
+                    style={{ width: `${Math.round(todosTierLongPress.holdProgress * 100)}%` }}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
+
+        {templateRemoval.curationActive && (
+          <TemplateRemovalBar
+            compact
+            selectedCount={templateRemoval.selectedCount}
+            visibleCount={
+              tplCat === 'mine' ? 0 : filteredTemplates.slice(0, tplVisibleCount).length
+            }
+            exporting={templateRemoval.exporting}
+            statusMessage={templateRemoval.statusMessage}
+            onSelectVisible={() =>
+              templateRemoval.selectVisible(
+                filteredTemplates.slice(0, tplVisibleCount).map((t) => t.id)
+              )
+            }
+            onClear={templateRemoval.clearSelection}
+            onExit={templateRemoval.exitCuration}
+            onExportPdf={templateRemoval.generatePdfReport}
+          />
+        )}
 
         {tplTier !== 'extra' && <OfflineTemplatesStatusRow />}
         {(tplTier === 'extra' || tplTier === 'all') && (
@@ -597,14 +642,26 @@ export function StudioGalleryPanel({
                 const twoCol = getStudioFormatMeta(format).galleryTwoCol;
                 const isExtra = tpl.tier === 'extra';
                 const extraReady = Boolean(tpl.packSlug && extraCachedSlugs.has(tpl.packSlug));
+                const isMarkedForRemoval =
+                  templateRemoval.curationActive && templateRemoval.selectedIds.has(tpl.id);
                 return (
                   <div
                     key={tpl.id}
-                    className="group relative overflow-hidden rounded-lg border border-studio-border bg-studio-surface shadow-sm transition-all hover:border-blue-500 hover:shadow-md"
+                    className={`group relative overflow-hidden rounded-lg border bg-studio-surface shadow-sm transition-all ${
+                      isMarkedForRemoval
+                        ? 'border-rose-500 ring-2 ring-rose-500/80 bg-rose-950/15'
+                        : 'border-studio-border hover:border-blue-500 hover:shadow-md'
+                    }`}
                   >
                     <button
                       type="button"
-                      onClick={() => onCreateFromTemplate(tpl.id)}
+                      onClick={() => {
+                        if (templateRemoval.curationActive) {
+                          templateRemoval.toggleSelected(tpl.id);
+                          return;
+                        }
+                        onCreateFromTemplate(tpl.id);
+                      }}
                       className="block w-full text-left"
                     >
                       <div className="relative overflow-hidden border-b border-studio-border/60 bg-black">
@@ -613,7 +670,7 @@ export function StudioGalleryPanel({
                           format={format}
                           fallbackBgCss={tpl.previewBgCss}
                         />
-                        {isExtra && (
+                        {isExtra && !templateRemoval.curationActive && (
                           <span
                             className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-semibold backdrop-blur-sm ${
                               extraReady
@@ -631,6 +688,24 @@ export function StudioGalleryPanel({
                                 <CloudDownload className="h-2.5 w-2.5" />
                                 Sob demanda
                               </>
+                            )}
+                          </span>
+                        )}
+                        {templateRemoval.curationActive && (
+                          <span
+                            className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-bold shadow-sm backdrop-blur-sm ${
+                              isMarkedForRemoval
+                                ? 'bg-rose-600 text-white'
+                                : 'border border-white/30 bg-black/65 text-white/90'
+                            }`}
+                          >
+                            {isMarkedForRemoval ? (
+                              <>
+                                <Check className="h-2.5 w-2.5" />
+                                Remover
+                              </>
+                            ) : (
+                              'Marcar'
                             )}
                           </span>
                         )}
