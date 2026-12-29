@@ -24,6 +24,24 @@ const FONT_PACK_MANIFEST = rawManifest as unknown as Record<string, ExtraFontPac
 const packZipPromises = new Map<number, Promise<JSZip | null>>();
 const familyLoadPromises = new Map<string, Promise<boolean>>();
 const loadedFamilies = new Set<string>();
+const fontLoadedListeners = new Set<(familyId: string) => void>();
+
+export function subscribeExtraFontLoaded(listener: (familyId: string) => void): () => void {
+  fontLoadedListeners.add(listener);
+  return () => {
+    fontLoadedListeners.delete(listener);
+  };
+}
+
+function emitExtraFontLoaded(familyId: string): void {
+  for (const listener of fontLoadedListeners) {
+    try {
+      listener(familyId);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
 
 function getPackZipUrl(packNumber: number): string {
   const base = import.meta.env.BASE_URL || '/';
@@ -160,6 +178,7 @@ export function ensureExtraFontLoaded(familyId?: string | null): Promise<boolean
     const ok = results.some(Boolean);
     if (ok) {
       loadedFamilies.add(familyId);
+      emitExtraFontLoaded(familyId);
     } else {
       familyLoadPromises.delete(familyId);
     }
@@ -181,21 +200,27 @@ export function triggerExtraFontLoad(familyId?: string | null): void {
 }
 
 /**
- * Awaits loading of all extra pack fonts referenced by a StudioArt before 2D export.
+ * Awaits loading of all extra pack fonts referenced by a StudioArt (both active
+ * text layers and unconverted psdTextData layers) before rendering or export.
  */
 export async function ensureExtraFontsForArt(art: StudioArt): Promise<void> {
   const ids = new Set<string>();
-  for (const layer of art.layers) {
-    if (layer.style.fontFamily && FONT_PACK_MANIFEST[layer.style.fontFamily]) {
-      ids.add(layer.style.fontFamily);
+  const collectStyle = (style?: { fontFamily?: string; textAccentRuns?: Array<{ fontFamily?: string }> } | null) => {
+    if (!style) return;
+    if (style.fontFamily && FONT_PACK_MANIFEST[style.fontFamily]) {
+      ids.add(style.fontFamily);
     }
-    if (layer.style.textAccentRuns) {
-      for (const run of layer.style.textAccentRuns) {
+    if (style.textAccentRuns) {
+      for (const run of style.textAccentRuns) {
         if (run.fontFamily && FONT_PACK_MANIFEST[run.fontFamily]) {
           ids.add(run.fontFamily);
         }
       }
     }
+  };
+  for (const layer of art.layers) {
+    collectStyle(layer.style);
+    collectStyle(layer.psdTextData?.style);
   }
   if (ids.size === 0) return;
   await Promise.all(Array.from(ids).map((id) => ensureExtraFontLoaded(id)));

@@ -1,4 +1,4 @@
-// Pacote extra opcional de 191 modelos PSD convertidos (download sob demanda)
+// Pacote extra opcional de 102 modelos PSD convertidos (download sob demanda)
 // Assets em: public/assets/studio-templates/packs/<slug>.zip
 // Previews sob demanda em: public/assets/studio-templates/previews-extra/<slug>.webp
 
@@ -65,17 +65,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #1890F044 100%)"
   },
   {
-    "id": "pack-050",
-    "packSlug": "050",
-    "name": "Culto da Família (Efésios 6:4)",
-    "description": "Culto · 1:1 (1080×1080) · 8 camadas",
-    "category": "culto",
-    "accentColor": "#484890",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/050.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #48489044 100%)"
-  },
-  {
     "id": "pack-020",
     "packSlug": "020",
     "name": "Culto da Família — Domingo 19h",
@@ -84,28 +73,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "accentColor": "#3b82f6",
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/020.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-093",
-    "packSlug": "093",
-    "name": "Culto da Palavra — Quarta 20h",
-    "description": "Culto · 1:1 (1080×1080) · 4 camadas",
-    "category": "culto",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/093.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-049",
-    "packSlug": "049",
-    "name": "Culto da Vitória — Quarta 19h",
-    "description": "Culto · 1:1 (1080×1080) · 7 camadas",
-    "category": "culto",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/049.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
@@ -153,28 +120,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #18F0C044 100%)"
   },
   {
-    "id": "pack-0103",
-    "packSlug": "0103",
-    "name": "Culto de Santa Ceia — Domingo 19h",
-    "description": "Culto · 1:1 (1080×1080) · 7 camadas",
-    "category": "culto",
-    "accentColor": "#604830",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/0103.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60483044 100%)"
-  },
-  {
-    "id": "pack-079",
-    "packSlug": "079",
-    "name": "Culto de Segunda — 20h",
-    "description": "Culto · 1:1 (1080×1080) · 4 camadas",
-    "category": "culto",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/079.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-1-64",
     "packSlug": "1-64",
     "name": "Culto de Sábado — 19h30",
@@ -197,17 +142,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0D8C044 100%)"
   },
   {
-    "id": "pack-030-2",
-    "packSlug": "030-2",
-    "name": "Culto de Sábado — Sonhos 20h",
-    "description": "Culto · 1:1 (1080×1080) · 6 camadas",
-    "category": "culto",
-    "accentColor": "#FFFFD8",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/030-2.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #FFFFD844 100%)"
-  },
-  {
     "id": "pack-igreja-1",
     "packSlug": "igreja-1",
     "name": "Culto de Sábado — Todo Sábado 19h",
@@ -219,17 +153,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #A8304844 100%)"
   },
   {
-    "id": "pack-011",
-    "packSlug": "011",
-    "name": "De Volta para a Casa do Pai",
-    "description": "Culto · 1:1 (1080×1080) · 6 camadas",
-    "category": "culto",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/011.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-1-91",
     "packSlug": "1-91",
     "name": "Dia de Oração — Sábado 19h",
@@ -239,17 +162,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/1-91.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #A8483044 100%)"
-  },
-  {
-    "id": "pack-042",
-    "packSlug": "042",
-    "name": "Encontro com Deus — Quarta 19h",
-    "description": "Culto · 1:1 (1080×1080) · 5 camadas",
-    "category": "culto",
-    "accentColor": "#604830",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/042.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60483044 100%)"
   },
   {
     "id": "pack-1-66",
@@ -274,28 +186,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0904844 100%)"
   },
   {
-    "id": "pack-090",
-    "packSlug": "090",
-    "name": "Hoje Tem Culto às 20h",
-    "description": "Culto · 1:1 (1080×1080) · 4 camadas",
-    "category": "culto",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/090.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-1-67",
-    "packSlug": "1-67",
-    "name": "Hoje é Dia de Oração",
-    "description": "Culto · 1:1 (1080×1080) · 8 camadas",
-    "category": "culto",
-    "accentColor": "#1878A8",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-67.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #1878A844 100%)"
-  },
-  {
     "id": "pack-igreja-11",
     "packSlug": "igreja-11",
     "name": "Jesus é a Esperança — Encontro 19h",
@@ -305,105 +195,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-11.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60301844 100%)"
-  },
-  {
-    "id": "pack-057",
-    "packSlug": "057",
-    "name": "Louvor & Adoração — Sábado 20h",
-    "description": "Culto · 1:1 (1080×1080) · 11 camadas",
-    "category": "culto",
-    "accentColor": "#900000",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/057.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #90000044 100%)"
-  },
-  {
-    "id": "pack-igreja-2",
-    "packSlug": "igreja-2",
-    "name": "Louvor Especial — 15h30",
-    "description": "Culto · 1:1 (1080×1080) · 14 camadas",
-    "category": "culto",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-2.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-087",
-    "packSlug": "087",
-    "name": "O Poder da Unidade — Sábado 20h",
-    "description": "Culto · 1:1 (1080×1080) · 6 camadas",
-    "category": "culto",
-    "accentColor": "#6078A8",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/087.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #6078A844 100%)"
-  },
-  {
-    "id": "pack-032",
-    "packSlug": "032",
-    "name": "Relacionamento com Deus — Dom 19h",
-    "description": "Culto · 1:1 (1080×1080) · 9 camadas",
-    "category": "culto",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/032.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-031",
-    "packSlug": "031",
-    "name": "Santa Ceia do Senhor — Domingo 18h",
-    "description": "Culto · 1:1 (1080×1080) · 13 camadas",
-    "category": "culto",
-    "accentColor": "#904800",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/031.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #90480044 100%)"
-  },
-  {
-    "id": "pack-085",
-    "packSlug": "085",
-    "name": "Tarde da Bênção — Quarta 15h",
-    "description": "Culto · 1:1 (1080×1080) · 6 camadas",
-    "category": "culto",
-    "accentColor": "#C0C090",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/085.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0C09044 100%)"
-  },
-  {
-    "id": "pack-igreja-15",
-    "packSlug": "igreja-15",
-    "name": "24 Horas de Oração — Tenha Fé",
-    "description": "Evento · 1:1 (1080×1080) · 15 camadas",
-    "category": "evento",
-    "accentColor": "#904848",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-15.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #90484844 100%)"
-  },
-  {
-    "id": "pack-014",
-    "packSlug": "014",
-    "name": "40 Dias de Oração — Campanha",
-    "description": "Evento · 1:1 (1080×1080) · 5 camadas",
-    "category": "evento",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/014.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-081",
-    "packSlug": "081",
-    "name": "Batismo nas Águas — Domingo 09h",
-    "description": "Evento · 1:1 (1080×1080) · 5 camadas",
-    "category": "evento",
-    "accentColor": "#304878",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/081.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #30487844 100%)"
   },
   {
     "id": "pack-igreja-19",
@@ -417,17 +208,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C018C044 100%)"
   },
   {
-    "id": "pack-094",
-    "packSlug": "094",
-    "name": "Cine Gospel — Sábado 20h",
-    "description": "Evento · 1:1 (1080×1080) · 5 camadas",
-    "category": "evento",
-    "accentColor": "#A8C0D8",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/094.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #A8C0D844 100%)"
-  },
-  {
     "id": "pack-038",
     "packSlug": "038",
     "name": "Conferência Conexão — Preletores",
@@ -439,28 +219,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0001844 100%)"
   },
   {
-    "id": "pack-igreja-10",
-    "packSlug": "igreja-10",
-    "name": "Congresso da Igreja — 15 a 18 Dez",
-    "description": "Evento · 1:1 (1080×1080) · 14 camadas",
-    "category": "evento",
-    "accentColor": "#FFFFD8",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-10.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #FFFFD844 100%)"
-  },
-  {
-    "id": "pack-igreja-13",
-    "packSlug": "igreja-13",
-    "name": "Deus é Maior — Lançamento & Culto",
-    "description": "Evento · 1:1 (1080×1080) · 10 camadas",
-    "category": "evento",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-13.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-igreja-8",
     "packSlug": "igreja-8",
     "name": "Dons Espirituais — 20 de Dezembro",
@@ -470,17 +228,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-8.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #A8907844 100%)"
-  },
-  {
-    "id": "pack-igreja-6",
-    "packSlug": "igreja-6",
-    "name": "Encontro ao Vivo — Palestrante",
-    "description": "Evento · 1:1 (1080×1080) · 10 camadas",
-    "category": "evento",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-6.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
     "id": "pack-igreja-12",
@@ -503,17 +250,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-5.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #FF780044 100%)"
-  },
-  {
-    "id": "pack-040",
-    "packSlug": "040",
-    "name": "Encontro de Adoradores — Sobrenatural",
-    "description": "Evento · 1:1 (1080×1080) · 10 camadas",
-    "category": "evento",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/040.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
     "id": "pack-1-80",
@@ -549,39 +285,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
-    "id": "pack-036",
-    "packSlug": "036",
-    "name": "Louvorzão — 19h30",
-    "description": "Evento · 1:1 (1080×1080) · 5 camadas",
-    "category": "evento",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/036.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-088",
-    "packSlug": "088",
-    "name": "Luau Cristão — 20h",
-    "description": "Evento · 1:1 (1080×1080) · 7 camadas",
-    "category": "evento",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/088.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-06",
-    "packSlug": "06",
-    "name": "Night Gospel — Sábado 21h",
-    "description": "Evento · 1:1 (1080×1080) · 4 camadas",
-    "category": "evento",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/06.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-igreja-17",
     "packSlug": "igreja-17",
     "name": "Noite de Louvor — Convidado Especial",
@@ -591,17 +294,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-17.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #00789044 100%)"
-  },
-  {
-    "id": "pack-0101",
-    "packSlug": "0101",
-    "name": "Palestra Inteligência Emocional — Sáb 20h",
-    "description": "Evento · 1:1 (1080×1080) · 6 camadas",
-    "category": "evento",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/0101.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
     "id": "pack-igreja-21",
@@ -615,28 +307,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
-    "id": "pack-051",
-    "packSlug": "051",
-    "name": "Corre pro Culto — Sábado 20h",
-    "description": "Ministério · 1:1 (1080×1080) · 5 camadas",
-    "category": "ministerio",
-    "accentColor": "#A87848",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/051.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #A8784844 100%)"
-  },
-  {
-    "id": "pack-029",
-    "packSlug": "029",
-    "name": "Culto Infantil — Traga Seu Filho",
-    "description": "Ministério · 1:1 (1080×1080) · 4 camadas",
-    "category": "ministerio",
-    "accentColor": "#C0C030",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/029.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0C03044 100%)"
-  },
-  {
     "id": "pack-1-81",
     "packSlug": "1-81",
     "name": "Culto Jovem — Toda Segunda 19h",
@@ -646,39 +316,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/1-81.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8907844 100%)"
-  },
-  {
-    "id": "pack-030",
-    "packSlug": "030",
-    "name": "Culto de Adolescentes — Domingo 17h",
-    "description": "Ministério · 1:1 (1080×1080) · 7 camadas",
-    "category": "ministerio",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/030.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-055",
-    "packSlug": "055",
-    "name": "Culto de Casais — Sexta 20h",
-    "description": "Ministério · 1:1 (1080×1080) · 9 camadas",
-    "category": "ministerio",
-    "accentColor": "#F04848",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/055.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0484844 100%)"
-  },
-  {
-    "id": "pack-080",
-    "packSlug": "080",
-    "name": "Culto de Homens — Segunda 20h",
-    "description": "Ministério · 1:1 (1080×1080) · 4 camadas",
-    "category": "ministerio",
-    "accentColor": "#907860",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/080.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #90786044 100%)"
   },
   {
     "id": "pack-092",
@@ -701,204 +338,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/019.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-048",
-    "packSlug": "048",
-    "name": "Culto de Jovens — Sábado 20h (Neon)",
-    "description": "Ministério · 1:1 (1080×1080) · 3 camadas",
-    "category": "ministerio",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/048.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-046",
-    "packSlug": "046",
-    "name": "Culto de Meninas — Sabedoria",
-    "description": "Ministério · 1:1 (1080×1080) · 8 camadas",
-    "category": "ministerio",
-    "accentColor": "#C0D8F0",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/046.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0D8F044 100%)"
-  },
-  {
-    "id": "pack-012",
-    "packSlug": "012",
-    "name": "Culto de Mulheres — 19h",
-    "description": "Ministério · 1:1 (1080×1080) · 8 camadas",
-    "category": "ministerio",
-    "accentColor": "#C06048",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/012.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0604844 100%)"
-  },
-  {
-    "id": "pack-058",
-    "packSlug": "058",
-    "name": "Culto para Mulheres — Segunda 19h",
-    "description": "Ministério · 1:1 (1080×1080) · 9 camadas",
-    "category": "ministerio",
-    "accentColor": "#FFA878",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/058.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #FFA87844 100%)"
-  },
-  {
-    "id": "pack-099",
-    "packSlug": "099",
-    "name": "Culto para Mulheres — Sexta 20h",
-    "description": "Ministério · 1:1 (1080×1080) · 9 camadas",
-    "category": "ministerio",
-    "accentColor": "#901830",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/099.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #90183044 100%)"
-  },
-  {
-    "id": "pack-039",
-    "packSlug": "039",
-    "name": "Encontro Jovem — Sexta 20h",
-    "description": "Ministério · 1:1 (1080×1080) · 7 camadas",
-    "category": "ministerio",
-    "accentColor": "#907860",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/039.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #90786044 100%)"
-  },
-  {
-    "id": "pack-igreja-4",
-    "packSlug": "igreja-4",
-    "name": "Encontro com Jovens — Chamada",
-    "description": "Ministério · 1:1 (1080×1080) · 9 camadas",
-    "category": "ministerio",
-    "accentColor": "#F0D890",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-4.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0D89044 100%)"
-  },
-  {
-    "id": "pack-1-87",
-    "packSlug": "1-87",
-    "name": "Encontro com Jovens — Deus é Bom",
-    "description": "Ministério · 1:1 (1080×1080) · 15 camadas",
-    "category": "ministerio",
-    "accentColor": "#00F0F0",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-87.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #00F0F044 100%)"
-  },
-  {
-    "id": "pack-044",
-    "packSlug": "044",
-    "name": "Ensino Infantil — Aulas de Bateria",
-    "description": "Ministério · 1:1 (1080×1080) · 8 camadas",
-    "category": "ministerio",
-    "accentColor": "#604800",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/044.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60480044 100%)"
-  },
-  {
-    "id": "pack-091",
-    "packSlug": "091",
-    "name": "Escola Bíblica Dominical — 08h",
-    "description": "Ministério · 1:1 (1080×1080) · 8 camadas",
-    "category": "ministerio",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/091.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-08",
-    "packSlug": "08",
-    "name": "Escola Bíblica — Domingo 08h",
-    "description": "Ministério · 1:1 (1080×1080) · 5 camadas",
-    "category": "ministerio",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/08.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-010",
-    "packSlug": "010",
-    "name": "Escola Bíblica — Domingo 09h",
-    "description": "Ministério · 1:1 (1080×1080) · 5 camadas",
-    "category": "ministerio",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/010.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-07",
-    "packSlug": "07",
-    "name": "Estudo Bíblico — Presencial",
-    "description": "Ministério · 1:1 (1080×1080) · 5 camadas",
-    "category": "ministerio",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/07.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-052",
-    "packSlug": "052",
-    "name": "Hoje Tem Célula — 20h",
-    "description": "Ministério · 1:1 (1080×1080) · 6 camadas",
-    "category": "ministerio",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/052.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-063",
-    "packSlug": "063",
-    "name": "Qual Sua Identidade? — Juventude",
-    "description": "Ministério · 1:1 (1080×1080) · 7 camadas",
-    "category": "ministerio",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/063.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-1-70",
-    "packSlug": "1-70",
-    "name": "Tragam Seus Filhos — Encontro Infantil",
-    "description": "Ministério · 1:1 (1080×1080) · 14 camadas",
-    "category": "ministerio",
-    "accentColor": "#D8C0A8",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-70.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8C0A844 100%)"
-  },
-  {
-    "id": "pack-0106",
-    "packSlug": "0106",
-    "name": "Técnica Vocal & Louvor — Coral",
-    "description": "Ministério · 1:1 (1080×1080) · 20 camadas",
-    "category": "ministerio",
-    "accentColor": "#FF0000",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/0106.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #FF000044 100%)"
-  },
-  {
-    "id": "pack-062",
-    "packSlug": "062",
-    "name": "Você Faz a Diferença — Sábado 20h",
-    "description": "Ministério · 1:1 (1080×1080) · 7 camadas",
-    "category": "ministerio",
-    "accentColor": "#F0C000",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/062.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0C00044 100%)"
   },
   {
     "id": "pack-0105",
@@ -945,17 +384,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
-    "id": "pack-1-45",
-    "packSlug": "1-45",
-    "name": "Agenda Aberta — Ministério & Igreja",
-    "description": "Agenda · 1:1 (1080×1080) · 5 camadas",
-    "category": "agenda",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-45.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-1-47",
     "packSlug": "1-47",
     "name": "Agenda RJ & SP — Programação",
@@ -965,28 +393,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/1-47.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-igreja-26",
-    "packSlug": "igreja-26",
-    "name": "Agenda Rio Gospel — Programação",
-    "description": "Agenda · 1:1 (1080×1080) · 18 camadas",
-    "category": "agenda",
-    "accentColor": "#00D8F0",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-26.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #00D8F044 100%)"
-  },
-  {
-    "id": "pack-061",
-    "packSlug": "061",
-    "name": "Agenda de Eventos — Setembro",
-    "description": "Agenda · 1:1 (1080×1080) · 38 camadas",
-    "category": "agenda",
-    "accentColor": "#604830",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/061.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60483044 100%)"
   },
   {
     "id": "pack-097",
@@ -1022,50 +428,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
-    "id": "pack-015",
-    "packSlug": "015",
-    "name": "Horários dos Cultos — Mateus 18:20",
-    "description": "Agenda · 1:1 (1080×1080) · 6 camadas",
-    "category": "agenda",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/015.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-igreja-20",
-    "packSlug": "igreja-20",
-    "name": "Tour & Congresso — SP / RJ",
-    "description": "Agenda · 1:1 (1080×1080) · 15 camadas",
-    "category": "agenda",
-    "accentColor": "#FF9000",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-20.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #FF900044 100%)"
-  },
-  {
-    "id": "pack-1-78",
-    "packSlug": "1-78",
-    "name": "Tour SP & RJ — Agenda de Shows",
-    "description": "Agenda · 1:1 (1080×1080) · 15 camadas",
-    "category": "agenda",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-78.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-igreja-7",
-    "packSlug": "igreja-7",
-    "name": "Tour de Dezembro — Congresso",
-    "description": "Agenda · 1:1 (1080×1080) · 23 camadas",
-    "category": "agenda",
-    "accentColor": "#C0A878",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-7.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0A87844 100%)"
-  },
-  {
     "id": "pack-096",
     "packSlug": "096",
     "name": "Aviso & Logotipo — Escuro Editorial",
@@ -1075,28 +437,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/096.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #18306044 100%)"
-  },
-  {
-    "id": "pack-095",
-    "packSlug": "095",
-    "name": "Aviso & Logotipo — Minimalista Claro",
-    "description": "Aviso · 1:1 (1080×1080) · 2 camadas",
-    "category": "aviso",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/095.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-02",
-    "packSlug": "02",
-    "name": "Comunicado — Modelo Base com Logo",
-    "description": "Aviso · 1:1 (1080×1080) · 2 camadas",
-    "category": "aviso",
-    "accentColor": "#606030",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/02.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60603044 100%)"
   },
   {
     "id": "pack-igreja-25",
@@ -1143,28 +483,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8306044 100%)"
   },
   {
-    "id": "pack-086",
-    "packSlug": "086",
-    "name": "Convidado Especial — Sábado 20h",
-    "description": "Boas-Vindas · 1:1 (1080×1080) · 4 camadas",
-    "category": "boas-vindas",
-    "accentColor": "#C0A878",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/086.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0A87844 100%)"
-  },
-  {
-    "id": "pack-045",
-    "packSlug": "045",
-    "name": "Culto do Amigo — Traga Mais Um",
-    "description": "Boas-Vindas · 1:1 (1080×1080) · 6 camadas",
-    "category": "boas-vindas",
-    "accentColor": "#D8C0A8",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/045.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8C0A844 100%)"
-  },
-  {
     "id": "pack-083",
     "packSlug": "083",
     "name": "Culto em Casa — Comunhão",
@@ -1174,50 +492,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/083.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8D8FF44 100%)"
-  },
-  {
-    "id": "pack-01",
-    "packSlug": "01",
-    "name": "Ei, Você! Vem pro Culto!",
-    "description": "Boas-Vindas · 1:1 (1080×1080) · 3 camadas",
-    "category": "boas-vindas",
-    "accentColor": "#604830",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/01.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60483044 100%)"
-  },
-  {
-    "id": "pack-025",
-    "packSlug": "025",
-    "name": "Seja Feliz Hoje e Sempre!",
-    "description": "Boas-Vindas · 1:1 (1080×1080) · 4 camadas",
-    "category": "boas-vindas",
-    "accentColor": "#D80030",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/025.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8003044 100%)"
-  },
-  {
-    "id": "pack-1-52",
-    "packSlug": "1-52",
-    "name": "Uma Igreja de Esperança",
-    "description": "Boas-Vindas · 1:1 (1080×1080) · 11 camadas",
-    "category": "boas-vindas",
-    "accentColor": "#603018",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-52.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60301844 100%)"
-  },
-  {
-    "id": "pack-016",
-    "packSlug": "016",
-    "name": "30 Minutos de Oração (Mateus 21:22)",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 6 camadas",
-    "category": "versiculo",
-    "accentColor": "#C0A890",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/016.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0A89044 100%)"
   },
   {
     "id": "pack-igreja-9",
@@ -1240,17 +514,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/1-36.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-053",
-    "packSlug": "053",
-    "name": "Alegrem-se Comigo (Lucas 15:6)",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 8 camadas",
-    "category": "versiculo",
-    "accentColor": "#C0D860",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/053.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0D86044 100%)"
   },
   {
     "id": "pack-1-63",
@@ -1286,17 +549,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #D8A87844 100%)"
   },
   {
-    "id": "pack-04",
-    "packSlug": "04",
-    "name": "As Maiores Riquezas São de Graça",
-    "description": "Versículo & Frase · 1:1 (960×960) · 6 camadas",
-    "category": "versiculo",
-    "accentColor": "#F0D8C0",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/04.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0D8C044 100%)"
-  },
-  {
     "id": "pack-1-62",
     "packSlug": "1-62",
     "name": "Buscai Primeiro o Reino de Deus",
@@ -1317,17 +569,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/065.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0F0C044 100%)"
-  },
-  {
-    "id": "pack-026",
-    "packSlug": "026",
-    "name": "Como o Fogo Age em Nós",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 8 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/026.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
     "id": "pack-1-90",
@@ -1363,17 +604,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #30487844 100%)"
   },
   {
-    "id": "pack-034",
-    "packSlug": "034",
-    "name": "Coragem — Palavra de Ânimo",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 10 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/034.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-1-50",
     "packSlug": "1-50",
     "name": "Deixa Deus Cuidar de Tudo",
@@ -1383,17 +613,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/1-50.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0D8C044 100%)"
-  },
-  {
-    "id": "pack-05",
-    "packSlug": "05",
-    "name": "Deixo a Paz a Vocês (João 14:27)",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 4 camadas",
-    "category": "versiculo",
-    "accentColor": "#C0D8F0",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/05.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0D8F044 100%)"
   },
   {
     "id": "pack-igreja-24",
@@ -1451,17 +670,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
-    "id": "pack-1-39",
-    "packSlug": "1-39",
-    "name": "Ele Sabe Qual é o Plano",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 21 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-39.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-060",
     "packSlug": "060",
     "name": "Ele Tem Poder — Fé",
@@ -1484,17 +692,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0906044 100%)"
   },
   {
-    "id": "pack-09",
-    "packSlug": "09",
-    "name": "Ensina a Criança (Provérbios 22:6)",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 5 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/09.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-0100",
     "packSlug": "0100",
     "name": "Entregue o Caminho a Ele",
@@ -1503,39 +700,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "accentColor": "#3b82f6",
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/0100.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-077",
-    "packSlug": "077",
-    "name": "Eu Sou a Igreja — Mensagem",
-    "description": "Versículo & Frase · 1:1 (2080×1860) · 6 camadas",
-    "category": "versiculo",
-    "accentColor": "#F0D8C0",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/077.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0D8C044 100%)"
-  },
-  {
-    "id": "pack-igreja-16",
-    "packSlug": "igreja-16",
-    "name": "Eu Tenho Fé — Congresso",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 17 camadas",
-    "category": "versiculo",
-    "accentColor": "#60A8C0",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/igreja-16.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60A8C044 100%)"
-  },
-  {
-    "id": "pack-059",
-    "packSlug": "059",
-    "name": "Fomos Sarados (Isaías 53:5)",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 7 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/059.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
@@ -1559,17 +723,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/1-35.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #FFD8D844 100%)"
-  },
-  {
-    "id": "pack-043",
-    "packSlug": "043",
-    "name": "Há Tempo para Todas as Coisas (Ec 3)",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 10 camadas",
-    "category": "versiculo",
-    "accentColor": "#1890D8",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/043.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #1890D844 100%)"
   },
   {
     "id": "pack-1-53",
@@ -1614,28 +767,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/1-71.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-089",
-    "packSlug": "089",
-    "name": "Jesus é o Caminho, a Verdade e a Vida",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 8 camadas",
-    "category": "versiculo",
-    "accentColor": "#C09048",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/089.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #C0904844 100%)"
-  },
-  {
-    "id": "pack-037",
-    "packSlug": "037",
-    "name": "Jesus é o Único Caminho",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 4 camadas",
-    "category": "versiculo",
-    "accentColor": "#304860",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/037.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #30486044 100%)"
   },
   {
     "id": "pack-1-51",
@@ -1693,28 +824,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
-    "id": "pack-017",
-    "packSlug": "017",
-    "name": "Louvarei para Sempre (Salmos 150:6)",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 7 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/017.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-1-57",
-    "packSlug": "1-57",
-    "name": "Meu Único Amigo Verdadeiro é Deus",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 6 camadas",
-    "category": "versiculo",
-    "accentColor": "#F0C078",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-57.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0C07844 100%)"
-  },
-  {
     "id": "pack-1-46",
     "packSlug": "1-46",
     "name": "Mil Cairão ao Teu Lado (Salmos 91)",
@@ -1757,17 +866,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/1-74.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60303044 100%)"
-  },
-  {
-    "id": "pack-1-92",
-    "packSlug": "1-92",
-    "name": "Não Sou Nada — Deus é Tudo!",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 8 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-92.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
   },
   {
     "id": "pack-1-40",
@@ -1891,39 +989,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60000044 100%)"
   },
   {
-    "id": "pack-068",
-    "packSlug": "068",
-    "name": "Paz que Transcende Todo Entendimento",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 4 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/068.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-033",
-    "packSlug": "033",
-    "name": "Perto Quero Estar — Adoração",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 3 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/033.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
-    "id": "pack-1-73",
-    "packSlug": "1-73",
-    "name": "Quem Se Alegra em Deus Está Sorrindo",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 6 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/1-73.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-0102",
     "packSlug": "0102",
     "name": "Salmos 23:4 — Não Estou Só",
@@ -1944,28 +1009,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/075.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60180044 100%)"
-  },
-  {
-    "id": "pack-03",
-    "packSlug": "03",
-    "name": "Seja Forte e Corajoso (Josué 1:9)",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 8 camadas",
-    "category": "versiculo",
-    "accentColor": "#F0C060",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/03.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0C06044 100%)"
-  },
-  {
-    "id": "pack-073",
-    "packSlug": "073",
-    "name": "Seja Ousado — Coragem na Fé",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 6 camadas",
-    "category": "versiculo",
-    "accentColor": "#F0D890",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/073.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #F0D89044 100%)"
   },
   {
     "id": "pack-igreja-27",
@@ -2056,17 +1099,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #60483044 100%)"
   },
   {
-    "id": "pack-082",
-    "packSlug": "082",
-    "name": "Tu Tens as Palavras de Vida Eterna",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 2 camadas",
-    "category": "versiculo",
-    "accentColor": "#3b82f6",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/082.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #3b82f644 100%)"
-  },
-  {
     "id": "pack-1-56",
     "packSlug": "1-56",
     "name": "Tudo Posso Naquele que Me Fortalece",
@@ -2120,17 +1152,6 @@ const EXTRA_TEMPLATE_META: ExtraPackTemplateMeta[] = [
     "nativeFormat": "1:1",
     "previewImageUrl": "/assets/studio-templates/previews-extra/070.webp",
     "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #A8F0C044 100%)"
-  },
-  {
-    "id": "pack-054",
-    "packSlug": "054",
-    "name": "À Procura da Felicidade (Filipenses 4:4)",
-    "description": "Versículo & Frase · 1:1 (1080×1080) · 4 camadas",
-    "category": "versiculo",
-    "accentColor": "#6090A8",
-    "nativeFormat": "1:1",
-    "previewImageUrl": "/assets/studio-templates/previews-extra/054.webp",
-    "previewBgCss": "linear-gradient(135deg, #0b1120 0%, #6090A844 100%)"
   },
   {
     "id": "pack-1-44",

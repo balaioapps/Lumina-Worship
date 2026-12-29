@@ -459,6 +459,184 @@ export function mapPsdFontToStudio(
   if (raw.includes('mono') || raw.includes('jetbrains') || raw.includes('consolas')) {
     return { fontFamily: 'mono', weight: weight >= 600 ? 700 : 500, italic };
   }
+  if (raw.includes('depressionist')) {
+    return { fontFamily: 'traveling-typewriter', weight: 400, italic };
+  }
+
+  // Extra-pack brush, graffiti, vintage & chalk display
+  if (raw.includes('thefridaystroke') || raw.includes('bushcraft') || raw.includes('adventure')) {
+    return { fontFamily: 'dhf-story-brush', weight: 400, italic: false };
+  }
+  if (raw.includes('autogate')) {
+    return { fontFamily: 'dirtyline-rising-brush-free', weight: 400, italic: false };
+  }
+  if (raw.includes('backtoblack') || raw.includes('sandiago') || raw.includes('elrotexbasic') || raw === 'elrotex') {
+    return { fontFamily: 'the-blacklist', weight: 400, italic: false };
+  }
+  if (raw.includes('fusterdbonus') || raw.includes('elrotexswash')) {
+    return { fontFamily: 'billy-ohio-swash', weight: 400, italic: false };
+  }
+  if (raw.includes('soulmate')) {
+    return { fontFamily: 'stylishbrush', weight: 400, italic: false };
+  }
+  if (raw.includes('underland')) {
+    return { fontFamily: 'brightside-typeface', weight: 400, italic: false };
+  }
+  if (raw.includes('surfingcapital') || raw.includes('dopestyle')) {
+    return { fontFamily: 'edo', weight: 400, italic: false };
+  }
+  if (raw.includes('fuister') || raw.includes('morsal')) {
+    return { fontFamily: 'billy-ohio', weight: 400, italic: false };
+  }
+  if (raw.includes('buckwheat')) {
+    return { fontFamily: 'kraft-nine', weight: 400, italic: false };
+  }
+  if (raw.includes('fibrevintage')) {
+    return { fontFamily: 'silver-forte-grunge', weight: 400, italic: false };
+  }
+  if (raw.includes('carnivalee')) {
+    return { fontFamily: 'face-your-fears', weight: 400, italic: false };
+  }
+  if (raw.includes('superstarx')) {
+    return { fontFamily: 'arenq', weight: 400, italic: false };
+  }
+  if (raw.includes('goodmorningafternoon')) {
+    return { fontFamily: 'sunset-hill', weight: 400, italic: false };
+  }
+
+  // Extra-pack calligraphic, signature & handwritten scripts
+  if (raw.includes('america')) {
+    return { fontFamily: 'variane-script', weight: 400, italic: false };
+  }
+  if (raw.includes('nickainley')) {
+    return { fontFamily: 'autarquica', weight: 400, italic: false };
+  }
+  if (raw.includes('aqualita') || raw.includes('allema')) {
+    return { fontFamily: 'arabella', weight: 400, italic: false };
+  }
+  if (raw.includes('malina') || raw.includes('rochella')) {
+    return { fontFamily: 'hello-august', weight: 400, italic: false };
+  }
+  if (raw.includes('xtreem')) {
+    return { fontFamily: 'alex-brush', weight: 400, italic: false };
+  }
+  if (raw.includes('androgyne')) {
+    return { fontFamily: 'sofia', weight: 400, italic: false };
+  }
+  if (raw.includes('harbala')) {
+    return { fontFamily: 'chasing-embers', weight: 400, italic: false };
+  }
+  if (raw.includes('parlour') || raw.includes('wakeup')) {
+    return { fontFamily: 'contento-script', weight: 400, italic: false };
+  }
+  if (raw.includes('cheguevara')) {
+    return { fontFamily: 'desire-script', weight: 400, italic: false };
+  }
+  if (raw.includes('goodnight') || raw.includes('oliverquin')) {
+    return { fontFamily: 'caveat', weight: 700, italic: false };
+  }
+  if (raw.includes('thefeeling') || raw.includes('perla')) {
+    return { fontFamily: 'sweet-sensations', weight: 400, italic: false };
+  }
+  if (raw.includes('guthenbloots')) {
+    return { fontFamily: 'angelface', weight: 400, italic: false };
+  }
+  if (raw.includes('mochary')) {
+    return { fontFamily: 'finesse', weight: 400, italic: false };
+  }
+  if (raw.includes('ayearwithoutrain')) {
+    return { fontFamily: 'walking-in-sunlight', weight: 400, italic: false };
+  }
+  if (raw.includes('sweet_pea') || raw.includes('sweetpea')) {
+    return { fontFamily: 'strawberry', weight: 400, italic: false };
+  }
+  if (raw.includes('dkchocolatte') || raw.includes('chocoleta')) {
+    return { fontFamily: 'debby', weight: 400, italic: false };
+  }
+  if (raw.includes('sand-beach') || raw.includes('sandbeach')) {
+    return { fontFamily: 'summer-love', weight: 400, italic: false };
+  }
+
+  // Extra-pack condensed, geometric, editorial serif & slab fonts
+  if (raw.includes('bison')) {
+    return { fontFamily: 'barlow-condensed', weight: 700, italic };
+  }
+  if (raw.includes('moonshiner')) {
+    return { fontFamily: 'antonio', weight: 400, italic: true };
+  }
+  if (raw.includes('niagara')) {
+    return { fontFamily: 'big-shoulders', weight: 700, italic };
+  }
+  if (raw.includes('northead')) {
+    return { fontFamily: 'langdon', weight: 400, italic };
+  }
+  if (raw.includes('boldoa') || raw.includes('helvetica-black') || raw.includes('helveticablack')) {
+    return { fontFamily: 'archivo-black', weight: 400, italic };
+  }
+  if (raw.includes('university')) {
+    return { fontFamily: 'oswald', weight: 500, italic };
+  }
+  if (raw.includes('gebody')) {
+    return { fontFamily: 'outfit', weight: 700, italic };
+  }
+  if (raw.includes('maddox')) {
+    return { fontFamily: 'simplifica', weight: 400, italic };
+  }
+  if (raw.includes('expert') || raw.includes('amelia')) {
+    return { fontFamily: 'coco-gothic', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('gistupright') || raw.includes('gistline')) {
+    return { fontFamily: 'basic-title', weight: 400, italic };
+  }
+  if (raw.includes('232mksd')) {
+    return { fontFamily: 'arciform-sans', weight: 400, italic };
+  }
+  if (raw.includes('bigjohn')) {
+    return { fontFamily: 'cocogoose', weight: 400, italic };
+  }
+  if (raw === 'adam' || raw.includes('adamcg')) {
+    return { fontFamily: 'futura-lt', weight: 500, italic };
+  }
+  if (raw.includes('kiona')) {
+    return { fontFamily: 'coves', weight: 400, italic };
+  }
+  if (raw.includes('nextart')) {
+    return { fontFamily: 'montserrat', weight: Math.max(400, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('objectivity')) {
+    return { fontFamily: 'sofia-pro', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('cosmonaut')) {
+    return { fontFamily: 'exo', weight: 700, italic };
+  }
+  if (raw.includes('advent')) {
+    return { fontFamily: 'raleway', weight: 400, italic };
+  }
+  if (raw.includes('calibri')) {
+    return { fontFamily: 'source-sans-pro', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('arial')) {
+    return { fontFamily: 'roboto', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw === 'regular') {
+    return { fontFamily: 'anton', weight: 400, italic };
+  }
+  if (raw.includes('californian')) {
+    return { fontFamily: 'lora', weight: Math.max(400, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('paulslab')) {
+    return { fontFamily: 'aleo', weight: 300, italic };
+  }
+  if (raw.includes('znikomit')) {
+    return { fontFamily: 'bitter', weight: Math.max(400, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('rnscamelia')) {
+    return { fontFamily: 'fraunces', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('anaphora')) {
+    return { fontFamily: 'cormorant', weight: Math.max(400, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic: true };
+  }
+
   if (raw.includes('condensed') || raw.includes('narrow') || raw.includes('compact')) {
     return { fontFamily: 'barlow-condensed', weight: Math.max(400, Math.min(800, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
@@ -1795,6 +1973,43 @@ function buildTextStyleFromPsd(
   };
 }
 
+function upgradePsdStyleFallback(style: StudioLayerStyle, fallbackPsdFont?: string): StudioLayerStyle {
+  const psdName = style.psdFontName ?? fallbackPsdFont;
+  let nextStyle = style;
+
+  if (psdName && (!style.fontFamily || style.fontFamily === 'sans')) {
+    const remapped = mapPsdFontToStudio(psdName, Boolean(style.italic));
+    if (remapped.fontFamily !== 'sans') {
+      nextStyle = {
+        ...nextStyle,
+        fontFamily: remapped.fontFamily,
+        fontWeight: remapped.weight ?? nextStyle.fontWeight,
+        italic: remapped.italic,
+      };
+    }
+  }
+
+  if (nextStyle.textAccentRuns && nextStyle.textAccentRuns.length > 0) {
+    let runsChanged = false;
+    const upgradedRuns = nextStyle.textAccentRuns.map((run) => {
+      const rFont = run.psdFontName ?? psdName;
+      if (rFont && (!run.fontFamily || run.fontFamily === 'sans')) {
+        const mappedRun = mapPsdFontToStudio(rFont, Boolean(nextStyle.italic));
+        if (mappedRun.fontFamily !== 'sans') {
+          runsChanged = true;
+          return { ...run, fontFamily: mappedRun.fontFamily };
+        }
+      }
+      return run;
+    });
+    if (runsChanged) {
+      nextStyle = { ...nextStyle, textAccentRuns: upgradedRuns };
+    }
+  }
+
+  return nextStyle;
+}
+
 /**
  * Converts a pixel-faithful imported PSD text layer (`kind: 'image'` with `psdTextData`)
  * into a properly fitted live editable `kind: 'text'` layer while keeping geometry intact.
@@ -1808,6 +2023,7 @@ export function convertPsdImageLayerToTextLayer(layer: StudioLayer): StudioLayer
   const nextH = Math.max(layer.height, data.height);
   const preservedFontName = data.psdFontName ?? data.style.psdFontName;
   const preservedFonts = data.psdFonts ?? data.style.psdFonts;
+  const resolvedStyle = upgradePsdStyleFallback(data.style, preservedFontName);
   const originSnapshot =
     layer.psdOriginSnapshot ??
     ({
@@ -1837,10 +2053,10 @@ export function convertPsdImageLayerToTextLayer(layer: StudioLayer): StudioLayer
     psdTextData: undefined,
     psdOriginSnapshot: originSnapshot,
     style: {
-      ...data.style,
+      ...resolvedStyle,
       ...(preservedFontName ? { psdFontName: preservedFontName } : {}),
       ...(preservedFonts && preservedFonts.length > 0 ? { psdFonts: preservedFonts } : {}),
-      blendMode: layer.style.blendMode ?? data.style.blendMode ?? 'normal',
+      blendMode: layer.style.blendMode ?? resolvedStyle.blendMode ?? 'normal',
     },
   };
 }
@@ -1879,13 +2095,17 @@ export function restorePsdLayerStyle(layer: StudioLayer): StudioLayer {
   if (!baseData) return layer;
   const preservedFontName = baseData.psdFontName ?? baseData.style.psdFontName;
   const preservedFonts = baseData.psdFonts ?? baseData.style.psdFonts;
+  const clonedStyle = upgradePsdStyleFallback(
+    JSON.parse(JSON.stringify(baseData.style)) as StudioLayerStyle,
+    preservedFontName
+  );
   return {
     ...layer,
     style: {
-      ...JSON.parse(JSON.stringify(baseData.style)),
+      ...clonedStyle,
       ...(preservedFontName ? { psdFontName: preservedFontName } : {}),
       ...(preservedFonts && preservedFonts.length > 0 ? { psdFonts: preservedFonts } : {}),
-      blendMode: layer.style.blendMode ?? baseData.style.blendMode ?? 'normal',
+      blendMode: layer.style.blendMode ?? clonedStyle.blendMode ?? 'normal',
     },
   };
 }

@@ -15,6 +15,10 @@ import {
   requestCutoutDataUrl,
 } from '../../lib/studioCutout';
 import { computeNormalizedBlockCqw } from '../../lib/studioBlockText';
+import {
+  ensureExtraFontsForArt,
+  subscribeExtraFontLoaded,
+} from '../../lib/studioFontPackLoader';
 import { buildStyledTextSegments, hasTextAccentRuns } from '../../lib/studioTextRuns';
 import {
   buildAsymmetricSmokeCss,
@@ -820,8 +824,12 @@ function StudioBlockJustifiedText({
     void document.fonts.ready.then(() => {
       if (active) setFontsTick((t) => t + 1);
     });
+    const unsubExtra = subscribeExtraFontLoaded(() => {
+      if (active) setFontsTick((t) => t + 1);
+    });
     return () => {
       active = false;
+      unsubExtra();
     };
   }, []);
 
@@ -2398,6 +2406,18 @@ export function StudioArtCanvas({
   const isVertical = getStudioArtDimensions(art).ratio < 0.9;
   const [mountTime] = useState<number>(() => Date.now());
   const effectiveCountdownStart = countdownStartedAt ?? mountTime;
+  const [, setExtraFontTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeExtraFontLoaded(() => {
+      setExtraFontTick((t) => t + 1);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (isPreview) return;
+    void ensureExtraFontsForArt(art);
+  }, [art, isPreview]);
 
   const [inlineDraft, setInlineDraft] = useState<{
     layerId: string;
