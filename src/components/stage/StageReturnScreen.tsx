@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeftRight, Maximize2, Minimize2, Wifi, WifiOff, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Maximize2,
+  Mic,
+  MicOff,
+  Minimize2,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import {
@@ -89,6 +99,26 @@ export function StageReturnScreen() {
     },
     []
   );
+
+  const handleToggleAutoListen = useCallback(() => {
+    // 1. Instant same-PC delivery via BroadcastChannel
+    try {
+      channelRef.current?.postMessage({
+        type: 'STAGE_AUTO_LISTEN',
+        payload: { toggle: true },
+      } satisfies SyncMessage);
+    } catch {
+      // ignore closed channel
+    }
+    // 2. LAN relay via server -> operator SSE
+    void fetch('/api/stage/auto-listen', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ toggle: true }),
+    }).catch(() => {
+      // ignore transient network errors
+    });
+  }, []);
 
   const selectProfile = (next: StageProfile | null) => {
     setProfile(next);
@@ -328,6 +358,7 @@ export function StageReturnScreen() {
         onSwitchProfile={() => selectProfile(null)}
         onExit={handleExitStage}
         onGlobalTranspose={handleGlobalTranspose}
+        onToggleAutoListen={handleToggleAutoListen}
       />
     );
   }
@@ -344,6 +375,7 @@ export function StageReturnScreen() {
         onToggleFullscreen={() => void toggleFullscreen()}
         onSwitchProfile={() => selectProfile(null)}
         onExit={handleExitStage}
+        onToggleAutoListen={handleToggleAutoListen}
       />
     );
   }
@@ -724,6 +756,33 @@ export function StageReturnScreen() {
           showHud ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
+        <button
+          type="button"
+          onClick={handleToggleAutoListen}
+          disabled={Boolean(stagePayload?.autoListen && !stagePayload.autoListen.modelReady && !stagePayload.autoListen.enabled)}
+          title={
+            stagePayload?.autoListen?.enabled
+              ? 'Pausar troca automática por escuta'
+              : stagePayload?.autoListen && !stagePayload.autoListen.modelReady
+                ? 'Baixe o modelo offline no computador do operador'
+                : 'Ativar troca automática por escuta'
+          }
+          className={`flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold backdrop-blur-md transition-colors disabled:opacity-50 ${
+            stagePayload?.autoListen?.enabled
+              ? stagePayload.autoListen.status === 'paused-manual' ||
+                stagePayload.autoListen.status === 'waiting-song'
+                ? 'border-amber-500/70 bg-amber-600/85 text-white'
+                : 'border-emerald-500/70 bg-emerald-600/90 text-white'
+              : 'border-[#2A3544] bg-[#11161D]/90 text-white hover:bg-[#171E27]'
+          }`}
+        >
+          {stagePayload?.autoListen?.enabled ? (
+            <Mic className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <MicOff className="h-3.5 w-3.5 shrink-0" />
+          )}
+          {stagePayload?.autoListen?.enabled ? 'Ouvindo' : 'Ouvir'}
+        </button>
         <button
           type="button"
           onClick={() => selectProfile(null)}

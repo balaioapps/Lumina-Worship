@@ -92,7 +92,7 @@ async function registerFaceFromBuffer(
   }
 
   try {
-    const face = new FontFace(familyName, buffer, {
+    const face = new FontFace(familyName, buffer.slice(0), {
       weight,
       style,
       display: 'swap',
@@ -104,7 +104,7 @@ async function registerFaceFromBuffer(
     // Fallback for browsers that reject weight ranges like "100 900" in FontFaceDescriptors
     try {
       const fallbackWeight = weight.includes(' ') ? 'normal' : weight;
-      const face = new FontFace(familyName, buffer, {
+      const face = new FontFace(familyName, buffer.slice(0), {
         weight: fallbackWeight,
         style,
         display: 'swap',
@@ -113,7 +113,16 @@ async function registerFaceFromBuffer(
       document.fonts.add(loaded);
       return true;
     } catch {
-      return false;
+      try {
+        const face = new FontFace(familyName, buffer.slice(0), {
+          display: 'swap',
+        });
+        const loaded = await face.load();
+        document.fonts.add(loaded);
+        return true;
+      } catch {
+        return false;
+      }
     }
   }
 }

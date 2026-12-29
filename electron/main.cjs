@@ -993,6 +993,47 @@ async function startEmbeddedServer() {
     res.json({ ok: true, ...payload });
   });
 
+  // Stage-driven auto-listen toggle (strictly validated & rate-limited)
+  const stageAutoListenRateMap = new Map();
+
+  serverApp.post('/api/stage/auto-listen', (req, res) => {
+    const ipKey = String(req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : 'unknown')
+      .replace(/^::ffff:/, '')
+      .trim();
+    const now = Date.now();
+    const bucket = stageAutoListenRateMap.get(ipKey);
+    if (bucket && bucket.resetAt > now && bucket.count >= 60) {
+      res.status(429).json({ error: 'Muitos comandos de escuta em sequência. Aguarde um instante.' });
+      return;
+    }
+    if (!bucket || bucket.resetAt <= now) {
+      if (stageAutoListenRateMap.size >= 200) {
+        const oldest = stageAutoListenRateMap.keys().next().value;
+        if (oldest !== undefined) stageAutoListenRateMap.delete(oldest);
+      }
+      stageAutoListenRateMap.set(ipKey, { count: 1, resetAt: now + 60_000 });
+    } else {
+      bucket.count += 1;
+    }
+
+    const body = req.body || {};
+    const enabled = typeof body.enabled === 'boolean' ? body.enabled : undefined;
+    const toggle = typeof body.toggle === 'boolean' ? body.toggle : undefined;
+    if (enabled === undefined && toggle === undefined) {
+      res.status(400).json({ error: 'Parâmetros inválidos para escuta automática.' });
+      return;
+    }
+
+    const payload = {
+      ...(enabled !== undefined ? { enabled } : {}),
+      ...(toggle !== undefined ? { toggle } : {}),
+    };
+    for (const op of operatorStreams) {
+      sendSse(op, 'stage_auto_listen', payload);
+    }
+    res.json({ ok: true, ...payload });
+  });
+
   serverApp.post('/api/remote/command', (req, res) => {
     const body = req.body || {};
     const check = verifyRemotePin(req, String(body.pin || ''));
@@ -1011,6 +1052,8 @@ async function startEmbeddedServer() {
       'TOGGLE_CLEAR',
       'TOGGLE_LOGO',
       'CLEAR_LIVE',
+      'SET_AUTO_LISTEN',
+      'TOGGLE_AUTO_LISTEN',
       'SELECT_SERVICE',
       'ACTIVATE_SERVICE_ITEM',
       'NEXT_SERVICE_ITEM',

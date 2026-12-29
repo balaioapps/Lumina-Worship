@@ -1048,6 +1048,65 @@ async function startServer() {
     res.json({ ok: true, ...payload });
   });
 
+  // Stage-driven auto-listen toggle (strictly authorized, validated & rate-limited)
+  const stageAutoListenRateMap = new Map<string, { count: number; resetAt: number }>();
+
+  app.post('/api/stage/auto-listen', (req: Request, res: Response) => {
+    const rawPin = String(req.headers['x-lumina-pin'] ?? req.query.pin ?? '').trim();
+    const secFetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
+    const origin = String(req.headers.origin ?? '');
+    const host = String(req.headers.host ?? '');
+    let sameOrigin = secFetchSite === 'same-origin';
+    if (!sameOrigin && origin && host) {
+      try {
+        sameOrigin = new URL(origin).host === host;
+      } catch {
+        sameOrigin = false;
+      }
+    }
+    const remoteAddr = String(req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+    const isPrivateLan =
+      !IS_CLOUD_HOSTED &&
+      (/^(10\.|192\.168\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(remoteAddr) || remoteAddr === '::1');
+    const pinAllowed = rawPin ? verifyRemotePin(req, rawPin).ok : false;
+    if (!isOperatorCaller(req) && !pinAllowed && !isPrivateLan && !sameOrigin) {
+      res.status(403).json({ error: 'Acesso não autorizado para controlar a escuta automática.' });
+      return;
+    }
+
+    const ipKey = getRateLimitKey(req);
+    const now = Date.now();
+    const bucket = stageAutoListenRateMap.get(ipKey);
+    if (bucket && bucket.resetAt > now && bucket.count >= 60) {
+      res.status(429).json({ error: 'Muitos comandos de escuta em sequência. Aguarde um instante.' });
+      return;
+    }
+    if (!bucket || bucket.resetAt <= now) {
+      if (stageAutoListenRateMap.size >= 200) {
+        const oldest = stageAutoListenRateMap.keys().next().value;
+        if (oldest !== undefined) stageAutoListenRateMap.delete(oldest);
+      }
+      stageAutoListenRateMap.set(ipKey, { count: 1, resetAt: now + 60_000 });
+    } else {
+      bucket.count += 1;
+    }
+
+    const body = (req.body ?? {}) as { enabled?: unknown; toggle?: unknown };
+    const enabled = typeof body.enabled === 'boolean' ? body.enabled : undefined;
+    const toggle = typeof body.toggle === 'boolean' ? body.toggle : undefined;
+    if (enabled === undefined && toggle === undefined) {
+      res.status(400).json({ error: 'Parâmetros inválidos para escuta automática.' });
+      return;
+    }
+
+    const payload = {
+      ...(enabled !== undefined ? { enabled } : {}),
+      ...(toggle !== undefined ? { toggle } : {}),
+    };
+    broadcastToPool(operatorStreams, 'stage_auto_listen', payload);
+    res.json({ ok: true, ...payload });
+  });
+
   app.post('/api/remote/command', (req: Request, res: Response) => {
     const { pin, command } = (req.body ?? {}) as { pin?: string; command?: { action?: string; index?: number } };
     const check = verifyRemotePin(req, String(pin ?? ''));
@@ -1065,6 +1124,8 @@ async function startServer() {
       'TOGGLE_CLEAR',
       'TOGGLE_LOGO',
       'CLEAR_LIVE',
+      'SET_AUTO_LISTEN',
+      'TOGGLE_AUTO_LISTEN',
       'SELECT_SERVICE',
       'ACTIVATE_SERVICE_ITEM',
       'NEXT_SERVICE_ITEM',

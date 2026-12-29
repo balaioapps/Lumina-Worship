@@ -391,7 +391,7 @@
             "psdFonts": [
               "Calibri-Light"
             ],
-            "fontSizeCqw": 2.87,
+            "fontSizeCqw": 4.54,
             "fontWeight": 300,
             "italic": false,
             "uppercase": false,
@@ -448,12 +448,12 @@
           "width": 48.2,
           "height": 3.15,
           "style": {
-            "fontFamily": "kraft-nine",
+            "fontFamily": "silver-forte-grunge",
             "psdFontName": "Buckwheat-Bold",
             "psdFonts": [
               "Buckwheat-Bold"
             ],
-            "fontSizeCqw": 2.34,
+            "fontSizeCqw": 1.81,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -510,7 +510,7 @@
           "width": 15,
           "height": 3.33,
           "style": {
-            "fontFamily": "kraft-nine",
+            "fontFamily": "silver-forte-grunge",
             "psdFontName": "Buckwheat-Bold",
             "psdFonts": [
               "Buckwheat-Bold"
@@ -572,7 +572,7 @@
           "width": 15.6,
           "height": 3.33,
           "style": {
-            "fontFamily": "kraft-nine",
+            "fontFamily": "silver-forte-grunge",
             "psdFontName": "Buckwheat-Bold",
             "psdFonts": [
               "Buckwheat-Bold"
@@ -634,7 +634,7 @@
           "width": 15.6,
           "height": 4.07,
           "style": {
-            "fontFamily": "kraft-nine",
+            "fontFamily": "silver-forte-grunge",
             "psdFontName": "Buckwheat-Bold",
             "psdFonts": [
               "Buckwheat-Bold"
@@ -1224,7 +1224,7 @@
             "psdFonts": [
               "Morsal"
             ],
-            "fontSizeCqw": 5.32,
+            "fontSizeCqw": 8.35,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -1382,7 +1382,7 @@
             "psdFonts": [
               "Morsal"
             ],
-            "fontSizeCqw": 19.45,
+            "fontSizeCqw": 32.72,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -1726,7 +1726,7 @@
             "psdFonts": [
               "BebasNeue-Regular"
             ],
-            "fontSizeCqw": 5.68,
+            "fontSizeCqw": 10.57,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -2446,7 +2446,7 @@
             "underline": false,
             "strikethrough": false,
             "textAlign": "center",
-            "lineHeight": 1.33,
+            "lineHeight": 1.1,
             "letterSpacingEm": 0.2,
             "noWrap": true,
             "color": "#FFFFFF",
@@ -2501,14 +2501,14 @@
             "psdFonts": [
               "SegoeUI-Semibold"
             ],
-            "fontSizeCqw": 1.81,
+            "fontSizeCqw": 2.42,
             "fontWeight": 600,
             "italic": false,
             "uppercase": true,
             "underline": false,
             "strikethrough": false,
             "textAlign": "center",
-            "lineHeight": 1.33,
+            "lineHeight": 1.1,
             "letterSpacingEm": 0.96,
             "noWrap": true,
             "color": "#CA2A23",
@@ -2599,7 +2599,7 @@
             "underline": false,
             "strikethrough": false,
             "textAlign": "center",
-            "lineHeight": 1.33,
+            "lineHeight": 1.1,
             "letterSpacingEm": 0.16,
             "noWrap": true,
             "color": "#FFFFFF",
@@ -2654,14 +2654,14 @@
             "psdFonts": [
               "GeBody"
             ],
-            "fontSizeCqw": 13.45,
+            "fontSizeCqw": 16.87,
             "fontWeight": 700,
             "italic": false,
             "uppercase": true,
             "underline": false,
             "strikethrough": false,
             "textAlign": "center",
-            "lineHeight": 1.33,
+            "lineHeight": 1.1,
             "letterSpacingEm": -0.1,
             "noWrap": true,
             "color": "#DE1C33",
@@ -2716,14 +2716,14 @@
             "psdFonts": [
               "AurelliaScript"
             ],
-            "fontSizeCqw": 8.08,
+            "fontSizeCqw": 13.96,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
             "underline": false,
             "strikethrough": false,
             "textAlign": "center",
-            "lineHeight": 1.33,
+            "lineHeight": 1.1,
             "letterSpacingEm": 0,
             "noWrap": true,
             "color": "#FFFFFF",
@@ -2793,14 +2793,14 @@
                 "fontFamily": "coves"
               }
             ],
-            "fontSizeCqw": 1.81,
-            "fontWeight": 400,
+            "fontSizeCqw": 2.3,
+            "fontWeight": 300,
             "italic": false,
             "uppercase": false,
             "underline": false,
             "strikethrough": false,
             "textAlign": "center",
-            "lineHeight": 1.33,
+            "lineHeight": 1.1,
             "letterSpacingEm": 0.46,
             "noWrap": true,
             "color": "#FF011A",
@@ -2862,7 +2862,7 @@
             "underline": false,
             "strikethrough": false,
             "textAlign": "center",
-            "lineHeight": 1.33,
+            "lineHeight": 1.1,
             "letterSpacingEm": 0.3,
             "noWrap": true,
             "color": "#E53E47",
@@ -3191,7 +3191,7 @@
             "psdFonts": [
               "oliverquin-Regular"
             ],
-            "fontSizeCqw": 4.91,
+            "fontSizeCqw": 7.63,
             "fontWeight": 700,
             "italic": false,
             "uppercase": false,
@@ -3607,7 +3607,7 @@
               "Kiona-Regular"
             ],
             "fontSizeCqw": 4.98,
-            "fontWeight": 400,
+            "fontWeight": 300,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -4006,7 +4006,7 @@
             "psdFonts": [
               "CalifornianFB-Reg"
             ],
-            "fontSizeCqw": 1.33,
+            "fontSizeCqw": 1.73,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -4068,7 +4068,7 @@
             "psdFonts": [
               "CalifornianFB-Reg"
             ],
-            "fontSizeCqw": 1.33,
+            "fontSizeCqw": 2.18,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -4159,7 +4159,7 @@
             "psdFonts": [
               "CalifornianFB-Reg"
             ],
-            "fontSizeCqw": 1.33,
+            "fontSizeCqw": 1.89,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -4279,7 +4279,7 @@
             "psdFonts": [
               "CalifornianFB-Reg"
             ],
-            "fontSizeCqw": 1.48,
+            "fontSizeCqw": 2.63,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -4403,7 +4403,7 @@
           "width": 56.4,
           "height": 10.56,
           "style": {
-            "fontFamily": "basic-title",
+            "fontFamily": "caviar-dreams",
             "psdFontName": "GistLineExtralight",
             "psdFonts": [
               "GistLineExtralight"
@@ -4465,7 +4465,7 @@
           "width": 31.2,
           "height": 23.64,
           "style": {
-            "fontFamily": "basic-title",
+            "fontFamily": "caviar-dreams",
             "psdFontName": "GistUprightLineExtralight",
             "psdFonts": [
               "GistUprightLineExtralight"
@@ -4527,7 +4527,7 @@
           "width": 44,
           "height": 14.57,
           "style": {
-            "fontFamily": "basic-title",
+            "fontFamily": "caviar-dreams",
             "psdFontName": "GistUprightLineExtralight",
             "psdFonts": [
               "GistUprightLineExtralight"
@@ -5864,7 +5864,7 @@
                 "fontFamily": "segoe-ui"
               }
             ],
-            "fontSizeCqw": 2.73,
+            "fontSizeCqw": 3.26,
             "fontWeight": 600,
             "italic": false,
             "uppercase": true,
@@ -6097,7 +6097,7 @@
                 "fontFamily": "segoe-ui"
               }
             ],
-            "fontSizeCqw": 2.41,
+            "fontSizeCqw": 3.03,
             "fontWeight": 600,
             "italic": false,
             "uppercase": true,
@@ -6330,7 +6330,7 @@
                 "fontFamily": "segoe-ui"
               }
             ],
-            "fontSizeCqw": 2.2,
+            "fontSizeCqw": 2.66,
             "fontWeight": 600,
             "italic": false,
             "uppercase": true,
@@ -6563,7 +6563,7 @@
                 "fontFamily": "segoe-ui"
               }
             ],
-            "fontSizeCqw": 2.68,
+            "fontSizeCqw": 3.22,
             "fontWeight": 600,
             "italic": false,
             "uppercase": true,
@@ -6958,7 +6958,7 @@
             "psdFonts": [
               "SegoeUI-Semibold"
             ],
-            "fontSizeCqw": 1.54,
+            "fontSizeCqw": 1.88,
             "fontWeight": 600,
             "italic": false,
             "uppercase": true,
@@ -7826,7 +7826,7 @@
           "width": 38.92,
           "height": 15.25,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "AmigosBrush",
             "psdFonts": [
               "AmigosBrush"
@@ -7888,7 +7888,7 @@
           "width": 38.92,
           "height": 15.25,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "AmigosBrush",
             "psdFonts": [
               "AmigosBrush"
@@ -7950,7 +7950,7 @@
           "width": 23.63,
           "height": 15.14,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "AmigosBrush",
             "psdFonts": [
               "AmigosBrush"
@@ -8012,7 +8012,7 @@
           "width": 26.58,
           "height": 15.14,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "AmigosBrush",
             "psdFonts": [
               "AmigosBrush"
@@ -8248,7 +8248,7 @@
           "width": 38.92,
           "height": 15.25,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "AmigosBrush",
             "psdFonts": [
               "AmigosBrush"
@@ -8937,7 +8937,7 @@
             "psdFonts": [
               "ADAM"
             ],
-            "fontSizeCqw": 2.47,
+            "fontSizeCqw": 3.17,
             "fontWeight": 500,
             "italic": false,
             "uppercase": true,
@@ -8999,7 +8999,7 @@
             "psdFonts": [
               "ADAM"
             ],
-            "fontSizeCqw": 1.75,
+            "fontSizeCqw": 2.6,
             "fontWeight": 500,
             "italic": false,
             "uppercase": true,
@@ -9752,7 +9752,7 @@
             "psdFonts": [
               "CheGuevaraSign-Regular"
             ],
-            "fontSizeCqw": 4.82,
+            "fontSizeCqw": 9.51,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -10098,7 +10098,7 @@
             "psdFonts": [
               "Goodnight"
             ],
-            "fontSizeCqw": 1.37,
+            "fontSizeCqw": 2.62,
             "fontWeight": 700,
             "italic": false,
             "uppercase": false,
@@ -10347,14 +10347,14 @@
             "psdFonts": [
               "SegoeUI-Semibold"
             ],
-            "fontSizeCqw": 1.86,
+            "fontSizeCqw": 2.3,
             "fontWeight": 600,
             "italic": false,
             "uppercase": true,
             "underline": false,
             "strikethrough": false,
             "textAlign": "left",
-            "lineHeight": 1.33,
+            "lineHeight": 1.1,
             "letterSpacingEm": 0.5,
             "noWrap": true,
             "color": "#FFFFFF",
@@ -10404,19 +10404,19 @@
           "width": 57.46,
           "height": 22.23,
           "style": {
-            "fontFamily": "sweet-sensations",
+            "fontFamily": "buttercup",
             "psdFontName": "Perla",
             "psdFonts": [
               "Perla"
             ],
-            "fontSizeCqw": 16.66,
+            "fontSizeCqw": 20.6,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
             "underline": false,
             "strikethrough": false,
             "textAlign": "left",
-            "lineHeight": 1.33,
+            "lineHeight": 1.1,
             "letterSpacingEm": 0,
             "noWrap": true,
             "color": "#FFFFFF",
@@ -11113,7 +11113,7 @@
               }
             ],
             "fontSizeCqw": 8.58,
-            "fontWeight": 800,
+            "fontWeight": 300,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -11237,7 +11237,7 @@
           "width": 65.6,
           "height": 4.44,
           "style": {
-            "fontFamily": "akhand",
+            "fontFamily": "antonio",
             "psdFontName": "Akhand-Semilight",
             "psdFonts": [
               "Akhand-Semilight",
@@ -11251,8 +11251,8 @@
                 "psdFontName": "Akhand-Black"
               }
             ],
-            "fontSizeCqw": 2.19,
-            "fontWeight": 900,
+            "fontSizeCqw": 3.89,
+            "fontWeight": 300,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -11352,7 +11352,7 @@
                 "fontFamily": "akhand"
               }
             ],
-            "fontSizeCqw": 26.7,
+            "fontSizeCqw": 42,
             "fontWeight": 900,
             "italic": false,
             "uppercase": false,
@@ -13254,13 +13254,13 @@
           "width": 52,
           "height": 67.77,
           "style": {
-            "fontFamily": "akhand",
+            "fontFamily": "antonio",
             "psdFontName": "Akhand-Regular",
             "psdFonts": [
               "Akhand-Regular"
             ],
             "fontSizeCqw": 42,
-            "fontWeight": 900,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -13374,7 +13374,7 @@
           "width": 6.48,
           "height": 8.02,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "billy-ohio",
             "psdFontName": "GloriantBrush",
             "psdFonts": [
               "GloriantBrush"
@@ -13581,13 +13581,13 @@
           "width": 8.44,
           "height": 3.33,
           "style": {
-            "fontFamily": "akhand",
+            "fontFamily": "antonio",
             "psdFontName": "Akhand-Semilight",
             "psdFonts": [
               "Akhand-Semilight"
             ],
-            "fontSizeCqw": 1.2,
-            "fontWeight": 900,
+            "fontSizeCqw": 1.81,
+            "fontWeight": 300,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -13643,13 +13643,13 @@
           "width": 33.2,
           "height": 4.07,
           "style": {
-            "fontFamily": "akhand",
+            "fontFamily": "antonio",
             "psdFontName": "Akhand-Semilight",
             "psdFonts": [
               "Akhand-Semilight"
             ],
             "fontSizeCqw": 3.05,
-            "fontWeight": 900,
+            "fontWeight": 300,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -13705,13 +13705,13 @@
           "width": 3.7,
           "height": 3,
           "style": {
-            "fontFamily": "akhand",
+            "fontFamily": "antonio",
             "psdFontName": "Akhand-Semilight",
             "psdFonts": [
               "Akhand-Semilight"
             ],
             "fontSizeCqw": 2.26,
-            "fontWeight": 900,
+            "fontWeight": 300,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -14292,7 +14292,7 @@
               }
             ],
             "fontSizeCqw": 1.99,
-            "fontWeight": 800,
+            "fontWeight": 900,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -14412,7 +14412,7 @@
             "psdFonts": [
               "ArialMT"
             ],
-            "fontSizeCqw": 1.2,
+            "fontSizeCqw": 1.82,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -14503,7 +14503,7 @@
             "psdFonts": [
               "ArialMT"
             ],
-            "fontSizeCqw": 1.2,
+            "fontSizeCqw": 1.68,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -14623,7 +14623,7 @@
             "psdFonts": [
               "ArialMT"
             ],
-            "fontSizeCqw": 1.31,
+            "fontSizeCqw": 2.4,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -14685,7 +14685,7 @@
             "psdFonts": [
               "ArialMT"
             ],
-            "fontSizeCqw": 1.2,
+            "fontSizeCqw": 1.54,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -14871,7 +14871,7 @@
           "width": 48.06,
           "height": 56.15,
           "style": {
-            "fontFamily": "arenq",
+            "fontFamily": "cocogoose",
             "psdFontName": "SuperstarX",
             "psdFonts": [
               "SuperstarX"
@@ -15053,12 +15053,12 @@
           "width": 23.09,
           "height": 6.75,
           "style": {
-            "fontFamily": "arenq",
+            "fontFamily": "cocogoose",
             "psdFontName": "SuperstarX",
             "psdFonts": [
               "SuperstarX"
             ],
-            "fontSizeCqw": 1.96,
+            "fontSizeCqw": 7.47,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -15149,7 +15149,7 @@
             "psdFonts": [
               "CalifornianFB-Reg"
             ],
-            "fontSizeCqw": 1.33,
+            "fontSizeCqw": 2.18,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -15240,7 +15240,7 @@
             "psdFonts": [
               "CalifornianFB-Reg"
             ],
-            "fontSizeCqw": 1.33,
+            "fontSizeCqw": 1.89,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -15360,7 +15360,7 @@
             "psdFonts": [
               "CalifornianFB-Reg"
             ],
-            "fontSizeCqw": 1.48,
+            "fontSizeCqw": 2.67,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -15422,7 +15422,7 @@
             "psdFonts": [
               "CalifornianFB-Reg"
             ],
-            "fontSizeCqw": 1.33,
+            "fontSizeCqw": 1.75,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -16169,7 +16169,7 @@
               {
                 "start": 8,
                 "end": 12,
-                "fontFamily": "sans",
+                "fontFamily": "sys-century-gothic",
                 "psdFontName": "CenturyGothic-Bold",
                 "color": "#22F5C6"
               }
@@ -17000,7 +17000,7 @@
             "psdFonts": [
               "NiagaraEngraved-Reg"
             ],
-            "fontSizeCqw": 11.89,
+            "fontSizeCqw": 24.76,
             "fontWeight": 700,
             "italic": false,
             "uppercase": false,
@@ -17096,7 +17096,7 @@
               {
                 "start": 17,
                 "end": 34,
-                "fontFamily": "akhand",
+                "fontFamily": "antonio",
                 "psdFontName": "Akhand-Semilight"
               }
             ],
@@ -17595,12 +17595,12 @@
           "width": 47.4,
           "height": 21.53,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
             ],
-            "fontSizeCqw": 11.61,
+            "fontSizeCqw": 14.45,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -17663,12 +17663,12 @@
           "width": 47.4,
           "height": 21.53,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
             ],
-            "fontSizeCqw": 11.61,
+            "fontSizeCqw": 14.45,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -17731,7 +17731,7 @@
           "width": 43.6,
           "height": 8.66,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
@@ -17799,7 +17799,7 @@
           "width": 43.6,
           "height": 8.66,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
@@ -17858,12 +17858,12 @@
         "locked": false,
         "text": "Deus",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "angelface",
           "psdFontName": "GuthenBlootsPersonalUse",
           "psdFonts": [
             "GuthenBlootsPersonalUse"
           ],
-          "fontSizeCqw": 25.95,
+          "fontSizeCqw": 42,
           "fontWeight": 400,
           "italic": false,
           "uppercase": false,
@@ -17911,7 +17911,7 @@
           "width": 56.2,
           "height": 22.8,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
@@ -17979,7 +17979,7 @@
           "width": 56.2,
           "height": 22.8,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
@@ -18047,12 +18047,12 @@
           "width": 24.8,
           "height": 4.26,
           "style": {
-            "fontFamily": "billy-ohio-swash",
+            "fontFamily": "billy-ohio",
             "psdFontName": "ElrotexSwash",
             "psdFonts": [
               "ElrotexSwash"
             ],
-            "fontSizeCqw": 3.47,
+            "fontSizeCqw": 5.19,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -18529,7 +18529,7 @@
             "psdFonts": [
               "ElrotexBasic"
             ],
-            "fontSizeCqw": 9.47,
+            "fontSizeCqw": 20.98,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -18582,14 +18582,14 @@
           "psdFonts": [
             "Montserrat-Black"
           ],
-          "fontSizeCqw": 4.68,
+          "fontSizeCqw": 12.15,
           "fontWeight": 900,
           "italic": false,
           "uppercase": true,
           "underline": false,
           "strikethrough": false,
           "textAlign": "left",
-          "lineHeight": 2,
+          "lineHeight": 1.1,
           "letterSpacingEm": -0.02,
           "noWrap": true,
           "color": "#FFFFFF",
@@ -18635,7 +18635,7 @@
             "psdFonts": [
               "Montserrat-Black"
             ],
-            "fontSizeCqw": 3.59,
+            "fontSizeCqw": 8.71,
             "fontWeight": 900,
             "italic": false,
             "uppercase": true,
@@ -18697,7 +18697,7 @@
             "psdFonts": [
               "Montserrat-Light"
             ],
-            "fontSizeCqw": 1.42,
+            "fontSizeCqw": 2.33,
             "fontWeight": 300,
             "italic": false,
             "uppercase": true,
@@ -18783,12 +18783,12 @@
           "width": 19.2,
           "height": 11.19,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
             ],
-            "fontSizeCqw": 5.58,
+            "fontSizeCqw": 9.47,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -19033,7 +19033,7 @@
             "psdFonts": [
               "Montserrat-Regular"
             ],
-            "fontSizeCqw": 2.52,
+            "fontSizeCqw": 3.99,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -19219,7 +19219,7 @@
             "psdFonts": [
               "Harbala"
             ],
-            "fontSizeCqw": 10.83,
+            "fontSizeCqw": 22.69,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -19276,12 +19276,12 @@
           "width": 27.2,
           "height": 11.82,
           "style": {
-            "fontFamily": "contento-script",
+            "fontFamily": "hello-august",
             "psdFontName": "Parlour-Regular",
             "psdFonts": [
               "Parlour-Regular"
             ],
-            "fontSizeCqw": 6.13,
+            "fontSizeCqw": 11.41,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -19555,7 +19555,7 @@
             "psdFonts": [
               "Montserrat-Regular"
             ],
-            "fontSizeCqw": 1.97,
+            "fontSizeCqw": 4.2,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -19679,7 +19679,7 @@
             "psdFonts": [
               "Montserrat-Regular"
             ],
-            "fontSizeCqw": 1.53,
+            "fontSizeCqw": 3.03,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -19799,7 +19799,7 @@
             "psdFonts": [
               "Harbala"
             ],
-            "fontSizeCqw": 14.73,
+            "fontSizeCqw": 35.58,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -19856,12 +19856,12 @@
           "width": 45.2,
           "height": 11.82,
           "style": {
-            "fontFamily": "contento-script",
+            "fontFamily": "hello-august",
             "psdFontName": "Parlour-Regular",
             "psdFonts": [
               "Parlour-Regular"
             ],
-            "fontSizeCqw": 6.13,
+            "fontSizeCqw": 10.66,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -20072,12 +20072,12 @@
           "width": 17.2,
           "height": 6.54,
           "style": {
-            "fontFamily": "dirtyline-rising-brush-free",
+            "fontFamily": "the-blacklist",
             "psdFontName": "Autogate-Rough",
             "psdFonts": [
               "Autogate-Rough"
             ],
-            "fontSizeCqw": 3.39,
+            "fontSizeCqw": 6.61,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -20163,12 +20163,12 @@
           "width": 33.2,
           "height": 20.06,
           "style": {
-            "fontFamily": "dirtyline-rising-brush-free",
+            "fontFamily": "the-blacklist",
             "psdFontName": "Autogate-Rough",
             "psdFonts": [
               "Autogate-Rough"
             ],
-            "fontSizeCqw": 10,
+            "fontSizeCqw": 17.16,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -20287,12 +20287,12 @@
           "width": 42,
           "height": 10.98,
           "style": {
-            "fontFamily": "dirtyline-rising-brush-free",
+            "fontFamily": "the-blacklist",
             "psdFontName": "Autogate-Rough",
             "psdFonts": [
               "Autogate-Rough"
             ],
-            "fontSizeCqw": 5.69,
+            "fontSizeCqw": 10.87,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -20349,12 +20349,12 @@
           "width": 37.6,
           "height": 6.97,
           "style": {
-            "fontFamily": "billy-ohio-swash",
+            "fontFamily": "billy-ohio",
             "psdFontName": "FusterdBonus-Regular",
             "psdFonts": [
               "FusterdBonus-Regular"
             ],
-            "fontSizeCqw": 3.61,
+            "fontSizeCqw": 7.45,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -20657,7 +20657,7 @@
             "psdFonts": [
               "CourierNewPS-BoldMT"
             ],
-            "fontSizeCqw": 3.28,
+            "fontSizeCqw": 8.32,
             "fontWeight": 700,
             "italic": false,
             "uppercase": true,
@@ -20806,7 +20806,7 @@
             "psdFonts": [
               "CourierNewPSMT"
             ],
-            "fontSizeCqw": 1.75,
+            "fontSizeCqw": 4.39,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -20897,7 +20897,7 @@
             "psdFonts": [
               "CourierNewPSMT"
             ],
-            "fontSizeCqw": 1.42,
+            "fontSizeCqw": 3.73,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -20954,12 +20954,12 @@
           "width": 87.4,
           "height": 13.51,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "FusterdBrush-Regular",
             "psdFonts": [
               "FusterdBrush-Regular"
             ],
-            "fontSizeCqw": 7,
+            "fontSizeCqw": 10.09,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -21364,7 +21364,7 @@
         "locked": false,
         "text": "Siga na fé",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "coco-gothic",
           "psdFontName": "Amelia-Basic-Black",
           "psdFonts": [
             "Amelia-Basic-Black"
@@ -21374,12 +21374,13 @@
               "start": 0,
               "end": 8,
               "psdFontName": "Amelia-Basic-Black",
-              "color": "#FFFFFF"
+              "color": "#FFFFFF",
+              "fontFamily": "coco-gothic"
             }
           ],
           "fontSizeCqw": 14.94,
           "fontWeight": 900,
-          "italic": true,
+          "italic": false,
           "uppercase": false,
           "underline": false,
           "strikethrough": false,
@@ -21799,7 +21800,7 @@
             "psdFonts": [
               "GuthenBlootsPersonalUse"
             ],
-            "fontSizeCqw": 15.97,
+            "fontSizeCqw": 33.56,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -21847,7 +21848,7 @@
         "locked": false,
         "text": "Jesus",
         "style": {
-          "fontFamily": "great-vibes",
+          "fontFamily": "syabab-brush-script",
           "psdFontName": "FusterdBrush-Regular",
           "psdFonts": [
             "FusterdBrush-Regular"
@@ -21859,7 +21860,7 @@
           "underline": false,
           "strikethrough": false,
           "textAlign": "center",
-          "lineHeight": 1.58,
+          "lineHeight": 1.1,
           "letterSpacingEm": -0.01,
           "noWrap": true,
           "color": "#FFDE00",
@@ -21905,7 +21906,7 @@
             "psdFonts": [
               "Montserrat-Black"
             ],
-            "fontSizeCqw": 5.73,
+            "fontSizeCqw": 11.07,
             "fontWeight": 900,
             "italic": false,
             "uppercase": true,
@@ -21967,7 +21968,7 @@
             "psdFonts": [
               "Montserrat-Medium"
             ],
-            "fontSizeCqw": 1.66,
+            "fontSizeCqw": 2.09,
             "fontWeight": 500,
             "italic": false,
             "uppercase": true,
@@ -22058,7 +22059,7 @@
             "psdFonts": [
               "Montserrat-Black"
             ],
-            "fontSizeCqw": 5.46,
+            "fontSizeCqw": 10.61,
             "fontWeight": 900,
             "italic": false,
             "uppercase": true,
@@ -22986,7 +22987,7 @@
         "locked": false,
         "text": "Jesus",
         "style": {
-          "fontFamily": "great-vibes",
+          "fontFamily": "syabab-brush-script",
           "psdFontName": "FusterdBrush-Regular",
           "psdFonts": [
             "FusterdBrush-Regular"
@@ -23030,7 +23031,7 @@
         "locked": false,
         "text": "Jesus",
         "style": {
-          "fontFamily": "great-vibes",
+          "fontFamily": "syabab-brush-script",
           "psdFontName": "FusterdBrush-Regular",
           "psdFonts": [
             "FusterdBrush-Regular"
@@ -23923,13 +23924,13 @@
           "width": 36.8,
           "height": 6.76,
           "style": {
-            "fontFamily": "langdon",
+            "fontFamily": "antonio",
             "psdFontName": "Northead",
             "psdFonts": [
               "Northead"
             ],
-            "fontSizeCqw": 3.8,
-            "fontWeight": 400,
+            "fontSizeCqw": 5.77,
+            "fontWeight": 700,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -24366,12 +24367,12 @@
         "locked": false,
         "text": "evento",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "cocogoose",
           "psdFontName": "BigJohn",
           "psdFonts": [
             "BigJohn"
           ],
-          "fontSizeCqw": 10.78,
+          "fontSizeCqw": 13.76,
           "fontWeight": 400,
           "italic": false,
           "uppercase": true,
@@ -24734,13 +24735,13 @@
           "width": 95.2,
           "height": 25.54,
           "style": {
-            "fontFamily": "langdon",
+            "fontFamily": "antonio",
             "psdFontName": "Northead",
             "psdFonts": [
               "Northead"
             ],
-            "fontSizeCqw": 12.73,
-            "fontWeight": 400,
+            "fontSizeCqw": 18.25,
+            "fontWeight": 700,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -24787,12 +24788,12 @@
         "locked": false,
         "text": "vem",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "chasing-embers",
           "psdFontName": "TheFridayStroke",
           "psdFonts": [
             "TheFridayStroke"
           ],
-          "fontSizeCqw": 31.45,
+          "fontSizeCqw": 42,
           "fontWeight": 400,
           "italic": false,
           "uppercase": true,
@@ -24840,13 +24841,13 @@
           "width": 51,
           "height": 12.24,
           "style": {
-            "fontFamily": "langdon",
+            "fontFamily": "antonio",
             "psdFontName": "Northead",
             "psdFonts": [
               "Northead"
             ],
-            "fontSizeCqw": 6.1,
-            "fontWeight": 400,
+            "fontSizeCqw": 8.33,
+            "fontWeight": 700,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -24902,13 +24903,13 @@
           "width": 41.8,
           "height": 10.34,
           "style": {
-            "fontFamily": "langdon",
+            "fontFamily": "antonio",
             "psdFontName": "Northead",
             "psdFonts": [
               "Northead"
             ],
-            "fontSizeCqw": 5.16,
-            "fontWeight": 400,
+            "fontSizeCqw": 8.01,
+            "fontWeight": 700,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -24969,7 +24970,7 @@
             "psdFonts": [
               "Sandiago"
             ],
-            "fontSizeCqw": 5.79,
+            "fontSizeCqw": 10.01,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -25060,7 +25061,7 @@
             "psdFonts": [
               "Montserrat-Black"
             ],
-            "fontSizeCqw": 1.82,
+            "fontSizeCqw": 2.22,
             "fontWeight": 900,
             "italic": false,
             "uppercase": true,
@@ -25251,7 +25252,7 @@
             "psdFonts": [
               "BigJohn"
             ],
-            "fontSizeCqw": 7.22,
+            "fontSizeCqw": 9.41,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -25313,8 +25314,8 @@
             "psdFonts": [
               "MyriadPro-Regular"
             ],
-            "fontSizeCqw": 1.2,
-            "fontWeight": 700,
+            "fontSizeCqw": 3.82,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -25376,7 +25377,7 @@
               "MyriadPro-Regular"
             ],
             "fontSizeCqw": 1.2,
-            "fontWeight": 700,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -25438,7 +25439,7 @@
               "MyriadPro-Regular"
             ],
             "fontSizeCqw": 1.75,
-            "fontWeight": 700,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -25499,7 +25500,7 @@
             "psdFonts": [
               "BigJohn"
             ],
-            "fontSizeCqw": 4.49,
+            "fontSizeCqw": 7.99,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -25556,13 +25557,13 @@
           "width": 49.2,
           "height": 27.87,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "billy-ohio",
             "psdFontName": "GoldBrush",
             "psdFonts": [
               "GoldBrush"
             ],
-            "fontSizeCqw": 14.44,
-            "fontWeight": 700,
+            "fontSizeCqw": 33.95,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -25618,13 +25619,13 @@
           "width": 49.2,
           "height": 27.87,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "billy-ohio",
             "psdFontName": "GoldBrush",
             "psdFonts": [
               "GoldBrush"
             ],
-            "fontSizeCqw": 14.44,
-            "fontWeight": 700,
+            "fontSizeCqw": 33.95,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -25680,13 +25681,13 @@
           "width": 49.2,
           "height": 21.96,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "billy-ohio",
             "psdFontName": "GoldBrush",
             "psdFonts": [
               "GoldBrush"
             ],
-            "fontSizeCqw": 11.38,
-            "fontWeight": 700,
+            "fontSizeCqw": 26.75,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": false,
             "underline": false,
@@ -25921,14 +25922,14 @@
           "psdFonts": [
             "Montserrat-Black"
           ],
-          "fontSizeCqw": 11,
-          "fontWeight": 700,
+          "fontSizeCqw": 25.56,
+          "fontWeight": 900,
           "italic": false,
           "uppercase": true,
           "underline": false,
           "strikethrough": false,
           "textAlign": "left",
-          "lineHeight": 2,
+          "lineHeight": 1.1,
           "letterSpacingEm": 0,
           "noWrap": true,
           "color": "#000000",
@@ -25965,14 +25966,14 @@
           "psdFonts": [
             "Montserrat-Black"
           ],
-          "fontSizeCqw": 11,
-          "fontWeight": 700,
+          "fontSizeCqw": 25.56,
+          "fontWeight": 900,
           "italic": false,
           "uppercase": true,
           "underline": false,
           "strikethrough": false,
           "textAlign": "left",
-          "lineHeight": 2,
+          "lineHeight": 1.1,
           "letterSpacingEm": 0,
           "noWrap": true,
           "color": "#000000",
@@ -26135,7 +26136,7 @@
               "Montserrat-Regular"
             ],
             "fontSizeCqw": 1.72,
-            "fontWeight": 700,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -26197,7 +26198,7 @@
               "Montserrat-Regular"
             ],
             "fontSizeCqw": 1.72,
-            "fontWeight": 700,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -26258,8 +26259,8 @@
             "psdFonts": [
               "Montserrat-Black"
             ],
-            "fontSizeCqw": 4.16,
-            "fontWeight": 700,
+            "fontSizeCqw": 10.36,
+            "fontWeight": 900,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -26320,7 +26321,7 @@
             "psdFonts": [
               "Montserrat-BoldItalic"
             ],
-            "fontSizeCqw": 1.2,
+            "fontSizeCqw": 1.96,
             "fontWeight": 700,
             "italic": true,
             "uppercase": true,
@@ -26382,8 +26383,8 @@
             "psdFonts": [
               "Montserrat-ExtraBold"
             ],
-            "fontSizeCqw": 1.2,
-            "fontWeight": 700,
+            "fontSizeCqw": 2.02,
+            "fontWeight": 800,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -26444,8 +26445,8 @@
             "psdFonts": [
               "Montserrat-Regular"
             ],
-            "fontSizeCqw": 1.2,
-            "fontWeight": 700,
+            "fontSizeCqw": 1.62,
+            "fontWeight": 400,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -26506,8 +26507,8 @@
             "psdFonts": [
               "Montserrat-ExtraBold"
             ],
-            "fontSizeCqw": 1.2,
-            "fontWeight": 700,
+            "fontSizeCqw": 2.3,
+            "fontWeight": 800,
             "italic": false,
             "uppercase": true,
             "underline": false,
@@ -26568,7 +26569,7 @@
             "psdFonts": [
               "Maddox-ExtraLight"
             ],
-            "fontSizeCqw": 7.77,
+            "fontSizeCqw": 17.37,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -27829,7 +27830,7 @@
             "psdFonts": [
               "Expert-Regular"
             ],
-            "fontSizeCqw": 12,
+            "fontSizeCqw": 14.95,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -27949,14 +27950,14 @@
           "psdFonts": [
             "Montserrat-Black"
           ],
-          "fontSizeCqw": 7.77,
+          "fontSizeCqw": 18.67,
           "fontWeight": 900,
           "italic": false,
           "uppercase": false,
           "underline": false,
           "strikethrough": false,
           "textAlign": "center",
-          "lineHeight": 2,
+          "lineHeight": 1.1,
           "letterSpacingEm": 0,
           "noWrap": true,
           "color": "#FFFFFF",
@@ -27993,14 +27994,14 @@
           "psdFonts": [
             "Montserrat-Black"
           ],
-          "fontSizeCqw": 7.77,
+          "fontSizeCqw": 18.67,
           "fontWeight": 900,
           "italic": false,
           "uppercase": false,
           "underline": false,
           "strikethrough": false,
           "textAlign": "center",
-          "lineHeight": 2,
+          "lineHeight": 1.1,
           "letterSpacingEm": 0,
           "noWrap": true,
           "color": "#FFFFFF",
@@ -28037,14 +28038,14 @@
           "psdFonts": [
             "Montserrat-Black"
           ],
-          "fontSizeCqw": 7.77,
+          "fontSizeCqw": 18.67,
           "fontWeight": 900,
           "italic": false,
           "uppercase": false,
           "underline": false,
           "strikethrough": false,
           "textAlign": "center",
-          "lineHeight": 2,
+          "lineHeight": 1.1,
           "letterSpacingEm": 0,
           "noWrap": true,
           "color": "#FFFFFF",
@@ -28235,7 +28236,7 @@
             "psdFonts": [
               "Nickainley-Normal"
             ],
-            "fontSizeCqw": 8.75,
+            "fontSizeCqw": 10.76,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -28292,12 +28293,12 @@
           "width": 38.2,
           "height": 19.63,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
             ],
-            "fontSizeCqw": 10.18,
+            "fontSizeCqw": 14.97,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -28359,7 +28360,7 @@
             "psdFonts": [
               "Nickainley-Normal"
             ],
-            "fontSizeCqw": 3.06,
+            "fontSizeCqw": 5.85,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -28831,12 +28832,12 @@
           "width": 51,
           "height": 21.32,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "Bushcraft-one",
             "psdFonts": [
               "Bushcraft-one"
             ],
-            "fontSizeCqw": 17.51,
+            "fontSizeCqw": 26.43,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -28899,12 +28900,12 @@
           "width": 51,
           "height": 21.32,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "Bushcraft-one",
             "psdFonts": [
               "Bushcraft-one"
             ],
-            "fontSizeCqw": 17.51,
+            "fontSizeCqw": 26.43,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -28967,12 +28968,12 @@
           "width": 74,
           "height": 10.98,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "Bushcraft-one",
             "psdFonts": [
               "Bushcraft-one"
             ],
-            "fontSizeCqw": 6.22,
+            "fontSizeCqw": 11.07,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -29040,7 +29041,7 @@
             "psdFonts": [
               "Malina1Regular"
             ],
-            "fontSizeCqw": 7.45,
+            "fontSizeCqw": 9.35,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -29537,9 +29538,9 @@
             "psdFonts": [
               "AqualitaItalic"
             ],
-            "fontSizeCqw": 8.83,
+            "fontSizeCqw": 18.09,
             "fontWeight": 400,
-            "italic": false,
+            "italic": true,
             "uppercase": false,
             "underline": false,
             "strikethrough": false,
@@ -29599,9 +29600,9 @@
             "psdFonts": [
               "AqualitaItalic"
             ],
-            "fontSizeCqw": 8.8,
+            "fontSizeCqw": 18.35,
             "fontWeight": 400,
-            "italic": false,
+            "italic": true,
             "uppercase": false,
             "underline": false,
             "strikethrough": false,
@@ -29927,7 +29928,7 @@
             "BebasNeue"
           ],
           "fontSizeCqw": 13.94,
-          "fontWeight": 700,
+          "fontWeight": 400,
           "italic": false,
           "uppercase": false,
           "underline": false,
@@ -29971,7 +29972,7 @@
             "BebasNeue"
           ],
           "fontSizeCqw": 13.94,
-          "fontWeight": 700,
+          "fontWeight": 400,
           "italic": false,
           "uppercase": false,
           "underline": false,
@@ -30015,7 +30016,7 @@
             "BebasNeue"
           ],
           "fontSizeCqw": 13.94,
-          "fontWeight": 700,
+          "fontWeight": 400,
           "italic": false,
           "uppercase": false,
           "underline": false,
@@ -30059,7 +30060,7 @@
             "BebasNeue"
           ],
           "fontSizeCqw": 13.94,
-          "fontWeight": 700,
+          "fontWeight": 400,
           "italic": false,
           "uppercase": false,
           "underline": false,
@@ -30164,12 +30165,12 @@
           "width": 73.4,
           "height": 36.73,
           "style": {
-            "fontFamily": "sweet-sensations",
+            "fontFamily": "buttercup",
             "psdFontName": "TheFeeling",
             "psdFonts": [
               "TheFeeling"
             ],
-            "fontSizeCqw": 17.68,
+            "fontSizeCqw": 26.21,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -30351,7 +30352,7 @@
           "width": 26.8,
           "height": 11.19,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -30438,7 +30439,7 @@
           "psdFonts": [
             "Montserrat-Black"
           ],
-          "fontSizeCqw": 9.39,
+          "fontSizeCqw": 11.24,
           "fontWeight": 900,
           "italic": false,
           "uppercase": true,
@@ -30535,7 +30536,7 @@
             "psdFonts": [
               "Montserrat-Black"
             ],
-            "fontSizeCqw": 9.46,
+            "fontSizeCqw": 11.33,
             "fontWeight": 900,
             "italic": false,
             "uppercase": true,
@@ -31144,7 +31145,7 @@
         "locked": false,
         "text": "Agir.",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "the-blacklist",
           "psdFontName": "ElrotexBasic",
           "psdFonts": [
             "ElrotexBasic"
@@ -31578,12 +31579,12 @@
           "width": 29.2,
           "height": 20.48,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 9.42,
+            "fontSizeCqw": 17.48,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -31640,12 +31641,12 @@
           "width": 52.4,
           "height": 31.03,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 19.1,
+            "fontSizeCqw": 38.47,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -31702,12 +31703,12 @@
           "width": 52.4,
           "height": 31.03,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 19.1,
+            "fontSizeCqw": 38.47,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -32170,12 +32171,12 @@
           "width": 47.4,
           "height": 21.53,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
             ],
-            "fontSizeCqw": 11.61,
+            "fontSizeCqw": 14.45,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -32238,12 +32239,12 @@
           "width": 47.4,
           "height": 21.53,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
             ],
-            "fontSizeCqw": 11.61,
+            "fontSizeCqw": 14.45,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -32306,7 +32307,7 @@
           "width": 36.6,
           "height": 8.44,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
@@ -32374,7 +32375,7 @@
           "width": 36.6,
           "height": 8.44,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
@@ -32433,12 +32434,12 @@
         "locked": false,
         "text": "Deus",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "angelface",
           "psdFontName": "GuthenBlootsPersonalUse",
           "psdFonts": [
             "GuthenBlootsPersonalUse"
           ],
-          "fontSizeCqw": 13.67,
+          "fontSizeCqw": 42,
           "fontWeight": 400,
           "italic": false,
           "uppercase": false,
@@ -32486,12 +32487,12 @@
           "width": 69.6,
           "height": 17.73,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
             ],
-            "fontSizeCqw": 10.55,
+            "fontSizeCqw": 13.08,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -32554,12 +32555,12 @@
           "width": 69.6,
           "height": 17.73,
           "style": {
-            "fontFamily": "stylishbrush",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "Soulmate",
             "psdFonts": [
               "Soulmate"
             ],
-            "fontSizeCqw": 10.55,
+            "fontSizeCqw": 13.08,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -32622,12 +32623,12 @@
           "width": 24.8,
           "height": 4.26,
           "style": {
-            "fontFamily": "billy-ohio-swash",
+            "fontFamily": "billy-ohio",
             "psdFontName": "ElrotexSwash",
             "psdFonts": [
               "ElrotexSwash"
             ],
-            "fontSizeCqw": 3.47,
+            "fontSizeCqw": 5.19,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -32838,12 +32839,12 @@
           "width": 55.4,
           "height": 44.12,
           "style": {
-            "fontFamily": "arabella",
+            "fontFamily": "challista-script",
             "psdFontName": "Allema",
             "psdFonts": [
               "Allema"
             ],
-            "fontSizeCqw": 19.95,
+            "fontSizeCqw": 39.02,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -32962,12 +32963,12 @@
           "width": 43.6,
           "height": 14.14,
           "style": {
-            "fontFamily": "arabella",
+            "fontFamily": "challista-script",
             "psdFontName": "Allema",
             "psdFonts": [
               "Allema"
             ],
-            "fontSizeCqw": 9.38,
+            "fontSizeCqw": 18.1,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -33241,7 +33242,7 @@
             "psdFonts": [
               "Bison-Bold"
             ],
-            "fontSizeCqw": 9.18,
+            "fontSizeCqw": 17.03,
             "fontWeight": 700,
             "italic": false,
             "uppercase": true,
@@ -33403,7 +33404,7 @@
             "psdFonts": [
               "BebasNeueBold"
             ],
-            "fontSizeCqw": 1.53,
+            "fontSizeCqw": 2.49,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -33465,7 +33466,7 @@
             "psdFonts": [
               "Angelface"
             ],
-            "fontSizeCqw": 4.17,
+            "fontSizeCqw": 9.45,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -34008,7 +34009,7 @@
             "psdFonts": [
               "Moonshiner-Oblique"
             ],
-            "fontSizeCqw": 9.06,
+            "fontSizeCqw": 12.34,
             "fontWeight": 400,
             "italic": true,
             "uppercase": false,
@@ -34489,7 +34490,7 @@
             "psdFonts": [
               "BacktoBlackDemo"
             ],
-            "fontSizeCqw": 19.26,
+            "fontSizeCqw": 27.61,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -35126,12 +35127,12 @@
           "width": 4.44,
           "height": 3.15,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "Adventure",
             "psdFonts": [
               "Adventure"
             ],
-            "fontSizeCqw": 2.95,
+            "fontSizeCqw": 3.91,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -35188,12 +35189,12 @@
           "width": 5.37,
           "height": 3.52,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "Adventure",
             "psdFonts": [
               "Adventure"
             ],
-            "fontSizeCqw": 3.4,
+            "fontSizeCqw": 4.36,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -35255,7 +35256,7 @@
             "psdFonts": [
               "AnaphoraTrial-LightItalic"
             ],
-            "fontSizeCqw": 3.18,
+            "fontSizeCqw": 5.31,
             "fontWeight": 400,
             "italic": true,
             "uppercase": true,
@@ -35322,11 +35323,11 @@
               {
                 "start": 6,
                 "end": 12,
-                "fontFamily": "sans",
+                "fontFamily": "sys-baskerville",
                 "psdFontName": "BaskOldFace"
               }
             ],
-            "fontSizeCqw": 1.78,
+            "fontSizeCqw": 2.88,
             "fontWeight": 400,
             "italic": true,
             "uppercase": true,
@@ -35591,12 +35592,12 @@
         "locked": false,
         "text": "Jovem",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "chasing-embers",
           "psdFontName": "TheFridayStroke",
           "psdFonts": [
             "TheFridayStroke"
           ],
-          "fontSizeCqw": 12.32,
+          "fontSizeCqw": 25.68,
           "fontWeight": 400,
           "italic": false,
           "uppercase": false,
@@ -36020,12 +36021,12 @@
           "width": 30.8,
           "height": 26.6,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "billy-ohio",
             "psdFontName": "GoldBrush",
             "psdFonts": [
               "GoldBrush"
             ],
-            "fontSizeCqw": 22.1,
+            "fontSizeCqw": 28.44,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -36082,12 +36083,12 @@
           "width": 43.4,
           "height": 23.64,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "billy-ohio",
             "psdFontName": "GoldBrush",
             "psdFonts": [
               "GoldBrush"
             ],
-            "fontSizeCqw": 19.64,
+            "fontSizeCqw": 25.88,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -36144,12 +36145,12 @@
           "width": 41.4,
           "height": 4.63,
           "style": {
-            "fontFamily": "billy-ohio-swash",
+            "fontFamily": "billy-ohio",
             "psdFontName": "ElrotexSwash",
             "psdFonts": [
               "ElrotexSwash"
             ],
-            "fontSizeCqw": 3.83,
+            "fontSizeCqw": 4.95,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -36488,12 +36489,12 @@
         "locked": false,
         "text": "Deus",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "hello-august",
           "psdFontName": "WakeupRegular",
           "psdFonts": [
             "WakeupRegular"
           ],
-          "fontSizeCqw": 7.69,
+          "fontSizeCqw": 11.73,
           "fontWeight": 400,
           "italic": false,
           "uppercase": false,
@@ -36667,7 +36668,7 @@
           "width": 40.4,
           "height": 18.79,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -36729,12 +36730,12 @@
           "width": 21.6,
           "height": 13.72,
           "style": {
-            "fontFamily": "contento-script",
+            "fontFamily": "hello-august",
             "psdFontName": "WakeupRegular",
             "psdFonts": [
               "WakeupRegular"
             ],
-            "fontSizeCqw": 7.87,
+            "fontSizeCqw": 12.01,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -36907,12 +36908,12 @@
         "locked": false,
         "text": "Deus",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "the-blacklist",
           "psdFontName": "Elrotex",
           "psdFonts": [
             "Elrotex"
           ],
-          "fontSizeCqw": 19.97,
+          "fontSizeCqw": 25.53,
           "fontWeight": 400,
           "italic": false,
           "uppercase": false,
@@ -36951,12 +36952,12 @@
         "locked": false,
         "text": "Deus",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "the-blacklist",
           "psdFontName": "Elrotex",
           "psdFonts": [
             "Elrotex"
           ],
-          "fontSizeCqw": 19.97,
+          "fontSizeCqw": 25.53,
           "fontWeight": 400,
           "italic": false,
           "uppercase": false,
@@ -37522,12 +37523,12 @@
           "width": 52,
           "height": 32.93,
           "style": {
-            "fontFamily": "contento-script",
+            "fontFamily": "hello-august",
             "psdFontName": "WakeupRegular",
             "psdFonts": [
               "WakeupRegular"
             ],
-            "fontSizeCqw": 18.95,
+            "fontSizeCqw": 28.91,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -38130,7 +38131,7 @@
           "width": 28.4,
           "height": 15.2,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -38322,7 +38323,7 @@
             "psdFonts": [
               "Gotham-Book"
             ],
-            "fontSizeCqw": 3.27,
+            "fontSizeCqw": 4.45,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -38370,19 +38371,19 @@
         "locked": false,
         "text": "DEUS É",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "archivo-black",
           "psdFontName": "BoldoaMat",
           "psdFonts": [
             "BoldoaMat"
           ],
           "fontSizeCqw": 10.34,
-          "fontWeight": 700,
+          "fontWeight": 400,
           "italic": false,
           "uppercase": false,
           "underline": false,
           "strikethrough": false,
           "textAlign": "left",
-          "lineHeight": 1.54,
+          "lineHeight": 1.1,
           "letterSpacingEm": 0,
           "noWrap": true,
           "color": "#FFFFFF",
@@ -38485,7 +38486,7 @@
           "width": 34.8,
           "height": 16.68,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -38710,7 +38711,7 @@
             "psdFonts": [
               "Underland"
             ],
-            "fontSizeCqw": 17.24,
+            "fontSizeCqw": 27.68,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -38772,7 +38773,7 @@
             "psdFonts": [
               "NEXTART-Bold"
             ],
-            "fontSizeCqw": 2.3,
+            "fontSizeCqw": 4.89,
             "fontWeight": 700,
             "italic": false,
             "uppercase": true,
@@ -39319,12 +39320,12 @@
           "width": 25.2,
           "height": 23.01,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "DKCinnabarBrush",
             "psdFonts": [
               "DKCinnabarBrush"
             ],
-            "fontSizeCqw": 13.53,
+            "fontSizeCqw": 20.47,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -39381,12 +39382,12 @@
           "width": 25.2,
           "height": 23.01,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "DKCinnabarBrush",
             "psdFonts": [
               "DKCinnabarBrush"
             ],
-            "fontSizeCqw": 13.53,
+            "fontSizeCqw": 20.47,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -39448,7 +39449,7 @@
             "psdFonts": [
               "SurfingCapital"
             ],
-            "fontSizeCqw": 17.32,
+            "fontSizeCqw": 22.95,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -40046,7 +40047,7 @@
             "psdFonts": [
               "BacktoBlackDemo"
             ],
-            "fontSizeCqw": 15.52,
+            "fontSizeCqw": 23.08,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -40930,7 +40931,7 @@
             "psdFonts": [
               "Bison-Bold"
             ],
-            "fontSizeCqw": 2.33,
+            "fontSizeCqw": 3.25,
             "fontWeight": 700,
             "italic": false,
             "uppercase": true,
@@ -41627,12 +41628,12 @@
           "width": 108,
           "height": 77.06,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 31.74,
+            "fontSizeCqw": 42,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -41751,12 +41752,12 @@
           "width": 25,
           "height": 5.37,
           "style": {
-            "fontFamily": "billy-ohio-swash",
+            "fontFamily": "billy-ohio",
             "psdFontName": "FusterdBonus-Regular",
             "psdFonts": [
               "FusterdBonus-Regular"
             ],
-            "fontSizeCqw": 4.56,
+            "fontSizeCqw": 6.54,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -41876,7 +41877,7 @@
             "psdFonts": [
               "Gotham-Book"
             ],
-            "fontSizeCqw": 2.74,
+            "fontSizeCqw": 3.5,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -41995,12 +41996,12 @@
           "width": 32.2,
           "height": 20.06,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 9.46,
+            "fontSizeCqw": 21.84,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -42418,12 +42419,12 @@
           "width": 66,
           "height": 30.61,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 15.19,
+            "fontSizeCqw": 28.77,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -42480,12 +42481,12 @@
           "width": 40.4,
           "height": 24.91,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 14.72,
+            "fontSizeCqw": 30.88,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -42725,12 +42726,12 @@
           "width": 46.8,
           "height": 31.67,
           "style": {
-            "fontFamily": "arabella",
+            "fontFamily": "challista-script",
             "psdFontName": "Allema",
             "psdFonts": [
               "Allema"
             ],
-            "fontSizeCqw": 22.72,
+            "fontSizeCqw": 40.54,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -42792,7 +42793,7 @@
             "psdFonts": [
               "FuturaPTCond-BookObl"
             ],
-            "fontSizeCqw": 2.3,
+            "fontSizeCqw": 3.65,
             "fontWeight": 300,
             "italic": false,
             "uppercase": false,
@@ -43712,12 +43713,12 @@
           "width": 34.2,
           "height": 16.89,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 11.1,
+            "fontSizeCqw": 18.34,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -44176,12 +44177,12 @@
           "width": 19.6,
           "height": 21.53,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 10.79,
+            "fontSizeCqw": 26.38,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -44238,12 +44239,12 @@
           "width": 27.8,
           "height": 26.39,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 11.77,
+            "fontSizeCqw": 23.75,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -44300,12 +44301,12 @@
           "width": 32.8,
           "height": 22.38,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "TheFridayStroke",
             "psdFonts": [
               "TheFridayStroke"
             ],
-            "fontSizeCqw": 13.18,
+            "fontSizeCqw": 30.94,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -44362,7 +44363,7 @@
           "width": 22.4,
           "height": 11.61,
           "style": {
-            "fontFamily": "dirtyline-rising-brush-free",
+            "fontFamily": "the-blacklist",
             "psdFontName": "Autogate-Rough",
             "psdFonts": [
               "Autogate-Rough"
@@ -45179,7 +45180,7 @@
           "width": 62.2,
           "height": 11.82,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -45248,7 +45249,7 @@
             "psdFonts": [
               "Montserrat-Regular"
             ],
-            "fontSizeCqw": 1.75,
+            "fontSizeCqw": 3.67,
             "fontWeight": 400,
             "italic": false,
             "uppercase": true,
@@ -45339,7 +45340,7 @@
             "psdFonts": [
               "Montserrat-Bold"
             ],
-            "fontSizeCqw": 1.53,
+            "fontSizeCqw": 2.02,
             "fontWeight": 700,
             "italic": false,
             "uppercase": true,
@@ -45401,7 +45402,7 @@
             "psdFonts": [
               "Depressionist3Revisited"
             ],
-            "fontSizeCqw": 5.26,
+            "fontSizeCqw": 10.44,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -45912,12 +45913,12 @@
           "width": 42.8,
           "height": 17.31,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "BellsmoreBrush",
             "psdFonts": [
               "BellsmoreBrush"
             ],
-            "fontSizeCqw": 18.58,
+            "fontSizeCqw": 13.21,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -46234,7 +46235,7 @@
             "psdFonts": [
               "AlvaroCondensed"
             ],
-            "fontSizeCqw": 3.25,
+            "fontSizeCqw": 4.04,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -46570,7 +46571,7 @@
             "psdFonts": [
               "ElrotexBasic"
             ],
-            "fontSizeCqw": 10.73,
+            "fontSizeCqw": 23.78,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -46676,19 +46677,19 @@
         "locked": false,
         "text": "deus",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "the-blacklist",
           "psdFontName": "ElrotexBasic",
           "psdFonts": [
             "ElrotexBasic"
           ],
-          "fontSizeCqw": 10.52,
+          "fontSizeCqw": 23.31,
           "fontWeight": 400,
           "italic": false,
           "uppercase": false,
           "underline": false,
           "strikethrough": false,
           "textAlign": "left",
-          "lineHeight": 2,
+          "lineHeight": 1.1,
           "letterSpacingEm": 0,
           "noWrap": true,
           "color": "#FFFFFF",
@@ -46720,19 +46721,19 @@
         "locked": false,
         "text": "deus",
         "style": {
-          "fontFamily": "sans",
+          "fontFamily": "the-blacklist",
           "psdFontName": "ElrotexBasic",
           "psdFonts": [
             "ElrotexBasic"
           ],
-          "fontSizeCqw": 10.52,
+          "fontSizeCqw": 23.31,
           "fontWeight": 400,
           "italic": false,
           "uppercase": false,
           "underline": false,
           "strikethrough": false,
           "textAlign": "left",
-          "lineHeight": 2,
+          "lineHeight": 1.1,
           "letterSpacingEm": 0,
           "noWrap": true,
           "color": "#FFFFFF",
@@ -47200,7 +47201,7 @@
           "width": 34.2,
           "height": 22.59,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -47262,7 +47263,7 @@
           "width": 34.2,
           "height": 22.59,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -47329,7 +47330,7 @@
             "psdFonts": [
               "Montserrat-Medium"
             ],
-            "fontSizeCqw": 2.55,
+            "fontSizeCqw": 3.21,
             "fontWeight": 500,
             "italic": false,
             "uppercase": true,
@@ -47391,7 +47392,7 @@
             "psdFonts": [
               "Montserrat-Medium"
             ],
-            "fontSizeCqw": 2.55,
+            "fontSizeCqw": 3.21,
             "fontWeight": 500,
             "italic": false,
             "uppercase": true,
@@ -47934,7 +47935,7 @@
           "width": 34.8,
           "height": 16.47,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -48126,7 +48127,7 @@
           "width": 13.33,
           "height": 6.33,
           "style": {
-            "fontFamily": "dirtyline-rising-brush-free",
+            "fontFamily": "the-blacklist",
             "psdFontName": "Autogate-Rough",
             "psdFonts": [
               "Autogate-Rough"
@@ -48237,7 +48238,7 @@
             "psdFonts": [
               "Montserrat-Black"
             ],
-            "fontSizeCqw": 2.62,
+            "fontSizeCqw": 2.3,
             "fontWeight": 900,
             "italic": false,
             "uppercase": true,
@@ -48477,12 +48478,12 @@
           "width": 74.2,
           "height": 12.88,
           "style": {
-            "fontFamily": "dhf-story-brush",
+            "fontFamily": "chasing-embers",
             "psdFontName": "Bushcraft-distress",
             "psdFonts": [
               "Bushcraft-distress"
             ],
-            "fontSizeCqw": 7.99,
+            "fontSizeCqw": 14.11,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -48550,7 +48551,7 @@
             "psdFonts": [
               "DKChocolatte-Regular"
             ],
-            "fontSizeCqw": 7.84,
+            "fontSizeCqw": 15.43,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -49218,7 +49219,7 @@
           "width": 37.58,
           "height": 18.92,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -49438,7 +49439,7 @@
           "width": 41.04,
           "height": 27.59,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -49650,7 +49651,7 @@
             "psdFonts": [
               "Montserrat-Light"
             ],
-            "fontSizeCqw": 2.99,
+            "fontSizeCqw": 3.38,
             "fontWeight": 300,
             "italic": false,
             "uppercase": true,
@@ -49781,7 +49782,7 @@
           "width": 48.6,
           "height": 19.61,
           "style": {
-            "fontFamily": "variane-script",
+            "fontFamily": "autarquica",
             "psdFontName": "America",
             "psdFonts": [
               "America"
@@ -50920,7 +50921,7 @@
             "psdFonts": [
               "BoucherieCursive"
             ],
-            "fontSizeCqw": 8.86,
+            "fontSizeCqw": 20.52,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -50988,7 +50989,7 @@
             "psdFonts": [
               "Courier"
             ],
-            "fontSizeCqw": 1.97,
+            "fontSizeCqw": 3.36,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -51056,7 +51057,7 @@
             "psdFonts": [
               "Courier"
             ],
-            "fontSizeCqw": 1.64,
+            "fontSizeCqw": 3.44,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -51186,12 +51187,12 @@
           "width": 74,
           "height": 28.71,
           "style": {
-            "fontFamily": "anton",
+            "fontFamily": "billy-ohio",
             "psdFontName": "AntonellieCalligraphyDemo",
             "psdFonts": [
               "AntonellieCalligraphyDemo"
             ],
-            "fontSizeCqw": 24.25,
+            "fontSizeCqw": 34.98,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -51248,12 +51249,12 @@
           "width": 39,
           "height": 5,
           "style": {
-            "fontFamily": "billy-ohio-swash",
+            "fontFamily": "billy-ohio",
             "psdFontName": "ElrotexSwash",
             "psdFonts": [
               "ElrotexSwash"
             ],
-            "fontSizeCqw": 4.19,
+            "fontSizeCqw": 6.09,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -51377,7 +51378,7 @@
             "psdFonts": [
               "Montserrat-Bold"
             ],
-            "fontSizeCqw": 2.37,
+            "fontSizeCqw": 3.56,
             "fontWeight": 700,
             "italic": true,
             "uppercase": true,
@@ -51849,7 +51850,7 @@
           "width": 36.2,
           "height": 26.39,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "FusterdBrush-Regular",
             "psdFonts": [
               "FusterdBrush-Regular"
@@ -51902,7 +51903,7 @@
         "locked": false,
         "text": "Jesus",
         "style": {
-          "fontFamily": "great-vibes",
+          "fontFamily": "syabab-brush-script",
           "psdFontName": "FusterdBrush-Regular",
           "psdFonts": [
             "FusterdBrush-Regular"
@@ -51946,7 +51947,7 @@
         "locked": false,
         "text": "Jesus",
         "style": {
-          "fontFamily": "great-vibes",
+          "fontFamily": "syabab-brush-script",
           "psdFontName": "FusterdBrush-Regular",
           "psdFonts": [
             "FusterdBrush-Regular"
@@ -51999,7 +52000,7 @@
           "width": 26.8,
           "height": 19.21,
           "style": {
-            "fontFamily": "great-vibes",
+            "fontFamily": "syabab-brush-script",
             "psdFontName": "FusterdBrush-Regular",
             "psdFonts": [
               "FusterdBrush-Regular"
@@ -52152,12 +52153,12 @@
           "width": 25.2,
           "height": 5.37,
           "style": {
-            "fontFamily": "billy-ohio-swash",
+            "fontFamily": "billy-ohio",
             "psdFontName": "FusterdBonus-Regular",
             "psdFonts": [
               "FusterdBonus-Regular"
             ],
-            "fontSizeCqw": 4.56,
+            "fontSizeCqw": 6.54,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,
@@ -52619,7 +52620,7 @@
             "psdFonts": [
               "Rochella"
             ],
-            "fontSizeCqw": 8.02,
+            "fontSizeCqw": 12.23,
             "fontWeight": 400,
             "italic": false,
             "uppercase": false,

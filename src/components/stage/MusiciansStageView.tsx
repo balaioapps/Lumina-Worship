@@ -4,6 +4,8 @@ import {
   ArrowLeftRight,
   Columns,
   Maximize2,
+  Mic,
+  MicOff,
   Minimize2,
   Music2,
   Palette,
@@ -47,6 +49,7 @@ interface MusiciansStageViewProps {
   onSwitchProfile: () => void;
   onExit: () => void;
   onGlobalTranspose: (songId: string, semitones: number, preferFlats?: boolean) => void;
+  onToggleAutoListen?: () => void;
 }
 
 function cleanSlidePreviewLine(raw: string): string {
@@ -151,6 +154,7 @@ export function MusiciansStageView({
   onSwitchProfile,
   onExit,
   onGlobalTranspose,
+  onToggleAutoListen,
 }: MusiciansStageViewProps) {
   const [prefs, setPrefs] = useState<MusiciansLocalPrefs>(() => loadMusiciansPrefs());
   const [bpmBeat, setBpmBeat] = useState(false);
@@ -345,6 +349,38 @@ export function MusiciansStageView({
               <ArrowLeftRight className="h-3.5 w-3.5" />
               <span>Músicos</span>
             </button>
+
+            {onToggleAutoListen && (
+              <button
+                type="button"
+                onClick={onToggleAutoListen}
+                disabled={Boolean(
+                  payload?.autoListen &&
+                    !payload.autoListen.modelReady &&
+                    !payload.autoListen.enabled
+                )}
+                title={
+                  payload?.autoListen?.enabled
+                    ? 'Pausar troca automática por escuta'
+                    : 'Ativar troca automática por escuta'
+                }
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                  payload?.autoListen?.enabled
+                    ? payload.autoListen.status === 'paused-manual' ||
+                      payload.autoListen.status === 'waiting-song'
+                      ? 'border-amber-500/70 bg-amber-600/85 text-white'
+                      : 'border-emerald-500/70 bg-emerald-600 text-white'
+                    : palette.button
+                }`}
+              >
+                {payload?.autoListen?.enabled ? (
+                  <Mic className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <MicOff className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>{payload?.autoListen?.enabled ? 'Ouvindo' : 'Ouvir'}</span>
+              </button>
+            )}
 
             <div className="hidden items-center gap-1.5 text-xs sm:flex">
               {connected ? (

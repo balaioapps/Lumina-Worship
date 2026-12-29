@@ -1178,6 +1178,66 @@ export function MobileRemoteScreen() {
         </button>
       </div>
 
+      {/* Auto-Listen Remote Toggle (>=44px touch target) */}
+      {(() => {
+        const al = snapshot?.autoListen;
+        const isOn = Boolean(al?.enabled);
+        const isBusy = al?.status === 'loading' || al?.status === 'downloading';
+        const isHold = isOn && (al?.status === 'paused-manual' || al?.status === 'waiting-song');
+        const label =
+          al?.status === 'downloading'
+            ? `Baixando modelo offline (${Math.round((al.downloadProgress ?? 0) * 100)}%)`
+            : al?.status === 'loading'
+              ? 'Iniciando escuta no PC...'
+              : isOn
+                ? al?.status === 'paused-manual'
+                  ? 'Escuta em pausa manual · Toque para parar'
+                  : al?.status === 'waiting-song'
+                    ? 'Escuta ativa · Aguardando música'
+                    : 'Ouvindo e trocando · Parar'
+                : al && !al.modelReady
+                  ? 'Escuta offline (baixar modelo no PC)'
+                  : 'Ouvir e trocar sozinho';
+        return (
+          <button
+            type="button"
+            disabled={!connected || isBusy || (Boolean(al) && !al?.modelReady && !isOn)}
+            onClick={() => void sendCommand({ action: 'TOGGLE_AUTO_LISTEN' })}
+            className={`flex min-h-[44px] w-full shrink-0 items-center justify-between gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors active:scale-[0.99] disabled:opacity-50 ${
+              isOn && !isHold
+                ? 'border-emerald-500 bg-emerald-600 text-white'
+                : isHold
+                  ? 'border-amber-500 bg-amber-600/20 text-amber-800 dark:text-amber-200'
+                  : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              {isBusy ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+              ) : isOn ? (
+                <Mic className="h-4 w-4 shrink-0" />
+              ) : (
+                <MicOff className="h-4 w-4 shrink-0 text-studio-muted" />
+              )}
+              <span className="truncate">{label}</span>
+            </span>
+            {isOn && al?.lastHeardText ? (
+              <span className="max-w-[38%] shrink-0 truncate text-[10px] font-normal italic opacity-90">
+                “{al.lastHeardText}”
+              </span>
+            ) : (
+              <span
+                className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide ${
+                  isOn ? 'opacity-90' : 'text-studio-muted'
+                }`}
+              >
+                {isOn ? 'Ativa' : 'Off'}
+              </span>
+            )}
+          </button>
+        );
+      })()}
+
       {/* Song Section Quick-Jump Bar (when a song with multiple sections is live) */}
       {snapshot?.contentKind === 'song' &&
         (() => {

@@ -127,6 +127,7 @@ import { fetchBibleChapter } from './data/offlineBible';
 import { getStudioAssetById, studioAssetToPresentationItem } from './data/studioAssetPack';
 import { DEFAULT_DMX_FLASH_BUTTONS } from './data/defaultDmx';
 import { DEFAULT_BIBLE_THEME_ID, resolveActiveProjectionCustomMediaId } from './data/themes';
+import { useAutoListen } from './hooks/useAutoListen';
 import { useCustomMediaUrl } from './hooks/useCustomMediaUrl';
 import { useFavorites } from './hooks/useFavorites';
 import { useInstagramLiveEngine } from './hooks/useInstagramLiveEngine';
@@ -234,6 +235,7 @@ import {
   type SongSlideDensity,
 } from './lib/typographyEngine';
 import type {
+  AutoListenState,
   BibleTranslation,
   BibleVerse,
   CustomMediaBg,
@@ -323,7 +325,8 @@ function buildRemoteSnapshot(
   escalasData?: { members: TeamMember[]; rosters: ScheduleRoster[] } | null,
   thumbReadyIds?: Set<string>,
   igLiveSummary?: RemoteInstagramLiveSummary | null,
-  dmxActiveFlashId?: string | null
+  dmxActiveFlashId?: string | null,
+  autoListenState?: AutoListenState
 ): RemoteSnapshot {
   const activeService =
     servicesList.find((s) => s.id === activeServiceId) ?? servicesList[0] ?? null;
@@ -453,6 +456,7 @@ function buildRemoteSnapshot(
       handle: instagramCfg.handle.trim(),
       headline: instagramCfg.headline || 'Siga a nossa Igreja',
     },
+    ...(autoListenState ? { autoListen: autoListenState } : {}),
     settings: {
       themeId: state.settings.themeId,
       bibleThemeId: state.settings.bibleThemeId ?? DEFAULT_BIBLE_THEME_ID,
@@ -1438,6 +1442,10 @@ function OperatorStudio() {
   const stageTransposeHandlerRef = useRef<
     (songId: string, semitones: number, preferFlats?: boolean) => void
   >(() => {});
+  const stageAutoListenHandlerRef = useRef<
+    (payload: { enabled?: boolean; toggle?: boolean }) => void
+  >(() => {});
+  const autoListenManualHoldRef = useRef<() => void>(() => {});
 
   // Initialize BroadcastChannel for instant multi-window sync
   useEffect(() => {
@@ -1462,6 +1470,9 @@ function OperatorStudio() {
         if (typeof songId === 'string' && Number.isInteger(semitones)) {
           stageTransposeHandlerRef.current(songId, semitones, preferFlats);
         }
+      } else if (event.data?.type === 'STAGE_AUTO_LISTEN') {
+        const payload = event.data.payload ?? {};
+        stageAutoListenHandlerRef.current(payload);
       }
     };
 
@@ -2045,12 +2056,16 @@ function OperatorStudio() {
 
   // Song slide projection handler (auto-pauses pre-service carousel + records recent history)
   const handleProjectSlide = useCallback(
-    (song: Song, slideIndex: number) => {
+    (song: Song, slideIndex: number, opts?: { fromAutoListen?: boolean }) => {
       const clamped = Math.max(0, Math.min(song.slides.length - 1, slideIndex));
       const slide = song.slides[clamped];
       if (!slide) return;
       const prevSlide = clamped > 0 ? (song.slides[clamped - 1] ?? null) : null;
       const nextSlide = song.slides[clamped + 1] ?? null;
+
+      if (!opts?.fromAutoListen) {
+        autoListenManualHoldRef.current();
+      }
 
       setCarouselActive(false);
       setSelectedSongId(song.id);
@@ -2108,6 +2123,65 @@ function OperatorStudio() {
       });
     },
     [commitLiveState, recordRecentItem]
+  );
+
+  const handleAutoListenJump = useCallback(
+    (song: Song, slideIndex: number) => {
+      handleProjectSlide(song, slideIndex, { fromAutoListen: true });
+    },
+    [handleProjectSlide]
+  );
+
+  const autoListen = useAutoListen({
+    liveState,
+    songs,
+    onAutoJumpSlide: handleAutoListenJump,
+  });
+
+  autoListenManualHoldRef.current = autoListen.notifyManualNavigation;
+  stageAutoListenHandlerRef.current = (payload: { enabled?: boolean; toggle?: boolean }) => {
+    if (typeof payload.enabled === 'boolean') {
+      void autoListen.toggle(payload.enabled);
+    } else {
+      void autoListen.toggle();
+    }
+  };
+
+  // Throttled summary for LAN/Stage sync (omits high-frequency VU audioLevel ticks)
+  const syncedAutoListen = useMemo<AutoListenState>(
+    () => ({
+      enabled: autoListen.state.enabled,
+      status: autoListen.state.status,
+      modelProfile: autoListen.state.modelProfile,
+      modelReady: autoListen.state.modelReady,
+      audioLevel: 0,
+      lastHeardText: autoListen.state.lastHeardText,
+      lastMatchConfidence: autoListen.state.lastMatchConfidence,
+      lastMatchSlideIndex: autoListen.state.lastMatchSlideIndex,
+      lastJumpAt: autoListen.state.lastJumpAt,
+      manualHoldUntil: autoListen.state.manualHoldUntil,
+      deviceId: autoListen.state.deviceId,
+      deviceLabel: autoListen.state.deviceLabel,
+      downloadProgress: autoListen.state.downloadProgress,
+      downloadLabel: autoListen.state.downloadLabel,
+      errorMessage: autoListen.state.errorMessage,
+    }),
+    [
+      autoListen.state.enabled,
+      autoListen.state.status,
+      autoListen.state.modelProfile,
+      autoListen.state.modelReady,
+      autoListen.state.lastHeardText,
+      autoListen.state.lastMatchConfidence,
+      autoListen.state.lastMatchSlideIndex,
+      autoListen.state.lastJumpAt,
+      autoListen.state.manualHoldUntil,
+      autoListen.state.deviceId,
+      autoListen.state.deviceLabel,
+      autoListen.state.downloadProgress,
+      autoListen.state.downloadLabel,
+      autoListen.state.errorMessage,
+    ]
   );
 
   // Sermon slide deck projection handler
@@ -2656,7 +2730,8 @@ function OperatorStudio() {
         { members: teamMembers, rosters: scheduleRosters },
         thumbReadyIds,
         igLiveEnabled ? igLiveSummary : null,
-        dmxRuntime.activeFlashId
+        dmxRuntime.activeFlashId,
+        syncedAutoListen
       ),
     [
       liveState,
@@ -2682,6 +2757,7 @@ function OperatorStudio() {
       thumbReadyIds,
       igLiveEnabled,
       igLiveSummary,
+      syncedAutoListen,
     ]
   );
   const remoteSnapshotRef = useRef<RemoteSnapshot>(remoteSnapshot);
@@ -2881,6 +2957,7 @@ function OperatorStudio() {
     return {
       updatedAt: Date.now(),
       liveState: effectiveOutgoingLiveState,
+      autoListen: syncedAutoListen,
       songSlides:
         currentSong?.slides ??
         (effectiveOutgoingLiveState.content.kind === 'song'
@@ -2930,7 +3007,7 @@ function OperatorStudio() {
           }
         : null,
     };
-  }, [effectiveOutgoingLiveState, songs, services, activeServiceId, emetOutlines, selectedOutlineId]);
+  }, [effectiveOutgoingLiveState, syncedAutoListen, songs, services, activeServiceId, emetOutlines, selectedOutlineId]);
 
   stagePayloadRef.current = stageBroadcastPayload;
 
@@ -3001,6 +3078,12 @@ function OperatorStudio() {
           countdown: { ...prev.countdown, active: false },
           content: { kind: 'idle' },
         }));
+        break;
+      case 'SET_AUTO_LISTEN':
+        void autoListen.toggle(Boolean(cmd.enabled));
+        break;
+      case 'TOGGLE_AUTO_LISTEN':
+        void autoListen.toggle();
         break;
       case 'SELECT_SERVICE': {
         if (services.some((s) => s.id === cmd.serviceId)) {
@@ -4210,6 +4293,18 @@ function OperatorStudio() {
         if (typeof payload.songId === 'string' && Number.isInteger(payload.semitones)) {
           stageTransposeHandlerRef.current(payload.songId, payload.semitones, payload.preferFlats);
         }
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('stage_auto_listen', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as {
+          enabled?: boolean;
+          toggle?: boolean;
+        };
+        stageAutoListenHandlerRef.current(payload);
       } catch {
         // ignore
       }
@@ -7866,6 +7961,18 @@ function OperatorStudio() {
           showLowerThirdAndAlerts={features.director.lowerThirdAndAlerts}
           showCountdownAndPix={features.director.countdownAndPix}
           showCarouselControls={features.director.carouselControls}
+          autoListenControl={{
+            state: autoListen.state,
+            prefs: autoListen.prefs,
+            devices: autoListen.devices,
+            cachedSizeMb: autoListen.cachedSizeMb,
+            onToggle: () => void autoListen.toggle(),
+            onUpdatePrefs: (patch) => void autoListen.updatePreferences(patch),
+            onRefreshDevices: () => void autoListen.refreshDevices(),
+            onDownloadModel: (profile) => void autoListen.downloadModel(profile),
+            onCancelDownload: autoListen.cancelDownload,
+            onRemoveModels: () => void autoListen.removeCachedModels(),
+          }}
         />
       )}
         </div>

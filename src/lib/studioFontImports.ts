@@ -88,14 +88,14 @@ import '@fontsource/barlow-condensed/latin-ext-700.css';
 import '@fontsource/barlow-condensed/latin-800.css';
 import '@fontsource/barlow-condensed/latin-ext-800.css';
 
-import '@fontsource/big-shoulders-display/latin-600';
-import '@fontsource/big-shoulders-display/latin-ext-600';
-import '@fontsource/big-shoulders-display/latin-700';
-import '@fontsource/big-shoulders-display/latin-ext-700';
-import '@fontsource/big-shoulders-display/latin-800';
-import '@fontsource/big-shoulders-display/latin-ext-800';
-import '@fontsource/big-shoulders-display/latin-900';
-import '@fontsource/big-shoulders-display/latin-ext-900';
+import '@fontsource/big-shoulders-display/latin-600.css';
+import '@fontsource/big-shoulders-display/latin-ext-600.css';
+import '@fontsource/big-shoulders-display/latin-700.css';
+import '@fontsource/big-shoulders-display/latin-ext-700.css';
+import '@fontsource/big-shoulders-display/latin-800.css';
+import '@fontsource/big-shoulders-display/latin-ext-800.css';
+import '@fontsource/big-shoulders-display/latin-900.css';
+import '@fontsource/big-shoulders-display/latin-ext-900.css';
 
 import '@fontsource/unbounded/latin-300.css';
 import '@fontsource/unbounded/latin-ext-300.css';
@@ -125,16 +125,24 @@ import '@fontsource/syne/latin-800.css';
 import '@fontsource/syne/latin-ext-800.css';
 
 // Modernas Sans
+import '@fontsource/montserrat/latin-200.css';
+import '@fontsource/montserrat/latin-ext-200.css';
 import '@fontsource/montserrat/latin-300.css';
 import '@fontsource/montserrat/latin-ext-300.css';
+import '@fontsource/montserrat/latin-300-italic.css';
+import '@fontsource/montserrat/latin-ext-300-italic.css';
 import '@fontsource/montserrat/latin-400.css';
 import '@fontsource/montserrat/latin-ext-400.css';
+import '@fontsource/montserrat/latin-400-italic.css';
+import '@fontsource/montserrat/latin-ext-400-italic.css';
 import '@fontsource/montserrat/latin-500.css';
 import '@fontsource/montserrat/latin-ext-500.css';
 import '@fontsource/montserrat/latin-600.css';
 import '@fontsource/montserrat/latin-ext-600.css';
 import '@fontsource/montserrat/latin-700.css';
 import '@fontsource/montserrat/latin-ext-700.css';
+import '@fontsource/montserrat/latin-700-italic.css';
+import '@fontsource/montserrat/latin-ext-700-italic.css';
 import '@fontsource/montserrat/latin-800.css';
 import '@fontsource/montserrat/latin-ext-800.css';
 import '@fontsource/montserrat/latin-800-italic.css';
@@ -194,10 +202,16 @@ import '@fontsource/bricolage-grotesque/latin-ext-800.css';
 // Editoriais & Serifadas
 import '@fontsource/cormorant-garamond/latin-400.css';
 import '@fontsource/cormorant-garamond/latin-ext-400.css';
+import '@fontsource/cormorant-garamond/latin-400-italic.css';
+import '@fontsource/cormorant-garamond/latin-ext-400-italic.css';
 import '@fontsource/cormorant-garamond/latin-600.css';
 import '@fontsource/cormorant-garamond/latin-ext-600.css';
+import '@fontsource/cormorant-garamond/latin-600-italic.css';
+import '@fontsource/cormorant-garamond/latin-ext-600-italic.css';
 import '@fontsource/cormorant-garamond/latin-700.css';
 import '@fontsource/cormorant-garamond/latin-ext-700.css';
+import '@fontsource/cormorant-garamond/latin-700-italic.css';
+import '@fontsource/cormorant-garamond/latin-ext-700-italic.css';
 
 import '@fontsource/fraunces/latin-400.css';
 import '@fontsource/fraunces/latin-ext-400.css';

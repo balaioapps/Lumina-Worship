@@ -638,9 +638,49 @@ export interface StageOutlineBlockSummary {
   stageNotes?: string;
 }
 
+export type AutoListenStatus =
+  | 'idle'
+  | 'model-missing'
+  | 'downloading'
+  | 'loading'
+  | 'listening'
+  | 'paused-manual'
+  | 'waiting-song'
+  | 'error';
+
+export type AutoListenModelProfile = 'fast' | 'balanced';
+
+export interface AutoListenState {
+  enabled: boolean;
+  status: AutoListenStatus;
+  modelProfile: AutoListenModelProfile;
+  modelReady: boolean;
+  audioLevel: number; // 0..1 real RMS signal
+  lastHeardText: string;
+  lastMatchConfidence: number; // 0..1
+  lastMatchSlideIndex: number | null;
+  lastJumpAt: number | null;
+  manualHoldUntil: number | null;
+  deviceId: string;
+  deviceLabel: string;
+  downloadProgress: number; // 0..1
+  downloadLabel?: string;
+  errorMessage: string | null;
+}
+
+export interface AutoListenPreferences {
+  preferredDeviceId: string;
+  modelProfile: AutoListenModelProfile;
+  sensitivity: number; // 0.01..0.25 (RMS VAD threshold)
+  confidenceThreshold: number; // 0.35..0.85
+  cooldownSeconds: number; // 1.5..8
+  manualHoldSeconds: number; // 3..15
+}
+
 export interface StageBroadcastPayload {
   updatedAt: number;
   liveState: LiveOutputState;
+  autoListen?: AutoListenState;
   songSlides?: SongSlide[];
   songChordSheet?: string;
   songOriginalKey?: string;
@@ -732,6 +772,7 @@ export interface RemoteSnapshot {
   canPrev: boolean;
   canNext: boolean;
   carouselActive: boolean;
+  autoListen?: AutoListenState;
   activeIds?: {
     songId?: string;
     outlineId?: string;
@@ -917,6 +958,8 @@ export type RemoteCommandPayload =
   | { action: 'TOGGLE_CLEAR' }
   | { action: 'TOGGLE_LOGO' }
   | { action: 'CLEAR_LIVE' }
+  | { action: 'SET_AUTO_LISTEN'; enabled: boolean }
+  | { action: 'TOGGLE_AUTO_LISTEN' }
   | { action: 'SELECT_SERVICE'; serviceId: string }
   | { action: 'ACTIVATE_SERVICE_ITEM'; itemId: string }
   | { action: 'PROJECT_SONG'; songId: string; slideIndex?: number }

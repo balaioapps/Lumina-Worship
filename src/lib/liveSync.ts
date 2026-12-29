@@ -717,6 +717,10 @@ export type SyncMessage =
       type: 'STAGE_TRANSPOSE';
       payload: { songId: string; semitones: number; preferFlats?: boolean };
     }
+  | {
+      type: 'STAGE_AUTO_LISTEN';
+      payload: { enabled?: boolean; toggle?: boolean };
+    }
   | { type: 'REQUEST_STATE' }
   | { type: 'PING_SCREEN'; screen: 'projector' | 'stage' };
 

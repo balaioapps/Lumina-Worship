@@ -38,6 +38,7 @@ import type {
   StageAlertTarget,
 } from '../../types/worship';
 import { ProjectionCanvas } from '../projector/ProjectionCanvas';
+import { AutoListenControl, type AutoListenControlProps } from './AutoListenControl';
 import { DmxMiniStageMonitor } from './DmxMiniStageMonitor';
 
 interface LiveDirectorPanelProps {
@@ -100,6 +101,7 @@ interface LiveDirectorPanelProps {
   showLowerThirdAndAlerts?: boolean;
   showCountdownAndPix?: boolean;
   showCarouselControls?: boolean;
+  autoListenControl?: AutoListenControlProps;
 }
 
 const QUICK_STAGE_PRESETS_BY_TARGET: Record<StageAlertTarget, string[]> = {
@@ -158,6 +160,7 @@ export function LiveDirectorPanel({
   showLowerThirdAndAlerts,
   showCountdownAndPix,
   showCarouselControls,
+  autoListenControl,
 }: LiveDirectorPanelProps) {
   const canShowSearchAndShortcuts = showQuickSearchAndShortcuts ?? !isBasicMode;
   const canShowLowerThirdAndAlerts = showLowerThirdAndAlerts ?? !isBasicMode;
@@ -397,6 +400,9 @@ export function LiveDirectorPanel({
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Offline Auto-Listen Control */}
+        {autoListenControl && <AutoListenControl {...autoListenControl} />}
 
         {/* 1-Click Next Service Order Item */}
         {nextServiceItemLabel && onNextServiceItem && (

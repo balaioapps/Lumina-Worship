@@ -211,12 +211,12 @@ export function mapPsdFontToStudio(
   const italic = fauxItalic || raw.includes('italic') || raw.includes('oblique');
 
   let weight: StudioLayerStyle['fontWeight'] = 400;
-  if (raw.includes('black') || raw.includes('heavy') || raw.includes('ultra') || raw.includes('super')) weight = 900;
-  else if (raw.includes('extrabold') || raw.includes('extra')) weight = 800;
+  if (raw.includes('extralight') || raw.includes('extra-light') || raw.includes('extra light') || raw.includes('ultralight') || raw.includes('ultra-light') || raw.includes('semilight') || raw.includes('semi-light') || raw.includes('thin') || raw.includes('light') || raw.includes('book')) weight = 300;
+  else if (raw.includes('black') || raw.includes('heavy') || raw.includes('ultra') || raw.includes('super')) weight = 900;
+  else if (raw.includes('extrabold') || raw.includes('extra-bold') || raw.includes('extra')) weight = 800;
   else if (raw.includes('demibold') || raw.includes('semibold') || raw.includes('semi') || raw.includes('demi')) weight = 600;
   else if (raw.includes('bold')) weight = 700;
   else if (raw.includes('medium')) weight = 500;
-  else if (raw.includes('light') || raw.includes('thin') || raw.includes('book')) weight = 300;
 
   // Real uploaded ultra-condensed display (TuskerGrotesk, Akhand)
   if (raw.includes('tusker')) {
@@ -229,7 +229,10 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'tusker-4800', weight: 900, italic };
   }
   if (raw.includes('akhand')) {
-    return { fontFamily: 'akhand', weight: 900, italic };
+    if (raw.includes('black') || raw.includes('heavy') || raw.includes('ultra')) {
+      return { fontFamily: 'akhand', weight: 900, italic };
+    }
+    return { fontFamily: 'antonio', weight: raw.includes('light') || raw.includes('thin') ? 300 : raw.includes('bold') ? 700 : 400, italic: false };
   }
   if (raw.includes('humane') || raw.includes('bonwick')) {
     const w: StudioLayerStyle['fontWeight'] =
@@ -260,6 +263,9 @@ export function mapPsdFontToStudio(
   }
   if (raw.includes('robotomono') || raw.includes('roboto mono') || raw.includes('roboto-mono')) {
     return { fontFamily: 'roboto-mono', weight: Math.max(400, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('antonellie')) {
+    return { fontFamily: 'billy-ohio', weight: 400, italic: false };
   }
   if (raw.includes('anton')) return { fontFamily: 'anton', weight: 400, italic };
   if (raw.includes('bebas') || raw.includes('guldenz')) return { fontFamily: 'bebas', weight: 400, italic };
@@ -304,7 +310,8 @@ export function mapPsdFontToStudio(
   }
   // Exact bundled extra-pack fonts
   if (raw.includes('segoe') && !raw.includes('script')) {
-    return { fontFamily: 'segoe-ui', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+    const segW = raw.includes('black') ? 900 : weight === 800 ? 900 : Math.max(300, Math.min(900, weight));
+    return { fontFamily: 'segoe-ui', weight: segW as StudioLayerStyle['fontWeight'], italic };
   }
   if (raw.includes('futura')) {
     return { fontFamily: 'futura-lt', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
@@ -430,6 +437,18 @@ export function mapPsdFontToStudio(
   ) {
     return { fontFamily: 'alex-brush', weight: 400, italic: false };
   }
+  // Bold hand-brush fonts (distinct from delicate calligraphy like great-vibes)
+  if (
+    raw.includes('amigosbrush') ||
+    raw.includes('fusterdbrush') ||
+    raw.includes('bellsmorebrush') ||
+    raw.includes('dkcinnabarbrush')
+  ) {
+    return { fontFamily: 'syabab-brush-script', weight: 400, italic: false };
+  }
+  if (raw.includes('goldbrush') || raw.includes('gloriantbrush')) {
+    return { fontFamily: 'billy-ohio', weight: 400, italic: false };
+  }
   if (
     raw.includes('buttain') ||
     raw.includes('script') ||
@@ -463,21 +482,21 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'traveling-typewriter', weight: 400, italic };
   }
 
-  // Extra-pack brush, graffiti, vintage & chalk display
+  // Extra-pack brush, graffiti, vintage & chalk display (all verified full PT accent coverage)
   if (raw.includes('thefridaystroke') || raw.includes('bushcraft') || raw.includes('adventure')) {
-    return { fontFamily: 'dhf-story-brush', weight: 400, italic: false };
+    return { fontFamily: 'chasing-embers', weight: 400, italic: false };
   }
   if (raw.includes('autogate')) {
-    return { fontFamily: 'dirtyline-rising-brush-free', weight: 400, italic: false };
+    return { fontFamily: 'the-blacklist', weight: 400, italic: false };
   }
   if (raw.includes('backtoblack') || raw.includes('sandiago') || raw.includes('elrotexbasic') || raw === 'elrotex') {
     return { fontFamily: 'the-blacklist', weight: 400, italic: false };
   }
   if (raw.includes('fusterdbonus') || raw.includes('elrotexswash')) {
-    return { fontFamily: 'billy-ohio-swash', weight: 400, italic: false };
+    return { fontFamily: 'billy-ohio', weight: 400, italic: false };
   }
   if (raw.includes('soulmate')) {
-    return { fontFamily: 'stylishbrush', weight: 400, italic: false };
+    return { fontFamily: 'syabab-brush-script', weight: 400, italic: false };
   }
   if (raw.includes('underland')) {
     return { fontFamily: 'brightside-typeface', weight: 400, italic: false };
@@ -489,7 +508,7 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'billy-ohio', weight: 400, italic: false };
   }
   if (raw.includes('buckwheat')) {
-    return { fontFamily: 'kraft-nine', weight: 400, italic: false };
+    return { fontFamily: 'silver-forte-grunge', weight: 400, italic: false };
   }
   if (raw.includes('fibrevintage')) {
     return { fontFamily: 'silver-forte-grunge', weight: 400, italic: false };
@@ -498,21 +517,24 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'face-your-fears', weight: 400, italic: false };
   }
   if (raw.includes('superstarx')) {
-    return { fontFamily: 'arenq', weight: 400, italic: false };
+    return { fontFamily: 'cocogoose', weight: 400, italic: false };
   }
   if (raw.includes('goodmorningafternoon')) {
     return { fontFamily: 'sunset-hill', weight: 400, italic: false };
   }
 
-  // Extra-pack calligraphic, signature & handwritten scripts
+  // Extra-pack calligraphic, signature & handwritten scripts (all verified full PT accent coverage)
   if (raw.includes('america')) {
-    return { fontFamily: 'variane-script', weight: 400, italic: false };
+    return { fontFamily: 'autarquica', weight: 400, italic: false };
   }
   if (raw.includes('nickainley')) {
     return { fontFamily: 'autarquica', weight: 400, italic: false };
   }
-  if (raw.includes('aqualita') || raw.includes('allema')) {
-    return { fontFamily: 'arabella', weight: 400, italic: false };
+  if (raw.includes('aqualita')) {
+    return { fontFamily: 'arabella', weight: 400, italic: true };
+  }
+  if (raw.includes('allema')) {
+    return { fontFamily: 'challista-script', weight: 400, italic: false };
   }
   if (raw.includes('malina') || raw.includes('rochella')) {
     return { fontFamily: 'hello-august', weight: 400, italic: false };
@@ -527,7 +549,7 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'chasing-embers', weight: 400, italic: false };
   }
   if (raw.includes('parlour') || raw.includes('wakeup')) {
-    return { fontFamily: 'contento-script', weight: 400, italic: false };
+    return { fontFamily: 'hello-august', weight: 400, italic: false };
   }
   if (raw.includes('cheguevara')) {
     return { fontFamily: 'desire-script', weight: 400, italic: false };
@@ -536,7 +558,7 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'caveat', weight: 700, italic: false };
   }
   if (raw.includes('thefeeling') || raw.includes('perla')) {
-    return { fontFamily: 'sweet-sensations', weight: 400, italic: false };
+    return { fontFamily: 'buttercup', weight: 400, italic: false };
   }
   if (raw.includes('guthenbloots')) {
     return { fontFamily: 'angelface', weight: 400, italic: false };
@@ -568,7 +590,7 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'big-shoulders', weight: 700, italic };
   }
   if (raw.includes('northead')) {
-    return { fontFamily: 'langdon', weight: 400, italic };
+    return { fontFamily: 'antonio', weight: 700, italic: false };
   }
   if (raw.includes('boldoa') || raw.includes('helvetica-black') || raw.includes('helveticablack')) {
     return { fontFamily: 'archivo-black', weight: 400, italic };
@@ -586,7 +608,7 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'coco-gothic', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
   if (raw.includes('gistupright') || raw.includes('gistline')) {
-    return { fontFamily: 'basic-title', weight: 400, italic };
+    return { fontFamily: 'caviar-dreams', weight: 400, italic };
   }
   if (raw.includes('232mksd')) {
     return { fontFamily: 'arciform-sans', weight: 400, italic };
@@ -598,7 +620,10 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'futura-lt', weight: 500, italic };
   }
   if (raw.includes('kiona')) {
-    return { fontFamily: 'coves', weight: 400, italic };
+    return { fontFamily: 'coves', weight: 300, italic };
+  }
+  if (raw.includes('baskoldface')) {
+    return { fontFamily: 'sys-baskerville', weight: 400, italic };
   }
   if (raw.includes('nextart')) {
     return { fontFamily: 'montserrat', weight: Math.max(400, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
@@ -1621,8 +1646,17 @@ function measureFittedFontSizeCqw(opts: {
     .map((l) => l.trimEnd());
   const lineCount = Math.max(1, lines.length);
 
-  // Height-based upper bound from PSD rendered glyph box
-  const hBoundPx = boxH > 8 ? (boxH / (lineCount * Math.max(0.85, lineHeight * 0.88))) : fallbackPx;
+  // Height-based upper bound from PSD rendered glyph box.
+  // For single-line text, ignore PSD leading/lineHeight so extreme leading (e.g. 2.0)
+  // never crushes fontSizeCqw to half of the actual glyph height.
+  const hasDescenders = /[gjpqy,;()]/.test(uppercase ? text.toUpperCase() : text);
+  const singleLineHeightDivisor = uppercase && !hasDescenders ? 0.78 : 0.9;
+  const hBoundPx =
+    boxH > 8
+      ? lineCount === 1
+        ? boxH / singleLineHeightDivisor
+        : boxH / ((lineCount - 1) * Math.max(0.85, lineHeight) + 0.88)
+      : fallbackPx;
 
   let wBoundPx = fallbackPx;
   const ctx = getMeasureCtx();
@@ -1643,15 +1677,12 @@ function measureFittedFontSizeCqw(opts: {
     }
   }
 
-  // Pick the tightest safe fit so text never overflows or wraps past its PSD box
+  // Pick the tightest safe fit against actual rendered box dimensions so text matches
+  // the PSD size without overflowing horizontally or vertically.
+  const boxFitPx = Math.min(hBoundPx * 1.04, wBoundPx);
   const fittedPx = Math.max(
     10,
-    Math.min(
-      docW * 0.42,
-      hBoundPx * 1.04,
-      wBoundPx,
-      fallbackPx > 0 ? Math.max(fallbackPx * 1.15, Math.min(hBoundPx, wBoundPx)) : Math.min(hBoundPx, wBoundPx)
-    )
+    Math.min(docW * 0.42, boxFitPx)
   );
   return Math.max(1.2, Math.min(42, round2((fittedPx / docW) * 100)));
 }

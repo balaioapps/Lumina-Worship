@@ -73,7 +73,7 @@ export default defineConfig(() => {
               options: {
                 cacheName: 'lumina-studio-fonts-pack-v2',
                 expiration: {
-                  maxEntries: 64,
+                  maxEntries: 600,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {

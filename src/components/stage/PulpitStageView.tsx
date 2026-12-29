@@ -7,6 +7,8 @@ import {
   Clock,
   ListChecks,
   Maximize2,
+  Mic,
+  MicOff,
   Minimize2,
   Palette,
   ScrollText,
@@ -39,6 +41,7 @@ interface PulpitStageViewProps {
   onToggleFullscreen: () => void;
   onSwitchProfile: () => void;
   onExit: () => void;
+  onToggleAutoListen?: () => void;
 }
 
 
@@ -63,6 +66,7 @@ export function PulpitStageView({
   onToggleFullscreen,
   onSwitchProfile,
   onExit,
+  onToggleAutoListen,
 }: PulpitStageViewProps) {
   const [prefs, setPrefs] = useState<PulpitLocalPrefs>(() => loadPulpitPrefs());
   const activeOutlineRef = useRef<HTMLDivElement | null>(null);
@@ -154,6 +158,37 @@ export function PulpitStageView({
                 <ArrowLeftRight className="h-3.5 w-3.5" />
                 <span>Púlpito</span>
               </button>
+              {onToggleAutoListen && (
+                <button
+                  type="button"
+                  onClick={onToggleAutoListen}
+                  disabled={Boolean(
+                    payload?.autoListen &&
+                      !payload.autoListen.modelReady &&
+                      !payload.autoListen.enabled
+                  )}
+                  title={
+                    payload?.autoListen?.enabled
+                      ? 'Pausar troca automática por escuta'
+                      : 'Ativar troca automática por escuta'
+                  }
+                  className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    payload?.autoListen?.enabled
+                      ? payload.autoListen.status === 'paused-manual' ||
+                        payload.autoListen.status === 'waiting-song'
+                        ? 'border-amber-500/70 bg-amber-600/85 text-white'
+                        : 'border-emerald-500/70 bg-emerald-600 text-white'
+                      : palette.button
+                  }`}
+                >
+                  {payload?.autoListen?.enabled ? (
+                    <Mic className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <MicOff className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>{payload?.autoListen?.enabled ? 'Ouvindo' : 'Ouvir'}</span>
+                </button>
+              )}
               <span className="inline-flex items-center" title={connected ? 'Conectado' : 'Aguardando sinal'}>
                 {connected ? (
                   <Wifi className="h-4 w-4 text-emerald-400" />
