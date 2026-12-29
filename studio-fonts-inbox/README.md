@@ -96,7 +96,7 @@ Coloque aqui **apenas os arquivos `.ttf`, `.otf` ou `.woff2`** das fontes que fa
 - [ ] `BerlianaLovely-Regular` (1x)
 - [ ] `KidscoRegular` (1x)
 - [ ] `BrittanySignatureRegular` (1x)
-- [ ] `SegoeUI-Bold` (1x)
+- [x] `SegoeUI-Bold` — instalada (pacote completo)
 
 ## Depois do upload
 Quando subir os arquivos nesta pasta no GitHub, avise aqui no chat que eu faço a conversão para `.woff2` e integro todas de forma 100% offline no Estúdio.

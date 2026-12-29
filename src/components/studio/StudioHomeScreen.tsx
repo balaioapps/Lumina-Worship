@@ -21,7 +21,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { STUDIO_TEMPLATES, type StudioTemplateDef } from '../../data/studioTemplates';
+import {
+  STUDIO_PRINCIPAL_TEMPLATES,
+  STUDIO_TEMPLATES,
+  type StudioTemplateDef,
+} from '../../data/studioTemplates';
 import { useStudioFavorites } from '../../lib/studioFavorites';
 import { STUDIO_FORMAT_ORDER, getStudioArtDimensions, getStudioFormatMeta } from '../../lib/studioFormats';
 import {
@@ -134,13 +138,13 @@ function getFormatPreviewBoxClass(fmt: StudioFormat): string {
 }
 
 function pickFeaturedTemplates(limit: number): StudioTemplateDef[] {
-  const byId = new Map(STUDIO_TEMPLATES.map((t) => [t.id, t]));
+  const byId = new Map(STUDIO_PRINCIPAL_TEMPLATES.map((t) => [t.id, t]));
   const curated: StudioTemplateDef[] = [];
   for (const id of CURATED_FEATURED_IDS) {
     const hit = byId.get(id);
     if (hit) curated.push(hit);
   }
-  for (const tpl of STUDIO_TEMPLATES) {
+  for (const tpl of STUDIO_PRINCIPAL_TEMPLATES) {
     if (curated.length >= limit) break;
     if (!curated.some((c) => c.id === tpl.id)) {
       curated.push(tpl);
@@ -1248,7 +1252,10 @@ export function StudioHomeScreen({
               {filteredBuiltinTemplates.map((tpl) => {
                 const targetFmt: StudioFormat = tpl.nativeFormat ?? defaultFormat;
                 const isPsdPack = Boolean(tpl.previewImageUrl);
-                const metaLabel = `${targetFmt} · ${isPsdPack ? 'Modelo PSD' : 'Modelo pronto'}`;
+                const isExtra = tpl.tier === 'extra';
+                const metaLabel = `${targetFmt} · ${
+                  isExtra ? 'Extra sob demanda' : isPsdPack ? 'Principal offline' : 'Modelo pronto'
+                }`;
                 const fav = isFavorite('templates', tpl.id);
 
                 return (

@@ -11,6 +11,7 @@ import {
 import { getThemeById } from '../data/themes';
 import { loadMediaBlob } from './mediaStorage';
 import { drawStudioArtOnLiveCanvas } from './studioCanvas2d';
+import { ensureExtraFontsForArt } from './studioFontPackLoader';
 import { getStudioArtDimensions, getStudioFormatMeta } from './studioFormats';
 import type { StudioArt, StudioFormat } from '../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../types/worship';
@@ -162,6 +163,12 @@ export async function renderStudioArtExport({
   churchLogoId,
 }: RenderStudioArtExportOptions): Promise<RenderedStudioExport> {
   const { width, height } = getStudioExportDimensions(art.format, scale, art);
+
+  try {
+    await ensureExtraFontsForArt(art);
+  } catch {
+    // ignore font pack loading failures
+  }
 
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     try {

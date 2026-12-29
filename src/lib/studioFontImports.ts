@@ -244,3 +244,7 @@ import '@fontsource/roboto-mono/latin-ext-600.css';
 import '@fontsource/roboto-mono/latin-700.css';
 import '@fontsource/roboto-mono/latin-ext-700.css';
 import './customUserFonts.css';
+
+// Extra studio fonts (268 families) are loaded on demand from
+// /assets/studio-fonts-pack/fonts-pack-{1..6}.zip via studioFontPackLoader.ts
+

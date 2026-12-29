@@ -104,6 +104,7 @@ export function MobileFontPickerSheet({
 }: MobileFontPickerSheetProps) {
   const [cat, setCat] = useState<'all' | StudioFontCategory>('all');
   const [query, setQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(40);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -119,6 +120,7 @@ export function MobileFontPickerSheet({
   }, [cat, query]);
 
   const previewSample = (sampleText ?? '').trim().slice(0, 26) || 'Culto da Família';
+  const displayed = query.trim() ? filtered : filtered.slice(0, visibleCount);
 
   return (
     <div className="space-y-3">
@@ -126,14 +128,20 @@ export function MobileFontPickerSheet({
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-muted" />
         <input
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setVisibleCount(40);
+          }}
           placeholder="Buscar fonte (Bebas, Playfair, Script...)"
           className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg pl-9 pr-9 text-sm text-studio-text outline-none focus:border-blue-500"
         />
         {query && (
           <button
             type="button"
-            onClick={() => setQuery('')}
+            onClick={() => {
+              setQuery('');
+              setVisibleCount(40);
+            }}
             aria-label="Limpar busca"
             className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-studio-muted"
           >
@@ -145,7 +153,10 @@ export function MobileFontPickerSheet({
       <div className="flex gap-1.5 overflow-x-auto pb-0.5">
         <button
           type="button"
-          onClick={() => setCat('all')}
+          onClick={() => {
+            setCat('all');
+            setVisibleCount(40);
+          }}
           className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap ${
             cat === 'all'
               ? 'bg-blue-600 text-white'
@@ -158,7 +169,10 @@ export function MobileFontPickerSheet({
           <button
             key={c}
             type="button"
-            onClick={() => setCat(c)}
+            onClick={() => {
+              setCat(c);
+              setVisibleCount(40);
+            }}
             className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap ${
               cat === c
                 ? 'bg-blue-600 text-white'
@@ -171,7 +185,7 @@ export function MobileFontPickerSheet({
       </div>
 
       <div className="space-y-1.5">
-        {filtered.map((f) => {
+        {displayed.map((f) => {
           const active = selectedFont === f.id;
           return (
             <button
@@ -199,6 +213,15 @@ export function MobileFontPickerSheet({
             </button>
           );
         })}
+        {!query.trim() && filtered.length > visibleCount && (
+          <button
+            type="button"
+            onClick={() => setVisibleCount((c) => c + 48)}
+            className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg text-xs font-semibold text-blue-500"
+          >
+            Mostrar mais fontes ({filtered.length - visibleCount} restantes)
+          </button>
+        )}
         {filtered.length === 0 && (
           <p className="py-6 text-center text-xs text-studio-muted">Nenhuma fonte encontrada.</p>
         )}

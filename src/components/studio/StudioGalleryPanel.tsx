@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
+  CheckCircle2,
   Clock,
+  CloudDownload,
   Film,
   Image as ImageIcon,
   Instagram,
@@ -61,7 +63,11 @@ import {
   type StudioTextCombo,
   type StudioTextComboCategory,
 } from '../../data/studioTextCombos';
-import { STUDIO_TEMPLATES } from '../../data/studioTemplates';
+import {
+  STUDIO_EXTRA_TEMPLATES,
+  STUDIO_PRINCIPAL_TEMPLATES,
+  STUDIO_TEMPLATES,
+} from '../../data/studioTemplates';
 import {
   THEME_PRESETS,
   THEME_TOPIC_LABELS,
@@ -69,10 +75,11 @@ import {
   matchesThemeFilterAndSearch,
   type ThemeTopicFilterKey,
 } from '../../data/themes';
+import { useExtraTemplatesOfflineStatus } from '../../hooks/useOfflineTemplatesStatus';
 import { useStudioFavorites } from '../../lib/studioFavorites';
 import { getStudioFormatMeta } from '../../lib/studioFormats';
 import type { StudioUserTemplate } from '../../lib/studioLibrary';
-import { OfflineTemplatesStatusRow } from './OfflineTemplatesStatusRow';
+import { ExtraTemplatesOfflineRow, OfflineTemplatesStatusRow } from './OfflineTemplatesStatusRow';
 import { StudioArtCanvas } from './StudioArtCanvas';
 import { StudioTemplateThumbnail } from './StudioTemplateThumbnail';
 import {
@@ -241,12 +248,14 @@ export function StudioGalleryPanel({
   onDeleteUserTemplate,
 }: StudioGalleryPanelProps) {
   const { favorites, toggle: toggleFav, isFavorite } = useStudioFavorites();
+  const { cachedSlugSet: extraCachedSlugs } = useExtraTemplatesOfflineStatus();
 
   // Shared search & favorites filter state per tab
   const [query, setQuery] = useState('');
   const [onlyFavs, setOnlyFavs] = useState(false);
 
   // Category filters
+  const [tplTier, setTplTier] = useState<'principal' | 'extra' | 'all'>('principal');
   const [tplCat, setTplCat] = useState<'all' | 'mine' | StudioArtCategory>('all');
   const [tplVisibleCount, setTplVisibleCount] = useState(24);
   const [bgSub, setBgSub] = useState<BgSubTab>('images');
@@ -262,11 +271,12 @@ export function StudioGalleryPanel({
   const [comboCat, setComboCat] = useState<'all' | StudioTextComboCategory>('all');
   const [textStyleCat, setTextStyleCat] = useState<'all' | StudioTextStyleCategory>('all');
   const [fontCat, setFontCat] = useState<'all' | StudioFontCategory>('all');
+  const [fontVisibleCount, setFontVisibleCount] = useState(40);
   const [elemSub, setElemSub] = useState<ElemSubTab>('live');
 
   const q = norm(query.trim());
 
-  // ── 1. MODELOS (42 templates + modelos próprios) ──────────────────────────
+  // ── 1. MODELOS (Principais auto-offline + Extras sob demanda + próprios) ──
   const filteredUserTemplates = useMemo(() => {
     return userTemplates.filter((ut) => {
       if (q) {
@@ -277,9 +287,15 @@ export function StudioGalleryPanel({
     });
   }, [q, userTemplates]);
 
+  const collectionTemplates = useMemo(() => {
+    if (tplTier === 'principal') return STUDIO_PRINCIPAL_TEMPLATES;
+    if (tplTier === 'extra') return STUDIO_EXTRA_TEMPLATES;
+    return STUDIO_TEMPLATES;
+  }, [tplTier]);
+
   const filteredTemplates = useMemo(() => {
     if (tplCat === 'mine') return [];
-    return STUDIO_TEMPLATES.filter((tpl) => {
+    return collectionTemplates.filter((tpl) => {
       if (tplCat !== 'all' && tpl.category !== tplCat) return false;
       if (onlyFavs && !favorites.templates.includes(tpl.id)) return false;
       if (q) {
@@ -288,7 +304,7 @@ export function StudioGalleryPanel({
       }
       return true;
     });
-  }, [favorites.templates, onlyFavs, q, tplCat]);
+  }, [collectionTemplates, favorites.templates, onlyFavs, q, tplCat]);
 
   // ── 2. FUNDOS ─────────────────────────────────────────────────────────────
   const filteredAssets = useMemo(() => {
@@ -402,20 +418,37 @@ export function StudioGalleryPanel({
   // TAB: MODELOS
   // ═══════════════════════════════════════════════════════════════════════════
   if (tab === 'templates') {
-    const categories: Array<{ id: 'all' | 'mine' | StudioArtCategory; label: string }> = [
-      { id: 'all', label: `Todos (${STUDIO_TEMPLATES.length})` },
-      { id: 'mine', label: `Meus modelos (${userTemplates.length})` },
-      { id: 'culto', label: 'Culto' },
-      { id: 'evento', label: 'Evento' },
-      { id: 'ministerio', label: 'Ministério' },
-      { id: 'aviso', label: 'Aviso' },
-      { id: 'pix', label: 'PIX' },
-      { id: 'instagram', label: 'Instagram' },
-      { id: 'contagem', label: 'Contagem' },
-      { id: 'agenda', label: 'Agenda' },
-      { id: 'versiculo', label: 'Versículo' },
-      { id: 'boas-vindas', label: 'Boas-Vindas' },
+    const categoryOrder: StudioArtCategory[] = [
+      'culto',
+      'evento',
+      'ministerio',
+      'agenda',
+      'aviso',
+      'versiculo',
+      'boas-vindas',
+      'pix',
+      'instagram',
+      'contagem',
     ];
+    const catCountMap = new Map<StudioArtCategory, number>();
+    for (const item of collectionTemplates) {
+      catCountMap.set(item.category, (catCountMap.get(item.category) ?? 0) + 1);
+    }
+
+    const categories: Array<{ id: 'all' | 'mine' | StudioArtCategory; label: string }> = [
+      { id: 'all', label: `Todos (${collectionTemplates.length})` },
+      { id: 'mine', label: `Meus (${userTemplates.length})` },
+      ...categoryOrder
+        .filter((cat) => (catCountMap.get(cat) ?? 0) > 0)
+        .map((cat) => ({
+          id: cat,
+          label: `${STUDIO_CATEGORY_LABELS[cat]} (${catCountMap.get(cat) ?? 0})`,
+        })),
+    ];
+
+    const filteredExtraSlugs = filteredTemplates
+      .filter((t) => t.tier === 'extra' && t.packSlug)
+      .map((t) => t.packSlug as string);
 
     return (
       <div className="space-y-2.5">
@@ -431,7 +464,56 @@ export function StudioGalleryPanel({
           placeholder={`Buscar ${STUDIO_TEMPLATES.length} modelos (${format})...`}
         />
 
-        <OfflineTemplatesStatusRow />
+        {/* Seletor Principal (Offline Automático) vs Extras (Sob Demanda) */}
+        <div className="grid grid-cols-3 gap-1 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+          {(
+            [
+              {
+                id: 'principal',
+                label: `Principais (${STUDIO_PRINCIPAL_TEMPLATES.length})`,
+                title: 'Salvos automaticamente para uso 100% offline',
+              },
+              {
+                id: 'extra',
+                label: `Extras (${STUDIO_EXTRA_TEMPLATES.length})`,
+                title: 'Baixados apenas sob demanda caso você queira',
+              },
+              {
+                id: 'all',
+                label: `Todos (${STUDIO_TEMPLATES.length})`,
+                title: 'Todos os modelos principais e extras',
+              },
+            ] as const
+          ).map((tierBtn) => (
+            <button
+              key={tierBtn.id}
+              type="button"
+              title={tierBtn.title}
+              onClick={() => {
+                setTplTier(tierBtn.id);
+                if (tplCat === 'mine') setTplCat('all');
+                setTplVisibleCount(24);
+              }}
+              className={`rounded-md px-1.5 py-1.5 text-[10px] font-semibold whitespace-nowrap transition-colors tabular-nums ${
+                tplTier === tierBtn.id
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-studio-muted hover:text-studio-text'
+              }`}
+            >
+              {tierBtn.label}
+            </button>
+          ))}
+        </div>
+
+        {tplTier !== 'extra' && <OfflineTemplatesStatusRow />}
+        {(tplTier === 'extra' || tplTier === 'all') && (
+          <ExtraTemplatesOfflineRow
+            filteredExtraSlugs={filteredExtraSlugs}
+            filterLabel={
+              tplCat !== 'all' && tplCat !== 'mine' ? STUDIO_CATEGORY_LABELS[tplCat] : undefined
+            }
+          />
+        )}
 
         <div className="flex flex-wrap gap-1">
           {categories.map((cat) => (
@@ -513,6 +595,8 @@ export function StudioGalleryPanel({
               {filteredTemplates.slice(0, tplVisibleCount).map((tpl) => {
                 const fav = isFavorite('templates', tpl.id);
                 const twoCol = getStudioFormatMeta(format).galleryTwoCol;
+                const isExtra = tpl.tier === 'extra';
+                const extraReady = Boolean(tpl.packSlug && extraCachedSlugs.has(tpl.packSlug));
                 return (
                   <div
                     key={tpl.id}
@@ -529,6 +613,27 @@ export function StudioGalleryPanel({
                           format={format}
                           fallbackBgCss={tpl.previewBgCss}
                         />
+                        {isExtra && (
+                          <span
+                            className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-semibold backdrop-blur-sm ${
+                              extraReady
+                                ? 'bg-emerald-950/75 text-emerald-300'
+                                : 'bg-black/65 text-white/85'
+                            }`}
+                          >
+                            {extraReady ? (
+                              <>
+                                <CheckCircle2 className="h-2.5 w-2.5" />
+                                Offline
+                              </>
+                            ) : (
+                              <>
+                                <CloudDownload className="h-2.5 w-2.5" />
+                                Sob demanda
+                              </>
+                            )}
+                          </span>
+                        )}
                       </div>
                       <div className={twoCol ? 'p-2' : 'p-2.5 pr-3'}>
                         <div className="truncate text-xs font-semibold text-studio-text group-hover:text-blue-500">
@@ -1676,7 +1781,10 @@ export function StudioGalleryPanel({
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setFontCat(c.id)}
+                  onClick={() => {
+                    setFontCat(c.id);
+                    setFontVisibleCount(40);
+                  }}
                   className={`rounded px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
                     fontCat === c.id
                       ? 'bg-blue-600 text-white'
@@ -1688,7 +1796,7 @@ export function StudioGalleryPanel({
               ))}
             </div>
             <div className="space-y-1">
-              {filteredFonts.map((f) => {
+              {filteredFonts.slice(0, q ? filteredFonts.length : fontVisibleCount).map((f) => {
                 const active = selectedLayer?.style.fontFamily === f.id;
                 const fav = isFavorite('fonts', f.id);
                 return (
@@ -1728,6 +1836,15 @@ export function StudioGalleryPanel({
                   </div>
                 );
               })}
+              {!q && filteredFonts.length > fontVisibleCount && (
+                <button
+                  type="button"
+                  onClick={() => setFontVisibleCount((c) => c + 48)}
+                  className="mt-1.5 w-full rounded-md border border-studio-border bg-studio-surface py-1.5 text-[11px] font-medium text-blue-500 hover:border-blue-500"
+                >
+                  Mostrar mais fontes ({filteredFonts.length - fontVisibleCount} restantes)
+                </button>
+              )}
             </div>
           </>
         )}

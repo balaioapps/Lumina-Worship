@@ -48,10 +48,9 @@ export function StudioTemplateThumbnail({
     [templateId]
   );
   const hasPreviewImage = Boolean(tplDef?.previewImageUrl);
-  const resolvedPreview = useCustomMediaUrl(tplDef?.previewImageUrl ?? null);
+  const resolvedPreview = useCustomMediaUrl(visible && hasPreviewImage ? tplDef?.previewImageUrl ?? null : null);
 
   useEffect(() => {
-    if (hasPreviewImage) return;
     const el = hostRef.current;
     if (!el) return;
 
@@ -59,8 +58,8 @@ export function StudioTemplateThumbnail({
     if (
       rect.width > 0 &&
       rect.height > 0 &&
-      rect.top < window.innerHeight + 320 &&
-      rect.bottom > -320
+      rect.top < window.innerHeight + 280 &&
+      rect.bottom > -280
     ) {
       setVisible(true);
       return;
@@ -77,11 +76,11 @@ export function StudioTemplateThumbnail({
           observer.disconnect();
         }
       },
-      { rootMargin: '320px 0px' }
+      { rootMargin: '280px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasPreviewImage]);
+  }, [templateId]);
 
   const previewArt = useMemo(
     () => (!hasPreviewImage && visible ? getCachedTemplateArt(templateId, format) : null),

@@ -25,16 +25,6 @@ interface FontCoverageSpec {
  * Vogue / Classy Vogue dropping Portuguese diacritics).
  */
 const LIMITED_FONT_SPECS: Partial<Record<StudioFontFamily, FontCoverageSpec>> = {
-  gotham: {
-    missing: new Set([
-      ...'0123456789+',
-      ...ACCENTS_LOWER,
-      ...ACCENTS_UPPER,
-      ...ORDINALS_AND_SYMBOLS,
-    ]),
-    fallbackFont: 'montserrat',
-    reason: 'não possui números, acentos nem símbolos (+/•)',
-  },
   vogue: {
     missing: new Set([...ACCENTS_LOWER, ...ACCENTS_UPPER, ...ORDINALS_AND_SYMBOLS]),
     fallbackFont: 'dm-serif',

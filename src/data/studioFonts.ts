@@ -1,5 +1,7 @@
 import type { StudioFontFamily, StudioLayerStyle } from '../types/studio';
 import { getUserFontById, getUserFontCssFamily, isUserFontId } from '../lib/userFontLibrary';
+import { triggerExtraFontLoad } from '../lib/studioFontPackLoader';
+import { EXTRA_STUDIO_FONTS } from './extraStudioFonts';
 
 export type StudioFontCategory =
   | 'display'
@@ -29,7 +31,7 @@ export interface StudioFontEntry {
 }
 
 /**
- * 65 100% Offline Fonts (31 @fontsource WOFF2 + 14 real PSD fonts + 20 native stacks).
+ * 100% Offline Fonts (31 @fontsource WOFF2 + 14 real PSD fonts + 20 native stacks + 268 zip pack fonts).
  */
 export const STUDIO_FONTS: StudioFontEntry[] = [
   // ─── Display & Impacto ──────────────────────────────────────────
@@ -108,6 +110,7 @@ export const STUDIO_FONTS: StudioFontEntry[] = [
   { id: 'mono', label: 'JetBrains Mono', cssFamily: "'JetBrains Mono', ui-monospace, monospace", category: 'mono', bundled: true, tags: ['contagem', 'relogio', 'pix', 'agenda', 'led'] },
   { id: 'roboto-mono', label: 'Roboto Mono', cssFamily: "'Roboto Mono', 'JetBrains Mono', ui-monospace, monospace", category: 'mono', bundled: true, tags: ['agenda', 'datas', 'tecnica', 'mono'] },
   { id: 'sys-consolas', label: 'Consolas', cssFamily: "Consolas, 'JetBrains Mono', ui-monospace, monospace", category: 'mono', bundled: false, tags: ['codigo', 'tabular', 'horario'] },
+  ...EXTRA_STUDIO_FONTS,
 ];
 
 const FONT_MAP: Record<string, StudioFontEntry> = Object.fromEntries(
@@ -119,6 +122,7 @@ export function resolveStudioFontCss(family?: StudioFontFamily | string): string
   if (isUserFontId(family)) {
     return getUserFontCssFamily(family) ?? FONT_MAP.sans.cssFamily;
   }
+  triggerExtraFontLoad(family);
   return FONT_MAP[family]?.cssFamily ?? FONT_MAP.sans.cssFamily;
 }
 

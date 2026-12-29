@@ -43,6 +43,7 @@ import {
 import {
   STUDIO_FONTS,
   STUDIO_FONT_CATEGORY_LABELS,
+  STUDIO_TEXT_STYLE_PRESETS,
   type StudioFontCategory,
 } from '../../data/studioFonts';
 import {
@@ -2286,11 +2287,11 @@ export function StudioInspector({
               onClick={() => onOpenGallery('text')}
               className="w-full rounded-md border border-studio-border bg-studio-surface py-1.5 text-[11px] font-medium text-blue-500 hover:border-blue-500"
             >
-              Abrir galeria de efeitos (44) & fontes (45)
+              Abrir galeria de efeitos ({STUDIO_TEXT_STYLE_PRESETS.length}) & fontes ({STUDIO_FONTS.length})
             </button>
           )}
           <div>
-            <Label>Fonte (45 offline)</Label>
+            <Label>{`Fonte (${STUDIO_FONTS.length} offline)`}</Label>
             <select
               value={st.fontFamily ?? 'sans'}
               onChange={(e) =>

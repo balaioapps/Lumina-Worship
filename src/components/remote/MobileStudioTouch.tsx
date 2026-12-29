@@ -10,6 +10,8 @@ import {
   Bold,
   Building2,
   Check,
+  CheckCircle2,
+  CloudDownload,
   Copy,
   Crosshair,
   Download,
@@ -70,13 +72,16 @@ import { applyDesignStyleToArt, type StudioDesignStyle } from '../../data/studio
 import { STUDIO_FONTS } from '../../data/studioFonts';
 import type { StudioGraphicItem } from '../../data/studioGraphics';
 import {
+  STUDIO_EXTRA_TEMPLATES,
+  STUDIO_PRINCIPAL_TEMPLATES,
   STUDIO_TEMPLATES,
   createArtFromTemplate,
   createEffectLayer,
   createGraphicLayer,
 } from '../../data/studioTemplates';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
-import { OfflineTemplatesStatusRow } from '../studio/OfflineTemplatesStatusRow';
+import { useExtraTemplatesOfflineStatus } from '../../hooks/useOfflineTemplatesStatus';
+import { ExtraTemplatesOfflineRow, OfflineTemplatesStatusRow } from '../studio/OfflineTemplatesStatusRow';
 import { applyBrandKitToArt, loadBrandKit } from '../../lib/studioBrandKit';
 import {
   buildStudioExportFilename,
@@ -576,8 +581,10 @@ export function MobileStudioTouch({
   const [newArtFormat, setNewArtFormat] = useState<StudioFormat>(
     standaloneMode ? '4:5' : '16:9'
   );
+  const { cachedSlugSet: extraCachedSlugs } = useExtraTemplatesOfflineStatus();
   const [galleryQuery, setGalleryQuery] = useState('');
   const [templateQuery, setTemplateQuery] = useState('');
+  const [templateTier, setTemplateTier] = useState<'principal' | 'extra' | 'all'>('principal');
   const [templateCategory, setTemplateCategory] = useState<'all' | StudioArtCategory>('all');
   const [templateVisibleCount, setTemplateVisibleCount] = useState(24);
   const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
@@ -2330,9 +2337,15 @@ export function MobileStudioTouch({
     });
   }, [catalog.arts, formatFilter, galleryQuery]);
 
+  const collectionTemplates = useMemo(() => {
+    if (templateTier === 'principal') return STUDIO_PRINCIPAL_TEMPLATES;
+    if (templateTier === 'extra') return STUDIO_EXTRA_TEMPLATES;
+    return STUDIO_TEMPLATES;
+  }, [templateTier]);
+
   const filteredTemplates = useMemo(() => {
     const q = templateQuery.trim().toLowerCase();
-    return STUDIO_TEMPLATES.filter((t) => {
+    return collectionTemplates.filter((t) => {
       if (templateCategory !== 'all' && t.category !== templateCategory) return false;
       if (!q) return true;
       const catLabel = STUDIO_CATEGORY_LABELS[t.category]?.toLowerCase() ?? '';
@@ -2343,7 +2356,7 @@ export function MobileStudioTouch({
         t.description.toLowerCase().includes(q)
       );
     });
-  }, [templateQuery, templateCategory]);
+  }, [collectionTemplates, templateQuery, templateCategory]);
 
   const previewTemplate = useMemo(
     () =>
@@ -3786,7 +3799,44 @@ export function MobileStudioTouch({
                       className="h-11 w-full rounded-xl border border-studio-border bg-studio-bg pl-9 pr-3 text-sm text-studio-text focus:border-blue-500 focus:outline-none"
                     />
                   </div>
-                  <OfflineTemplatesStatusRow />
+                  <div className="grid grid-cols-3 gap-1 rounded-xl border border-studio-border bg-studio-bg p-1">
+                    {(
+                      [
+                        { id: 'principal', label: `Principais (${STUDIO_PRINCIPAL_TEMPLATES.length})` },
+                        { id: 'extra', label: `Extras (${STUDIO_EXTRA_TEMPLATES.length})` },
+                        { id: 'all', label: `Todos (${STUDIO_TEMPLATES.length})` },
+                      ] as const
+                    ).map((tierBtn) => (
+                      <button
+                        key={tierBtn.id}
+                        type="button"
+                        onClick={() => {
+                          setTemplateTier(tierBtn.id);
+                          setTemplateVisibleCount(24);
+                        }}
+                        className={`h-9 rounded-lg px-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
+                          templateTier === tierBtn.id
+                            ? 'bg-blue-600 text-white'
+                            : 'text-studio-muted hover:text-studio-text'
+                        }`}
+                      >
+                        {tierBtn.label}
+                      </button>
+                    ))}
+                  </div>
+                  {templateTier !== 'extra' && <OfflineTemplatesStatusRow />}
+                  {(templateTier === 'extra' || templateTier === 'all') && (
+                    <ExtraTemplatesOfflineRow
+                      filteredExtraSlugs={filteredTemplates
+                        .filter((t) => t.tier === 'extra' && t.packSlug)
+                        .map((t) => t.packSlug as string)}
+                      filterLabel={
+                        templateCategory !== 'all'
+                          ? STUDIO_CATEGORY_LABELS[templateCategory]
+                          : undefined
+                      }
+                    />
+                  )}
                   <div className="flex gap-1.5 overflow-x-auto pb-0.5">
                     <button
                       type="button"
@@ -3794,31 +3844,37 @@ export function MobileStudioTouch({
                         setTemplateCategory('all');
                         setTemplateVisibleCount(24);
                       }}
-                      className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap ${
+                      className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap tabular-nums ${
                         templateCategory === 'all'
                           ? 'bg-blue-600 text-white'
                           : 'border border-studio-border bg-studio-bg text-studio-muted'
                       }`}
                     >
-                      Todos ({STUDIO_TEMPLATES.length})
+                      Todos ({collectionTemplates.length})
                     </button>
-                    {(Object.keys(STUDIO_CATEGORY_LABELS) as StudioArtCategory[]).map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => {
-                          setTemplateCategory(cat);
-                          setTemplateVisibleCount(24);
-                        }}
-                        className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap ${
-                          templateCategory === cat
-                            ? 'bg-blue-600 text-white'
-                            : 'border border-studio-border bg-studio-bg text-studio-muted'
-                        }`}
-                      >
-                        {STUDIO_CATEGORY_LABELS[cat]}
-                      </button>
-                    ))}
+                    {(Object.keys(STUDIO_CATEGORY_LABELS) as StudioArtCategory[])
+                      .map((cat) => ({
+                        cat,
+                        count: collectionTemplates.filter((t) => t.category === cat).length,
+                      }))
+                      .filter((x) => x.count > 0)
+                      .map(({ cat, count }) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => {
+                            setTemplateCategory(cat);
+                            setTemplateVisibleCount(24);
+                          }}
+                          className={`h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold whitespace-nowrap tabular-nums ${
+                            templateCategory === cat
+                              ? 'bg-blue-600 text-white'
+                              : 'border border-studio-border bg-studio-bg text-studio-muted'
+                          }`}
+                        >
+                          {STUDIO_CATEGORY_LABELS[cat]} ({count})
+                        </button>
+                      ))}
                   </div>
                   <div
                     className={
@@ -3827,7 +3883,10 @@ export function MobileStudioTouch({
                         : 'grid grid-cols-1 gap-3'
                     }
                   >
-                    {filteredTemplates.slice(0, templateVisibleCount).map((tpl) => (
+                    {filteredTemplates.slice(0, templateVisibleCount).map((tpl) => {
+                      const isExtra = tpl.tier === 'extra';
+                      const extraReady = Boolean(tpl.packSlug && extraCachedSlugs.has(tpl.packSlug));
+                      return (
                       <div
                         key={tpl.id}
                         className="relative flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-bg"
@@ -3837,15 +3896,38 @@ export function MobileStudioTouch({
                           onClick={() => handleCreateFromTemplate(tpl.id, newArtFormat)}
                           className="flex w-full flex-col text-left"
                         >
-                          <StudioTemplateThumbnail
-                            templateId={tpl.id}
-                            format={newArtFormat}
-                            fallbackBgCss={tpl.previewBgCss}
-                            pixConfig={pixConfig}
-                            instagramConfig={instagramConfig}
-                            churchLogoId={churchLogoId}
-                            churchName={churchName}
-                          />
+                          <div className="relative w-full">
+                            <StudioTemplateThumbnail
+                              templateId={tpl.id}
+                              format={newArtFormat}
+                              fallbackBgCss={tpl.previewBgCss}
+                              pixConfig={pixConfig}
+                              instagramConfig={instagramConfig}
+                              churchLogoId={churchLogoId}
+                              churchName={churchName}
+                            />
+                            {isExtra && (
+                              <span
+                                className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${
+                                  extraReady
+                                    ? 'bg-emerald-950/75 text-emerald-300'
+                                    : 'bg-black/65 text-white/90'
+                                }`}
+                              >
+                                {extraReady ? (
+                                  <>
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    Offline
+                                  </>
+                                ) : (
+                                  <>
+                                    <CloudDownload className="h-3 w-3" />
+                                    Sob demanda
+                                  </>
+                                )}
+                              </span>
+                            )}
+                          </div>
                           <div className="p-2.5">
                             <div className="truncate text-xs font-semibold text-studio-text">
                               {tpl.name}
@@ -3864,7 +3946,8 @@ export function MobileStudioTouch({
                           <Eye className="h-4 w-4" />
                         </button>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                   {filteredTemplates.length > templateVisibleCount && (
                     <button

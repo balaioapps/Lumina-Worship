@@ -1,3 +1,8 @@
+import {
+  EXTRA_STUDIO_FONT_LABELS,
+  type ExtraStudioFontFamily,
+} from '../data/extraStudioFonts';
+
 export type StudioFormat = '16:9' | '9:16' | '1:1' | '4:5';
 
 export type StudioImageMask =
@@ -177,7 +182,8 @@ export type BuiltInStudioFontFamily =
   | 'sys-rockwell'
   | 'sys-copperplate'
   | 'sys-segoe-script'
-  | 'sys-consolas';
+  | 'sys-consolas'
+  | ExtraStudioFontFamily;
 
 export type StudioFontFamily = BuiltInStudioFontFamily | StudioUserFontFamily;
 
@@ -998,6 +1004,7 @@ export const STUDIO_FONT_LABELS: Record<BuiltInStudioFontFamily, string> & Recor
   'sys-copperplate': 'Copperplate',
   'sys-segoe-script': 'Segoe Script',
   'sys-consolas': 'Consolas',
+  ...EXTRA_STUDIO_FONT_LABELS,
 };
 
 export interface StudioColorPalette {

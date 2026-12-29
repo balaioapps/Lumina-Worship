@@ -5,6 +5,7 @@ import {
 import { STUDIO_FONT_PAIRINGS } from '../data/studioFonts';
 import { STUDIO_GRAPHICS } from '../data/studioGraphics';
 import {
+  STUDIO_PRINCIPAL_TEMPLATES,
   STUDIO_TEMPLATES,
   convertArtFormat,
   createArtFromTemplate,
@@ -67,11 +68,13 @@ export function pickRandomTemplateId(
   currentTemplateId?: string,
   filterCategory?: 'all' | StudioArtCategory
 ): string {
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const basePool = isOffline ? STUDIO_PRINCIPAL_TEMPLATES : STUDIO_TEMPLATES;
   const filtered =
     filterCategory && filterCategory !== 'all'
-      ? STUDIO_TEMPLATES.filter((t) => t.category === filterCategory)
-      : STUDIO_TEMPLATES;
-  const pool = filtered.length > 1 ? filtered : STUDIO_TEMPLATES;
+      ? basePool.filter((t) => t.category === filterCategory)
+      : basePool;
+  const pool = filtered.length > 1 ? filtered : basePool;
   return pickDifferent(pool, (t) => t.id === currentTemplateId).id;
 }
 

@@ -103,19 +103,49 @@ export default defineConfig(() => {
           globIgnores: [
             '**/emet-data/**',
             '**/assets/aistudio/**',
+            '**/assets/studio-fonts-pack/**',
             '**/assets/studio-templates/**/*.zip',
+            '**/assets/studio-templates/previews-extra/**',
             '**/pwa-*.png',
             '**/apple-touch-icon.png',
             '**/icon.svg',
           ],
           runtimeCaching: [
             {
+              urlPattern: /\/assets\/studio-fonts-pack\/.*\.(?:zip|ttf|otf|woff2?|css)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'lumina-studio-fonts-pack-v2',
+                expiration: {
+                  maxEntries: 64,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /\/assets\/studio-templates\/.*\.zip$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'lumina-studio-template-packs-v1',
                 expiration: {
-                  maxEntries: 64,
+                  maxEntries: 350,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/assets\/studio-templates\/previews-extra\/.*\.webp$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'lumina-studio-template-packs-v1',
+                expiration: {
+                  maxEntries: 300,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {

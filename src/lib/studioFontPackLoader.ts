@@ -1,0 +1,179 @@
+/**
+ * On-demand ZIP font loader for the 268 extra Studio font families.
+ * Fonts are packed into 6 compact ZIP archives (~4.6–6.3 MB each) under
+ * /assets/studio-fonts-pack/ (fonts-pack-1.zip .. fonts-pack-6.zip) to keep
+ * repository file count tiny while preserving 100% offline/runtime availability
+ * via JSZip + CSS Font Loading API.
+ */
+
+import type JSZip from 'jszip';
+import rawManifest from '../data/extraStudioFontManifest.json';
+import type { StudioArt } from '../types/studio';
+
+interface ExtraFontPackManifestEntry {
+  /** Pack number (1..6) matching fonts-pack-{p}.zip */
+  p: number;
+  /** CSS font-family name */
+  f: string;
+  /** List of [filename, fontWeight, fontStyle] */
+  v: [string, string, string][];
+}
+
+const FONT_PACK_MANIFEST = rawManifest as unknown as Record<string, ExtraFontPackManifestEntry>;
+
+const packZipPromises = new Map<number, Promise<JSZip | null>>();
+const familyLoadPromises = new Map<string, Promise<boolean>>();
+const loadedFamilies = new Set<string>();
+
+function getPackZipUrl(packNumber: number): string {
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}assets/studio-fonts-pack/fonts-pack-${packNumber}.zip`;
+}
+
+function loadFontPackZip(packNumber: number): Promise<JSZip | null> {
+  const existing = packZipPromises.get(packNumber);
+  if (existing) return existing;
+
+  const promise = (async (): Promise<JSZip | null> => {
+    try {
+      const [{ default: JSZipLib }, response] = await Promise.all([
+        import('jszip'),
+        fetch(getPackZipUrl(packNumber)),
+      ]);
+      if (!response.ok) {
+        packZipPromises.delete(packNumber);
+        return null;
+      }
+      const buffer = await response.arrayBuffer();
+      return await JSZipLib.loadAsync(buffer);
+    } catch {
+      packZipPromises.delete(packNumber);
+      return null;
+    }
+  })();
+
+  packZipPromises.set(packNumber, promise);
+  return promise;
+}
+
+async function registerFaceFromBuffer(
+  familyName: string,
+  buffer: ArrayBuffer,
+  weight: string,
+  style: string
+): Promise<boolean> {
+  if (typeof FontFace === 'undefined' || typeof document === 'undefined' || !document.fonts) {
+    return false;
+  }
+
+  try {
+    const face = new FontFace(familyName, buffer, {
+      weight,
+      style,
+      display: 'swap',
+    });
+    const loaded = await face.load();
+    document.fonts.add(loaded);
+    return true;
+  } catch {
+    // Fallback for browsers that reject weight ranges like "100 900" in FontFaceDescriptors
+    try {
+      const fallbackWeight = weight.includes(' ') ? 'normal' : weight;
+      const face = new FontFace(familyName, buffer, {
+        weight: fallbackWeight,
+        style,
+        display: 'swap',
+      });
+      const loaded = await face.load();
+      document.fonts.add(loaded);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+export function isExtraPackFontId(familyId?: string | null): boolean {
+  if (!familyId) return false;
+  return Object.prototype.hasOwnProperty.call(FONT_PACK_MANIFEST, familyId);
+}
+
+/**
+ * Ensures the given extra font family is extracted from its ZIP pack and registered
+ * into document.fonts. Deduplicated and safe to call repeatedly.
+ */
+export function ensureExtraFontLoaded(familyId?: string | null): Promise<boolean> {
+  if (!familyId || typeof document === 'undefined') {
+    return Promise.resolve(false);
+  }
+  if (loadedFamilies.has(familyId)) {
+    return Promise.resolve(true);
+  }
+  const entry = FONT_PACK_MANIFEST[familyId];
+  if (!entry) {
+    return Promise.resolve(false);
+  }
+
+  const inFlight = familyLoadPromises.get(familyId);
+  if (inFlight) return inFlight;
+
+  const promise = (async (): Promise<boolean> => {
+    const zip = await loadFontPackZip(entry.p);
+    if (!zip) {
+      familyLoadPromises.delete(familyId);
+      return false;
+    }
+
+    const results = await Promise.all(
+      entry.v.map(async ([filename, weight, style]) => {
+        const zipEntry = zip.file(filename);
+        if (!zipEntry) return false;
+        const buffer = await zipEntry.async('arraybuffer');
+        return registerFaceFromBuffer(entry.f, buffer, weight, style);
+      })
+    );
+
+    const ok = results.some(Boolean);
+    if (ok) {
+      loadedFamilies.add(familyId);
+    } else {
+      familyLoadPromises.delete(familyId);
+    }
+    return ok;
+  })();
+
+  familyLoadPromises.set(familyId, promise);
+  return promise;
+}
+
+/**
+ * Fire-and-forget trigger suitable for synchronous render paths (e.g. resolveStudioFontCss).
+ */
+export function triggerExtraFontLoad(familyId?: string | null): void {
+  if (!familyId || typeof document === 'undefined') return;
+  if (loadedFamilies.has(familyId) || familyLoadPromises.has(familyId)) return;
+  if (!FONT_PACK_MANIFEST[familyId]) return;
+  void ensureExtraFontLoaded(familyId);
+}
+
+/**
+ * Awaits loading of all extra pack fonts referenced by a StudioArt before 2D export.
+ */
+export async function ensureExtraFontsForArt(art: StudioArt): Promise<void> {
+  const ids = new Set<string>();
+  for (const layer of art.layers) {
+    if (layer.style.fontFamily && FONT_PACK_MANIFEST[layer.style.fontFamily]) {
+      ids.add(layer.style.fontFamily);
+    }
+    if (layer.style.textAccentRuns) {
+      for (const run of layer.style.textAccentRuns) {
+        if (run.fontFamily && FONT_PACK_MANIFEST[run.fontFamily]) {
+          ids.add(run.fontFamily);
+        }
+      }
+    }
+  }
+  if (ids.size === 0) return;
+  await Promise.all(Array.from(ids).map((id) => ensureExtraFontLoaded(id)));
+}

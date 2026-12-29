@@ -279,10 +279,14 @@ export function mapPsdFontToStudio(
     return { fontFamily: 'fredoka', weight: raw.includes('black') ? 700 : 600, italic };
   }
 
-  // Real uploaded modern sans (Urbane, Myriad Pro). Gotham subset lacks digits & PT accents,
-  // so map it to Montserrat to prevent mid-word font substitution.
+  // Real bundled Gotham family (Book/Medium/Bold/Black + Rounded + XNarrow — full PT & digits)
   if (raw.includes('gotham')) {
-    return { fontFamily: 'montserrat', weight: Math.max(400, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+    const family: StudioFontFamily = raw.includes('rounded')
+      ? 'gotham-rounded'
+      : raw.includes('xnarrow') || raw.includes('narrow')
+        ? 'gotham-xnarrow'
+        : 'gotham';
+    return { fontFamily: family, weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
   if (raw.includes('urbane')) {
     const w: StudioLayerStyle['fontWeight'] = italic
@@ -298,6 +302,48 @@ export function mapPsdFontToStudio(
     const w: StudioLayerStyle['fontWeight'] = raw.includes('bold') && !raw.includes('semi') ? 700 : raw.includes('semi') ? 600 : 400;
     return { fontFamily: 'myriad-pro', weight: w, italic };
   }
+  // Exact bundled extra-pack fonts
+  if (raw.includes('segoe') && !raw.includes('script')) {
+    return { fontFamily: 'segoe-ui', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('futura')) {
+    return { fontFamily: 'futura-lt', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('roboto')) {
+    if (raw.includes('slab')) return { fontFamily: 'roboto-slab', weight: Math.max(300, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+    if (raw.includes('condensed')) return { fontFamily: 'roboto-condensed', weight: Math.max(300, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+    return { fontFamily: 'roboto', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('sourcesans') || raw.includes('source sans')) {
+    return { fontFamily: 'source-sans-pro', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('sofiapro') || raw.includes('sofia pro')) {
+    return { fontFamily: 'sofia-pro', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('ubuntu')) {
+    return { fontFamily: raw.includes('condensed') ? 'ubuntu-condensed' : 'ubuntu', weight: Math.max(300, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+  }
+  if (raw.includes('quicksand')) return { fontFamily: 'quicksand', weight: Math.max(300, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('exo')) return { fontFamily: 'exo', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('ptsans') || raw.includes('pt sans')) return { fontFamily: 'pt-sans', weight: Math.max(400, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('klavika')) return { fontFamily: 'klavika-ch', weight: Math.max(300, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('termina')) return { fontFamily: 'termina', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('titillium')) return { fontFamily: 'titillium', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('gentona')) return { fontFamily: 'gentona', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('geogrotesque')) return { fontFamily: 'geogrotesque', weight: Math.max(300, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('avantgard')) return { fontFamily: 'avantgarde', weight: 400, italic };
+  if (raw.includes('benguiat')) return { fontFamily: 'itc-benguiat', weight: 700, italic };
+  if (raw.includes('freestyle')) return { fontFamily: 'freestyle-script', weight: 400, italic: false };
+  if (raw.includes('amatic')) return { fontFamily: 'amatic-sc', weight: weight >= 600 ? 700 : 400, italic: false };
+  if (raw.includes('cocogoose')) return { fontFamily: 'cocogoose', weight: 400, italic };
+  if (raw.includes('cocogothic') || raw.includes('coco gothic')) return { fontFamily: 'coco-gothic', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('hipster')) return { fontFamily: 'hipster-script-pro', weight: 400, italic: false };
+  if (raw.includes('aleo')) return { fontFamily: 'aleo', weight: Math.max(300, Math.min(700, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('alegreya')) return { fontFamily: 'alegreya-sans', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('kanit')) return { fontFamily: 'kanit', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('studiogothic') || raw.includes('studio gothic')) return { fontFamily: 'studio-gothic', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+  if (raw.includes('unisans') || raw.includes('uni sans')) return { fontFamily: 'uni-sans', weight: Math.max(300, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
+
   if (raw.includes('graphik') || raw.includes('neuemontreal') || raw.includes('stara')) {
     return { fontFamily: 'montserrat', weight: Math.max(400, Math.min(900, weight)) as StudioLayerStyle['fontWeight'], italic };
   }
@@ -309,8 +355,7 @@ export function mapPsdFontToStudio(
     raw.includes('rooftop') ||
     raw.includes('carbona') ||
     raw.includes('exotic') ||
-    raw.includes('fanlste') ||
-    raw.includes('segoe')
+    raw.includes('fanlste')
   ) {
     return { fontFamily: 'outfit', weight: Math.max(400, Math.min(800, weight)) as StudioLayerStyle['fontWeight'], italic };
   }

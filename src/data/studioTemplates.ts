@@ -9,13 +9,18 @@ import {
   type StudioLayerAnim,
 } from '../types/studio';
 import { getStudioGraphicById } from './studioGraphics';
+import { STUDIO_TEMPLATES_EXTRA } from './studioTemplatesExtra';
 import { STUDIO_TEMPLATES_PACK } from './studioTemplatesPack';
+
+export type StudioTemplateTier = 'principal' | 'extra';
 
 export interface StudioTemplateDef {
   id: string;
   name: string;
   description: string;
   category: StudioArtCategory;
+  tier?: StudioTemplateTier;
+  packSlug?: string;
   accentColor: string;
   previewBgCss: string;
   nativeFormat?: StudioFormat;
@@ -114,6 +119,7 @@ const STUDIO_TEMPLATES_COUNTDOWN: StudioTemplateDef[] = [
     name: 'Contagem Conferência LED',
     description: 'Cronômetro gigante de palco com neon ciano e cantoneiras futuristas.',
     category: 'contagem',
+    tier: 'principal',
     accentColor: '#22d3ee',
     previewBgCss: 'linear-gradient(135deg, #030712 0%, #1e1b4b 55%, #0891b2 100%)',
     build: (format) => {
@@ -258,6 +264,7 @@ const STUDIO_TEMPLATES_COUNTDOWN: StudioTemplateDef[] = [
     name: 'Contagem Solene Ouro',
     description: 'Pré-culto elegante em dourado com halo central e poeira luminosa.',
     category: 'contagem',
+    tier: 'principal',
     accentColor: '#fbbf24',
     previewBgCss: 'linear-gradient(135deg, #120a02 0%, #452406 55%, #92400e 100%)',
     build: (format) => {
@@ -377,7 +384,17 @@ const STUDIO_TEMPLATES_COUNTDOWN: StudioTemplateDef[] = [
 export const STUDIO_TEMPLATES: StudioTemplateDef[] = [
   ...STUDIO_TEMPLATES_PACK,
   ...STUDIO_TEMPLATES_COUNTDOWN,
+  ...STUDIO_TEMPLATES_EXTRA,
 ];
+
+export function isPrincipalTemplate(tpl: StudioTemplateDef): boolean {
+  return tpl.tier !== 'extra';
+}
+
+export const STUDIO_PRINCIPAL_TEMPLATES: StudioTemplateDef[] = STUDIO_TEMPLATES.filter(isPrincipalTemplate);
+export const STUDIO_EXTRA_TEMPLATES: StudioTemplateDef[] = STUDIO_TEMPLATES.filter(
+  (tpl) => tpl.tier === 'extra'
+);
 
 export function createArtFromTemplate(
   templateId: string,
