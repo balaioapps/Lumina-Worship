@@ -7,6 +7,7 @@ import {
   type StudioFxLayerVariant,
   type StudioLayer,
   type StudioLayerAnim,
+  type StudioShapeVariant,
 } from '../types/studio';
 import { getStudioGraphicById } from './studioGraphics';
 import { STUDIO_TEMPLATES_EXTRA } from './studioTemplatesExtra';
@@ -899,32 +900,94 @@ export function createEffectLayer(
 ): StudioLayer {
   const v = format === '9:16';
   const meta = STUDIO_FX_VARIANT_META[variant];
-  const isFullBackdropFx =
-    variant === 'smoke-bottom' ||
-    variant === 'smoke-wisps' ||
+  const isSmoke = meta.category === 'smoke';
+  const isShadow = meta.category === 'shadow';
+  const isFullParticles =
     variant === 'embers-front' ||
-    variant === 'stars-front';
-  const width = isFullBackdropFx ? 100 : variant === 'flare-anamorphic' ? 96 : v ? 56 : 42;
-  const height =
-    variant === 'smoke-bottom'
-      ? 42
-      : variant === 'flare-anamorphic'
-        ? 16
-        : isFullBackdropFx
-          ? 70
-          : v
-            ? 30
-            : 36;
+    variant === 'stars-front' ||
+    variant === 'bokeh-gold' ||
+    variant === 'bokeh-cyan' ||
+    variant === 'bokeh-rose';
+  const isWideAnamorphic = variant === 'flare-anamorphic' || variant === 'flare-anamorphic-gold';
+  const isSideShadow = variant === 'side-shadow-left' || variant === 'side-shadow-right';
+  const isPillar = variant === 'flare-pillar';
+  const isFullOverlay =
+    isFullParticles ||
+    variant === 'radial-shadow' ||
+    variant === 'flare-prism' ||
+    variant === 'flare-sunburst' ||
+    variant === 'flare-duo-stage';
+
+  let width = v ? 56 : 42;
+  let height = v ? 30 : 36;
+  let x = 28;
+  let y = 28;
+
+  if (isSmoke) {
+    width = 100;
+    height = variant === 'smoke-wisps' ? 68 : 48;
+    x = 0;
+    y = variant === 'smoke-wisps' ? 18 : 52;
+  } else if (isShadow) {
+    if (isSideShadow) {
+      width = 58;
+      height = 100;
+      x = variant === 'side-shadow-left' ? 0 : 42;
+      y = 0;
+    } else if (variant === 'top-vignette') {
+      width = 100;
+      height = 52;
+      x = 0;
+      y = 0;
+    } else if (variant === 'radial-shadow') {
+      width = 100;
+      height = 100;
+      x = 0;
+      y = 0;
+    } else {
+      // bottom-vignette & colored shadows
+      width = 100;
+      height = 56;
+      x = 0;
+      y = 44;
+    }
+  } else if (isFullOverlay) {
+    width = 100;
+    height = 100;
+    x = 0;
+    y = 0;
+  } else if (isWideAnamorphic) {
+    width = 96;
+    height = 18;
+    x = 2;
+    y = 41;
+  } else if (isPillar) {
+    width = 36;
+    height = 100;
+    x = 32;
+    y = 0;
+  } else if (variant === 'flare-uplight') {
+    width = 100;
+    height = 48;
+    x = 0;
+    y = 52;
+  } else if (variant === 'spotlight-cone' || variant === 'diagonal-spotlight') {
+    width = 68;
+    height = 92;
+    x = 16;
+    y = 0;
+  }
+
   return {
     id: makeId('ly'),
     name: meta.label,
     kind: 'effect',
-    x: isFullBackdropFx || variant === 'flare-anamorphic' ? Math.round((100 - width) / 2) : 28,
-    y: variant === 'smoke-bottom' ? 58 : variant === 'spotlight-cone' ? 0 : 28,
+    x,
+    y,
     width,
     height,
     rotation: 0,
-    opacity: 0.92,
+    opacity: isShadow ? 0.94 : 0.92,
     zIndex,
     visible: true,
     locked: false,
@@ -934,7 +997,89 @@ export function createEffectLayer(
       fxColor: customColor ?? meta.defaultColor,
       fxIntensity: 1,
     },
-    anim: makeAnim('fade', 80, 'pulse', 5.2),
+    anim: makeAnim('fade', 80, isShadow ? 'none' : 'pulse', 5.2),
+  };
+}
+
+export function createShapeVariantLayer(
+  variant: StudioShapeVariant,
+  format: StudioFormat,
+  zIndex: number,
+  label: string,
+  accentColor = '#fbbf24'
+): StudioLayer {
+  const ratio = format === '16:9' ? 16 / 9 : format === '9:16' ? 9 / 16 : format === '4:5' ? 4 / 5 : 1;
+  const isOutline =
+    variant === 'ring' ||
+    variant === 'rect-outline' ||
+    variant === 'square-outline' ||
+    variant === 'rounded-outline' ||
+    variant === 'pill-outline' ||
+    variant === 'arch-outline' ||
+    variant === 'triangle-outline' ||
+    variant === 'diamond-outline' ||
+    variant === 'hexagon-outline' ||
+    variant === 'double-frame' ||
+    variant === 'corner-frame';
+  const isSquareAspect =
+    variant === 'square' ||
+    variant === 'square-outline' ||
+    variant === 'rounded-outline' ||
+    variant === 'circle' ||
+    variant === 'ring' ||
+    variant === 'diamond' ||
+    variant === 'diamond-outline' ||
+    variant === 'triangle' ||
+    variant === 'triangle-outline' ||
+    variant === 'pentagon' ||
+    variant === 'hexagon' ||
+    variant === 'hexagon-outline' ||
+    variant === 'octagon' ||
+    variant === 'star' ||
+    variant === 'cross';
+
+  let width = 38;
+  let height = 28;
+  if (variant === 'line') {
+    width = 56;
+    height = 1.2;
+  } else if (variant === 'ribbon' || variant === 'pill-frame' || variant === 'pill-outline') {
+    width = 54;
+    height = format === '16:9' ? 14 : 11;
+  } else if (variant === 'arch' || variant === 'arch-outline') {
+    width = format === '16:9' ? 28 : 46;
+    height = format === '16:9' ? 68 : 54;
+  } else if (variant === 'rect-outline' || variant === 'double-frame' || variant === 'corner-frame') {
+    width = 76;
+    height = format === '16:9' ? 74 : 72;
+  } else if (isSquareAspect) {
+    width = format === '16:9' ? 20 : 32;
+    height = Number(Math.min(68, Math.max(12, width * ratio)).toFixed(1));
+  }
+
+  return {
+    id: makeId('ly'),
+    name: label,
+    kind: 'shape',
+    x: Number(((100 - width) / 2).toFixed(1)),
+    y: Number(((100 - height) / 2).toFixed(1)),
+    width,
+    height,
+    rotation: 0,
+    opacity: 1,
+    zIndex,
+    visible: true,
+    locked: false,
+    style: {
+      shapeVariant: variant,
+      bgColor: isOutline ? 'transparent' : accentColor,
+      bgOpacity: isOutline ? 0 : 0.92,
+      borderColor: isOutline ? '#ffffff' : 'rgba(255,255,255,0.2)',
+      borderWidth: isOutline ? 4 : 0,
+      borderRadius: variant === 'square' || variant === 'square-outline' || variant === 'rect-outline' ? 0 : variant === 'rounded-outline' ? 24 : 16,
+      blendMode: 'normal',
+    },
+    anim: makeAnim('fade', 60, 'none', 5),
   };
 }
 

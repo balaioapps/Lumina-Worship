@@ -1474,11 +1474,17 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
   const color = layer.style.fxColor ?? layer.style.color ?? meta.defaultColor;
   const intensity = Math.max(0.2, Math.min(1.5, layer.style.fxIntensity ?? 1));
 
-  if (variant === 'smoke-bottom' || variant === 'smoke-wisps') {
+  // ── Smoke (organic fBm multi-color, 10 variants) ──────────────────────────
+  if (meta.category === 'smoke') {
+    const isBlackSmoke = variant === 'smoke-black';
+    const isWisps = variant === 'smoke-wisps';
     const smokeUrlA = getOrganicSmokeDataUrl(color, 101);
     const smokeUrlB = getOrganicSmokeDataUrl(color, 211);
     return (
-      <div className="pointer-events-none relative h-full w-full overflow-visible" style={{ opacity: Math.min(1, 0.94 * intensity) }}>
+      <div
+        className="pointer-events-none relative h-full w-full overflow-visible"
+        style={{ opacity: Math.min(1, (isBlackSmoke ? 0.96 : 0.94) * intensity) }}
+      >
         {smokeUrlA && smokeUrlB ? (
           <>
             <div
@@ -1488,7 +1494,7 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
                 backgroundRepeat: 'no-repeat',
                 backgroundSize: '112% 108%',
                 backgroundPosition: '28% 82%',
-                opacity: variant === 'smoke-bottom' ? 0.88 : 0.64,
+                opacity: isWisps ? 0.64 : isBlackSmoke ? 0.9 : 0.88,
               }}
             />
             <div
@@ -1498,7 +1504,7 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
                 backgroundRepeat: 'no-repeat',
                 backgroundSize: '106% 104%',
                 backgroundPosition: '74% 86%',
-                opacity: variant === 'smoke-bottom' ? 0.82 : 0.58,
+                opacity: isWisps ? 0.58 : isBlackSmoke ? 0.84 : 0.82,
                 transform: 'scaleX(-1)',
               }}
             />
@@ -1507,7 +1513,7 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
           <div
             className="absolute inset-x-[-10%] bottom-[-8%] h-[78%] rounded-full"
             style={{
-              background: `radial-gradient(ellipse 58% 48% at 32% 68%, ${hexToRgba(color, 0.56)} 0%, transparent 72%), radial-gradient(ellipse 54% 46% at 68% 72%, ${hexToRgba(color, 0.5)} 0%, transparent 74%)`,
+              background: `radial-gradient(ellipse 58% 48% at 32% 68%, ${hexToRgba(color, isBlackSmoke ? 0.72 : 0.56)} 0%, transparent 72%), radial-gradient(ellipse 54% 46% at 68% 72%, ${hexToRgba(color, isBlackSmoke ? 0.64 : 0.5)} 0%, transparent 74%)`,
               filter: 'blur(22px)',
             }}
           />
@@ -1516,11 +1522,11 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
     );
   }
 
+  // ── Particles (embers, stars, bokeh) ──────────────────────────────────────
   if (variant === 'embers-front' || variant === 'stars-front') {
     const isStars = variant === 'stars-front';
     return (
       <div className="pointer-events-none relative h-full w-full overflow-hidden" style={{ opacity: Math.min(1, intensity) }}>
-        {/* Plane 1: 22 sharp background micro-dots (1px–2px) */}
         {CINEMA_MICRO_DOTS.map((p, idx) => (
           <span
             key={`m-${idx}`}
@@ -1535,7 +1541,6 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
             }}
           />
         ))}
-        {/* Plane 2: 20 medium oval/tilted glowing sparks (3px–5px) */}
         {CINEMA_SPARKS.map((s, idx) => (
           <span
             key={`s-${idx}`}
@@ -1554,7 +1559,6 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
             }}
           />
         ))}
-        {/* Plane 3: 4 ultra-blurred foreground edge/corner flares (screen) */}
         {!isStars &&
           CINEMA_EDGE_FLARES.map((f, idx) => (
             <span
@@ -1575,70 +1579,13 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
     );
   }
 
-  if (variant === 'radial-glow') {
-    return (
-      <div
-        className="pointer-events-none h-full w-full"
-        style={{
-          opacity: Math.min(1, intensity),
-          background: `radial-gradient(ellipse 68% 62% at 50% 48%, rgba(255,238,200,0.44) 0%, ${hexToRgba(color, 0.82)} 28%, ${hexToRgba(color, 0.34)} 58%, transparent 82%)`,
-          filter: 'blur(34px)',
-        }}
-      />
-    );
-  }
-
-  if (variant === 'corner-flare') {
-    return (
-      <div
-        className="pointer-events-none h-full w-full"
-        style={{
-          opacity: Math.min(1, intensity),
-          background: `radial-gradient(circle at 50% 50%, rgba(255,244,216,0.72) 0%, ${hexToRgba(color, 0.82)} 26%, ${hexToRgba(color, 0.28)} 56%, transparent 78%)`,
-          filter: 'blur(32px)',
-        }}
-      />
-    );
-  }
-
-  if (variant === 'bottom-vignette') {
-    return (
-      <div
-        className="pointer-events-none h-full w-full"
-        style={{
-          opacity: Math.min(1, intensity),
-          background: `linear-gradient(to bottom, transparent 0%, ${hexToRgba(color, 0.26)} 28%, ${hexToRgba(color, 0.72)} 62%, ${hexToRgba(color, 0.96)} 86%, ${color} 100%)`,
-        }}
-      />
-    );
-  }
-
-  if (variant === 'diagonal-spotlight') {
-    return (
-      <div className="pointer-events-none relative h-full w-full" style={{ opacity: Math.min(1, 0.96 * intensity) }}>
-        {/* Wide atmospheric cone */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: `linear-gradient(180deg, rgba(255,255,255,0.68) 0%, ${hexToRgba(color, 0.50)} 30%, ${hexToRgba(color, 0.16)} 68%, transparent 98%)`,
-            clipPath: 'polygon(40% 0%, 60% 0%, 100% 100%, 0% 100%)',
-            filter: 'blur(12px)',
-          }}
-        />
-        {/* Crisp intense inner stage beam core */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: `linear-gradient(180deg, rgba(255,255,255,0.92) 0%, ${hexToRgba(color, 0.76)} 24%, ${hexToRgba(color, 0.22)} 62%, transparent 92%)`,
-            clipPath: 'polygon(46% 0%, 54% 0%, 74% 100%, 26% 100%)',
-            filter: 'blur(4px)',
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (variant === 'bokeh-gold') {
+  if (variant === 'bokeh-gold' || variant === 'bokeh-cyan' || variant === 'bokeh-rose') {
+    const coreRgb =
+      variant === 'bokeh-cyan'
+        ? '224,247,255'
+        : variant === 'bokeh-rose'
+          ? '255,228,240'
+          : '255,248,220';
     const orbs = [
       { x: 10, y: 14, r: 42, a: 0.22 },
       { x: 88, y: 12, r: 54, a: 0.20 },
@@ -1667,11 +1614,249 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
               width: `${orb.r}px`,
               height: `${orb.r}px`,
               transform: 'translate(-50%, -50%)',
-              background: `radial-gradient(circle, rgba(255,248,220,${Math.min(1, orb.a * 1.4)}) 0%, ${hexToRgba(color, orb.a)} 48%, transparent 76%)`,
+              background: `radial-gradient(circle, rgba(${coreRgb},${Math.min(1, orb.a * 1.4)}) 0%, ${hexToRgba(color, orb.a)} 48%, transparent 76%)`,
               filter: `blur(${orb.r > 30 ? 8 : 3}px)`,
             }}
           />
         ))}
+      </div>
+    );
+  }
+
+  // ── Shadows & Colored Vignettes (10 variants) ─────────────────────────────
+  if (meta.category === 'shadow') {
+    let background = `linear-gradient(to bottom, transparent 0%, ${hexToRgba(color, 0.26)} 28%, ${hexToRgba(color, 0.72)} 62%, ${hexToRgba(color, 0.96)} 86%, ${color} 100%)`;
+    if (variant === 'top-vignette') {
+      background = `linear-gradient(to top, transparent 0%, ${hexToRgba(color, 0.26)} 28%, ${hexToRgba(color, 0.72)} 62%, ${hexToRgba(color, 0.96)} 86%, ${color} 100%)`;
+    } else if (variant === 'side-shadow-left') {
+      background = `linear-gradient(to left, transparent 0%, ${hexToRgba(color, 0.28)} 30%, ${hexToRgba(color, 0.74)} 64%, ${hexToRgba(color, 0.96)} 88%, ${color} 100%)`;
+    } else if (variant === 'side-shadow-right') {
+      background = `linear-gradient(to right, transparent 0%, ${hexToRgba(color, 0.28)} 30%, ${hexToRgba(color, 0.74)} 64%, ${hexToRgba(color, 0.96)} 88%, ${color} 100%)`;
+    } else if (variant === 'radial-shadow') {
+      background = `radial-gradient(ellipse 72% 72% at 50% 48%, transparent 32%, ${hexToRgba(color, 0.44)} 68%, ${hexToRgba(color, 0.9)} 92%, ${color} 100%)`;
+    }
+    return (
+      <div
+        className="pointer-events-none h-full w-full"
+        style={{ opacity: Math.min(1, intensity), background }}
+      />
+    );
+  }
+
+  // ── Flares & Light Beams (19 variants) ────────────────────────────────────
+  if (variant === 'radial-glow') {
+    return (
+      <div
+        className="pointer-events-none h-full w-full"
+        style={{
+          opacity: Math.min(1, intensity),
+          background: `radial-gradient(ellipse 68% 62% at 50% 48%, rgba(255,238,200,0.44) 0%, ${hexToRgba(color, 0.82)} 28%, ${hexToRgba(color, 0.34)} 58%, transparent 82%)`,
+          filter: 'blur(34px)',
+        }}
+      />
+    );
+  }
+
+  if (variant === 'corner-flare') {
+    return (
+      <div
+        className="pointer-events-none h-full w-full"
+        style={{
+          opacity: Math.min(1, intensity),
+          background: `radial-gradient(circle at 50% 50%, rgba(255,244,216,0.72) 0%, ${hexToRgba(color, 0.82)} 26%, ${hexToRgba(color, 0.28)} 56%, transparent 78%)`,
+          filter: 'blur(32px)',
+        }}
+      />
+    );
+  }
+
+  if (variant === 'flare-uplight') {
+    return (
+      <div
+        className="pointer-events-none h-full w-full"
+        style={{
+          opacity: Math.min(1, intensity),
+          background: `radial-gradient(ellipse 75% 78% at 50% 100%, rgba(255,248,225,0.72) 0%, ${hexToRgba(color, 0.72)} 34%, ${hexToRgba(color, 0.22)} 68%, transparent 94%)`,
+          filter: 'blur(18px)',
+        }}
+      />
+    );
+  }
+
+  if (variant === 'flare-pillar') {
+    return (
+      <div className="pointer-events-none relative flex h-full w-full justify-center" style={{ opacity: Math.min(1, intensity) }}>
+        <div
+          className="h-full w-full"
+          style={{
+            background: `linear-gradient(90deg, transparent 0%, ${hexToRgba(color, 0.18)} 24%, ${hexToRgba(color, 0.62)} 44%, rgba(255,255,255,0.88) 50%, ${hexToRgba(color, 0.62)} 56%, ${hexToRgba(color, 0.18)} 76%, transparent 100%)`,
+            filter: 'blur(10px)',
+          }}
+        />
+        <div
+          className="absolute inset-y-0 w-[18%]"
+          style={{
+            background: `linear-gradient(180deg, rgba(255,255,255,0.92) 0%, ${hexToRgba(color, 0.52)} 62%, transparent 100%)`,
+            filter: 'blur(4px)',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (variant === 'flare-sunburst') {
+    return (
+      <div
+        className="pointer-events-none relative h-full w-full overflow-hidden"
+        style={{ opacity: Math.min(1, 0.88 * intensity) }}
+      >
+        <div
+          className="absolute inset-[-35%]"
+          style={{
+            background: `repeating-conic-gradient(from -12deg at 50% 8%, ${hexToRgba(color, 0.44)} 0deg 6deg, transparent 6deg 22deg)`,
+            WebkitMaskImage: 'radial-gradient(ellipse 68% 72% at 50% 10%, black 0%, rgba(0,0,0,0.45) 52%, transparent 86%)',
+            maskImage: 'radial-gradient(ellipse 68% 72% at 50% 10%, black 0%, rgba(0,0,0,0.45) 52%, transparent 86%)',
+            filter: 'blur(7px)',
+          }}
+        />
+        <div
+          className="absolute left-1/2 top-0 h-[42%] w-[52%] -translate-x-1/2 -translate-y-1/3 rounded-full"
+          style={{
+            background: `radial-gradient(circle, rgba(255,255,255,0.92) 0%, ${hexToRgba(color, 0.65)} 34%, transparent 74%)`,
+            filter: 'blur(14px)',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (variant === 'flare-duo-stage') {
+    return (
+      <div className="pointer-events-none relative h-full w-full overflow-hidden" style={{ opacity: Math.min(1, 0.9 * intensity) }}>
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(150deg, rgba(255,255,255,0.68) 0%, ${hexToRgba(color, 0.56)} 28%, transparent 78%)`,
+            clipPath: 'polygon(0% 0%, 24% 0%, 88% 100%, 34% 100%)',
+            filter: 'blur(14px)',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(210deg, rgba(255,244,214,0.68) 0%, ${hexToRgba('#f59e0b', 0.52)} 28%, transparent 78%)`,
+            clipPath: 'polygon(76% 0%, 100% 0%, 66% 100%, 12% 100%)',
+            filter: 'blur(14px)',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (variant === 'flare-prism') {
+    return (
+      <div className="pointer-events-none relative h-full w-full overflow-hidden" style={{ opacity: Math.min(1, 0.92 * intensity) }}>
+        <div
+          className="absolute left-[-12%] top-[-10%] h-[78%] w-[64%] rounded-full"
+          style={{
+            background: `radial-gradient(ellipse, ${hexToRgba(color, 0.68)} 0%, ${hexToRgba('#f97316', 0.34)} 42%, transparent 76%)`,
+            filter: 'blur(34px)',
+          }}
+        />
+        <div
+          className="absolute bottom-[-12%] right-[-10%] h-[74%] w-[62%] rounded-full"
+          style={{
+            background: `radial-gradient(ellipse, ${hexToRgba('#38bdf8', 0.62)} 0%, ${hexToRgba('#8b5cf6', 0.32)} 46%, transparent 78%)`,
+            filter: 'blur(36px)',
+          }}
+        />
+        <div
+          className="absolute left-[18%] top-[24%] h-[46%] w-[52%] rounded-full"
+          style={{
+            background: `radial-gradient(ellipse, rgba(255,240,200,0.42) 0%, ${hexToRgba('#fbbf24', 0.2)} 48%, transparent 76%)`,
+            filter: 'blur(26px)',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (variant === 'flare-ring-halo') {
+    return (
+      <div className="pointer-events-none relative flex h-full w-full items-center justify-center" style={{ opacity: Math.min(1, intensity) }}>
+        <div
+          className="absolute h-[84%] w-[84%] rounded-full"
+          style={{
+            border: `3px solid ${hexToRgba(color, 0.55)}`,
+            boxShadow: `0 0 28px ${hexToRgba(color, 0.62)}, inset 0 0 24px ${hexToRgba(color, 0.36)}`,
+            filter: 'blur(2.5px)',
+          }}
+        />
+        <div
+          className="absolute h-[58%] w-[58%] rounded-full"
+          style={{
+            border: `1.5px solid ${hexToRgba('#ffffff', 0.45)}`,
+            boxShadow: `0 0 18px ${hexToRgba('#38bdf8', 0.34)}`,
+            filter: 'blur(1.5px)',
+          }}
+        />
+        <div
+          className="h-[34%] w-[34%] rounded-full"
+          style={{
+            background: `radial-gradient(circle, rgba(255,255,255,0.92) 0%, ${hexToRgba(color, 0.68)} 35%, transparent 75%)`,
+            filter: 'blur(6px)',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (variant === 'flare-starburst') {
+    return (
+      <div className="pointer-events-none relative flex h-full w-full items-center justify-center" style={{ opacity: Math.min(1, intensity) }}>
+        <div
+          className="absolute inset-0 rounded-full"
+          style={{
+            background: `radial-gradient(circle, rgba(255,255,255,0.98) 0%, ${hexToRgba(color, 0.78)} 18%, ${hexToRgba(color, 0.24)} 48%, transparent 74%)`,
+          }}
+        />
+        {[0, 45, 90, 135].map((deg) => (
+          <div
+            key={deg}
+            className="absolute rounded-full"
+            style={{
+              height: deg % 90 === 0 ? '4%' : '2.6%',
+              width: deg % 90 === 0 ? '98%' : '76%',
+              transform: `rotate(${deg}deg)`,
+              background: `linear-gradient(90deg, transparent 0%, ${hexToRgba(color, 0.7)} 26%, #ffffff 50%, ${hexToRgba(color, 0.7)} 74%, transparent 100%)`,
+              filter: 'blur(1.2px)',
+              opacity: deg % 90 === 0 ? 0.92 : 0.72,
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (variant === 'diagonal-spotlight') {
+    return (
+      <div className="pointer-events-none relative h-full w-full" style={{ opacity: Math.min(1, 0.96 * intensity) }}>
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(180deg, rgba(255,255,255,0.68) 0%, ${hexToRgba(color, 0.50)} 30%, ${hexToRgba(color, 0.16)} 68%, transparent 98%)`,
+            clipPath: 'polygon(40% 0%, 60% 0%, 100% 100%, 0% 100%)',
+            filter: 'blur(12px)',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(180deg, rgba(255,255,255,0.92) 0%, ${hexToRgba(color, 0.76)} 24%, ${hexToRgba(color, 0.22)} 62%, transparent 92%)`,
+            clipPath: 'polygon(46% 0%, 54% 0%, 74% 100%, 26% 100%)',
+            filter: 'blur(4px)',
+          }}
+        />
       </div>
     );
   }
@@ -1690,7 +1875,7 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
     );
   }
 
-  if (variant === 'flare-anamorphic') {
+  if (variant === 'flare-anamorphic' || variant === 'flare-anamorphic-gold') {
     return (
       <div className="pointer-events-none relative flex h-full w-full items-center justify-center">
         <div
@@ -1713,7 +1898,7 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
     );
   }
 
-  // flare-gold | flare-cyan | flare-fire
+  // flare-gold | flare-cyan | flare-fire | flare-ruby | flare-violet | flare-emerald
   return (
     <div className="pointer-events-none relative flex h-full w-full items-center justify-center" style={{ opacity: Math.min(1, intensity) }}>
       <div
@@ -3141,6 +3326,9 @@ export function StudioArtCanvas({
 
               case 'shape': {
                 const variant = layer.style.shapeVariant ?? 'rect';
+                const strokeColor = layer.style.borderColor ?? '#ffffff';
+                const strokePx = Math.max(1, borderW || 4);
+
                 if (variant === 'line') {
                   return (
                     <div
@@ -3152,6 +3340,7 @@ export function StudioArtCanvas({
                     />
                   );
                 }
+
                 if (variant === 'circle' || variant === 'ring') {
                   return (
                     <div
@@ -3160,7 +3349,7 @@ export function StudioArtCanvas({
                         ...(variant === 'ring' ? { backgroundColor: 'transparent' } : cardBgStyle),
                         border:
                           borderW > 0 || variant === 'ring'
-                            ? `${Math.max(1, borderW)}px solid ${layer.style.borderColor ?? '#ffffff'}`
+                            ? `${Math.max(1, borderW || 4)}px solid ${strokeColor}`
                             : 'none',
                         backdropFilter: layer.style.backdropBlurPx
                           ? `blur(${layer.style.backdropBlurPx}px)`
@@ -3169,11 +3358,99 @@ export function StudioArtCanvas({
                     />
                   );
                 }
+
+                // Hollow / border-only SVG shapes (polygons & arch where CSS border gets clipped)
+                if (
+                  variant === 'triangle-outline' ||
+                  variant === 'diamond-outline' ||
+                  variant === 'hexagon-outline' ||
+                  variant === 'arch-outline' ||
+                  variant === 'corner-frame'
+                ) {
+                  return (
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      className="h-full w-full overflow-visible"
+                      fill="none"
+                      stroke={strokeColor}
+                      strokeWidth={strokePx}
+                      strokeLinecap={variant === 'corner-frame' ? 'square' : 'round'}
+                      strokeLinejoin="round"
+                    >
+                      {variant === 'triangle-outline' && (
+                        <polygon points="50,3 97,97 3,97" vectorEffect="non-scaling-stroke" />
+                      )}
+                      {variant === 'diamond-outline' && (
+                        <polygon points="50,3 97,50 50,97 3,50" vectorEffect="non-scaling-stroke" />
+                      )}
+                      {variant === 'hexagon-outline' && (
+                        <polygon points="25,5 75,5 98,50 75,95 25,95 2,50" vectorEffect="non-scaling-stroke" />
+                      )}
+                      {variant === 'arch-outline' && (
+                        <path
+                          d="M 2,98 L 2,46 A 48,44 0 0 1 98,46 L 98,98 Z"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                      {variant === 'corner-frame' && (
+                        <>
+                          <path d="M 2,20 L 2,2 L 20,2" vectorEffect="non-scaling-stroke" />
+                          <path d="M 80,2 L 98,2 L 98,20" vectorEffect="non-scaling-stroke" />
+                          <path d="M 98,80 L 98,98 L 80,98" vectorEffect="non-scaling-stroke" />
+                          <path d="M 20,98 L 2,98 L 2,80" vectorEffect="non-scaling-stroke" />
+                        </>
+                      )}
+                    </svg>
+                  );
+                }
+
+                // Hollow / border-only box shapes (transparent fill, crisp CSS border)
+                const isBoxOutline =
+                  variant === 'rect-outline' ||
+                  variant === 'square-outline' ||
+                  variant === 'rounded-outline' ||
+                  variant === 'pill-outline' ||
+                  variant === 'double-frame';
+
+                if (isBoxOutline) {
+                  const outlineRadius =
+                    variant === 'pill-outline'
+                      ? '999px'
+                      : variant === 'rounded-outline'
+                        ? radius ?? '2.2cqw'
+                        : variant === 'double-frame'
+                          ? radius ?? '0px'
+                          : '0px';
+                  return (
+                    <div
+                      className="h-full w-full"
+                      style={{
+                        backgroundColor: 'transparent',
+                        borderRadius: outlineRadius,
+                        border: `${strokePx}px solid ${strokeColor}`,
+                        outline:
+                          variant === 'double-frame'
+                            ? `${Math.max(1, Math.round(strokePx * 0.6))}px solid ${strokeColor}`
+                            : undefined,
+                        outlineOffset: variant === 'double-frame' ? `-${Math.max(6, strokePx * 2.2)}px` : undefined,
+                        backdropFilter: layer.style.backdropBlurPx
+                          ? `blur(${layer.style.backdropBlurPx}px)`
+                          : undefined,
+                      }}
+                    />
+                  );
+                }
+
+                // Solid shapes
                 const clipPaths: Partial<Record<string, string>> = {
                   diamond: 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)',
                   triangle: 'polygon(50% 0%, 100% 100%, 0% 100%)',
+                  pentagon: 'polygon(50% 2%, 98% 38%, 80% 96%, 20% 96%, 2% 38%)',
                   hexagon: 'polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0% 50%)',
+                  octagon: 'polygon(30% 2%, 70% 2%, 98% 30%, 98% 70%, 70% 98%, 30% 98%, 2% 70%, 2% 30%)',
                   star: 'polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)',
+                  cross: 'polygon(34% 0%, 66% 0%, 66% 34%, 100% 34%, 100% 66%, 66% 66%, 66% 100%, 34% 100%, 34% 66%, 0% 66%, 0% 34%, 34% 34%)',
                   ribbon: 'polygon(0% 0%, 100% 0%, 93% 50%, 100% 100%, 0% 100%, 7% 50%)',
                 };
                 const clip = clipPaths[variant];
@@ -3187,19 +3464,16 @@ export function StudioArtCanvas({
                           ? '50% 50% 0 0 / 45% 45% 0 0'
                           : variant === 'pill-frame'
                             ? '999px'
-                            : clip
-                              ? undefined
-                              : radius ?? '2.2cqw',
+                            : variant === 'square'
+                              ? '0px'
+                              : clip
+                                ? undefined
+                                : radius ?? '2.2cqw',
                       clipPath: clip,
                       border:
                         !clip && borderW > 0
                           ? `${borderW}px solid ${layer.style.borderColor ?? 'rgba(255,255,255,0.2)'}`
                           : 'none',
-                      outline:
-                        variant === 'double-frame'
-                          ? `1px solid ${layer.style.borderColor ?? 'rgba(255,255,255,0.45)'}`
-                          : undefined,
-                      outlineOffset: variant === 'double-frame' ? '-8px' : undefined,
                       backdropFilter: layer.style.backdropBlurPx
                         ? `blur(${layer.style.backdropBlurPx}px)`
                         : undefined,

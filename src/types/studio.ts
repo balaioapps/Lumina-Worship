@@ -24,20 +24,54 @@ export type StudioMetalPreset = 'none' | 'gold' | 'fire' | 'ice' | 'chrome' | 'r
 export type StudioCutoutMode = 'auto-edge' | 'dark-stage' | 'light-studio' | 'chroma';
 
 export type StudioFxLayerVariant =
+  // Flares & Light Beams
   | 'flare-gold'
   | 'flare-cyan'
   | 'flare-fire'
+  | 'flare-ruby'
+  | 'flare-violet'
+  | 'flare-emerald'
   | 'flare-anamorphic'
-  | 'smoke-bottom'
-  | 'smoke-wisps'
-  | 'embers-front'
-  | 'stars-front'
+  | 'flare-anamorphic-gold'
+  | 'flare-starburst'
+  | 'flare-ring-halo'
+  | 'flare-prism'
+  | 'flare-pillar'
+  | 'flare-sunburst'
+  | 'flare-duo-stage'
+  | 'flare-uplight'
   | 'spotlight-cone'
   | 'radial-glow'
   | 'corner-flare'
-  | 'bottom-vignette'
   | 'diagonal-spotlight'
-  | 'bokeh-gold';
+  // Smoke (multi-color organic fBm)
+  | 'smoke-bottom'
+  | 'smoke-wisps'
+  | 'smoke-black'
+  | 'smoke-gold'
+  | 'smoke-red'
+  | 'smoke-blue'
+  | 'smoke-cyan'
+  | 'smoke-purple'
+  | 'smoke-emerald'
+  | 'smoke-rose'
+  // Shadows & Colored Vignettes
+  | 'bottom-vignette'
+  | 'top-vignette'
+  | 'side-shadow-left'
+  | 'side-shadow-right'
+  | 'radial-shadow'
+  | 'shadow-navy'
+  | 'shadow-wine'
+  | 'shadow-purple'
+  | 'shadow-emerald'
+  | 'shadow-amber'
+  // Particles & Bokeh
+  | 'embers-front'
+  | 'stars-front'
+  | 'bokeh-gold'
+  | 'bokeh-cyan'
+  | 'bokeh-rose';
 
 export type StudioBorderStyle = 'solid' | 'dashed' | 'double';
 
@@ -264,18 +298,33 @@ export type StudioTransition =
 export type StudioBgKind = 'theme' | 'gradient' | 'mesh' | 'pattern' | 'solid' | 'media';
 
 export type StudioShapeVariant =
+  // Sólidas
   | 'rect'
+  | 'square'
   | 'circle'
-  | 'line'
   | 'pill-frame'
-  | 'ring'
   | 'diamond'
   | 'triangle'
+  | 'pentagon'
   | 'hexagon'
+  | 'octagon'
   | 'star'
+  | 'cross'
   | 'arch'
   | 'ribbon'
-  | 'double-frame';
+  | 'line'
+  // Vazadas (somente a borda)
+  | 'rect-outline'
+  | 'square-outline'
+  | 'rounded-outline'
+  | 'ring'
+  | 'pill-outline'
+  | 'arch-outline'
+  | 'triangle-outline'
+  | 'diamond-outline'
+  | 'hexagon-outline'
+  | 'double-frame'
+  | 'corner-frame';
 
 export type StudioOverlayEffectId =
   | 'none'
@@ -956,22 +1005,61 @@ export const STUDIO_METAL_LABELS: Record<StudioMetalPreset, string> = {
 
 export const STUDIO_FX_VARIANT_META: Record<
   StudioFxLayerVariant,
-  { label: string; category: 'flare' | 'smoke' | 'particles'; defaultColor: string; defaultBlend: StudioBlendMode }
+  {
+    label: string;
+    category: 'flare' | 'smoke' | 'shadow' | 'particles';
+    defaultColor: string;
+    defaultBlend: StudioBlendMode;
+  }
 > = {
+  // Flares & Light Beams
   'flare-gold': { label: 'Flare Dourado', category: 'flare', defaultColor: '#fbbf24', defaultBlend: 'screen' },
   'flare-cyan': { label: 'Flare Ciano', category: 'flare', defaultColor: '#38bdf8', defaultBlend: 'screen' },
   'flare-fire': { label: 'Clarão Fogo', category: 'flare', defaultColor: '#f97316', defaultBlend: 'screen' },
-  'flare-anamorphic': { label: 'Raio Anamórfico', category: 'flare', defaultColor: '#93c5fd', defaultBlend: 'color-dodge' },
-  'smoke-bottom': { label: 'Fumaça de Base', category: 'smoke', defaultColor: '#e2e8f0', defaultBlend: 'screen' },
-  'smoke-wisps': { label: 'Névoa Lateral', category: 'smoke', defaultColor: '#cbd5e1', defaultBlend: 'screen' },
-  'embers-front': { label: 'Brasas Frontais', category: 'particles', defaultColor: '#fb923c', defaultBlend: 'screen' },
-  'stars-front': { label: 'Poeira Estelar', category: 'particles', defaultColor: '#bae6fd', defaultBlend: 'screen' },
+  'flare-ruby': { label: 'Flare Rubi', category: 'flare', defaultColor: '#ef4444', defaultBlend: 'screen' },
+  'flare-violet': { label: 'Flare Violeta', category: 'flare', defaultColor: '#a855f7', defaultBlend: 'screen' },
+  'flare-emerald': { label: 'Flare Esmeralda', category: 'flare', defaultColor: '#10b981', defaultBlend: 'screen' },
+  'flare-anamorphic': { label: 'Anamórfico Azul', category: 'flare', defaultColor: '#93c5fd', defaultBlend: 'color-dodge' },
+  'flare-anamorphic-gold': { label: 'Anamórfico Ouro', category: 'flare', defaultColor: '#fcd34d', defaultBlend: 'screen' },
+  'flare-starburst': { label: 'Estrela Óptica', category: 'flare', defaultColor: '#fef08a', defaultBlend: 'screen' },
+  'flare-ring-halo': { label: 'Halo de Lente', category: 'flare', defaultColor: '#fde68a', defaultBlend: 'screen' },
+  'flare-prism': { label: 'Vazamento Prisma', category: 'flare', defaultColor: '#fb7185', defaultBlend: 'screen' },
+  'flare-pillar': { label: 'Pilar de Luz', category: 'flare', defaultColor: '#fef3c7', defaultBlend: 'screen' },
+  'flare-sunburst': { label: 'Raios Solares', category: 'flare', defaultColor: '#fbbf24', defaultBlend: 'screen' },
+  'flare-duo-stage': { label: 'Holofotes Cruzados', category: 'flare', defaultColor: '#38bdf8', defaultBlend: 'screen' },
+  'flare-uplight': { label: 'Luz de Piso', category: 'flare', defaultColor: '#f59e0b', defaultBlend: 'screen' },
   'spotlight-cone': { label: 'Feixe de Refletor', category: 'flare', defaultColor: '#fde68a', defaultBlend: 'screen' },
   'radial-glow': { label: 'Rim Light Radial', category: 'flare', defaultColor: '#ff5500', defaultBlend: 'screen' },
   'corner-flare': { label: 'Flare de Canto', category: 'flare', defaultColor: '#ff7a1a', defaultBlend: 'screen' },
-  'bottom-vignette': { label: 'Vinheta Inferior', category: 'smoke', defaultColor: '#050404', defaultBlend: 'normal' },
   'diagonal-spotlight': { label: 'Spot Diagonal', category: 'flare', defaultColor: '#00e5ff', defaultBlend: 'screen' },
+  // Smoke (organic fBm multi-color)
+  'smoke-bottom': { label: 'Fumaça Branca', category: 'smoke', defaultColor: '#e2e8f0', defaultBlend: 'screen' },
+  'smoke-wisps': { label: 'Névoa Cinza', category: 'smoke', defaultColor: '#cbd5e1', defaultBlend: 'screen' },
+  'smoke-black': { label: 'Fumaça Negra', category: 'smoke', defaultColor: '#09090b', defaultBlend: 'normal' },
+  'smoke-gold': { label: 'Fumaça Dourada', category: 'smoke', defaultColor: '#f59e0b', defaultBlend: 'screen' },
+  'smoke-red': { label: 'Fumaça Vermelha', category: 'smoke', defaultColor: '#dc2626', defaultBlend: 'screen' },
+  'smoke-blue': { label: 'Fumaça Azul', category: 'smoke', defaultColor: '#2563eb', defaultBlend: 'screen' },
+  'smoke-cyan': { label: 'Fumaça Ciano', category: 'smoke', defaultColor: '#06b6d4', defaultBlend: 'screen' },
+  'smoke-purple': { label: 'Fumaça Roxa', category: 'smoke', defaultColor: '#9333ea', defaultBlend: 'screen' },
+  'smoke-emerald': { label: 'Fumaça Verde', category: 'smoke', defaultColor: '#10b981', defaultBlend: 'screen' },
+  'smoke-rose': { label: 'Fumaça Rosa', category: 'smoke', defaultColor: '#ec4899', defaultBlend: 'screen' },
+  // Shadows & Colored Vignettes
+  'bottom-vignette': { label: 'Sombra Inferior', category: 'shadow', defaultColor: '#050404', defaultBlend: 'normal' },
+  'top-vignette': { label: 'Sombra Superior', category: 'shadow', defaultColor: '#050404', defaultBlend: 'normal' },
+  'side-shadow-left': { label: 'Sombra Esquerda', category: 'shadow', defaultColor: '#050404', defaultBlend: 'normal' },
+  'side-shadow-right': { label: 'Sombra Direita', category: 'shadow', defaultColor: '#050404', defaultBlend: 'normal' },
+  'radial-shadow': { label: 'Vinheta de Borda', category: 'shadow', defaultColor: '#050404', defaultBlend: 'normal' },
+  'shadow-navy': { label: 'Sombra Azul Marinho', category: 'shadow', defaultColor: '#07142b', defaultBlend: 'normal' },
+  'shadow-wine': { label: 'Sombra Vinho', category: 'shadow', defaultColor: '#2c0711', defaultBlend: 'normal' },
+  'shadow-purple': { label: 'Sombra Roxa', category: 'shadow', defaultColor: '#1b0830', defaultBlend: 'normal' },
+  'shadow-emerald': { label: 'Sombra Verde', category: 'shadow', defaultColor: '#042119', defaultBlend: 'normal' },
+  'shadow-amber': { label: 'Sombra Café / Âmbar', category: 'shadow', defaultColor: '#2b1606', defaultBlend: 'normal' },
+  // Particles & Bokeh
+  'embers-front': { label: 'Brasas Frontais', category: 'particles', defaultColor: '#fb923c', defaultBlend: 'screen' },
+  'stars-front': { label: 'Poeira Estelar', category: 'particles', defaultColor: '#bae6fd', defaultBlend: 'screen' },
   'bokeh-gold': { label: 'Bokeh Dourado', category: 'particles', defaultColor: '#f5d78e', defaultBlend: 'screen' },
+  'bokeh-cyan': { label: 'Bokeh Ciano', category: 'particles', defaultColor: '#38bdf8', defaultBlend: 'screen' },
+  'bokeh-rose': { label: 'Bokeh Rosa', category: 'particles', defaultColor: '#f472b6', defaultBlend: 'screen' },
 };
 
 export const STUDIO_FONT_LABELS: Record<BuiltInStudioFontFamily, string> & Record<string, string> = {

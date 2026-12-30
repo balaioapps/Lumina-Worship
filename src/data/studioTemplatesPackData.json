@@ -15348,7 +15348,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "lighten"
         },
         "anim": {
           "entrance": "none",
@@ -16079,7 +16079,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "multiply"
         },
         "anim": {
           "entrance": "none",
@@ -16805,7 +16805,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "soft-light"
         },
         "anim": {
           "entrance": "none",

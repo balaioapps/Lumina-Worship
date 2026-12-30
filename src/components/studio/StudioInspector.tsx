@@ -184,18 +184,33 @@ const selectCls =
   'w-full rounded-md border border-studio-border bg-studio-surface px-2 py-1.5 text-xs text-studio-text outline-none focus:border-blue-500';
 
 const SHAPE_VARIANT_LABELS: Record<StudioShapeVariant, string> = {
+  // Sólidas
   rect: 'Retângulo / Cartão',
+  square: 'Quadrado preenchido',
   circle: 'Círculo preenchido',
-  ring: 'Aro circular',
-  line: 'Linha divisória',
   'pill-frame': 'Moldura Pílula',
   diamond: 'Losango',
   triangle: 'Triângulo',
+  pentagon: 'Pentágono',
   hexagon: 'Hexágono',
+  octagon: 'Octógono',
   star: 'Estrela',
-  arch: 'Arco Sacro',
+  cross: 'Cruz',
+  arch: 'Arco / Portal',
   ribbon: 'Fita / Faixa',
-  'double-frame': 'Moldura Dupla',
+  line: 'Linha divisória',
+  // Vazadas (somente a borda)
+  'rect-outline': 'Retângulo vazado (só borda)',
+  'square-outline': 'Quadrado vazado (só borda)',
+  'rounded-outline': 'Arredondado vazado (só borda)',
+  ring: 'Círculo vazado / Aro',
+  'pill-outline': 'Pílula vazada (só borda)',
+  'arch-outline': 'Arco / Portal vazado',
+  'triangle-outline': 'Triângulo vazado (só borda)',
+  'diamond-outline': 'Losango vazado (só borda)',
+  'hexagon-outline': 'Hexágono vazado (só borda)',
+  'double-frame': 'Moldura dupla vazada',
+  'corner-frame': 'Cantoneiras vazadas',
 };
 
 const FONT_GROUPS: StudioFontCategory[] = ['display', 'sans', 'serif', 'classic', 'script', 'mono'];
@@ -2476,27 +2491,165 @@ export function StudioInspector({
             </div>
           </div>
         )}
-        {ly.kind === 'shape' && (
-          <div>
-            <Label>Formato da forma (12)</Label>
-            <select
-              value={st.shapeVariant ?? 'rect'}
-              onChange={(e) =>
-                onUpdateLayer(ly.id, (prev) => ({
-                  ...prev,
-                  style: { ...prev.style, shapeVariant: e.target.value as StudioShapeVariant },
-                }))
-              }
-              className={selectCls}
-            >
-              {(Object.keys(SHAPE_VARIANT_LABELS) as StudioShapeVariant[]).map((sv) => (
-                <option key={sv} value={sv}>
-                  {SHAPE_VARIANT_LABELS[sv]}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        {ly.kind === 'shape' && (() => {
+          const curVariant = st.shapeVariant ?? 'rect';
+          const outlinePairs: Partial<Record<StudioShapeVariant, StudioShapeVariant>> = {
+            rect: 'rect-outline',
+            square: 'square-outline',
+            circle: 'ring',
+            'pill-frame': 'pill-outline',
+            arch: 'arch-outline',
+            triangle: 'triangle-outline',
+            diamond: 'diamond-outline',
+            hexagon: 'hexagon-outline',
+            'rect-outline': 'rect',
+            'square-outline': 'square',
+            'rounded-outline': 'rect',
+            ring: 'circle',
+            'pill-outline': 'pill-frame',
+            'arch-outline': 'arch',
+            'triangle-outline': 'triangle',
+            'diamond-outline': 'diamond',
+            'hexagon-outline': 'hexagon',
+          };
+          const isCurOutline =
+            curVariant === 'ring' ||
+            curVariant === 'rect-outline' ||
+            curVariant === 'square-outline' ||
+            curVariant === 'rounded-outline' ||
+            curVariant === 'pill-outline' ||
+            curVariant === 'arch-outline' ||
+            curVariant === 'triangle-outline' ||
+            curVariant === 'diamond-outline' ||
+            curVariant === 'hexagon-outline' ||
+            curVariant === 'double-frame' ||
+            curVariant === 'corner-frame';
+          const toggledVariant = outlinePairs[curVariant];
+
+          return (
+            <div className="space-y-2.5">
+              <div>
+                <Label>{`Formato da forma (${Object.keys(SHAPE_VARIANT_LABELS).length})`}</Label>
+                <select
+                  value={curVariant}
+                  onChange={(e) => {
+                    const nextV = e.target.value as StudioShapeVariant;
+                    const nextIsOutline =
+                      nextV === 'ring' ||
+                      nextV === 'rect-outline' ||
+                      nextV === 'square-outline' ||
+                      nextV === 'rounded-outline' ||
+                      nextV === 'pill-outline' ||
+                      nextV === 'arch-outline' ||
+                      nextV === 'triangle-outline' ||
+                      nextV === 'diamond-outline' ||
+                      nextV === 'hexagon-outline' ||
+                      nextV === 'double-frame' ||
+                      nextV === 'corner-frame';
+                    onUpdateLayer(ly.id, (prev) => ({
+                      ...prev,
+                      style: {
+                        ...prev.style,
+                        shapeVariant: nextV,
+                        ...(nextIsOutline
+                          ? {
+                              bgColor: 'transparent',
+                              bgOpacity: 0,
+                              borderWidth: Math.max(2, prev.style.borderWidth ?? 4),
+                              borderColor: prev.style.borderColor ?? '#ffffff',
+                            }
+                          : {
+                              bgColor:
+                                prev.style.bgColor === 'transparent'
+                                  ? art.accentColor
+                                  : prev.style.bgColor,
+                              bgOpacity: prev.style.bgOpacity === 0 ? 0.92 : prev.style.bgOpacity,
+                            }),
+                      },
+                    }));
+                  }}
+                  className={selectCls}
+                >
+                  {(Object.keys(SHAPE_VARIANT_LABELS) as StudioShapeVariant[]).map((sv) => (
+                    <option key={sv} value={sv}>
+                      {SHAPE_VARIANT_LABELS[sv]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {toggledVariant && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextIsOutline = !isCurOutline;
+                    onUpdateLayer(ly.id, (prev) => ({
+                      ...prev,
+                      style: {
+                        ...prev.style,
+                        shapeVariant: toggledVariant,
+                        ...(nextIsOutline
+                          ? {
+                              bgColor: 'transparent',
+                              bgOpacity: 0,
+                              borderWidth: Math.max(2, prev.style.borderWidth ?? 4),
+                              borderColor: prev.style.borderColor ?? '#ffffff',
+                            }
+                          : {
+                              bgColor:
+                                prev.style.bgColor === 'transparent'
+                                  ? (prev.style.borderColor ?? art.accentColor)
+                                  : prev.style.bgColor,
+                              bgOpacity: prev.style.bgOpacity === 0 ? 0.92 : prev.style.bgOpacity,
+                            }),
+                      },
+                    }));
+                  }}
+                  className={`w-full rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                    isCurOutline
+                      ? 'border-blue-500 bg-blue-600/20 text-blue-200'
+                      : 'border-studio-border bg-studio-surface text-studio-body hover:border-blue-500'
+                  }`}
+                >
+                  {isCurOutline ? 'Modo: Vazado (só borda) — voltar para preenchido' : 'Deixar vazado (somente a borda)'}
+                </button>
+              )}
+              {isCurOutline && (
+                <div className="space-y-2 rounded-md border border-studio-border bg-studio-surface/60 p-2">
+                  <div>
+                    <Label>{`Espessura da borda (${st.borderWidth ?? 4}px)`}</Label>
+                    <input
+                      type="range"
+                      min={1}
+                      max={20}
+                      step={1}
+                      value={st.borderWidth ?? 4}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (prev) => ({
+                          ...prev,
+                          style: { ...prev.style, borderWidth: Number(e.target.value) },
+                        }))
+                      }
+                      className="mt-1 w-full accent-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <Label>Cor da borda</Label>
+                    <CanvaColorGrid
+                      value={st.borderColor ?? '#ffffff'}
+                      onChange={(hex) =>
+                        onUpdateLayer(ly.id, (prev) => ({
+                          ...prev,
+                          style: { ...prev.style, borderColor: hex },
+                        }))
+                      }
+                      documentColors={[art.accentColor, '#ffffff', '#fbbf24']}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
         {ly.kind === 'graphic' && (
           <div className="space-y-2">
             <div>
@@ -2623,18 +2776,20 @@ export function StudioInspector({
         {ly.kind === 'effect' && (
           <div className="space-y-2.5">
             <div>
-              <Label>Efeito óptico / Atmosfera (9)</Label>
+              <Label>{`Efeito óptico / Fumaça / Sombra (${Object.keys(STUDIO_FX_VARIANT_META).length})`}</Label>
               <select
                 value={st.fxVariant ?? 'flare-gold'}
                 onChange={(e) => {
                   const v = e.target.value as StudioFxLayerVariant;
+                  const meta = STUDIO_FX_VARIANT_META[v];
                   onUpdateLayer(ly.id, (prev) => ({
                     ...prev,
-                    name: STUDIO_FX_VARIANT_META[v]?.label ?? prev.name,
+                    name: meta?.label ?? prev.name,
                     style: {
                       ...prev.style,
                       fxVariant: v,
-                      fxColor: STUDIO_FX_VARIANT_META[v]?.defaultColor ?? prev.style.fxColor,
+                      fxColor: meta?.defaultColor ?? prev.style.fxColor,
+                      blendMode: meta?.defaultBlend ?? prev.style.blendMode,
                     },
                   }));
                 }}
@@ -2647,38 +2802,45 @@ export function StudioInspector({
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label>Cor do efeito</Label>
-                <input
-                  type="color"
-                  value={st.fxColor ?? '#fbbf24'}
-                  onChange={(e) =>
-                    onUpdateLayer(ly.id, (prev) => ({
-                      ...prev,
-                      style: { ...prev.style, fxColor: e.target.value },
-                    }))
-                  }
-                  className="h-7 w-full cursor-pointer rounded border border-studio-border bg-transparent"
-                />
-              </div>
-              <div>
-                <Label>{`Intensidade (${Math.round((st.fxIntensity ?? 0.9) * 100)}%)`}</Label>
-                <input
-                  type="range"
-                  min={0.2}
-                  max={1.5}
-                  step={0.05}
-                  value={st.fxIntensity ?? 0.9}
-                  onChange={(e) =>
-                    onUpdateLayer(ly.id, (prev) => ({
-                      ...prev,
-                      style: { ...prev.style, fxIntensity: Number(e.target.value) },
-                    }))
-                  }
-                  className="mt-1.5 w-full accent-blue-500"
-                />
-              </div>
+            <div>
+              <Label>Cor do efeito (fumaça, sombra ou flare)</Label>
+              <CanvaColorGrid
+                value={st.fxColor ?? STUDIO_FX_VARIANT_META[st.fxVariant ?? 'flare-gold']?.defaultColor ?? '#fbbf24'}
+                onChange={(hex) =>
+                  onUpdateLayer(ly.id, (prev) => ({
+                    ...prev,
+                    style: { ...prev.style, fxColor: hex },
+                  }))
+                }
+                documentColors={[
+                  art.accentColor,
+                  '#050404',
+                  '#e2e8f0',
+                  '#fbbf24',
+                  '#dc2626',
+                  '#38bdf8',
+                  '#9333ea',
+                  '#10b981',
+                  '#ec4899',
+                ]}
+              />
+            </div>
+            <div>
+              <Label>{`Intensidade (${Math.round((st.fxIntensity ?? 0.9) * 100)}%)`}</Label>
+              <input
+                type="range"
+                min={0.2}
+                max={1.5}
+                step={0.05}
+                value={st.fxIntensity ?? 0.9}
+                onChange={(e) =>
+                  onUpdateLayer(ly.id, (prev) => ({
+                    ...prev,
+                    style: { ...prev.style, fxIntensity: Number(e.target.value) },
+                  }))
+                }
+                className="mt-1.5 w-full accent-blue-500"
+              />
             </div>
             <div>
               <Label>Mesclagem</Label>

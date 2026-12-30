@@ -72,6 +72,7 @@ import {
   createDefaultLayer,
   createEffectLayer,
   createGraphicLayer,
+  createShapeVariantLayer,
 } from '../../data/studioTemplates';
 import {
   RANDOM_MODE_META,
@@ -154,6 +155,7 @@ import {
   type StudioLayerStyle,
   type StudioPlaylist,
   type StudioPlaylistRecord,
+  type StudioShapeVariant,
   type StudioTransition,
 } from '../../types/studio';
 import type {
@@ -1861,13 +1863,26 @@ export function StudioWorkspace({
     flash(`Vetor "${layer.name}" adicionado.`);
   };
 
+  const handleAddShapeVariant = (variant: StudioShapeVariant, label: string) => {
+    if (!activeArt) {
+      flash('Crie ou escolha uma arte primeiro.');
+      return;
+    }
+    const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const layer = createShapeVariantLayer(variant, activeArt.format, maxZ + 1, label, activeArt.accentColor);
+    updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, layer] }));
+    setSelection([layer.id]);
+    setEditMode('free');
+    flash(`Forma "${label}" adicionada.`);
+  };
+
   const handleAddEffectLayer = (variant: StudioFxLayerVariant) => {
     if (!activeArt) {
       flash('Crie ou escolha uma arte primeiro.');
       return;
     }
     const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
-    const layer = createEffectLayer(variant, activeArt.format, maxZ + 1, activeArt.accentColor);
+    const layer = createEffectLayer(variant, activeArt.format, maxZ + 1);
     updateActiveArt((prev) => ({ ...prev, layers: [...prev.layers, layer] }));
     setSelection([layer.id]);
     setEditMode('free');
@@ -3362,6 +3377,7 @@ export function StudioWorkspace({
                   onAddTextCombo={handleAddTextCombo}
                   onAddBlock={handleAddBlock}
                   onAddGraphic={handleAddGraphic}
+                  onAddShapeVariant={handleAddShapeVariant}
                   onAddEffect={handleAddEffectLayer}
                   onAddAssetLayer={handleAddAssetLayer}
                   onUploadMedia={onUploadMedia}

@@ -1753,7 +1753,7 @@ export function MobileStudioTouch({
   const handleAddEffect = (variant: StudioFxLayerVariant) => {
     if (!activeArt) return;
     const maxZ = activeArt.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
-    const layer = createEffectLayer(variant, activeArt.format, maxZ + 1, activeArt.accentColor);
+    const layer = createEffectLayer(variant, activeArt.format, maxZ + 1);
     updateActiveArt((art) => ({ ...art, layers: [...art.layers, layer] }), true);
     setSelectedLayerId(layer.id);
     setSheet(null);

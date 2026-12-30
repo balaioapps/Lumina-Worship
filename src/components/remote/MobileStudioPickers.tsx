@@ -453,19 +453,47 @@ interface MobileEffectsSheetProps {
   onOpenPhotoReplace?: () => void;
 }
 
-const SHAPE_VARIANTS: Array<{ id: StudioShapeVariant; label: string }> = [
+const SHAPE_VARIANTS: Array<{ id: StudioShapeVariant; label: string; outline?: boolean }> = [
+  // Sólidas
+  { id: 'square', label: 'Quadrado' },
   { id: 'rect', label: 'Retângulo' },
-  { id: 'pill-frame', label: 'Pílula' },
   { id: 'circle', label: 'Círculo' },
-  { id: 'ring', label: 'Anel' },
-  { id: 'arch', label: 'Arco' },
-  { id: 'diamond', label: 'Losango' },
+  { id: 'pill-frame', label: 'Pílula' },
+  { id: 'arch', label: 'Arco / Portal' },
   { id: 'triangle', label: 'Triângulo' },
+  { id: 'diamond', label: 'Losango' },
+  { id: 'pentagon', label: 'Pentágono' },
   { id: 'hexagon', label: 'Hexágono' },
+  { id: 'octagon', label: 'Octógono' },
   { id: 'star', label: 'Estrela' },
+  { id: 'cross', label: 'Cruz' },
   { id: 'ribbon', label: 'Fita' },
   { id: 'line', label: 'Linha' },
-  { id: 'double-frame', label: 'Moldura Dupla' },
+  // Vazadas (somente a borda)
+  { id: 'square-outline', label: 'Quadrado vaz.', outline: true },
+  { id: 'rect-outline', label: 'Retâng. vaz.', outline: true },
+  { id: 'rounded-outline', label: 'Arred. vaz.', outline: true },
+  { id: 'ring', label: 'Círculo vaz.', outline: true },
+  { id: 'pill-outline', label: 'Pílula vaz.', outline: true },
+  { id: 'arch-outline', label: 'Arco vazado', outline: true },
+  { id: 'triangle-outline', label: 'Triâng. vaz.', outline: true },
+  { id: 'diamond-outline', label: 'Losango vaz.', outline: true },
+  { id: 'hexagon-outline', label: 'Hexág. vaz.', outline: true },
+  { id: 'double-frame', label: 'Moldura dupla', outline: true },
+  { id: 'corner-frame', label: 'Cantoneiras', outline: true },
+];
+
+const FX_QUICK_SWATCHES = [
+  '#050404',
+  '#e2e8f0',
+  '#fbbf24',
+  '#f97316',
+  '#dc2626',
+  '#ec4899',
+  '#9333ea',
+  '#2563eb',
+  '#38bdf8',
+  '#10b981',
 ];
 
 export function MobileEffectsSheet({
@@ -476,6 +504,7 @@ export function MobileEffectsSheet({
   onOpenPhotoReplace,
 }: MobileEffectsSheetProps) {
   const st = layer.style;
+  const [fxCat, setFxCat] = useState<'all' | 'flare' | 'smoke' | 'shadow' | 'particles'>('all');
 
   if (layer.kind === 'image') {
     const brightness = st.filterBrightness ?? 1;
@@ -1534,15 +1563,42 @@ export function MobileEffectsSheet({
     const activeVariant = st.fxVariant ?? 'flare-gold';
     const fxColor = st.fxColor ?? STUDIO_FX_VARIANT_META[activeVariant]?.defaultColor ?? '#fbbf24';
     const fxIntensity = st.fxIntensity ?? 0.9;
+    const fxAll = Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[];
+    const fxShown =
+      fxCat === 'all' ? fxAll : fxAll.filter((v) => STUDIO_FX_VARIANT_META[v].category === fxCat);
 
     return (
       <div className="space-y-4">
         <div className="space-y-2">
           <span className="text-xs font-semibold text-studio-muted">
-            Flare Óptico, Fumaça &amp; Atmosfera (9)
+            Flares, Fumaça &amp; Sombras ({fxAll.length})
           </span>
-          <div className="grid grid-cols-3 gap-1.5">
-            {(Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[]).map((variant) => {
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: 'all', label: 'Todos' },
+                { id: 'flare', label: 'Flares' },
+                { id: 'smoke', label: 'Fumaça' },
+                { id: 'shadow', label: 'Sombras' },
+                { id: 'particles', label: 'Partículas' },
+              ] as const
+            ).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setFxCat(c.id)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                  fxCat === c.id
+                    ? 'bg-amber-500 text-zinc-950'
+                    : 'border border-studio-border bg-studio-bg text-studio-muted'
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {fxShown.map((variant) => {
               const meta = STUDIO_FX_VARIANT_META[variant];
               const active = activeVariant === variant;
               return (
@@ -1564,7 +1620,7 @@ export function MobileEffectsSheet({
                       true
                     )
                   }
-                  className={`flex min-h-[52px] flex-col items-start justify-center gap-1 rounded-xl border px-2.5 py-1.5 text-left ${
+                  className={`flex min-h-[46px] flex-col items-start justify-center gap-1 rounded-xl border px-2.5 py-1.5 text-left ${
                     active
                       ? 'border-blue-500 bg-blue-600/15'
                       : 'border-studio-border bg-studio-bg'
@@ -1572,7 +1628,7 @@ export function MobileEffectsSheet({
                 >
                   <div className="flex w-full items-center gap-1.5">
                     <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
+                      className="h-3 w-3 shrink-0 rounded-full border border-white/25"
                       style={{ backgroundColor: meta.defaultColor }}
                     />
                     <span className="truncate text-[11px] font-semibold text-studio-text">
@@ -1585,9 +1641,29 @@ export function MobileEffectsSheet({
           </div>
         </div>
 
+        <div className="space-y-2 rounded-xl border border-studio-border bg-studio-bg p-3">
+          <span className="text-[11px] font-semibold text-studio-muted">Cores rápidas</span>
+          <div className="flex flex-wrap gap-1.5">
+            {FX_QUICK_SWATCHES.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                onClick={() =>
+                  onUpdateLayer((l) => ({ ...l, style: { ...l.style, fxColor: hex } }), true)
+                }
+                className={`h-7 w-7 rounded-full border ${
+                  fxColor.toLowerCase() === hex ? 'border-white ring-2 ring-blue-500' : 'border-white/25'
+                }`}
+                style={{ backgroundColor: hex }}
+                aria-label={`Cor ${hex}`}
+              />
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 gap-3 rounded-xl border border-studio-border bg-studio-bg p-3">
           <label className="space-y-1">
-            <span className="text-[11px] text-studio-muted">Cor do efeito</span>
+            <span className="text-[11px] text-studio-muted">Cor personalizada</span>
             <input
               type="color"
               value={fxColor}
@@ -1662,32 +1738,97 @@ export function MobileEffectsSheet({
   // Shapes, Graphics & Others
   return (
     <div className="space-y-4">
-      {layer.kind === 'shape' && (
-        <div className="space-y-2">
-          <span className="text-xs font-semibold text-studio-muted">Formato da forma</span>
-          <div className="grid grid-cols-3 gap-1.5">
-            {SHAPE_VARIANTS.map((sv) => (
-              <button
-                key={sv.id}
-                type="button"
-                onClick={() =>
-                  onUpdateLayer(
-                    (l) => ({ ...l, style: { ...l.style, shapeVariant: sv.id } }),
-                    true
-                  )
-                }
-                className={`h-11 rounded-xl border text-xs font-semibold truncate px-2 ${
-                  (st.shapeVariant ?? 'rect') === sv.id
-                    ? 'border-blue-500 bg-blue-600 text-white'
-                    : 'border-studio-border bg-studio-bg text-studio-text'
-                }`}
-              >
-                {sv.label}
-              </button>
-            ))}
+      {layer.kind === 'shape' && (() => {
+        const curV = st.shapeVariant ?? 'rect';
+        const curIsOutline = Boolean(SHAPE_VARIANTS.find((s) => s.id === curV)?.outline);
+        return (
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-studio-muted">
+                Formas sólidas e vazadas ({SHAPE_VARIANTS.length})
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {SHAPE_VARIANTS.map((sv) => (
+                  <button
+                    key={sv.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer(
+                        (l) => ({
+                          ...l,
+                          style: {
+                            ...l.style,
+                            shapeVariant: sv.id,
+                            ...(sv.outline
+                              ? {
+                                  bgColor: 'transparent',
+                                  bgOpacity: 0,
+                                  borderWidth: Math.max(2, l.style.borderWidth ?? 4),
+                                  borderColor: l.style.borderColor ?? '#ffffff',
+                                }
+                              : {
+                                  bgColor:
+                                    l.style.bgColor === 'transparent'
+                                      ? accentColor
+                                      : l.style.bgColor,
+                                  bgOpacity: l.style.bgOpacity === 0 ? 0.92 : l.style.bgOpacity,
+                                }),
+                          },
+                        }),
+                        true
+                      )
+                    }
+                    className={`h-10 rounded-xl border text-[11px] font-semibold truncate px-1.5 ${
+                      curV === sv.id
+                        ? 'border-blue-500 bg-blue-600 text-white'
+                        : 'border-studio-border bg-studio-bg text-studio-text'
+                    }`}
+                  >
+                    {sv.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {curIsOutline && (
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-studio-border bg-studio-bg p-3">
+                <label className="space-y-1">
+                  <span className="text-[11px] text-studio-muted">Cor da borda</span>
+                  <input
+                    type="color"
+                    value={st.borderColor ?? '#ffffff'}
+                    onChange={(e) =>
+                      onUpdateLayer((l) => ({
+                        ...l,
+                        style: { ...l.style, borderColor: e.target.value },
+                      }))
+                    }
+                    className="h-9 w-full cursor-pointer rounded-lg border border-studio-border bg-studio-surface p-0.5"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] text-studio-muted tabular-nums">
+                    Borda ({st.borderWidth ?? 4}px)
+                  </span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={20}
+                    step={1}
+                    value={st.borderWidth ?? 4}
+                    onChange={(e) =>
+                      onUpdateLayer((l) => ({
+                        ...l,
+                        style: { ...l.style, borderWidth: Number(e.target.value) },
+                      }))
+                    }
+                    className="mt-2 w-full"
+                  />
+                </label>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <div className="grid grid-cols-2 gap-3">
         <label className="space-y-1">
@@ -2340,6 +2481,7 @@ export function MobileElementsSheet({
   onAddEffect,
 }: MobileElementsSheetProps) {
   const [tab, setTab] = useState<'blocks' | 'fx' | 'graphics'>('blocks');
+  const [fxCat, setFxCat] = useState<'all' | 'flare' | 'smoke' | 'shadow' | 'particles'>('all');
   const [cat, setCat] = useState<'all' | StudioGraphicCategory>('all');
   const [query, setQuery] = useState('');
 
@@ -2379,7 +2521,7 @@ export function MobileElementsSheet({
               : 'border border-studio-border bg-studio-bg text-studio-muted'
           }`}
         >
-          <Wand2 className="h-3.5 w-3.5 shrink-0" /> Flares (9)
+          <Wand2 className="h-3.5 w-3.5 shrink-0" /> FX ({Object.keys(STUDIO_FX_VARIANT_META).length})
         </button>
         <button
           type="button"
@@ -2428,41 +2570,78 @@ export function MobileElementsSheet({
           ))}
         </div>
       ) : tab === 'fx' ? (
-        <div className="grid grid-cols-2 gap-2">
-          {(Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[]).map((variant) => {
-            const meta = STUDIO_FX_VARIANT_META[variant];
-            return (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: 'all', label: 'Todos' },
+                { id: 'flare', label: 'Flares' },
+                { id: 'smoke', label: 'Fumaça' },
+                { id: 'shadow', label: 'Sombras' },
+                { id: 'particles', label: 'Partículas' },
+              ] as const
+            ).map((c) => (
               <button
-                key={variant}
+                key={c.id}
                 type="button"
-                onClick={() => {
-                  if (onAddEffect) {
-                    onAddEffect(variant);
-                  } else {
-                    onAddLayer('effect');
-                  }
-                }}
-                className="flex min-h-[60px] items-center gap-2.5 rounded-xl border border-studio-border bg-studio-bg px-3 py-2 text-left active:scale-[0.98]"
+                onClick={() => setFxCat(c.id)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                  fxCat === c.id
+                    ? 'bg-amber-500 text-zinc-950'
+                    : 'border border-studio-border bg-studio-bg text-studio-muted'
+                }`}
               >
-                <span
-                  className="h-7 w-7 shrink-0 rounded-full border border-white/25"
-                  style={{
-                    background: `radial-gradient(circle, #ffffff 0%, ${meta.defaultColor} 45%, transparent 100%)`,
-                  }}
-                />
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-bold text-studio-text">{meta.label}</div>
-                  <div className="truncate text-[10px] text-studio-muted">
-                    {meta.category === 'flare'
-                      ? 'Clarão / Luz óptica'
-                      : meta.category === 'smoke'
-                        ? 'Fumaça de palco'
-                        : 'Brasas & Estrelas'}
-                  </div>
-                </div>
+                {c.label}
               </button>
-            );
-          })}
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {(Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[])
+              .filter((v) => fxCat === 'all' || STUDIO_FX_VARIANT_META[v].category === fxCat)
+              .map((variant) => {
+                const meta = STUDIO_FX_VARIANT_META[variant];
+                const isShadow = meta.category === 'shadow';
+                const isSmoke = meta.category === 'smoke';
+                const swatchBg = isShadow
+                  ? `linear-gradient(to top, ${meta.defaultColor} 0%, ${meta.defaultColor}bb 50%, #64748b 100%)`
+                  : isSmoke
+                    ? variant === 'smoke-black'
+                      ? 'radial-gradient(circle at 50% 70%, #050507 0%, #3f3f46 80%)'
+                      : `radial-gradient(circle at 50% 70%, ${meta.defaultColor} 0%, transparent 80%), #0f172a`
+                    : `radial-gradient(circle, #ffffff 0%, ${meta.defaultColor} 45%, transparent 100%)`;
+                return (
+                  <button
+                    key={variant}
+                    type="button"
+                    onClick={() => {
+                      if (onAddEffect) {
+                        onAddEffect(variant);
+                      } else {
+                        onAddLayer('effect');
+                      }
+                    }}
+                    className="flex min-h-[60px] items-center gap-2.5 rounded-xl border border-studio-border bg-studio-bg px-3 py-2 text-left active:scale-[0.98]"
+                  >
+                    <span
+                      className="h-7 w-7 shrink-0 rounded-full border border-white/25"
+                      style={{ background: swatchBg }}
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-studio-text">{meta.label}</div>
+                      <div className="truncate text-[10px] text-studio-muted">
+                        {meta.category === 'flare'
+                          ? 'Clarão / Luz óptica'
+                          : meta.category === 'smoke'
+                            ? 'Fumaça de palco'
+                            : meta.category === 'shadow'
+                              ? 'Sombra / Vinheta'
+                              : 'Brasas & Bokeh'}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+          </div>
         </div>
       ) : (
         <div className="space-y-3">

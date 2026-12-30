@@ -84,19 +84,66 @@ function MediaThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
 function ShapeThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
   const variant = layer.style.shapeVariant ?? 'rect';
   const fill = layer.style.bgColor ?? layer.style.color ?? '#3b82f6';
-  const stroke = layer.style.borderColor ?? fill;
+  const stroke = layer.style.borderColor ?? (fill === 'transparent' ? '#ffffff' : fill);
 
-  const isOutline = variant === 'ring' || variant === 'double-frame' || variant === 'line';
+  const isSvgOutline =
+    variant === 'triangle-outline' ||
+    variant === 'diamond-outline' ||
+    variant === 'hexagon-outline' ||
+    variant === 'arch-outline' ||
+    variant === 'corner-frame';
+
+  const isOutline =
+    isSvgOutline ||
+    variant === 'ring' ||
+    variant === 'rect-outline' ||
+    variant === 'square-outline' ||
+    variant === 'rounded-outline' ||
+    variant === 'pill-outline' ||
+    variant === 'double-frame';
+
+  if (isSvgOutline) {
+    return (
+      <div
+        className={`${dimCls} flex shrink-0 items-center justify-center rounded-md border border-white/15 bg-zinc-900/90`}
+      >
+        <svg viewBox="0 0 100 100" className="h-5 w-5" fill="none" stroke={stroke} strokeWidth="9" strokeLinejoin="round">
+          {variant === 'triangle-outline' && <polygon points="50,8 92,90 8,90" />}
+          {variant === 'diamond-outline' && <polygon points="50,8 92,50 50,92 8,50" />}
+          {variant === 'hexagon-outline' && <polygon points="26,10 74,10 94,50 74,90 26,90 6,50" />}
+          {variant === 'arch-outline' && <path d="M 14,90 L 14,48 A 36,36 0 0 1 86,48 L 86,90 Z" />}
+          {variant === 'corner-frame' && (
+            <>
+              <path d="M 10,32 L 10,10 L 32,10" />
+              <path d="M 68,10 L 90,10 L 90,32" />
+              <path d="M 90,68 L 90,90 L 68,90" />
+              <path d="M 32,90 L 10,90 L 10,68" />
+            </>
+          )}
+        </svg>
+      </div>
+    );
+  }
+
   let shapeClass = 'rounded-[3px]';
   let clipPath: string | undefined;
 
   if (variant === 'circle' || variant === 'ring') shapeClass = 'rounded-full';
-  else if (variant === 'pill-frame') shapeClass = 'rounded-full h-3.5 w-6';
+  else if (variant === 'square' || variant === 'square-outline' || variant === 'rect-outline') shapeClass = 'rounded-none';
+  else if (variant === 'rounded-outline') shapeClass = 'rounded-[5px]';
+  else if (variant === 'pill-frame' || variant === 'pill-outline') shapeClass = 'rounded-full h-3.5 w-6';
   else if (variant === 'arch') shapeClass = 'rounded-t-full rounded-b-[2px]';
   else if (variant === 'diamond') clipPath = 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)';
   else if (variant === 'triangle') clipPath = 'polygon(50% 6%, 96% 94%, 4% 94%)';
+  else if (variant === 'pentagon') clipPath = 'polygon(50% 4%, 96% 38%, 78% 95%, 22% 95%, 4% 38%)';
   else if (variant === 'hexagon')
     clipPath = 'polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%)';
+  else if (variant === 'octagon')
+    clipPath = 'polygon(30% 4%, 70% 4%, 96% 30%, 96% 70%, 70% 96%, 30% 96%, 4% 70%, 4% 30%)';
+  else if (variant === 'cross')
+    clipPath = 'polygon(34% 4%, 66% 4%, 66% 34%, 96% 34%, 96% 66%, 66% 66%, 66% 96%, 34% 96%, 34% 66%, 4% 66%, 4% 34%, 34% 34%)';
+  else if (variant === 'ribbon')
+    clipPath = 'polygon(0% 16%, 100% 16%, 90% 50%, 100% 84%, 0% 84%, 10% 50%)';
   else if (variant === 'star')
     clipPath =
       'polygon(50% 4%, 62% 36%, 96% 38%, 69% 59%, 79% 94%, 50% 73%, 21% 94%, 31% 59%, 4% 38%, 38% 36%)';
@@ -111,18 +158,20 @@ function ShapeThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
     >
       <div
         className={
-          variant === 'pill-frame' || variant === 'line' ? shapeClass : `h-5 w-5 ${shapeClass}`
+          variant === 'pill-frame' || variant === 'pill-outline' || variant === 'line'
+            ? shapeClass
+            : `h-5 w-5 ${shapeClass}`
         }
         style={{
-          backgroundColor: isOutline && variant !== 'line' ? 'transparent' : hasGrad ? undefined : fill,
+          backgroundColor: isOutline ? 'transparent' : hasGrad ? undefined : fill,
           backgroundImage: hasGrad
             ? `linear-gradient(${layer.style.cardGradientAngle ?? 135}deg, ${cardGrad[0]}, ${cardGrad[1]})`
             : undefined,
           border:
-            variant === 'ring'
-              ? `2.5px solid ${stroke}`
-              : variant === 'double-frame'
-                ? `2px double ${stroke}`
+            variant === 'double-frame'
+              ? `2.5px double ${stroke}`
+              : isOutline
+                ? `2px solid ${stroke}`
                 : undefined,
           clipPath,
         }}

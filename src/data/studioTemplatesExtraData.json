@@ -4891,14 +4891,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.32,
       "mediaId": "/assets/studio-templates/098/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.22,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#b91c1c",
+        "#450a0a"
+      ]
     },
     "layers": [
       {
@@ -4931,35 +4935,6 @@
         }
       },
       {
-        "id": "layer-z02-preenchimento-gradiente-1",
-        "name": "Preenchimento Gradiente 1",
-        "kind": "image",
-        "x": 0,
-        "y": 4.44,
-        "width": 100,
-        "height": 95.56,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 2,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/098/layers/z02-preenchimento-gradiente-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z03-retangulo-1",
         "name": "Retângulo 1",
         "kind": "image",
@@ -4969,7 +4944,7 @@
         "height": 69.26,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 3,
+        "zIndex": 2,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/098/layers/z03-retangulo-1.webp",
@@ -4998,7 +4973,7 @@
         "height": 44.26,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 4,
+        "zIndex": 3,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/098/layers/z04-ame-como-ele-te-ama.webp",
@@ -5060,7 +5035,7 @@
         "height": 10,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 5,
+        "zIndex": 4,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/098/layers/z05-en-tao.webp",
@@ -5122,7 +5097,7 @@
         "height": 9.81,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 6,
+        "zIndex": 5,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/098/layers/z06-assinatura.webp",
@@ -5151,7 +5126,7 @@
         "height": 5,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 7,
+        "zIndex": 6,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/098/layers/z07-logo-aqui.webp",
@@ -12100,7 +12075,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "multiply"
         },
         "anim": {
           "entrance": "none",
@@ -14671,11 +14646,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.3,
       "mediaId": "/assets/studio-templates/023/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.4,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -18007,35 +17982,6 @@
         }
       },
       {
-        "id": "layer-z17-objeto-inteligente-de-vetor-copi",
-        "name": "Objeto Inteligente de Vetor copiar",
-        "kind": "image",
-        "x": 37.41,
-        "y": 30.74,
-        "width": 62.59,
-        "height": 52.59,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 16,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-27/layers/z17-objeto-inteligente-de-vetor-copi.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z18-camada-6",
         "name": "Camada 6",
         "kind": "image",
@@ -18045,7 +17991,7 @@
         "height": 6.3,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 17,
+        "zIndex": 16,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z18-camada-6.webp",
@@ -18074,39 +18020,10 @@
         "height": 6.3,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 18,
+        "zIndex": 17,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z19-camada-6-copiar.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z20-objeto-inteligente-de-vetor-copi",
-        "name": "Objeto Inteligente de Vetor copiar 2",
-        "kind": "image",
-        "x": 0,
-        "y": 59.07,
-        "width": 64.07,
-        "height": 22.41,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 19,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-27/layers/z20-objeto-inteligente-de-vetor-copi.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -32037,11 +31954,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.3,
       "mediaId": "/assets/studio-templates/1-86/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.36,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -32464,11 +32381,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.32,
       "mediaId": "/assets/studio-templates/1-85/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.38,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -33082,11 +32999,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.32,
       "mediaId": "/assets/studio-templates/1-84/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.44,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -37672,11 +37589,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.36,
       "mediaId": "/assets/studio-templates/1-72/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.48,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -38290,11 +38207,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-69/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.34,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -38810,11 +38727,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.3,
       "mediaId": "/assets/studio-templates/1-68/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.42,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -41782,7 +41699,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "lighten"
         },
         "anim": {
           "entrance": "none",
@@ -42061,11 +41978,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.34,
       "mediaId": "/assets/studio-templates/1-60/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.46,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -42933,17 +42850,13 @@
       "textureId": "none",
       "textureOpacity": 0,
       "vignetteStrength": 0,
-      "mediaId": "/assets/studio-templates/1-58/background.webp",
+      "mediaId": "/assets/studio-templates/1-58/layers/z15-camada-4.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
       "scrimOpacity": 0,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none",
-      "colorGradingColors": [
-        "#2b649f",
-        "#112840"
-      ]
+      "frontEffect": "none"
     },
     "layers": [
       {

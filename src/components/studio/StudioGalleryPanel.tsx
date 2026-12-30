@@ -98,6 +98,7 @@ import {
   type StudioFxLayerVariant,
   type StudioLayer,
   type StudioLayerKind,
+  type StudioShapeVariant,
 } from '../../types/studio';
 
 export type StudioGalleryTab = 'templates' | 'backgrounds' | 'text' | 'elements';
@@ -117,6 +118,7 @@ interface StudioGalleryPanelProps {
   onAddTextCombo?: (combo: StudioTextCombo) => void;
   onAddBlock: (kind: StudioLayerKind) => void;
   onAddGraphic: (graphicId: string) => void;
+  onAddShapeVariant?: (variant: StudioShapeVariant, label: string) => void;
   onAddEffect?: (variant: StudioFxLayerVariant) => void;
   onAddAssetLayer?: (asset: StudioBackgroundAsset) => void;
   onUploadMedia?: (files: FileList) => Promise<void>;
@@ -141,7 +143,7 @@ const LIVE_BLOCKS: Array<{ kind: StudioLayerKind; label: string; icon: typeof Ty
 
 type BgSubTab = 'images' | 'gradients' | 'themes' | 'patterns' | 'atmosphere' | 'palettes' | 'media';
 type TextSubTab = 'combos' | 'styles' | 'fonts' | 'pairings';
-type ElemSubTab = 'live' | 'fx' | 'all' | StudioGraphicCategory;
+type ElemSubTab = 'live' | 'shapes' | 'fx' | 'all' | StudioGraphicCategory;
 
 function buildGradientPreviewCss(preset: StudioGradientPreset): string {
   if (preset.kind === 'mesh' && preset.meshColors) {
@@ -244,6 +246,7 @@ export function StudioGalleryPanel({
   onAddTextCombo,
   onAddBlock,
   onAddGraphic,
+  onAddShapeVariant,
   onAddEffect,
   onAddAssetLayer,
   onUploadMedia,
@@ -283,6 +286,7 @@ export function StudioGalleryPanel({
   const [fontCat, setFontCat] = useState<'all' | StudioFontCategory>('all');
   const [fontVisibleCount, setFontVisibleCount] = useState(40);
   const [elemSub, setElemSub] = useState<ElemSubTab>('live');
+  const [fxCat, setFxCat] = useState<'all' | 'flare' | 'smoke' | 'shadow' | 'particles'>('all');
 
   const q = norm(query.trim());
 
@@ -1959,9 +1963,121 @@ export function StudioGalleryPanel({
   // ═══════════════════════════════════════════════════════════════════════════
   // TAB: ELEMENTOS (11 Blocos Ao Vivo + 196+ Vetores SVG 4K Offline)
   // ═══════════════════════════════════════════════════════════════════════════
+  const SHAPE_QUICK_SOLID: Array<{ id: StudioShapeVariant; label: string }> = [
+    { id: 'square', label: 'Quadrado' },
+    { id: 'rect', label: 'Retângulo' },
+    { id: 'circle', label: 'Círculo' },
+    { id: 'pill-frame', label: 'Pílula' },
+    { id: 'arch', label: 'Arco / Portal' },
+    { id: 'triangle', label: 'Triângulo' },
+    { id: 'diamond', label: 'Losango' },
+    { id: 'pentagon', label: 'Pentágono' },
+    { id: 'hexagon', label: 'Hexágono' },
+    { id: 'octagon', label: 'Octógono' },
+    { id: 'star', label: 'Estrela' },
+    { id: 'cross', label: 'Cruz' },
+    { id: 'ribbon', label: 'Fita' },
+    { id: 'line', label: 'Linha' },
+  ];
+
+  const SHAPE_QUICK_OUTLINE: Array<{ id: StudioShapeVariant; label: string }> = [
+    { id: 'square-outline', label: 'Quadrado vazado' },
+    { id: 'rect-outline', label: 'Retângulo vazado' },
+    { id: 'rounded-outline', label: 'Arredondado vazado' },
+    { id: 'ring', label: 'Círculo vazado' },
+    { id: 'pill-outline', label: 'Pílula vazada' },
+    { id: 'arch-outline', label: 'Arco vazado' },
+    { id: 'triangle-outline', label: 'Triângulo vazado' },
+    { id: 'diamond-outline', label: 'Losango vazado' },
+    { id: 'hexagon-outline', label: 'Hexágono vazado' },
+    { id: 'double-frame', label: 'Moldura dupla' },
+    { id: 'corner-frame', label: 'Cantoneiras' },
+  ];
+
+  const renderShapeGlyph = (id: StudioShapeVariant) => {
+    const stroke = '#60a5fa';
+    const fill = '#3b82f6';
+    switch (id) {
+      case 'square':
+        return <div className="h-7 w-7 bg-blue-500" />;
+      case 'rect':
+        return <div className="h-5 w-9 rounded-[3px] bg-blue-500" />;
+      case 'circle':
+        return <div className="h-7 w-7 rounded-full bg-blue-500" />;
+      case 'pill-frame':
+        return <div className="h-5 w-9 rounded-full bg-blue-500" />;
+      case 'arch':
+        return <div className="h-8 w-6 rounded-t-full bg-blue-500" />;
+      case 'line':
+        return <div className="h-1 w-9 rounded-full bg-blue-500" />;
+      case 'square-outline':
+        return <div className="h-7 w-7 border-2 border-white" />;
+      case 'rect-outline':
+        return <div className="h-5 w-9 border-2 border-white" />;
+      case 'rounded-outline':
+        return <div className="h-7 w-7 rounded-md border-2 border-white" />;
+      case 'ring':
+        return <div className="h-7 w-7 rounded-full border-2 border-white" />;
+      case 'pill-outline':
+        return <div className="h-5 w-9 rounded-full border-2 border-white" />;
+      case 'double-frame':
+        return (
+          <div className="flex h-7 w-9 items-center justify-center border border-white p-1">
+            <div className="h-full w-full border border-white/80" />
+          </div>
+        );
+      default:
+        return (
+          <svg viewBox="0 0 100 100" className="h-7 w-7" fill="none">
+            {id === 'triangle' && <polygon points="50,8 94,92 6,92" fill={fill} />}
+            {id === 'diamond' && <polygon points="50,6 94,50 50,94 6,50" fill={fill} />}
+            {id === 'pentagon' && <polygon points="50,6 95,40 78,94 22,94 5,40" fill={fill} />}
+            {id === 'hexagon' && <polygon points="25,8 75,8 96,50 75,92 25,92 4,50" fill={fill} />}
+            {id === 'octagon' && <polygon points="30,6 70,6 94,30 94,70 70,94 30,94 6,70 6,30" fill={fill} />}
+            {id === 'star' && (
+              <polygon
+                points="50,4 62,36 96,38 69,59 79,94 50,73 21,94 31,59 4,38 38,36"
+                fill={fill}
+              />
+            )}
+            {id === 'cross' && (
+              <polygon
+                points="34,6 66,6 66,34 94,34 94,66 66,66 66,94 34,94 34,66 6,66 6,34 34,34"
+                fill={fill}
+              />
+            )}
+            {id === 'ribbon' && (
+              <polygon points="4,22 96,22 86,50 96,78 4,78 14,50" fill={fill} />
+            )}
+            {id === 'arch-outline' && (
+              <path d="M 14,92 L 14,48 A 36,38 0 0 1 86,48 L 86,92 Z" stroke="#ffffff" strokeWidth="7" strokeLinejoin="round" />
+            )}
+            {id === 'triangle-outline' && (
+              <polygon points="50,10 92,90 8,90" stroke="#ffffff" strokeWidth="7" strokeLinejoin="round" />
+            )}
+            {id === 'diamond-outline' && (
+              <polygon points="50,8 92,50 50,92 8,50" stroke="#ffffff" strokeWidth="7" strokeLinejoin="round" />
+            )}
+            {id === 'hexagon-outline' && (
+              <polygon points="26,10 74,10 94,50 74,90 26,90 6,50" stroke="#ffffff" strokeWidth="7" strokeLinejoin="round" />
+            )}
+            {id === 'corner-frame' && (
+              <g stroke={stroke} strokeWidth="8" strokeLinecap="square">
+                <path d="M 10,34 L 10,10 L 34,10" />
+                <path d="M 66,10 L 90,10 L 90,34" />
+                <path d="M 90,66 L 90,90 L 66,90" />
+                <path d="M 34,90 L 10,90 L 10,66" />
+              </g>
+            )}
+          </svg>
+        );
+    }
+  };
+
   const elemSubTabs: Array<{ id: ElemSubTab; label: string }> = [
     { id: 'live', label: 'Ao Vivo' },
-    { id: 'fx', label: 'Flares & Fumaça (9)' },
+    { id: 'shapes', label: `Formas (${SHAPE_QUICK_SOLID.length + SHAPE_QUICK_OUTLINE.length})` },
+    { id: 'fx', label: `Luz, Fumaça & Sombras (${Object.keys(STUDIO_FX_VARIANT_META).length})` },
     { id: 'all', label: `Todos (${STUDIO_GRAPHICS.length})` },
     { id: 'cristaos', label: 'Cristãos' },
     { id: 'selos', label: 'Selos & Fitas' },
@@ -1970,7 +2086,19 @@ export function StudioGalleryPanel({
     { id: 'abstratos', label: 'Abstratos' },
     { id: 'molduras', label: 'Molduras' },
     { id: 'divisores', label: 'Divisores' },
-    { id: 'formas', label: 'Formas' },
+    { id: 'formas', label: 'Vetores' },
+  ];
+
+  const fxAllKeys = Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[];
+  const filteredFxKeys =
+    fxCat === 'all' ? fxAllKeys : fxAllKeys.filter((v) => STUDIO_FX_VARIANT_META[v].category === fxCat);
+
+  const fxCategories: Array<{ id: 'all' | 'flare' | 'smoke' | 'shadow' | 'particles'; label: string }> = [
+    { id: 'all', label: 'Todos' },
+    { id: 'flare', label: 'Flares' },
+    { id: 'smoke', label: 'Fumaça' },
+    { id: 'shadow', label: 'Sombras' },
+    { id: 'particles', label: 'Partículas' },
   ];
 
   return (
@@ -2009,14 +2137,110 @@ export function StudioGalleryPanel({
             </button>
           ))}
         </div>
+      ) : elemSub === 'shapes' ? (
+        <div className="space-y-3">
+          <div>
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+              Vazadas (somente a borda)
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {SHAPE_QUICK_OUTLINE.map((sh) => (
+                <button
+                  key={sh.id}
+                  type="button"
+                  onClick={() => (onAddShapeVariant ? onAddShapeVariant(sh.id, sh.label) : onAddBlock('shape'))}
+                  className="flex flex-col items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-1.5 py-2.5 text-center transition-colors hover:border-blue-500"
+                >
+                  <div className="flex h-9 w-full items-center justify-center rounded bg-zinc-950/90">
+                    {renderShapeGlyph(sh.id)}
+                  </div>
+                  <span className="w-full truncate text-[10px] font-medium text-studio-body">
+                    {sh.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+              Sólidas / Preenchidas
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {SHAPE_QUICK_SOLID.map((sh) => (
+                <button
+                  key={sh.id}
+                  type="button"
+                  onClick={() => (onAddShapeVariant ? onAddShapeVariant(sh.id, sh.label) : onAddBlock('shape'))}
+                  className="flex flex-col items-center gap-1.5 rounded-lg border border-studio-border bg-studio-surface px-1.5 py-2.5 text-center transition-colors hover:border-blue-500"
+                >
+                  <div className="flex h-9 w-full items-center justify-center rounded bg-zinc-950/90">
+                    {renderShapeGlyph(sh.id)}
+                  </div>
+                  <span className="w-full truncate text-[10px] font-medium text-studio-body">
+                    {sh.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       ) : elemSub === 'fx' ? (
         <div className="space-y-2">
+          <div className="flex flex-wrap gap-1">
+            {fxCategories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setFxCat(cat.id)}
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                  fxCat === cat.id
+                    ? 'bg-amber-500 text-zinc-950'
+                    : 'border border-studio-border bg-studio-surface text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
           <p className="text-[10px] text-studio-muted">
-            Flares ópticos, fumaça de palco, brasas e feixes de luz 100% offline para compor Flyers Pro.
+            Flares ópticos, fumaças coloridas, sombras e partículas 100% offline. Clique para adicionar ao palco.
           </p>
           <div className="grid grid-cols-2 gap-1.5">
-            {(Object.keys(STUDIO_FX_VARIANT_META) as StudioFxLayerVariant[]).map((variant) => {
+            {filteredFxKeys.map((variant) => {
               const meta = STUDIO_FX_VARIANT_META[variant];
+              const isShadow = meta.category === 'shadow';
+              const isSmoke = meta.category === 'smoke';
+              const isBlackSmoke = variant === 'smoke-black';
+              const previewBg = isShadow
+                ? variant === 'top-vignette'
+                  ? `linear-gradient(to bottom, ${meta.defaultColor} 0%, ${meta.defaultColor}aa 48%, #475569 100%)`
+                  : variant === 'side-shadow-left'
+                    ? `linear-gradient(to right, ${meta.defaultColor} 0%, ${meta.defaultColor}aa 48%, #475569 100%)`
+                    : variant === 'side-shadow-right'
+                      ? `linear-gradient(to left, ${meta.defaultColor} 0%, ${meta.defaultColor}aa 48%, #475569 100%)`
+                      : variant === 'radial-shadow'
+                        ? `radial-gradient(circle, #64748b 25%, ${meta.defaultColor}ee 85%, ${meta.defaultColor} 100%)`
+                        : `linear-gradient(to top, ${meta.defaultColor} 0%, ${meta.defaultColor}aa 48%, #475569 100%)`
+                : isSmoke
+                  ? isBlackSmoke
+                    ? 'radial-gradient(ellipse 65% 60% at 32% 76%, #050507 0%, #18181b88 55%, #52525b 100%)'
+                    : `radial-gradient(ellipse 58% 48% at 34% 72%, ${meta.defaultColor}cc 0%, transparent 72%), radial-gradient(ellipse 54% 46% at 68% 76%, ${meta.defaultColor}aa 0%, transparent 74%), #070b14`
+                  : variant === 'flare-prism'
+                    ? `radial-gradient(circle at 22% 28%, ${meta.defaultColor}cc 0%, transparent 56%), radial-gradient(circle at 80% 76%, #38bdf8cc 0%, transparent 58%), #050811`
+                    : variant === 'flare-duo-stage'
+                      ? `linear-gradient(145deg, ${meta.defaultColor}bb 0%, transparent 52%), linear-gradient(215deg, #f59e0baa 0%, transparent 52%), #050811`
+                      : variant === 'flare-ring-halo'
+                        ? `radial-gradient(circle, #ffffff 0%, ${meta.defaultColor}55 24%, transparent 44%), radial-gradient(circle, transparent 48%, ${meta.defaultColor}cc 55%, transparent 64%), #050811`
+                        : `radial-gradient(circle at 50% 55%, ${meta.defaultColor}aa 0%, ${meta.defaultColor}33 44%, #050811 90%)`;
+
+              const catLabel =
+                meta.category === 'flare'
+                  ? 'Luz / Flare'
+                  : meta.category === 'smoke'
+                    ? 'Fumaça'
+                    : meta.category === 'shadow'
+                      ? 'Sombra'
+                      : 'Partículas';
               return (
                 <button
                   key={variant}
@@ -2026,18 +2250,23 @@ export function StudioGalleryPanel({
                 >
                   <div
                     className="relative flex h-14 items-center justify-center overflow-hidden bg-slate-950"
-                    style={{
-                      background: `radial-gradient(circle at 50% 55%, ${meta.defaultColor}88 0%, ${meta.defaultColor}22 45%, #050811 90%)`,
-                    }}
+                    style={{ background: previewBg }}
                   >
-                    <Sparkles className="h-4 w-4 text-white drop-shadow" />
+                    {meta.category === 'flare' && <Sparkles className="h-4 w-4 text-white drop-shadow" />}
+                    {meta.category === 'particles' && (
+                      <div className="flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-white/90 blur-[1px]" />
+                        <span className="h-3 w-3 rounded-full opacity-80 blur-[1.5px]" style={{ backgroundColor: meta.defaultColor }} />
+                        <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
+                      </div>
+                    )}
                   </div>
                   <div className="px-2 py-1.5">
                     <div className="truncate text-[11px] font-semibold text-studio-text">
                       {meta.label}
                     </div>
                     <div className="truncate text-[10px] text-studio-muted">
-                      {meta.category === 'flare' ? 'Luz / Flare' : 'Fumaça / Partículas'}
+                      {catLabel}
                     </div>
                   </div>
                 </button>
