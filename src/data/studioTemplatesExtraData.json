@@ -1823,7 +1823,11 @@
       "scrimOpacity": 0,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#352824",
+        "#15100e"
+      ]
     },
     "layers": [
       {
@@ -2980,35 +2984,6 @@
         }
       },
       {
-        "id": "layer-z21-camada-7",
-        "name": "Camada 7",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 21,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/038/layers/z21-camada-7.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z22-camada-7-copiar",
         "name": "Camada 7 copiar",
         "kind": "image",
@@ -3018,7 +2993,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 22,
+        "zIndex": 21,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/038/layers/z22-camada-7-copiar.webp",
@@ -3052,7 +3027,7 @@
     "customHeight": 720,
     "accentColor": "#3b82f6",
     "background": {
-      "kind": "solid",
+      "kind": "media",
       "themeId": "cmg-cruz-minimal-led",
       "solidColor": "#09090b",
       "gradientColors": [
@@ -3065,45 +3040,16 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
-      "mediaId": null,
+      "vignetteStrength": 0.28,
+      "mediaId": "/assets/studio-templates/013/layers/z01-imagem-01.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.67,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
     },
     "layers": [
-      {
-        "id": "layer-z01-imagem-01",
-        "name": "imagem-01",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/013/layers/z01-imagem-01.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
       {
         "id": "layer-z02-leao-copiar-4",
         "name": "leao copiar 4",
@@ -3114,39 +3060,10 @@
         "height": 43.06,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 2,
+        "zIndex": 1,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/013/layers/z02-leao-copiar-4.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z03-camada-8",
-        "name": "Camada 8",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 3,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/013/layers/z03-camada-8.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -3172,7 +3089,7 @@
         "height": 7.78,
         "rotation": 0,
         "opacity": 0.4,
-        "zIndex": 4,
+        "zIndex": 2,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/013/layers/z04-leyss.webp",
@@ -7451,7 +7368,11 @@
       "scrimOpacity": 0,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#bdb8de",
+        "#4c4a59"
+      ]
     },
     "layers": [
       {
@@ -8167,35 +8088,6 @@
         }
       },
       {
-        "id": "layer-z21-camada-10",
-        "name": "Camada 10",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 21,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/083/layers/z21-camada-10.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z22-casa-copiar-2",
         "name": "casa copiar 2",
         "kind": "image",
@@ -8205,7 +8097,7 @@
         "height": 13.38,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 22,
+        "zIndex": 21,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/083/layers/z22-casa-copiar-2.webp",
@@ -8234,7 +8126,7 @@
         "height": 13.38,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 23,
+        "zIndex": 22,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/083/layers/z23-casa-copiar.webp",
@@ -13004,7 +12896,7 @@
     "customHeight": 1080,
     "accentColor": "#C0C090",
     "background": {
-      "kind": "solid",
+      "kind": "media",
       "themeId": "cmg-cruz-minimal-led",
       "solidColor": "#09090b",
       "gradientColors": [
@@ -13017,45 +12909,16 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
-      "mediaId": null,
+      "vignetteStrength": 0.28,
+      "mediaId": "/assets/studio-templates/027/layers/z01-street-381227.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.32,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
     },
     "layers": [
-      {
-        "id": "layer-z01-street-381227",
-        "name": "street-381227",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/027/layers/z01-street-381227.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
       {
         "id": "layer-z02-street-381227-copiar",
         "name": "street-381227 copiar",
@@ -13066,7 +12929,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 2,
+        "zIndex": 1,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z02-street-381227-copiar.webp",
@@ -13095,7 +12958,7 @@
         "height": 52.96,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 3,
+        "zIndex": 2,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z03-lucas.webp",
@@ -13124,7 +12987,7 @@
         "height": 34.63,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 4,
+        "zIndex": 3,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z04-camada-5.webp",
@@ -13153,7 +13016,7 @@
         "height": 39.44,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 5,
+        "zIndex": 4,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z05-camada-5-copiar.webp",
@@ -13182,7 +13045,7 @@
         "height": 39.44,
         "rotation": 0,
         "opacity": 0.6,
-        "zIndex": 6,
+        "zIndex": 5,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z06-camada-5-copiar-2.webp",
@@ -13211,7 +13074,7 @@
         "height": 23.33,
         "rotation": 0,
         "opacity": 0.3,
-        "zIndex": 7,
+        "zIndex": 6,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z07-camada-6.webp",
@@ -13240,7 +13103,7 @@
         "height": 59.44,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 8,
+        "zIndex": 7,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z08-fe.webp",
@@ -13302,7 +13165,7 @@
         "height": 15.93,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 9,
+        "zIndex": 8,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z09-adoracao.webp",
@@ -13331,7 +13194,7 @@
         "height": 15.93,
         "rotation": 0,
         "opacity": 0.6,
-        "zIndex": 10,
+        "zIndex": 9,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z10-adoracao-copiar.webp",
@@ -13360,7 +13223,7 @@
         "height": 7.04,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 11,
+        "zIndex": 10,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z11-template.webp",
@@ -13413,35 +13276,6 @@
         }
       },
       {
-        "id": "layer-z12-camada-7",
-        "name": "Camada 7",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 12,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/027/layers/z12-camada-7.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z13-preenchimento-gradiente-1",
         "name": "Preenchimento Gradiente 1",
         "kind": "image",
@@ -13451,7 +13285,7 @@
         "height": 93.89,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 13,
+        "zIndex": 11,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z13-preenchimento-gradiente-1.webp",
@@ -13480,7 +13314,7 @@
         "height": 45.56,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 14,
+        "zIndex": 12,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z14-camada-8.webp",
@@ -13509,7 +13343,7 @@
         "height": 5.56,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 15,
+        "zIndex": 13,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z15-thl-logo-03.webp",
@@ -13538,7 +13372,7 @@
         "height": 1.67,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 16,
+        "zIndex": 14,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z16-branco-tp.webp",
@@ -13567,7 +13401,7 @@
         "height": 7.41,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 17,
+        "zIndex": 15,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z17-samuel-leyss.webp",
@@ -13629,7 +13463,7 @@
         "height": 3.33,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 18,
+        "zIndex": 16,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z18-milagre.webp",
@@ -13691,7 +13525,7 @@
         "height": 1.85,
         "rotation": 0,
         "opacity": 0.3,
-        "zIndex": 19,
+        "zIndex": 17,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z19-template.webp",
@@ -13753,7 +13587,7 @@
         "height": 85.37,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 20,
+        "zIndex": 18,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z20-retangulo-1.webp",
@@ -13782,7 +13616,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.3,
-        "zIndex": 21,
+        "zIndex": 19,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/027/layers/z21-camada-9.webp",
@@ -17432,7 +17266,7 @@
     "customHeight": 1080,
     "accentColor": "#3b82f6",
     "background": {
-      "kind": "solid",
+      "kind": "media",
       "themeId": "cmg-cruz-minimal-led",
       "solidColor": "#09090b",
       "gradientColors": [
@@ -17446,7 +17280,7 @@
       "textureId": "none",
       "textureOpacity": 0,
       "vignetteStrength": 0,
-      "mediaId": null,
+      "mediaId": "/assets/studio-templates/igreja-27/layers/z01-chris-karidis-7lsa8da0qs8-unspla.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
       "scrimOpacity": 0,
@@ -17455,35 +17289,6 @@
       "frontEffect": "none"
     },
     "layers": [
-      {
-        "id": "layer-z01-chris-karidis-7lsa8da0qs8-unspla",
-        "name": "chris-karidis-7lSA8da0Qs8-unsplash",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-27/layers/z01-chris-karidis-7lsa8da0qs8-unspla.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
       {
         "id": "layer-z02-shutterstock-676176679",
         "name": "shutterstock_676176679",
@@ -17494,7 +17299,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.2,
-        "zIndex": 2,
+        "zIndex": 1,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z02-shutterstock-676176679.webp",
@@ -17523,7 +17328,7 @@
         "height": 79.26,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 3,
+        "zIndex": 2,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z03-camada-1.webp",
@@ -17552,7 +17357,7 @@
         "height": 64.26,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 4,
+        "zIndex": 3,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z04-camada-5.webp",
@@ -17581,7 +17386,7 @@
         "height": 18.89,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 5,
+        "zIndex": 4,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z05-senhor.webp",
@@ -17649,7 +17454,7 @@
         "height": 18.89,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 6,
+        "zIndex": 5,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z06-senhor-copiar.webp",
@@ -17717,7 +17522,7 @@
         "height": 7.59,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 7,
+        "zIndex": 6,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z07-acredito-na-sua.webp",
@@ -17785,7 +17590,7 @@
         "height": 7.59,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 8,
+        "zIndex": 7,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z08-acredito-na-sua.webp",
@@ -17853,7 +17658,7 @@
         "height": 126.35,
         "rotation": -90,
         "opacity": 0.03,
-        "zIndex": 9,
+        "zIndex": 8,
         "visible": true,
         "locked": false,
         "text": "Deus",
@@ -17897,7 +17702,7 @@
         "height": 20,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 10,
+        "zIndex": 9,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z10-palavra.webp",
@@ -17965,7 +17770,7 @@
         "height": 20,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 11,
+        "zIndex": 10,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z11-palavra.webp",
@@ -18033,7 +17838,7 @@
         "height": 3.52,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 12,
+        "zIndex": 11,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z12-b.webp",
@@ -18095,7 +17900,7 @@
         "height": 5.74,
         "rotation": 0,
         "opacity": 0.26,
-        "zIndex": 13,
+        "zIndex": 12,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z13-retangulo-1.webp",
@@ -18124,7 +17929,7 @@
         "height": 97.22,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 14,
+        "zIndex": 13,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z14-forma-1-copiar.webp",
@@ -18153,7 +17958,7 @@
         "height": 3.33,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 15,
+        "zIndex": 14,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z15-camada-3.webp",
@@ -18182,7 +17987,7 @@
         "height": 3.33,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 16,
+        "zIndex": 15,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z16-camada-4.webp",
@@ -18211,7 +18016,7 @@
         "height": 52.59,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 17,
+        "zIndex": 16,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z17-objeto-inteligente-de-vetor-copi.webp",
@@ -18240,7 +18045,7 @@
         "height": 6.3,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 18,
+        "zIndex": 17,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z18-camada-6.webp",
@@ -18269,7 +18074,7 @@
         "height": 6.3,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 19,
+        "zIndex": 18,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z19-camada-6-copiar.webp",
@@ -18298,39 +18103,10 @@
         "height": 22.41,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 20,
+        "zIndex": 19,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-27/layers/z20-objeto-inteligente-de-vetor-copi.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z21-camada-7",
-        "name": "Camada 7",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 21,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-27/layers/z21-camada-7.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -18865,7 +18641,7 @@
     "customHeight": 1080,
     "accentColor": "#7860C0",
     "background": {
-      "kind": "solid",
+      "kind": "media",
       "themeId": "cmg-cruz-minimal-led",
       "solidColor": "#09090b",
       "gradientColors": [
@@ -18878,45 +18654,20 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
-      "mediaId": null,
+      "vignetteStrength": 0.28,
+      "mediaId": "/assets/studio-templates/igreja-25/layers/z01-camada-1.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.52,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#563b79",
+        "#221830"
+      ]
     },
     "layers": [
-      {
-        "id": "layer-z01-camada-1",
-        "name": "Camada 1",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-25/layers/z01-camada-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
       {
         "id": "layer-z02-preenchimento-gradiente-1",
         "name": "Preenchimento Gradiente 1",
@@ -18927,7 +18678,7 @@
         "height": 31.48,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 2,
+        "zIndex": 1,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z02-preenchimento-gradiente-1.webp",
@@ -18956,7 +18707,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.89,
-        "zIndex": 3,
+        "zIndex": 2,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z03-camada-2.webp",
@@ -18985,7 +18736,7 @@
         "height": 7.04,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 4,
+        "zIndex": 3,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z04-camada-1.webp",
@@ -19014,7 +18765,7 @@
         "height": 4.26,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 5,
+        "zIndex": 4,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z05-faca.webp",
@@ -19076,7 +18827,7 @@
         "height": 1.67,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 6,
+        "zIndex": 5,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z06-facebook-com-br-igrejacongresso.webp",
@@ -19138,7 +18889,7 @@
         "height": 24.63,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 7,
+        "zIndex": 6,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z07-igrejacongresso.webp",
@@ -19200,7 +18951,7 @@
         "height": 18.33,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 8,
+        "zIndex": 7,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z08-sempre.webp",
@@ -19262,7 +19013,7 @@
         "height": 10.37,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 9,
+        "zIndex": 8,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z09-o-bem.webp",
@@ -19324,7 +19075,7 @@
         "height": 5.19,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 10,
+        "zIndex": 9,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z10-objeto-inteligente-de-vetor-copi.webp",
@@ -19353,39 +19104,10 @@
         "height": 3.89,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 11,
+        "zIndex": 10,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z11-objeto-inteligente-de-vetor-copi.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z12-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 12,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-25/layers/z12-camada-3.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -19411,7 +19133,7 @@
         "height": 3.7,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 13,
+        "zIndex": 11,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z13-facebook-circular-logo.webp",
@@ -19440,7 +19162,7 @@
         "height": 3.7,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 14,
+        "zIndex": 12,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-25/layers/z14-instagram-4-512.webp",
@@ -19881,35 +19603,6 @@
           "isCurved": false,
           "isComplexFx": false
         },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z09-camada-2",
-        "name": "Camada 2",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-24/layers/z09-camada-2.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
         "style": {
           "mediaFit": "contain",
           "blendMode": "normal"
@@ -20473,14 +20166,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/igreja-22/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.43,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#263b4a",
+        "#0f181e"
+      ]
     },
     "layers": [
       {
@@ -20979,35 +20676,6 @@
           "isCurved": false,
           "isComplexFx": false
         },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z14-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 14,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-22/layers/z14-camada-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
         "style": {
           "mediaFit": "contain",
           "blendMode": "normal"
@@ -21703,35 +21371,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z19-camada-4",
-        "name": "Camada 4",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 19,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-21/layers/z19-camada-4.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -22194,7 +21833,7 @@
     "customHeight": 1080,
     "accentColor": "#C018C0",
     "background": {
-      "kind": "solid",
+      "kind": "media",
       "themeId": "cmg-cruz-minimal-led",
       "solidColor": "#09090b",
       "gradientColors": [
@@ -22208,7 +21847,7 @@
       "textureId": "none",
       "textureOpacity": 0,
       "vignetteStrength": 0,
-      "mediaId": null,
+      "mediaId": "/assets/studio-templates/igreja-19/layers/z01-preenchimento-de-cor-1.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
       "scrimOpacity": 0,
@@ -22217,35 +21856,6 @@
       "frontEffect": "none"
     },
     "layers": [
-      {
-        "id": "layer-z01-preenchimento-de-cor-1",
-        "name": "Preenchimento de Cor 1",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-19/layers/z01-preenchimento-de-cor-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
       {
         "id": "layer-z02-camada-1-copiar",
         "name": "Camada 1 copiar",
@@ -22256,7 +21866,7 @@
         "height": 96.85,
         "rotation": 0,
         "opacity": 0.18,
-        "zIndex": 2,
+        "zIndex": 1,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z02-camada-1-copiar.webp",
@@ -22285,7 +21895,7 @@
         "height": 7.59,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 3,
+        "zIndex": 2,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z03-rodape.webp",
@@ -22314,7 +21924,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.5,
-        "zIndex": 4,
+        "zIndex": 3,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z04-camada-3.webp",
@@ -22343,7 +21953,7 @@
         "height": 59.63,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 5,
+        "zIndex": 4,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z05-camada-1.webp",
@@ -22372,7 +21982,7 @@
         "height": 21.11,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 6,
+        "zIndex": 5,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z06-camada-4.webp",
@@ -22401,7 +22011,7 @@
         "height": 11.48,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 7,
+        "zIndex": 6,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z07-jesus.webp",
@@ -22463,7 +22073,7 @@
         "height": 12.77,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 8,
+        "zIndex": 7,
         "visible": true,
         "locked": false,
         "text": "Jesus",
@@ -22507,7 +22117,7 @@
         "height": 39.48,
         "rotation": 0,
         "opacity": 0.18,
-        "zIndex": 9,
+        "zIndex": 8,
         "visible": true,
         "locked": false,
         "text": "Jesus",
@@ -22551,7 +22161,7 @@
         "height": 1.85,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 10,
+        "zIndex": 9,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z10-cantor-ao-vivo.webp",
@@ -22613,7 +22223,7 @@
         "height": 6.85,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 11,
+        "zIndex": 10,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z11-nunca-deixe-as-pessoas-dizerem-q.webp",
@@ -22675,7 +22285,7 @@
         "height": 27.04,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 12,
+        "zIndex": 11,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z12-igreja-congresso.webp",
@@ -22737,7 +22347,7 @@
         "height": 27.04,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 13,
+        "zIndex": 12,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z13-igreja-congresso.webp",
@@ -22799,7 +22409,7 @@
         "height": 60.74,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 14,
+        "zIndex": 13,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z14-elipse-1.webp",
@@ -22828,39 +22438,10 @@
         "height": 58.33,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 15,
+        "zIndex": 14,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z15-elipse-1-copiar.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z16-camada-5",
-        "name": "Camada 5",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 16,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-19/layers/z16-camada-5.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -22886,7 +22467,7 @@
         "height": 42.96,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 17,
+        "zIndex": 15,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z17-forma-1.webp",
@@ -22915,7 +22496,7 @@
         "height": 24.44,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 18,
+        "zIndex": 16,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-19/layers/z18-forma-1-copiar.webp",
@@ -22969,7 +22550,11 @@
       "scrimOpacity": 0,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#3a4c52",
+        "#171f21"
+      ]
     },
     "layers": [
       {
@@ -23268,35 +22853,6 @@
         }
       },
       {
-        "id": "layer-z09-camada-4",
-        "name": "Camada 4",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-17/layers/z09-camada-4.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z10-instagram",
         "name": "instagram",
         "kind": "image",
@@ -23306,7 +22862,7 @@
         "height": 3.52,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 10,
+        "zIndex": 9,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-17/layers/z10-instagram.webp",
@@ -23335,7 +22891,7 @@
         "height": 3.33,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 11,
+        "zIndex": 10,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-17/layers/z11-social-facebook-circular-button.webp",
@@ -24701,14 +24257,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/igreja-11/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.58,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#623929",
+        "#271710"
+      ]
     },
     "layers": [
       {
@@ -25155,35 +24715,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z09-camada-2",
-        "name": "Camada 2",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-11/layers/z09-camada-2.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -25213,14 +24744,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/igreja-9/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.41,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#34566c",
+        "#15222b"
+      ]
     },
     "layers": [
       {
@@ -25820,35 +25355,6 @@
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/igreja-9/layers/z12-instagram-4-512.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z13-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 13,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-9/layers/z13-camada-3.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -26630,35 +26136,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z16-camada-5",
-        "name": "Camada 5",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 16,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-8/layers/z16-camada-5.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -27084,14 +26561,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/igreja-1/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.36,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#4e2933",
+        "#1f1114"
+      ]
     },
     "layers": [
       {
@@ -27862,35 +27343,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z18-camada-7",
-        "name": "Camada 7",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 18,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/igreja-1/layers/z18-camada-7.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -28537,11 +27989,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-51/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.46,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -29263,35 +28715,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z19-logo-copiar",
-        "name": "Logo copiar",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 19,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-51/layers/z19-logo-copiar.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -29897,11 +29320,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-93/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.22,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -30260,35 +29683,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z10-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 10,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-93/layers/z10-camada-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -30318,14 +29712,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-91/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.4,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#aa563d",
+        "#442218"
+      ]
     },
     "layers": [
       {
@@ -30688,35 +30086,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z09-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-91/layers/z09-camada-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -30746,14 +30115,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-90/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.31,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#2c87a5",
+        "#123642"
+      ]
     },
     "layers": [
       {
@@ -31235,35 +30608,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z12-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 12,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-90/layers/z12-camada-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -31293,14 +30637,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-89/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.43,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#3a6167",
+        "#172729"
+      ]
     },
     "layers": [
       {
@@ -31895,35 +31243,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z14-camada-5",
-        "name": "Camada 5",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 14,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-89/layers/z14-camada-5.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -31953,11 +31272,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-88/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.36,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -32680,35 +31999,6 @@
         "style": {
           "mediaFit": "contain",
           "blendMode": "color-dodge"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z15-camada-7",
-        "name": "Camada 7",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 15,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-88/layers/z15-camada-7.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
         },
         "anim": {
           "entrance": "none",
@@ -35476,11 +34766,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-81/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.61,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -35830,35 +35120,6 @@
           "isCurved": false,
           "isComplexFx": false
         },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z09-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-81/layers/z09-camada-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
         "style": {
           "mediaFit": "contain",
           "blendMode": "normal"
@@ -36406,35 +35667,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z11-camada-2",
-        "name": "Camada 2",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 11,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-80/layers/z11-camada-2.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -36811,35 +36043,6 @@
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-79/layers/z07-retangulo-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z08-camada-4",
-        "name": "Camada 4",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 8,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-79/layers/z08-camada-4.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -37282,35 +36485,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z10-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 10,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-77/layers/z10-camada-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -37647,35 +36821,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z09-camada-2",
-        "name": "Camada 2",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-76/layers/z09-camada-2.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -37705,14 +36850,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-75/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.42,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#544033",
+        "#211a14"
+      ]
     },
     "layers": [
       {
@@ -38156,35 +37305,6 @@
           "isCurved": false,
           "isComplexFx": false
         },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z10-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 10,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-75/layers/z10-camada-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
         "style": {
           "mediaFit": "contain",
           "blendMode": "normal"
@@ -43244,14 +42364,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-59/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.54,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#182b25",
+        "#0a110f"
+      ]
     },
     "layers": [
       {
@@ -43779,35 +42903,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z13-camada-7",
-        "name": "Camada 7",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 13,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-59/layers/z13-camada-7.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -43844,7 +42939,11 @@
       "scrimOpacity": 0,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#2b649f",
+        "#112840"
+      ]
     },
     "layers": [
       {
@@ -44502,35 +43601,6 @@
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-58/layers/z14-camada-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z15-camada-4",
-        "name": "Camada 4",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 15,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-58/layers/z15-camada-4.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -46441,11 +45511,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-49/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.45,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -46807,35 +45877,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z10-camada-5",
-        "name": "Camada 5",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 10,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-49/layers/z10-camada-5.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -46865,11 +45906,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-48/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.18,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -47511,35 +46552,6 @@
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-48/layers/z14-fb-e-insta-icones.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z15-camada-1",
-        "name": "Camada 1",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 15,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-48/layers/z15-camada-1.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -48310,35 +47322,6 @@
     },
     "layers": [
       {
-        "id": "layer-z01-camada-2",
-        "name": "Camada 2",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-40/layers/z01-camada-2.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z02-camada-2-copiar",
         "name": "Camada 2 copiar",
         "kind": "image",
@@ -48347,8 +47330,8 @@
         "width": 100,
         "height": 100,
         "rotation": 0,
-        "opacity": 0.52,
-        "zIndex": 2,
+        "opacity": 0.16,
+        "zIndex": 1,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z02-camada-2-copiar.webp",
@@ -48356,7 +47339,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "soft-light"
         },
         "anim": {
           "entrance": "none",
@@ -48376,8 +47359,8 @@
         "width": 100,
         "height": 100,
         "rotation": 0,
-        "opacity": 1,
-        "zIndex": 3,
+        "opacity": 0.45,
+        "zIndex": 2,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z03-camada-3.webp",
@@ -48406,7 +47389,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 4,
+        "zIndex": 3,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z04-preenchimento-de-cor-1.webp",
@@ -48435,7 +47418,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 5,
+        "zIndex": 4,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z05-camada-4.webp",
@@ -48464,7 +47447,7 @@
         "height": 11.3,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 6,
+        "zIndex": 5,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z06-eu-venci-o-mundo.webp",
@@ -48532,7 +47515,7 @@
         "height": 15.37,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 7,
+        "zIndex": 6,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z07-nao-temas.webp",
@@ -48600,7 +47583,7 @@
         "height": 7.22,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 8,
+        "zIndex": 7,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z08-camada-5-copiar-2.webp",
@@ -48629,7 +47612,7 @@
         "height": 7.22,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 9,
+        "zIndex": 8,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z09-camada-5-copiar-3.webp",
@@ -48658,7 +47641,7 @@
         "height": 15.37,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 10,
+        "zIndex": 9,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z10-camada-5-copiar-5.webp",
@@ -48687,7 +47670,7 @@
         "height": 39.26,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 11,
+        "zIndex": 10,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z11-camada-6.webp",
@@ -48716,7 +47699,7 @@
         "height": 35,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 12,
+        "zIndex": 11,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z12-camada-6-copiar.webp",
@@ -48745,7 +47728,7 @@
         "height": 10.93,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 13,
+        "zIndex": 12,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z13-logocongresso.webp",
@@ -48774,7 +47757,7 @@
         "height": 3.52,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 14,
+        "zIndex": 13,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z14-instagram.webp",
@@ -48803,7 +47786,7 @@
         "height": 3.33,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 15,
+        "zIndex": 14,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z15-social-facebook-circular-button.webp",
@@ -48832,39 +47815,10 @@
         "height": 5,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 16,
+        "zIndex": 15,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-40/layers/z16-camada-5.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z17-elemento-copiar",
-        "name": "Elemento copiar",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 17,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-40/layers/z17-elemento-copiar.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -48908,11 +47862,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-46/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.68,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -49347,35 +48301,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z09-camada-3",
-        "name": "Camada 3",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-46/layers/z09-camada-3.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -49405,11 +48330,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-38/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.18,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -49914,35 +48839,6 @@
         }
       },
       {
-        "id": "layer-z13-pos",
-        "name": "POS",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 13,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-38/layers/z13-pos.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z14-objeto-inteligente-de-vetor",
         "name": "Objeto Inteligente de Vetor",
         "kind": "image",
@@ -49952,7 +48848,7 @@
         "height": 97.4,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 14,
+        "zIndex": 13,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-38/layers/z14-objeto-inteligente-de-vetor.webp",
@@ -51124,14 +50020,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-42/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.37,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#465d80",
+        "#1c2533"
+      ]
     },
     "layers": [
       {
@@ -51758,35 +50658,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z13-camada-5",
-        "name": "Camada 5",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 13,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-42/layers/z13-camada-5.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -51816,11 +50687,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-41/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.34,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -52339,35 +51210,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z12-camada-5",
-        "name": "Camada 5",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 12,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-41/layers/z12-camada-5.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -52384,7 +51226,7 @@
     "customHeight": 1080,
     "accentColor": "#3b82f6",
     "background": {
-      "kind": "solid",
+      "kind": "media",
       "themeId": "cmg-cruz-minimal-led",
       "solidColor": "#09090b",
       "gradientColors": [
@@ -52397,45 +51239,16 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
-      "mediaId": null,
+      "vignetteStrength": 0.28,
+      "mediaId": "/assets/studio-templates/1-44/layers/z01-shutterstock-632509673.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.43,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
     },
     "layers": [
-      {
-        "id": "layer-z01-shutterstock-632509673",
-        "name": "shutterstock_632509673",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 1,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-44/layers/z01-shutterstock-632509673.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
       {
         "id": "layer-z02-camada-1",
         "name": "Camada 1",
@@ -52446,7 +51259,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.4,
-        "zIndex": 2,
+        "zIndex": 1,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z02-camada-1.webp",
@@ -52475,7 +51288,7 @@
         "height": 5.37,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 3,
+        "zIndex": 2,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z03-e-preciso.webp",
@@ -52539,7 +51352,7 @@
         "height": 12.59,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 4,
+        "zIndex": 3,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z04-confiar.webp",
@@ -52601,7 +51414,7 @@
         "height": 12.59,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 5,
+        "zIndex": 4,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z05-deus.webp",
@@ -52663,7 +51476,7 @@
         "height": 2.96,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 6,
+        "zIndex": 5,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z06-em.webp",
@@ -52725,7 +51538,7 @@
         "height": 2.04,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 7,
+        "zIndex": 6,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z07-facebook-com-br-congresso.webp",
@@ -52787,7 +51600,7 @@
         "height": 3.52,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 8,
+        "zIndex": 7,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z08-sempre.webp",
@@ -52851,7 +51664,7 @@
         "height": 2.96,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 9,
+        "zIndex": 8,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z09-forma-1.webp",
@@ -52880,7 +51693,7 @@
         "height": 2.96,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 10,
+        "zIndex": 9,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z10-forma-1-copiar.webp",
@@ -52909,7 +51722,7 @@
         "height": 0.74,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 11,
+        "zIndex": 10,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z11-retangulo-1.webp",
@@ -52938,7 +51751,7 @@
         "height": 0.74,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 12,
+        "zIndex": 11,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z12-retangulo-1-copiar.webp",
@@ -52967,39 +51780,10 @@
         "height": 12.04,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 13,
+        "zIndex": 12,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-44/layers/z13-objeto-inteligente-de-vetor.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z14-camada-2",
-        "name": "Camada 2",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 14,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-44/layers/z14-camada-2.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {
@@ -53043,11 +51827,11 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.28,
       "mediaId": "/assets/studio-templates/1-43/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
-      "scrimOpacity": 0,
+      "scrimOpacity": 0.22,
       "blurPx": 0,
       "motionSpeed": 0.75,
       "frontEffect": "none"
@@ -53435,35 +52219,6 @@
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/1-43/layers/z08-forma-1-copiar.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z09-camada-2",
-        "name": "Camada 2",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 9,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/1-43/layers/z09-camada-2.webp",
         "mediaKind": "image",
         "imageMask": "none",
         "style": {

@@ -4782,35 +4782,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z33-camada-8",
-        "name": "Camada 8",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 33,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/65-flyer-de-agendas-2024-josue-henrique/layers/z33-camada-8.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -8787,7 +8758,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "lighten"
         },
         "anim": {
           "entrance": "none",
@@ -10543,7 +10514,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "multiply"
         },
         "anim": {
           "entrance": "none",
@@ -10982,7 +10953,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "screen"
         },
         "anim": {
           "entrance": "none",
@@ -17805,7 +17776,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "soft-light"
         },
         "anim": {
           "entrance": "none",
@@ -19121,35 +19092,6 @@
         "style": {
           "mediaFit": "contain",
           "blendMode": "color-dodge"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z23-camada-8",
-        "name": "Camada 8",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 23,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/41-flyer-santa-ceia-ad-viga-vigario-geral/layers/z23-camada-8.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
         },
         "anim": {
           "entrance": "none",
@@ -22082,35 +22024,6 @@
           "loop": "none",
           "loopDurationSec": 5
         }
-      },
-      {
-        "id": "layer-z11-camada-2",
-        "name": "Camada 2",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 11,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/7/layers/z11-camada-2.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
       }
     ],
     "defaultDurationSec": 12,
@@ -22829,7 +22742,7 @@
         "imageMask": "none",
         "style": {
           "mediaFit": "contain",
-          "blendMode": "normal"
+          "blendMode": "lighten"
         },
         "anim": {
           "entrance": "none",
@@ -25457,35 +25370,6 @@
         }
       },
       {
-        "id": "layer-z05-roxo-4-12",
-        "name": "ROXO 4 (12)",
-        "kind": "image",
-        "x": 3.89,
-        "y": 33.78,
-        "width": 91.48,
-        "height": 54.96,
-        "rotation": 0,
-        "opacity": 0.46,
-        "zIndex": 5,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/19/layers/z05-roxo-4-12.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z06-o-ano-da",
         "name": "O ANO DA",
         "kind": "image",
@@ -25495,7 +25379,7 @@
         "height": 7.41,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 6,
+        "zIndex": 5,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z06-o-ano-da.webp",
@@ -25551,7 +25435,7 @@
         "height": 5.48,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 7,
+        "zIndex": 6,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z07-objeto-inteligente-de-vetor.webp",
@@ -25580,7 +25464,7 @@
         "height": 6.22,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 8,
+        "zIndex": 7,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z08-objeto-inteligente-de-vetor-copi.webp",
@@ -25609,7 +25493,7 @@
         "height": 1.93,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 9,
+        "zIndex": 8,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z09-domingo-as-19h.webp",
@@ -25665,7 +25549,7 @@
         "height": 2.67,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 10,
+        "zIndex": 9,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z10-retangulo-1.webp",
@@ -25694,7 +25578,7 @@
         "height": 2.37,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 11,
+        "zIndex": 10,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z11-objeto-inteligente-de-vetor.webp",
@@ -25723,7 +25607,7 @@
         "height": 2.37,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 12,
+        "zIndex": 11,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z12-objeto-inteligente-de-vetor-copi.webp",
@@ -25752,7 +25636,7 @@
         "height": 2.07,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 13,
+        "zIndex": 12,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z13-nome-da-igreja-aqui.webp",
@@ -25808,7 +25692,7 @@
         "height": 2.07,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 14,
+        "zIndex": 13,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z14-endereco-da-igreja-aqui.webp",
@@ -25864,7 +25748,7 @@
         "height": 5.33,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 15,
+        "zIndex": 14,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z15-logo-ficticia.webp",
@@ -25893,7 +25777,7 @@
         "height": 62.07,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 16,
+        "zIndex": 15,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z16-14-4.webp",
@@ -25922,7 +25806,7 @@
         "height": 73.78,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 17,
+        "zIndex": 16,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z17-14-8.webp",
@@ -25951,7 +25835,7 @@
         "height": 3.7,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 18,
+        "zIndex": 17,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z18-pr-claudio-duarte.webp",
@@ -26007,7 +25891,7 @@
         "height": 3.7,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 19,
+        "zIndex": 18,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/19/layers/z19-pr-andre-fernandes.webp",
@@ -26040,35 +25924,6 @@
           "isComplexFx": true,
           "psdFontName": "AktVariable-Bold"
         },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z20-camada-1",
-        "name": "Camada 1",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 20,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/19/layers/z20-camada-1.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
         "style": {
           "mediaFit": "contain",
           "blendMode": "normal"
@@ -31109,14 +30964,18 @@
       "patternId": "none",
       "textureId": "none",
       "textureOpacity": 0,
-      "vignetteStrength": 0,
+      "vignetteStrength": 0.35,
       "mediaId": "/assets/studio-templates/51-culto-de-homens/background.webp",
       "mediaKind": "image",
       "mediaFit": "cover",
       "scrimOpacity": 0,
       "blurPx": 0,
       "motionSpeed": 0.75,
-      "frontEffect": "none"
+      "frontEffect": "none",
+      "colorGradingColors": [
+        "#e89980",
+        "#331d24"
+      ]
     },
     "layers": [
       {
@@ -31352,35 +31211,6 @@
         }
       },
       {
-        "id": "layer-z06-luzes",
-        "name": "LUZES",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 6,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z06-luzes.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "screen"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
         "id": "layer-z07-camada-5",
         "name": "Camada 5",
         "kind": "image",
@@ -31390,7 +31220,7 @@
         "height": 95.2,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 7,
+        "zIndex": 6,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z07-camada-5.webp",
@@ -31419,7 +31249,7 @@
         "height": 77.87,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 8,
+        "zIndex": 7,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z08-camada-12.webp",
@@ -31448,7 +31278,7 @@
         "height": 51.33,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 9,
+        "zIndex": 8,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z09-camada-12-copiar.webp",
@@ -31477,7 +31307,7 @@
         "height": 51.2,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 10,
+        "zIndex": 9,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z10-sombra.webp",
@@ -31506,7 +31336,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.34,
-        "zIndex": 11,
+        "zIndex": 10,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z11-texturas-brennoddesign-112.webp",
@@ -31535,7 +31365,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.44,
-        "zIndex": 12,
+        "zIndex": 11,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z12-textura-3.webp",
@@ -31564,7 +31394,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.17,
-        "zIndex": 13,
+        "zIndex": 12,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z13-textura-2.webp",
@@ -31593,7 +31423,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.03,
-        "zIndex": 14,
+        "zIndex": 13,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z14-textura-1.webp",
@@ -31622,7 +31452,7 @@
         "height": 100,
         "rotation": 0,
         "opacity": 0.32,
-        "zIndex": 15,
+        "zIndex": 14,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z15-c64bda47e9007ea21b64cf579edff5df.webp",
@@ -31651,7 +31481,7 @@
         "height": 1.73,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 16,
+        "zIndex": 15,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z16-nome-da-igreja.webp",
@@ -31707,7 +31537,7 @@
         "height": 1.6,
         "rotation": 0,
         "opacity": 1,
-        "zIndex": 17,
+        "zIndex": 16,
         "visible": true,
         "locked": false,
         "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z17-seu-endereco-aqui.webp",
@@ -31740,35 +31570,6 @@
           "isComplexFx": false,
           "psdFontName": "MonumentExtended-Regular"
         },
-        "style": {
-          "mediaFit": "contain",
-          "blendMode": "normal"
-        },
-        "anim": {
-          "entrance": "none",
-          "entranceDelayMs": 0,
-          "entranceDurationMs": 0,
-          "entranceEasing": "smooth",
-          "loop": "none",
-          "loopDurationSec": 5
-        }
-      },
-      {
-        "id": "layer-z18-rodape-mesclada",
-        "name": "RODAPÉ (mesclada)",
-        "kind": "image",
-        "x": 0,
-        "y": 0,
-        "width": 100,
-        "height": 100,
-        "rotation": 0,
-        "opacity": 1,
-        "zIndex": 18,
-        "visible": true,
-        "locked": false,
-        "mediaId": "/assets/studio-templates/51-culto-de-homens/layers/z18-rodape-mesclada.webp",
-        "mediaKind": "image",
-        "imageMask": "none",
         "style": {
           "mediaFit": "contain",
           "blendMode": "normal"

@@ -2495,6 +2495,7 @@ function StudioCountdownLayer({
   useEffect(() => {
     const initial = computeRemaining();
     setRemaining(initial);
+    if (disableAnimations) return;
     if (layer.countdownMode !== 'target-time' && initial <= 0) return;
 
     const id = window.setInterval(() => {
@@ -2510,11 +2511,11 @@ function StudioCountdownLayer({
     }, 250);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layer.countdownMode, layer.countdownDurationSec, layer.countdownTargetTime, startedAt]);
+  }, [layer.countdownMode, layer.countdownDurationSec, layer.countdownTargetTime, startedAt, disableAnimations]);
 
   const finished = remaining === 0;
-  const label =
-    finished && layer.countdownFinishText ? layer.countdownFinishText : formatClock(remaining);
+  const hasFinishMsg = finished && Boolean(layer.countdownFinishText);
+  const label = hasFinishMsg ? layer.countdownFinishText! : formatClock(remaining);
   const prevLabel = prevLabelRef.current;
   useEffect(() => {
     prevLabelRef.current = label;
@@ -2525,7 +2526,7 @@ function StudioCountdownLayer({
   const isUrgent = Boolean(layer.countdownUrgentPulse && !finished && remaining > 0 && remaining <= 60);
   const urgentColor = layer.countdownUrgentColor ?? '#f87171';
   const effectiveColor = isUrgent ? urgentColor : layer.style.color ?? '#f8f5ee';
-  const fontSize = finished
+  const fontSize = hasFinishMsg
     ? (layer.style.fontSizeCqw ?? 10) * 0.42
     : layer.style.fontSizeCqw ?? 10;
 
@@ -2534,7 +2535,7 @@ function StudioCountdownLayer({
     fontSize: `${fontSize.toFixed(2)}cqw`,
     fontWeight: layer.style.fontWeight ?? (styleMode === 'sculpted' ? 800 : 700),
     textAlign: layer.style.textAlign ?? 'center',
-    letterSpacing: finished ? '0.12em' : `${layer.style.letterSpacingEm ?? 0.02}em`,
+    letterSpacing: hasFinishMsg ? '0.12em' : `${layer.style.letterSpacingEm ?? 0.02}em`,
     lineHeight: 1.02,
   };
 
@@ -3579,7 +3580,9 @@ export function StudioArtCanvas({
               case 'ticker': {
                 const rawText = (layer.text ?? '').trim() || 'AVISO  •  SEJAM BEM-VINDOS';
                 const sep = (layer.tickerSeparator ?? '•').trim() || '•';
-                const chunk = `${rawText}    ${sep}    ${rawText}    ${sep}    `;
+                const unit = `${rawText}    ${sep}    `;
+                const repeats = Math.max(2, Math.min(8, Math.ceil(90 / Math.max(8, rawText.length + 4))));
+                const chunk = unit.repeat(repeats);
                 const speed = Math.max(6, layer.tickerSpeedSec ?? 22);
                 const dir =
                   layer.tickerDirection === 'right' ? 'studio-ticker-right' : 'studio-ticker-left';
@@ -3763,23 +3766,24 @@ export function StudioArtCanvas({
 
       {/* Global Cinematic Post-Processing Sandwich (ABOVE ALL TEXT, pointer-events: none) */}
       {(() => {
-        const hasCinemaPost = Boolean(
-          bg.colorGradingColors || bg.smokeFrontColor || bg.frontFlareColor || typeof bg.atmosphereIntensity === 'number'
+        const hasAtmosphereFx = Boolean(
+          bg.smokeFrontColor || bg.frontFlareColor || typeof bg.atmosphereIntensity === 'number'
         );
+        const hasCinemaPost = Boolean(bg.colorGradingColors || hasAtmosphereFx);
         const atmo = Math.max(0, Math.min(1, bg.atmosphereIntensity ?? (hasCinemaPost ? 0.78 : 0)));
         if (!hasCinemaPost || atmo <= 0.005) return null;
         const smokeColor = bg.smokeFrontColor ?? bg.colorGradingColors?.[0] ?? '#e2e8f0';
         const flareColor = bg.frontFlareColor ?? bg.colorGradingColors?.[0] ?? '#ffb700';
         const gradeA = bg.colorGradingColors?.[0] ?? flareColor;
         const gradeB = bg.colorGradingColors?.[1] ?? '#0a0a0c';
-        const smokeUrlFrontL = getOrganicSmokeDataUrl(smokeColor, 307);
-        const smokeUrlFrontR = getOrganicSmokeDataUrl(smokeColor, 409);
-        const dofSparks = CINEMA_SPARKS.filter((_, idx) => idx % 3 === 0);
+        const smokeUrlFrontL = hasAtmosphereFx ? getOrganicSmokeDataUrl(smokeColor, 307) : null;
+        const smokeUrlFrontR = hasAtmosphereFx ? getOrganicSmokeDataUrl(smokeColor, 409) : null;
+        const dofSparks = hasAtmosphereFx ? CINEMA_SPARKS.filter((_, idx) => idx % 3 === 0) : [];
 
         return (
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[460] overflow-hidden">
             {/* 1. Subtle organic fBm smoke hugging bottom & side edges of the headline */}
-            {smokeUrlFrontL && (
+            {hasAtmosphereFx && smokeUrlFrontL && (
               <div
                 className="pointer-events-none absolute inset-x-[-18%] bottom-[-8%] h-[58%]"
                 style={{
@@ -3808,54 +3812,58 @@ export function StudioArtCanvas({
             )}
 
             {/* 2. Lateral Light Leaks invading corners above text */}
-            <div
-              className="pointer-events-none absolute -left-[22%] bottom-[4%] h-[54%] w-[56%] rounded-full"
-              style={{
-                background: `radial-gradient(circle at 50% 50%, rgba(255,238,200,0.42) 0%, ${hexToRgba(flareColor, 0.72)} 30%, transparent 72%)`,
-                filter: 'blur(38px)',
-                opacity: Number((0.36 * atmo).toFixed(3)),
-                mixBlendMode: 'screen',
-              }}
-            />
-            <div
-              className="pointer-events-none absolute -right-[24%] top-[18%] h-[56%] w-[54%] rounded-full"
-              style={{
-                background: `radial-gradient(circle at 50% 50%, rgba(255,244,224,0.34) 0%, ${hexToRgba(flareColor, 0.60)} 32%, transparent 74%)`,
-                filter: 'blur(42px)',
-                opacity: Number((0.28 * atmo).toFixed(3)),
-                mixBlendMode: 'screen',
-              }}
-            />
-
-            {/* 3. ~30% Foreground Out-of-Focus Sparks (DoF) */}
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{ opacity: Number((0.66 * atmo).toFixed(3)), mixBlendMode: 'screen' }}
-            >
-              {dofSparks.map((s, idx) => (
-                <span
-                  key={`dof-${idx}`}
-                  className="pointer-events-none absolute rounded-full"
+            {hasAtmosphereFx && (
+              <>
+                <div
+                  className="pointer-events-none absolute -left-[22%] bottom-[4%] h-[54%] w-[56%] rounded-full"
                   style={{
-                    left: `${s.x * 100}%`,
-                    top: `${s.y * 100}%`,
-                    width: `${Math.round(s.w * 1.95)}px`,
-                    height: `${Math.round(s.h * 1.95)}px`,
-                    transform: `translate(-50%, -50%) rotate(${s.rot}deg)`,
-                    background: `radial-gradient(ellipse, #fff9e6 0%, ${flareColor} 58%, transparent 100%)`,
-                    filter: 'blur(2.2px)',
-                    opacity: Math.min(1, s.alpha * 0.92),
+                    background: `radial-gradient(circle at 50% 50%, rgba(255,238,200,0.42) 0%, ${hexToRgba(flareColor, 0.72)} 30%, transparent 72%)`,
+                    filter: 'blur(38px)',
+                    opacity: Number((0.36 * atmo).toFixed(3)),
+                    mixBlendMode: 'screen',
                   }}
                 />
-              ))}
-            </div>
+                <div
+                  className="pointer-events-none absolute -right-[24%] top-[18%] h-[56%] w-[54%] rounded-full"
+                  style={{
+                    background: `radial-gradient(circle at 50% 50%, rgba(255,244,224,0.34) 0%, ${hexToRgba(flareColor, 0.60)} 32%, transparent 74%)`,
+                    filter: 'blur(42px)',
+                    opacity: Number((0.28 * atmo).toFixed(3)),
+                    mixBlendMode: 'screen',
+                  }}
+                />
+
+                {/* 3. ~30% Foreground Out-of-Focus Sparks (DoF) */}
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{ opacity: Number((0.66 * atmo).toFixed(3)), mixBlendMode: 'screen' }}
+                >
+                  {dofSparks.map((s, idx) => (
+                    <span
+                      key={`dof-${idx}`}
+                      className="pointer-events-none absolute rounded-full"
+                      style={{
+                        left: `${s.x * 100}%`,
+                        top: `${s.y * 100}%`,
+                        width: `${Math.round(s.w * 1.95)}px`,
+                        height: `${Math.round(s.h * 1.95)}px`,
+                        transform: `translate(-50%, -50%) rotate(${s.rot}deg)`,
+                        background: `radial-gradient(ellipse, #fff9e6 0%, ${flareColor} 58%, transparent 100%)`,
+                        filter: 'blur(2.2px)',
+                        opacity: Math.min(1, s.alpha * 0.92),
+                      }}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
 
             {/* 4. Unified Soft-Light Color Grading tying photo, bg & type together */}
             <div
               className="pointer-events-none absolute inset-0"
               style={{
                 background: `linear-gradient(155deg, ${gradeA} 0%, transparent 48%, ${gradeB} 100%)`,
-                opacity: Number((0.14 * atmo).toFixed(3)),
+                opacity: Number(((hasAtmosphereFx ? 0.14 : 0.26) * atmo).toFixed(3)),
                 mixBlendMode: 'soft-light',
               }}
             />

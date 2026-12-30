@@ -2203,7 +2203,8 @@ export function drawStudioArtOnLiveCanvas(
           : hrs > 0
             ? `${p(hrs)}:${p(mins)}:${p(secs)}`
             : `${p(mins)}:${p(secs)}`;
-      const fs = ((layer.style.fontSizeCqw ?? 13) / 100) * width * (remaining === 0 ? 0.44 : 1);
+      const hasFinishMsg = remaining === 0 && Boolean(layer.countdownFinishText);
+      const fs = ((layer.style.fontSizeCqw ?? 13) / 100) * width * (hasFinishMsg ? 0.44 : 1);
       const effectiveColor =
         layer.countdownUrgentPulse && remaining > 0 && remaining <= 60
           ? layer.countdownUrgentColor ?? '#f87171'
@@ -2353,17 +2354,17 @@ export function drawStudioArtOnLiveCanvas(
       }
       const grad = ctx.createLinearGradient(0, 0, 0, h);
       if (mat === 'brushed-metal') {
-        grad.addColorStop(0, shadeHex(baseHex, 0.3));
-        grad.addColorStop(0.32, shadeHex(baseHex, -0.04));
-        grad.addColorStop(0.68, shadeHex(baseHex, -0.34));
-        grad.addColorStop(1, shadeHex(baseHex, 0.25));
+        grad.addColorStop(0, rgbaFromHex(shadeHex(baseHex, 0.3), op));
+        grad.addColorStop(0.32, rgbaFromHex(shadeHex(baseHex, -0.04), op));
+        grad.addColorStop(0.68, rgbaFromHex(shadeHex(baseHex, -0.34), op));
+        grad.addColorStop(1, rgbaFromHex(shadeHex(baseHex, 0.25), op));
       } else if (mat === 'broadcast-glass') {
         grad.addColorStop(0, rgbaFromHex(baseHex, Math.min(0.92, op * 0.78)));
         grad.addColorStop(1, rgbaFromHex('#05070d', Math.min(0.94, op * 0.88)));
       } else {
-        grad.addColorStop(0, shadeHex(baseHex, mat === 'satin' ? 0.2 : 0.1));
-        grad.addColorStop(0.55, baseHex);
-        grad.addColorStop(1, shadeHex(baseHex, -0.32));
+        grad.addColorStop(0, rgbaFromHex(shadeHex(baseHex, mat === 'satin' ? 0.2 : 0.1), op));
+        grad.addColorStop(0.55, rgbaFromHex(baseHex, op));
+        grad.addColorStop(1, rgbaFromHex(shadeHex(baseHex, -0.32), op));
       }
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
@@ -2386,7 +2387,7 @@ export function drawStudioArtOnLiveCanvas(
       const sep = (layer.tickerSeparator ?? '•').trim() || '•';
       const baseText = (layer.text ?? 'AVISO').trim() || 'AVISO';
       const labelText = layer.style.uppercase !== false ? baseText.toUpperCase() : baseText;
-      const raw = `${labelText}    ${sep}    ${labelText}    ${sep}    `;
+      const unit = `${labelText}    ${sep}    `;
       ctx.save();
       ctx.beginPath();
       ctx.rect(leadW, 0, Math.max(10, w - leadW), h);
@@ -2397,12 +2398,18 @@ export function drawStudioArtOnLiveCanvas(
       ctx.textBaseline = 'middle';
       ctx.shadowColor = 'rgba(0,0,0,0.46)';
       ctx.shadowBlur = 4 * exportScale;
-      const speedPx = layer.tickerPaused ? 0 : 70;
-      const measured = Math.max(100, ctx.measureText(raw).width / 2);
-      const offset = layer.tickerDirection === 'right'
-        ? -(elapsedSec * speedPx) % measured
-        : (elapsedSec * speedPx) % measured;
-      ctx.fillText(raw, leadW - offset, h / 2);
+      const unitW = Math.max(80, ctx.measureText(unit).width);
+      const railW = Math.max(10, w - leadW);
+      const speedSec = Math.max(6, layer.tickerSpeedSec ?? 22);
+      const speedPx = layer.tickerPaused ? 0 : (unitW * 4) / speedSec;
+      const rawOffset = (elapsedSec * speedPx) % unitW;
+      const startX =
+        layer.tickerDirection === 'right'
+          ? leadW - unitW + rawOffset
+          : leadW - rawOffset;
+      for (let x = startX; x < leadW + railW + unitW; x += unitW) {
+        ctx.fillText(unit, x, h / 2);
+      }
       ctx.restore();
 
       if (leadText && leadW > 0) {
@@ -2660,9 +2667,10 @@ export function drawStudioArtOnLiveCanvas(
   // Global Cinematic Post-Processing Sandwich (above ALL layers including text)
   if (!transparentBackground && !asOverlay) {
     const bg = art.background;
-    const hasCinemaPost = Boolean(
-      bg.colorGradingColors || bg.smokeFrontColor || bg.frontFlareColor || typeof bg.atmosphereIntensity === 'number'
+    const hasAtmosphereFx = Boolean(
+      bg.smokeFrontColor || bg.frontFlareColor || typeof bg.atmosphereIntensity === 'number'
     );
+    const hasCinemaPost = Boolean(bg.colorGradingColors || hasAtmosphereFx);
     const atmo = Math.max(0, Math.min(1, bg.atmosphereIntensity ?? (hasCinemaPost ? 0.78 : 0)));
     if (hasCinemaPost && atmo > 0.005) {
       const scalePx = width / 1080;
@@ -2671,61 +2679,63 @@ export function drawStudioArtOnLiveCanvas(
       const gradeA = bg.colorGradingColors?.[0] ?? flareCol;
       const gradeB = bg.colorGradingColors?.[1] ?? '#0a0a0c';
 
-      // 1. Subtle organic fBm smoke hugging bottom & edges of headline
-      const fL = getOrganicSmokeCanvas(smokeCol, 307);
-      const fR = getOrganicSmokeCanvas(smokeCol, 409);
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      if (fL) {
-        ctx.globalAlpha = 0.24 * atmo;
-        ctx.drawImage(fL, -width * 0.16, height * 0.44, width * 0.92, height * 0.64);
-      }
-      if (fR) {
+      if (hasAtmosphereFx) {
+        // 1. Subtle organic fBm smoke hugging bottom & edges of headline
+        const fL = getOrganicSmokeCanvas(smokeCol, 307);
+        const fR = getOrganicSmokeCanvas(smokeCol, 409);
         ctx.save();
-        ctx.globalAlpha = 0.21 * atmo;
-        ctx.translate(width, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(fR, -width * 0.14, height * 0.48, width * 0.88, height * 0.6);
+        ctx.globalCompositeOperation = 'screen';
+        if (fL) {
+          ctx.globalAlpha = 0.24 * atmo;
+          ctx.drawImage(fL, -width * 0.16, height * 0.44, width * 0.92, height * 0.64);
+        }
+        if (fR) {
+          ctx.save();
+          ctx.globalAlpha = 0.21 * atmo;
+          ctx.translate(width, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(fR, -width * 0.14, height * 0.48, width * 0.88, height * 0.6);
+          ctx.restore();
+        }
+        // 2. Lateral light leaks
+        ctx.globalAlpha = 0.36 * atmo;
+        const fl1 = ctx.createRadialGradient(width * 0.04, height * 0.72, 2, width * 0.04, height * 0.72, width * 0.44);
+        fl1.addColorStop(0, 'rgba(255,238,200,0.42)');
+        fl1.addColorStop(0.32, hexToRgba2d(flareCol, 0.72));
+        fl1.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = fl1;
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.globalAlpha = 0.28 * atmo;
+        const fl2 = ctx.createRadialGradient(width * 0.98, height * 0.46, 2, width * 0.98, height * 0.46, width * 0.42);
+        fl2.addColorStop(0, 'rgba(255,244,224,0.34)');
+        fl2.addColorStop(0.34, hexToRgba2d(flareCol, 0.6));
+        fl2.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = fl2;
+        ctx.fillRect(0, 0, width, height);
+
+        // 3. ~30% DoF foreground sparks
+        const dofSparks = CINEMA_SPARKS.filter((_, idx) => idx % 3 === 0);
+        for (const s of dofSparks) {
+          ctx.save();
+          ctx.translate(s.x * width, s.y * height);
+          ctx.rotate((s.rot * Math.PI) / 180);
+          ctx.globalAlpha = Math.min(1, s.alpha * 0.62 * atmo);
+          ctx.shadowColor = flareCol;
+          ctx.shadowBlur = 14 * scalePx;
+          ctx.fillStyle = '#fff9e6';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, Math.max(2.6, s.w * 1.15 * scalePx), Math.max(1.8, s.h * 1.15 * scalePx), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.restore();
       }
-      // 2. Lateral light leaks
-      ctx.globalAlpha = 0.36 * atmo;
-      const fl1 = ctx.createRadialGradient(width * 0.04, height * 0.72, 2, width * 0.04, height * 0.72, width * 0.44);
-      fl1.addColorStop(0, 'rgba(255,238,200,0.42)');
-      fl1.addColorStop(0.32, hexToRgba2d(flareCol, 0.72));
-      fl1.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = fl1;
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.globalAlpha = 0.28 * atmo;
-      const fl2 = ctx.createRadialGradient(width * 0.98, height * 0.46, 2, width * 0.98, height * 0.46, width * 0.42);
-      fl2.addColorStop(0, 'rgba(255,244,224,0.34)');
-      fl2.addColorStop(0.34, hexToRgba2d(flareCol, 0.6));
-      fl2.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = fl2;
-      ctx.fillRect(0, 0, width, height);
-
-      // 3. ~30% DoF foreground sparks
-      const dofSparks = CINEMA_SPARKS.filter((_, idx) => idx % 3 === 0);
-      for (const s of dofSparks) {
-        ctx.save();
-        ctx.translate(s.x * width, s.y * height);
-        ctx.rotate((s.rot * Math.PI) / 180);
-        ctx.globalAlpha = Math.min(1, s.alpha * 0.62 * atmo);
-        ctx.shadowColor = flareCol;
-        ctx.shadowBlur = 14 * scalePx;
-        ctx.fillStyle = '#fff9e6';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, Math.max(2.6, s.w * 1.15 * scalePx), Math.max(1.8, s.h * 1.15 * scalePx), 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-      ctx.restore();
 
       // 4. Unified soft-light color grading
       ctx.save();
       ctx.globalCompositeOperation = 'soft-light';
-      ctx.globalAlpha = 0.14 * atmo;
+      ctx.globalAlpha = (hasAtmosphereFx ? 0.14 : 0.26) * atmo;
       const cg = ctx.createLinearGradient(0, 0, width * 0.72, height);
       cg.addColorStop(0, gradeA);
       cg.addColorStop(0.48, 'rgba(0,0,0,0)');

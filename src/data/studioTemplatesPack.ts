@@ -83,7 +83,7 @@ const PACK_TEMPLATE_META: PackTemplateMeta[] = [
   {
     "id": "pack-65-flyer-de-agendas-2024-josue-henrique",
     "name": "Agenda Anual — Escuro",
-    "description": "Programação & Datas · 4:5 (1080×1350) · 33 camadas editáveis",
+    "description": "Programação & Datas · 4:5 (1080×1350) · 32 camadas editáveis",
     "category": "agenda",
     "accentColor": "#487878",
     "nativeFormat": "4:5",
@@ -253,7 +253,7 @@ const PACK_TEMPLATE_META: PackTemplateMeta[] = [
   {
     "id": "pack-41-flyer-santa-ceia-ad-viga-vigario-geral",
     "name": "Santa Ceia do Senhor",
-    "description": "Celebração da Ceia · 4:5 (1080×1350) · 23 camadas editáveis",
+    "description": "Celebração da Ceia · 4:5 (1080×1350) · 22 camadas editáveis",
     "category": "culto",
     "accentColor": "#3b82f6",
     "nativeFormat": "4:5",
@@ -293,7 +293,7 @@ const PACK_TEMPLATE_META: PackTemplateMeta[] = [
   {
     "id": "pack-7",
     "name": "Culto da Virada — 31 de Dezembro",
-    "description": "Ano Novo · 4:5 (1080×1350) · 11 camadas editáveis",
+    "description": "Ano Novo · 4:5 (1080×1350) · 10 camadas editáveis",
     "category": "evento",
     "accentColor": "#003060",
     "nativeFormat": "4:5",
@@ -333,7 +333,7 @@ const PACK_TEMPLATE_META: PackTemplateMeta[] = [
   {
     "id": "pack-19",
     "name": "O Ano da Profética",
-    "description": "Culto Profético · 4:5 (1080×1350) · 20 camadas editáveis",
+    "description": "Culto Profético · 4:5 (1080×1350) · 18 camadas editáveis",
     "category": "evento",
     "accentColor": "#301860",
     "nativeFormat": "4:5",
@@ -393,7 +393,7 @@ const PACK_TEMPLATE_META: PackTemplateMeta[] = [
   {
     "id": "pack-51-culto-de-homens",
     "name": "Culto de Homens",
-    "description": "Encontro Masculino · 4:5 (1200×1500) · 18 camadas editáveis",
+    "description": "Encontro Masculino · 4:5 (1200×1500) · 16 camadas editáveis",
     "category": "ministerio",
     "accentColor": "#3b82f6",
     "nativeFormat": "4:5",
