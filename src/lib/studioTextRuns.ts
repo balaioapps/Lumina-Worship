@@ -167,12 +167,14 @@ export function patchAllAccentRuns(
     normalized.map((r) => {
       const next: StudioTextAccentRun = { start: r.start, end: r.end };
       const ff = patch.fontFamily === undefined ? r.fontFamily : patch.fontFamily ?? undefined;
+      const psdFont = patch.fontFamily === undefined ? r.psdFontName : undefined;
       const col = patch.color === undefined ? r.color : patch.color ?? undefined;
       const ct =
         patch.caseTransform === undefined
           ? resolveRunCaseTransform(r)
           : patch.caseTransform ?? undefined;
       if (ff) next.fontFamily = ff;
+      if (psdFont) next.psdFontName = psdFont;
       if (col) next.color = col;
       if (ct) next.caseTransform = ct;
       return next;

@@ -1,3 +1,4 @@
+import { syncActivePage } from './studioPages';
 import type { StudioArt, StudioBrandKit, StudioLayer } from '../types/studio';
 
 const BRAND_KIT_STORAGE_KEY = 'lumina_studio_brand_kit_v1';
@@ -82,7 +83,11 @@ export function applyBrandKitToArt(
     if (ly.kind === 'badge' || ly.guidedRole === 'badge') {
       if (applyFonts) nextStyle.fontFamily = kit.badgeFont;
       if (applyColors) {
-        nextStyle.color = bgDark ? kit.textColor : kit.primaryColor;
+        nextStyle.color = bgDark
+          ? kit.textColor
+          : isColorDark(kit.textColor)
+            ? kit.textColor
+            : '#0f172a';
         nextStyle.bgColor = kit.accentColor;
         nextStyle.bgOpacity = bgDark ? 0.22 : 0.16;
         nextStyle.borderColor = kit.accentColor;
@@ -101,6 +106,8 @@ export function applyBrandKitToArt(
       }
       if (applyColors) {
         nextStyle.color = isMuted ? kit.mutedTextColor : kit.textColor;
+        nextStyle.textGradient = undefined;
+        nextStyle.textMetalStyle = undefined;
       }
       return { ...ly, style: nextStyle };
     }
@@ -128,7 +135,7 @@ export function applyBrandKitToArt(
     return { ...ly, style: nextStyle };
   });
 
-  return {
+  return syncActivePage({
     ...art,
     accentColor: applyColors ? kit.accentColor : art.accentColor,
     background: applyColors
@@ -143,5 +150,5 @@ export function applyBrandKitToArt(
       : art.background,
     layers: nextLayers,
     updatedAt: Date.now(),
-  };
+  });
 }

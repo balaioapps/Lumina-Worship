@@ -284,10 +284,11 @@ function extractLayerEffects(effects: LayerEffectsInfo | undefined): string[] {
 
 function extractDominantPalette(canvas: HTMLCanvasElement | undefined): PsdSwatch[] {
   if (!canvas || typeof document === 'undefined') return [];
+  let tmp: HTMLCanvasElement | null = null;
   try {
     const sw = 64;
     const sh = Math.max(1, Math.round((canvas.height / Math.max(1, canvas.width)) * sw));
-    const tmp = document.createElement('canvas');
+    tmp = document.createElement('canvas');
     tmp.width = sw;
     tmp.height = sh;
     const ctx = tmp.getContext('2d');
@@ -327,6 +328,11 @@ function extractDominantPalette(canvas: HTMLCanvasElement | undefined): PsdSwatc
       }));
   } catch {
     return [];
+  } finally {
+    if (tmp) {
+      tmp.width = 0;
+      tmp.height = 0;
+    }
   }
 }
 
@@ -337,11 +343,12 @@ function buildPreviewDataUrl(
   if (!canvas || typeof document === 'undefined' || canvas.width <= 0 || canvas.height <= 0) {
     return { url: null, width: 0, height: 0 };
   }
+  let out: HTMLCanvasElement | null = null;
   try {
     const scale = Math.min(1, maxEdge / Math.max(canvas.width, canvas.height));
     const tw = Math.max(1, Math.round(canvas.width * scale));
     const th = Math.max(1, Math.round(canvas.height * scale));
-    const out = document.createElement('canvas');
+    out = document.createElement('canvas');
     out.width = tw;
     out.height = th;
     const ctx = out.getContext('2d');
@@ -356,6 +363,11 @@ function buildPreviewDataUrl(
     };
   } catch {
     return { url: null, width: 0, height: 0 };
+  } finally {
+    if (out) {
+      out.width = 0;
+      out.height = 0;
+    }
   }
 }
 
@@ -522,8 +534,18 @@ function parsePsdDocument(fileName: string, buffer: ArrayBuffer): PsdDocumentBlu
 
   walk(psd.children, 0, '');
 
-  const preview = buildPreviewDataUrl(psd.canvas, 1120);
-  const dominantPalette = extractDominantPalette(psd.canvas);
+  let preview: { url: string | null; width: number; height: number };
+  let dominantPalette: PsdSwatch[];
+  try {
+    preview = buildPreviewDataUrl(psd.canvas, 1120);
+    dominantPalette = extractDominantPalette(psd.canvas);
+  } finally {
+    if (psd.canvas) {
+      psd.canvas.width = 0;
+      psd.canvas.height = 0;
+      psd.canvas = undefined;
+    }
+  }
   if (!preview.url) {
     warnings.push('PSD sem imagem composta embutida (salve com "Maximize Compatibility" no Photoshop para incluir o preview).');
   }

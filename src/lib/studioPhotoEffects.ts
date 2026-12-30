@@ -324,7 +324,14 @@ const MAX_CACHE_ENTRIES = 28;
 function trimMap<K, V>(map: Map<K, V>) {
   if (map.size > MAX_CACHE_ENTRIES) {
     const first = map.keys().next().value;
-    if (first !== undefined) map.delete(first);
+    if (first !== undefined) {
+      const evicted = map.get(first);
+      if (typeof HTMLCanvasElement !== 'undefined' && evicted instanceof HTMLCanvasElement) {
+        evicted.width = 0;
+        evicted.height = 0;
+      }
+      map.delete(first);
+    }
   }
 }
 
@@ -435,6 +442,9 @@ export async function requestDuotoneDataUrl(
     return url;
   } catch {
     return null;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
   }
 }
 

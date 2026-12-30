@@ -102,6 +102,9 @@ function ShapeThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
       'polygon(50% 4%, 62% 36%, 96% 38%, 69% 59%, 79% 94%, 50% 73%, 21% 94%, 31% 59%, 4% 38%, 38% 36%)';
   else if (variant === 'line') shapeClass = 'h-1 w-6 rounded-full';
 
+  const cardGrad = layer.style.cardGradient;
+  const hasGrad = !isOutline && Array.isArray(cardGrad) && cardGrad.length >= 2;
+
   return (
     <div
       className={`${dimCls} flex shrink-0 items-center justify-center rounded-md border border-white/15 bg-zinc-900/90`}
@@ -111,7 +114,10 @@ function ShapeThumb({ layer, dimCls }: { layer: StudioLayer; dimCls: string }) {
           variant === 'pill-frame' || variant === 'line' ? shapeClass : `h-5 w-5 ${shapeClass}`
         }
         style={{
-          backgroundColor: isOutline && variant !== 'line' ? 'transparent' : fill,
+          backgroundColor: isOutline && variant !== 'line' ? 'transparent' : hasGrad ? undefined : fill,
+          backgroundImage: hasGrad
+            ? `linear-gradient(${layer.style.cardGradientAngle ?? 135}deg, ${cardGrad[0]}, ${cardGrad[1]})`
+            : undefined,
           border:
             variant === 'ring'
               ? `2.5px solid ${stroke}`
@@ -187,7 +193,7 @@ export function StudioLayerThumbnail({ layer, size = 'md' }: StudioLayerThumbnai
   }
 
   if (layer.kind === 'effect') {
-    const glow = layer.style.accentColor ?? layer.style.color ?? '#fbbf24';
+    const glow = layer.style.fxColor ?? layer.style.accentColor ?? layer.style.color ?? '#fbbf24';
     return (
       <div
         className={`${dimCls} relative flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/15 bg-zinc-950`}

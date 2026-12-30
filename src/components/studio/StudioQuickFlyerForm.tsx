@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
   Check,
@@ -120,6 +120,16 @@ export function StudioQuickFlyerForm({
     });
   };
 
+  const fillTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (fillTimerRef.current !== null) {
+        window.clearTimeout(fillTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleApplyChurchData = () => {
     const hasAnyChurchValue = Boolean(
       kit.brandName?.trim() ||
@@ -134,22 +144,27 @@ export function StudioQuickFlyerForm({
       return;
     }
 
-    let applied = 0;
-    onUpdateArt((prev) => {
-      const res = applyChurchDataToArt(prev, kit, {
-        includeDefaultSpeaker: false,
-        includeDefaultTime: false,
-      });
-      applied = res.updatedCount;
-      return res.art;
-    });
+    const opts = {
+      includeDefaultSpeaker: false,
+      includeDefaultTime: false,
+    };
+    const previewRes = applyChurchDataToArt(art, kit, opts);
+    if (previewRes.updatedCount > 0) {
+      onUpdateArt((prev) => applyChurchDataToArt(prev, kit, opts).art);
+    }
 
     setFillNotice(
-      applied > 0
-        ? `${applied} campo${applied > 1 ? 's' : ''} preenchido${applied > 1 ? 's' : ''} com os dados da igreja.`
+      previewRes.updatedCount > 0
+        ? `${previewRes.updatedCount} campo${previewRes.updatedCount > 1 ? 's' : ''} preenchido${previewRes.updatedCount > 1 ? 's' : ''} com os dados da igreja.`
         : 'Nenhum campo de igreja/endereço detectado neste modelo.'
     );
-    window.setTimeout(() => setFillNotice(null), 2600);
+    if (fillTimerRef.current !== null) {
+      window.clearTimeout(fillTimerRef.current);
+    }
+    fillTimerRef.current = window.setTimeout(() => {
+      fillTimerRef.current = null;
+      setFillNotice(null);
+    }, 2600);
   };
 
   const inputCls = isMobile

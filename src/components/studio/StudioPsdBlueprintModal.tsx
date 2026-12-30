@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -81,8 +81,6 @@ export function StudioPsdBlueprintModal({
   const [packResult, setPackResult] = useState<TemplatePackBatchResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (!open) return null;
-
   const handleReset = () => {
     setBlueprintResult(null);
     setImportResult(null);
@@ -92,6 +90,20 @@ export function StudioPsdBlueprintModal({
     setFontActionError(null);
     setUploadingFontKey(null);
   };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) {
+        handleReset();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, busy, onClose]);
+
+  if (!open) return null;
 
   const applyFontChoiceToResult = (psdFontName: string, chosenFont: StudioFontFamily) => {
     setPsdFontOverride(psdFontName, chosenFont);
@@ -278,8 +290,17 @@ export function StudioPsdBlueprintModal({
       role="dialog"
       aria-modal="true"
       aria-label="Ferramentas PSD"
+      onClick={() => {
+        if (!busy) {
+          handleReset();
+          onClose();
+        }
+      }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-studio-border bg-studio-panel shadow-2xl">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-studio-border bg-studio-panel shadow-2xl"
+      >
         <div className="flex shrink-0 items-center justify-between border-b border-studio-border px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/15 text-blue-500">

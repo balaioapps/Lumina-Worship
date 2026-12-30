@@ -207,6 +207,8 @@ async function prepareOriginalAndSquareInput(
   inferEdge: number;
 }> {
   const { img, revoke } = await loadHtmlImageFromSource(source);
+  let origCanvas: HTMLCanvasElement | null = null;
+  let sqCanvas: HTMLCanvasElement | null = null;
   try {
     const natW = Math.max(1, img.naturalWidth || img.width || 1);
     const natH = Math.max(1, img.naturalHeight || img.height || 1);
@@ -214,7 +216,7 @@ async function prepareOriginalAndSquareInput(
     const origWidth = Math.max(1, Math.round(natW * scale));
     const origHeight = Math.max(1, Math.round(natH * scale));
 
-    const origCanvas = document.createElement('canvas');
+    origCanvas = document.createElement('canvas');
     origCanvas.width = origWidth;
     origCanvas.height = origHeight;
     const origCtx = origCanvas.getContext('2d', { willReadFrequently: true });
@@ -227,7 +229,7 @@ async function prepareOriginalAndSquareInput(
     // Pad into a square (capped at 1024px since ISNet runs natively at 1024×1024)
     const maxSide = Math.max(origWidth, origHeight);
     const inferEdge = Math.min(1024, maxSide);
-    const sqCanvas = document.createElement('canvas');
+    sqCanvas = document.createElement('canvas');
     sqCanvas.width = inferEdge;
     sqCanvas.height = inferEdge;
     const sqCtx = sqCanvas.getContext('2d');
@@ -289,10 +291,6 @@ async function prepareOriginalAndSquareInput(
     sqCtx.drawImage(origCanvas, 0, 0, origWidth, origHeight, padX, padY, drawW, drawH);
 
     const paddedBlob = await canvasToPngBlob(sqCanvas);
-    sqCanvas.width = 0;
-    sqCanvas.height = 0;
-    origCanvas.width = 0;
-    origCanvas.height = 0;
 
     return {
       origWidth,
@@ -305,6 +303,14 @@ async function prepareOriginalAndSquareInput(
       inferEdge,
     };
   } finally {
+    if (sqCanvas) {
+      sqCanvas.width = 0;
+      sqCanvas.height = 0;
+    }
+    if (origCanvas) {
+      origCanvas.width = 0;
+      origCanvas.height = 0;
+    }
     revoke?.();
   }
 }
@@ -788,14 +794,18 @@ export async function runAiBackgroundRemoval(opts: {
   });
 
   const outCanvas = document.createElement('canvas');
-  outCanvas.width = prepared.origWidth;
-  outCanvas.height = prepared.origHeight;
-  const outCtx = outCanvas.getContext('2d');
-  if (!outCtx) throw new Error('Contexto gráfico indisponível neste navegador.');
-  outCtx.putImageData(new ImageData(outRgba, prepared.origWidth, prepared.origHeight), 0, 0);
-  const resultBlob = await canvasToPngBlob(outCanvas);
-  outCanvas.width = 0;
-  outCanvas.height = 0;
+  let resultBlob: Blob;
+  try {
+    outCanvas.width = prepared.origWidth;
+    outCanvas.height = prepared.origHeight;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) throw new Error('Contexto gráfico indisponível neste navegador.');
+    outCtx.putImageData(new ImageData(outRgba, prepared.origWidth, prepared.origHeight), 0, 0);
+    resultBlob = await canvasToPngBlob(outCanvas);
+  } finally {
+    outCanvas.width = 0;
+    outCanvas.height = 0;
+  }
 
   markAiModelCached(quality);
   const mediaId = await registerSavedCutoutBlob(resultBlob, `${layerName} · Sem fundo`);

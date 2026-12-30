@@ -2023,7 +2023,7 @@ export function drawStudioArtOnLiveCanvas(
       }
       ctx.drawImage(logoImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
     } else if (layer.kind === 'pix-qr') {
-      drawRoundedRect2d(ctx, 0, 0, w, h, radius || 20);
+      drawRoundedRect2d(ctx, 0, 0, w, h, radius || 20 * exportScale);
       ctx.fillStyle = layer.style.bgColor ?? '#ffffff';
       ctx.fill();
       const useGlobal = layer.pixUseGlobal !== false;
@@ -2045,22 +2045,28 @@ export function drawStudioArtOnLiveCanvas(
         : '';
       const qrImg = loadCachedQr(payload, makeQrDataUrl);
       const qrSize = Math.min(w, h) * 0.72;
+      const qrTop = h * 0.08;
       if (qrImg) {
-        ctx.drawImage(qrImg, (w - qrSize) / 2, h * 0.08, qrSize, qrSize);
+        ctx.drawImage(qrImg, (w - qrSize) / 2, qrTop, qrSize, qrSize);
       }
       ctx.fillStyle = layer.style.color ?? '#064e3b';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
+      const padX = 12 * exportScale;
+      const keyFs = Math.max(14 * exportScale, width * 0.028);
+      const capFs = Math.max(12 * exportScale, width * 0.024);
+      let textY = qrTop + qrSize + 10 * exportScale;
       if (layer.pixShowKeyText && key) {
-        ctx.font = `700 ${Math.max(14, width * 0.028)}px "JetBrains Mono", monospace`;
-        ctx.fillText(key, w / 2, h * 0.08 + qrSize + 10, w - 24);
+        ctx.font = `700 ${keyFs}px "JetBrains Mono", monospace`;
+        ctx.fillText(key, w / 2, textY, Math.max(10, w - padX * 2));
+        textY += keyFs * 1.24;
       }
       if (layer.pixCaption) {
-        ctx.font = `600 ${Math.max(12, width * 0.024)}px ${fontFamily}`;
-        ctx.fillText(layer.pixCaption, w / 2, h * 0.08 + qrSize + 38, w - 24);
+        ctx.font = `600 ${capFs}px ${fontFamily}`;
+        ctx.fillText(layer.pixCaption, w / 2, textY, Math.max(10, w - padX * 2));
       }
     } else if (layer.kind === 'instagram-qr') {
-      drawRoundedRect2d(ctx, 0, 0, w, h, radius || 20);
+      drawRoundedRect2d(ctx, 0, 0, w, h, radius || 20 * exportScale);
       ctx.fillStyle = layer.style.bgColor ?? '#ffffff';
       ctx.fill();
       const useGlobal = layer.igUseGlobal !== false;
@@ -2069,19 +2075,25 @@ export function drawStudioArtOnLiveCanvas(
       const display = formatInstagramDisplay(rawHandle);
       const qrImg = loadCachedQr(url, makeQrDataUrl);
       const qrSize = Math.min(w, h) * 0.72;
+      const qrTop = h * 0.08;
       if (qrImg) {
-        ctx.drawImage(qrImg, (w - qrSize) / 2, h * 0.08, qrSize, qrSize);
+        ctx.drawImage(qrImg, (w - qrSize) / 2, qrTop, qrSize, qrSize);
       }
       ctx.fillStyle = layer.style.color ?? '#831843';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
+      const padX = 12 * exportScale;
+      const handleFs = Math.max(16 * exportScale, width * 0.036);
+      const capFs = Math.max(12 * exportScale, width * 0.024);
+      let textY = qrTop + qrSize + 10 * exportScale;
       if (display) {
-        ctx.font = `800 ${Math.max(16, width * 0.036)}px ${fontFamily}`;
-        ctx.fillText(display, w / 2, h * 0.08 + qrSize + 10, w - 24);
+        ctx.font = `800 ${handleFs}px ${fontFamily}`;
+        ctx.fillText(display, w / 2, textY, Math.max(10, w - padX * 2));
+        textY += handleFs * 1.2;
       }
       if (layer.igCaption) {
-        ctx.font = `600 ${Math.max(12, width * 0.024)}px ${fontFamily}`;
-        ctx.fillText(layer.igCaption, w / 2, h * 0.08 + qrSize + 40, w - 24);
+        ctx.font = `600 ${capFs}px ${fontFamily}`;
+        ctx.fillText(layer.igCaption, w / 2, textY, Math.max(10, w - padX * 2));
       }
     } else if (layer.kind === 'countdown') {
       let remaining = 0;
@@ -2113,38 +2125,43 @@ export function drawStudioArtOnLiveCanvas(
       ctx.shadowBlur = Math.max(12, (layer.style.textGlowSize ?? 20) * exportScale);
       ctx.fillText(text, w / 2, h / 2, w);
     } else if (layer.kind === 'agenda') {
-      drawRoundedRect2d(ctx, 0, 0, w, h, radius || 18);
+      drawRoundedRect2d(ctx, 0, 0, w, h, radius || 18 * exportScale);
       ctx.save();
       ctx.globalAlpha *= layer.style.bgOpacity ?? 0.5;
       ctx.fillStyle = layer.style.bgColor ?? '#0f172a';
       ctx.fill();
       ctx.restore();
       const items = layer.agendaItems ?? [];
-      const pad = 26;
-      const rowH = Math.min(78, (h - pad * 2 - 36) / Math.max(1, items.length));
+      const pad = 26 * exportScale;
+      const titleFs = Math.max(14 * exportScale, width * 0.025);
+      const timeFs = Math.max(14 * exportScale, width * 0.027);
+      const labelFs = Math.max(16 * exportScale, width * 0.032);
+      const detailFs = Math.max(12 * exportScale, width * 0.023);
+      const titleStep = layer.agendaTitle ? titleFs * 1.45 : 0;
+      const rowH = Math.min(78 * exportScale, (h - pad * 2 - titleStep) / Math.max(1, items.length));
       let curY = pad;
       if (layer.agendaTitle) {
-        ctx.font = `700 ${Math.max(14, width * 0.025)}px ${fontFamily}`;
+        ctx.font = `700 ${titleFs}px ${fontFamily}`;
         ctx.fillStyle = layer.style.accentColor ?? '#93c5fd';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText(layer.agendaTitle.toUpperCase(), pad, curY, w - pad * 2);
-        curY += 34;
+        ctx.fillText(layer.agendaTitle.toUpperCase(), pad, curY, Math.max(10, w - pad * 2));
+        curY += titleStep;
       }
       items.forEach((row) => {
-        ctx.font = `700 ${Math.max(14, width * 0.027)}px "JetBrains Mono", monospace`;
+        ctx.font = `700 ${timeFs}px "JetBrains Mono", monospace`;
         ctx.fillStyle = layer.style.accentColor ?? '#93c5fd';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText(row.time, pad, curY);
-        ctx.font = `700 ${Math.max(16, width * 0.032)}px ${fontFamily}`;
+        ctx.fillText(row.time, pad, curY, w * 0.23);
+        ctx.font = `700 ${labelFs}px ${fontFamily}`;
         ctx.fillStyle = layer.style.color ?? '#ffffff';
-        ctx.fillText(row.label, pad + w * 0.25, curY - 2, w * 0.72 - pad);
+        ctx.fillText(row.label, pad + w * 0.25, curY - 2 * exportScale, Math.max(10, w * 0.72 - pad));
         if (row.detail) {
-          ctx.font = `500 ${Math.max(12, width * 0.023)}px ${fontFamily}`;
+          ctx.font = `500 ${detailFs}px ${fontFamily}`;
           ctx.fillStyle = layer.style.color ?? '#ffffff';
           ctx.globalAlpha *= 0.75;
-          ctx.fillText(row.detail, pad + w * 0.25, curY + 26, w * 0.72 - pad);
+          ctx.fillText(row.detail, pad + w * 0.25, curY + labelFs * 1.08, Math.max(10, w * 0.72 - pad));
           ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
         }
         curY += rowH;
@@ -2482,22 +2499,111 @@ export function drawStudioArtOnLiveCanvas(
     }
   }
 
-  // Full-Art Unifying Cinematic Film Grain Pass (128x128 offscreen canvas tile)
+  // Full-Art Surface Texture Pass (matches StudioTextureLayer across all 9 textures & textureOpacity)
   if (
     !transparentBackground &&
     !asOverlay &&
-    (art.background.textureId === 'film-grain' || art.background.textureId === 'analog-noise')
+    art.background.textureId &&
+    art.background.textureId !== 'none'
   ) {
-    const grainCanvas = getFilmGrainCanvas();
-    if (grainCanvas) {
-      const pattern = ctx.createPattern(grainCanvas, 'repeat');
-      if (pattern) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'overlay';
-        ctx.globalAlpha = art.background.textureId === 'film-grain' ? 0.08 : 0.068;
-        ctx.fillStyle = pattern;
-        ctx.fillRect(0, 0, width, height);
-        ctx.restore();
+    const texId = art.background.textureId;
+    const texAlpha = Math.max(0, Math.min(1, art.background.textureOpacity ?? 0.22));
+    if (texAlpha > 0.005) {
+      const texScale = Math.max(0.5, width / 1080);
+      if (texId === 'film-grain' || texId === 'analog-noise' || texId === 'editorial-paper' || texId === 'concrete') {
+        const grainCanvas = getFilmGrainCanvas();
+        if (grainCanvas) {
+          const pattern = ctx.createPattern(grainCanvas, 'repeat');
+          if (pattern) {
+            const tileScale = texId === 'concrete' ? 1.8 * texScale : texId === 'editorial-paper' ? 1.3 * texScale : texScale;
+            if (typeof pattern.setTransform === 'function' && typeof DOMMatrix !== 'undefined') {
+              pattern.setTransform(new DOMMatrix().scale(tileScale, tileScale));
+            }
+            ctx.save();
+            ctx.globalCompositeOperation =
+              texId === 'editorial-paper'
+                ? 'multiply'
+                : texId === 'film-grain'
+                  ? 'soft-light'
+                  : 'overlay';
+            ctx.globalAlpha =
+              texId === 'film-grain'
+                ? Math.min(0.28, texAlpha * 0.45)
+                : texId === 'analog-noise'
+                  ? Math.min(0.24, texAlpha * 0.38)
+                  : Math.min(0.5, texAlpha * 0.55);
+            ctx.fillStyle = pattern;
+            ctx.fillRect(0, 0, width, height);
+            ctx.restore();
+          }
+        }
+      } else if (typeof document !== 'undefined') {
+        const tileSize =
+          texId === 'led-scanline'
+            ? 3
+            : texId === 'linen'
+              ? 4
+              : texId === 'brushed-metal'
+                ? 5
+                : texId === 'dot-mesh'
+                  ? 6
+                  : 8;
+        const tile = document.createElement('canvas');
+        tile.width = tileSize;
+        tile.height = tileSize;
+        const tctx = tile.getContext('2d');
+        if (tctx) {
+          if (texId === 'led-scanline') {
+            tctx.fillStyle = 'rgba(0,0,0,0.5)';
+            tctx.fillRect(0, 0, tileSize, 1);
+          } else if (texId === 'linen') {
+            tctx.fillStyle = 'rgba(255,255,255,0.16)';
+            tctx.fillRect(0, 0, tileSize, 1);
+            tctx.fillStyle = 'rgba(0,0,0,0.14)';
+            tctx.fillRect(0, 0, 1, tileSize);
+          } else if (texId === 'dot-mesh') {
+            tctx.fillStyle = 'rgba(255,255,255,0.35)';
+            tctx.beginPath();
+            tctx.arc(tileSize / 2, tileSize / 2, 1.1, 0, Math.PI * 2);
+            tctx.fill();
+          } else if (texId === 'brushed-metal') {
+            tctx.fillStyle = 'rgba(255,255,255,0.12)';
+            tctx.fillRect(0, 0, 1, tileSize);
+            tctx.fillStyle = 'rgba(0,0,0,0.1)';
+            tctx.fillRect(3, 0, 1, tileSize);
+          } else if (texId === 'canvas-weave') {
+            tctx.strokeStyle = 'rgba(255,255,255,0.12)';
+            tctx.lineWidth = 1;
+            tctx.beginPath();
+            tctx.moveTo(0, tileSize);
+            tctx.lineTo(tileSize, 0);
+            tctx.stroke();
+            tctx.strokeStyle = 'rgba(0,0,0,0.12)';
+            tctx.beginPath();
+            tctx.moveTo(0, 0);
+            tctx.lineTo(tileSize, tileSize);
+            tctx.stroke();
+          }
+          const pattern = ctx.createPattern(tile, 'repeat');
+          if (pattern) {
+            if (typeof pattern.setTransform === 'function' && typeof DOMMatrix !== 'undefined') {
+              pattern.setTransform(new DOMMatrix().scale(texScale, texScale));
+            }
+            ctx.save();
+            ctx.globalCompositeOperation =
+              texId === 'led-scanline'
+                ? 'source-over'
+                : texId === 'linen' || texId === 'canvas-weave'
+                  ? 'soft-light'
+                  : 'overlay';
+            ctx.globalAlpha = texAlpha;
+            ctx.fillStyle = pattern;
+            ctx.fillRect(0, 0, width, height);
+            ctx.restore();
+          }
+        }
+        tile.width = 0;
+        tile.height = 0;
       }
     }
   }

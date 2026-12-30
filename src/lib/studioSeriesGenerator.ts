@@ -1,4 +1,5 @@
 import { magicResizeArt } from './studioMagicResize';
+import { syncActivePage } from './studioPages';
 import type { StudioArt, StudioArtRecord, StudioFormat } from '../types/studio';
 
 export interface SeriesBatchOptions {
@@ -92,15 +93,48 @@ export function generateArtSeriesBatch(opts: SeriesBatchOptions): StudioArtRecor
       });
 
       const fmtSuffix = targetFormats.length > 1 ? ` · ${fmt}` : '';
-      const nextArt: StudioArt = {
+      let nextPages = resized.pages;
+      let nextActivePageId = resized.activePageId;
+      if (resized.pages && resized.pages.length > 0) {
+        const activeIdx = Math.max(
+          0,
+          resized.pages.findIndex((p) => p.id === resized.activePageId)
+        );
+        nextPages = resized.pages.map((pg, pIdx) => {
+          const newPgId = uid('pg');
+          if (pIdx === activeIdx) {
+            nextActivePageId = newPgId;
+            return { ...pg, id: newPgId, layers };
+          }
+          const pgGroupMap = new Map<string, string>();
+          return {
+            ...pg,
+            id: newPgId,
+            layers: pg.layers.map((pl, lIdx) => {
+              let pgGroup = pl.groupId;
+              if (pl.groupId) {
+                if (!pgGroupMap.has(pl.groupId)) {
+                  pgGroupMap.set(pl.groupId, `grp-${now.toString(36)}-${i}-${pIdx}-${lIdx}`);
+                }
+                pgGroup = pgGroupMap.get(pl.groupId);
+              }
+              return { ...pl, id: uid('ly'), groupId: pgGroup };
+            }),
+          };
+        });
+      }
+
+      const nextArt: StudioArt = syncActivePage({
         ...resized,
         id: artId,
         name: `${nextTitle}${fmtSuffix}`,
         folderId,
         layers,
+        pages: nextPages,
+        activePageId: nextActivePageId,
         createdAt: now + created.length,
         updatedAt: now + created.length,
-      };
+      });
 
       created.push({
         id: artId,

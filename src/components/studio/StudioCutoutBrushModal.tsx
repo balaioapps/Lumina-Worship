@@ -97,6 +97,8 @@ export function StudioCutoutBrushModal({
   const [aiQuality, setAiQuality] = useState<AiCutoutQuality>(() => loadAiCutoutQuality());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [imgDims, setImgDims] = useState<{ w: number; h: number } | null>(null);
+  const openRef = useRef<boolean>(open);
+  openRef.current = open;
 
   const originalMediaId = layer?.imageOriginalMediaId ?? layer?.mediaId ?? null;
 
@@ -143,6 +145,7 @@ export function StudioCutoutBrushModal({
   useEffect(() => {
     if (!open || !layer) return;
     let cancelled = false;
+    let initRafId = 0;
     setErrorMsg(null);
     setAiProgress(null);
     setZoom(1);
@@ -159,6 +162,8 @@ export function StudioCutoutBrushModal({
 
     const loadAll = async () => {
       setLoading(true);
+      let origCanvas: HTMLCanvasElement | null = null;
+      let maskCanvas: HTMLCanvasElement | null = null;
       try {
         const origId = layer.imageOriginalMediaId ?? layer.mediaId;
         if (!origId) throw new Error('Nenhuma foto vinculada a esta camada.');
@@ -175,14 +180,14 @@ export function StudioCutoutBrushModal({
         const w = Math.max(1, Math.round(natW * scale));
         const h = Math.max(1, Math.round(natH * scale));
 
-        const origCanvas = document.createElement('canvas');
+        origCanvas = document.createElement('canvas');
         origCanvas.width = w;
         origCanvas.height = h;
         const oCtx = origCanvas.getContext('2d');
         oCtx?.drawImage(origImg, 0, 0, w, h);
         revokeOrig?.();
 
-        const maskCanvas = document.createElement('canvas');
+        maskCanvas = document.createElement('canvas');
         maskCanvas.width = w;
         maskCanvas.height = h;
         const mCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
@@ -193,6 +198,14 @@ export function StudioCutoutBrushModal({
           try {
             const cutSrc = await resolveMediaSourceForProcessing(layer.mediaId);
             const { img: cutImg, revoke: revokeCut } = await loadImage(cutSrc);
+            if (cancelled) {
+              revokeCut?.();
+              origCanvas.width = 0;
+              origCanvas.height = 0;
+              maskCanvas.width = 0;
+              maskCanvas.height = 0;
+              return;
+            }
             mCtx.clearRect(0, 0, w, h);
             mCtx.drawImage(cutImg, 0, 0, w, h);
             revokeCut?.();
@@ -215,12 +228,20 @@ export function StudioCutoutBrushModal({
         }
         mCtx.putImageData(mData, 0, 0);
 
-        if (cancelled) return;
+        if (cancelled) {
+          origCanvas.width = 0;
+          origCanvas.height = 0;
+          maskCanvas.width = 0;
+          maskCanvas.height = 0;
+          return;
+        }
         originalCanvasRef.current = origCanvas;
         maskCanvasRef.current = maskCanvas;
         setImgDims({ w, h });
 
-        window.requestAnimationFrame(() => {
+        initRafId = window.requestAnimationFrame(() => {
+          initRafId = 0;
+          if (cancelled) return;
           const disp = displayCanvasRef.current;
           if (!disp) return;
           disp.width = w;
@@ -228,6 +249,14 @@ export function StudioCutoutBrushModal({
           compositeDisplay(false);
         });
       } catch (err) {
+        if (origCanvas && originalCanvasRef.current !== origCanvas) {
+          origCanvas.width = 0;
+          origCanvas.height = 0;
+        }
+        if (maskCanvas && maskCanvasRef.current !== maskCanvas) {
+          maskCanvas.width = 0;
+          maskCanvas.height = 0;
+        }
         if (!cancelled) {
           setErrorMsg(
             err instanceof Error ? err.message : 'Erro ao abrir a imagem para ajuste.'
@@ -242,6 +271,10 @@ export function StudioCutoutBrushModal({
 
     return () => {
       cancelled = true;
+      if (initRafId) {
+        window.cancelAnimationFrame(initRafId);
+        initRafId = 0;
+      }
       if (originalCanvasRef.current) {
         originalCanvasRef.current.width = 0;
         originalCanvasRef.current.height = 0;
@@ -445,10 +478,17 @@ export function StudioCutoutBrushModal({
         source: origSource,
         layerName: layer.name,
         quality: aiQuality,
-        onProgress: setAiProgress,
+        onProgress: (p) => {
+          if (openRef.current) setAiProgress(p);
+        },
       });
+      if (!openRef.current || maskCanvasRef.current !== maskCanvas) return;
 
       const { img: aiImg, revoke } = await loadImage(res.blob);
+      if (!openRef.current || maskCanvasRef.current !== maskCanvas) {
+        revoke?.();
+        return;
+      }
       pushUndoSnapshot();
       const mCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
       if (mCtx) {
@@ -467,10 +507,14 @@ export function StudioCutoutBrushModal({
       setModelCached(true);
       compositeDisplay(false);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erro ao executar IA local.');
+      if (openRef.current) {
+        setErrorMsg(err instanceof Error ? err.message : 'Erro ao executar IA local.');
+      }
     } finally {
-      setAiBusy(false);
-      setAiProgress(null);
+      if (openRef.current) {
+        setAiBusy(false);
+        setAiProgress(null);
+      }
     }
   };
 
@@ -481,8 +525,9 @@ export function StudioCutoutBrushModal({
 
     setSaving(true);
     setErrorMsg(null);
+    let out: HTMLCanvasElement | null = null;
     try {
-      const out = document.createElement('canvas');
+      out = document.createElement('canvas');
       out.width = orig.width;
       out.height = orig.height;
       const ctx = out.getContext('2d');
@@ -493,14 +538,19 @@ export function StudioCutoutBrushModal({
       ctx.globalCompositeOperation = 'source-over';
 
       const saved = await saveCutoutCanvasToMedia(out, `${layer.name} · Sem fundo`);
-      out.width = 0;
-      out.height = 0;
+      if (!openRef.current) return;
       onApply({ mediaId: saved.mediaId, originalMediaId });
       onClose();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível salvar a imagem sem fundo.');
+      if (openRef.current) {
+        setErrorMsg(err instanceof Error ? err.message : 'Não foi possível salvar a imagem sem fundo.');
+      }
     } finally {
-      setSaving(false);
+      if (out) {
+        out.width = 0;
+        out.height = 0;
+      }
+      if (openRef.current) setSaving(false);
     }
   };
 

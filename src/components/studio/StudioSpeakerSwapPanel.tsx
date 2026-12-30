@@ -202,6 +202,8 @@ export function StudioSpeakerSwapPanel({
                         ...prev,
                         mediaId: img.id,
                         mediaKind: 'image',
+                        imageOriginalMediaId: undefined,
+                        imageCutoutApplied: false,
                         imageMask:
                           !prev.imageMask || prev.imageMask === 'none'
                             ? 'fade-bottom'

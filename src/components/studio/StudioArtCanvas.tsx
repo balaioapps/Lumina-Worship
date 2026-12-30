@@ -1949,8 +1949,8 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
   const subjectMaskStyle: CSSProperties | undefined =
     isTransparentSubject && isImageLayer && baseImageUrl
       ? {
-          WebkitMaskImage: `url(${baseImageUrl})`,
-          maskImage: `url(${baseImageUrl})`,
+          WebkitMaskImage: `url("${baseImageUrl}")`,
+          maskImage: `url("${baseImageUrl}")`,
           WebkitMaskRepeat: 'no-repeat',
           maskRepeat: 'no-repeat',
           WebkitMaskSize: fit,
@@ -2090,7 +2090,7 @@ function StudioMediaLayer({ layer, isPreview }: { layer: StudioLayer; isPreview?
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
-              backgroundImage: `url(${grainDataUrl})`,
+              backgroundImage: `url("${grainDataUrl}")`,
               backgroundRepeat: 'repeat',
               backgroundSize: `${grainTileSize}px ${grainTileSize}px`,
               opacity: Math.min(0.68, (polishOpts.grain / 100) * 0.62),
@@ -2555,6 +2555,7 @@ export function StudioArtCanvas({
   }, []);
 
   const isInteractiveCanvas = Boolean(onFinishInlineEdit) || Boolean(renderLayerOverlay);
+  const freezeBackground = disableAnimations || isInteractiveCanvas;
   useEffect(() => {
     if (isPreview && !isInteractiveCanvas) return;
     void ensureExtraFontsForArt(art);
@@ -2688,7 +2689,7 @@ export function StudioArtCanvas({
         style={{ filter: bg.blurPx > 0 ? `blur(${bg.blurPx}px)` : undefined }}
       >
         {bg.kind === 'theme' &&
-          (disableAnimations && bgTheme.backdropImageUrl ? (
+          (freezeBackground && bgTheme.backdropImageUrl ? (
             <div className="relative h-full w-full overflow-hidden bg-black">
               <img
                 src={bgTheme.backdropImageUrl}
@@ -2748,7 +2749,8 @@ export function StudioArtCanvas({
           ) : (
             <AtmosphericCanvas
               theme={bgTheme}
-              motionSpeed={disableAnimations ? 0 : bg.motionSpeed}
+              motionSpeed={freezeBackground ? 0 : bg.motionSpeed}
+              smokeSpeed={freezeBackground ? 0 : 0.85}
               scrimOpacity={bg.scrimOpacity}
               isPreview={isPreview}
             />
@@ -2761,7 +2763,7 @@ export function StudioArtCanvas({
         {bg.kind === 'gradient' && (
           <div
             className={`absolute inset-0 ${
-              bg.gradientAnimated && !disableAnimations
+              bg.gradientAnimated && !freezeBackground
                 ? 'studio-bg-animated studio-respect-reduced'
                 : ''
             }`}
@@ -2773,12 +2775,12 @@ export function StudioArtCanvas({
           <div className="absolute inset-0" style={{ backgroundColor: meshCss.base }}>
             <div
               className={`absolute -inset-[10%] ${
-                bg.gradientAnimated && !disableAnimations ? 'studio-respect-reduced' : ''
+                bg.gradientAnimated && !freezeBackground ? 'studio-respect-reduced' : ''
               }`}
               style={{
                 backgroundImage: meshCss.layers,
                 animation:
-                  bg.gradientAnimated && !disableAnimations
+                  bg.gradientAnimated && !freezeBackground
                     ? `studio-mesh-blob ${(18 / Math.max(0.25, bg.motionSpeed || 1)).toFixed(1)}s ease-in-out infinite`
                     : undefined,
               }}
@@ -2837,7 +2839,7 @@ export function StudioArtCanvas({
           color={bg.overlayColor}
           intensity={bg.overlayIntensity}
           motionSpeed={bg.motionSpeed}
-          disableAnimations={disableAnimations}
+          disableAnimations={freezeBackground}
         />
 
         {/* Procedural Surface Texture */}
@@ -3348,7 +3350,7 @@ export function StudioArtCanvas({
 
       {/* Foreground Atmosphere / Smoke / Embers above portraits */}
       {bg.frontEffect && bg.frontEffect !== 'none' && (
-        <div className="pointer-events-none absolute inset-0 z-[15] overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 z-[450] overflow-hidden">
           {bg.frontEffect === 'stage-smoke' ? (
             <div
               className="absolute inset-x-[-8%] bottom-[-6%] h-[42%]"
@@ -3365,7 +3367,7 @@ export function StudioArtCanvas({
               color={bg.frontEffectColor}
               intensity={bg.frontEffectIntensity ?? 0.7}
               motionSpeed={bg.motionSpeed}
-              disableAnimations={disableAnimations}
+              disableAnimations={freezeBackground}
             />
           )}
         </div>
@@ -3387,7 +3389,7 @@ export function StudioArtCanvas({
         const dofSparks = CINEMA_SPARKS.filter((_, idx) => idx % 3 === 0);
 
         return (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[16] overflow-hidden">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[460] overflow-hidden">
             {/* 1. Subtle organic fBm smoke hugging bottom & side edges of the headline */}
             {smokeUrlFrontL && (
               <div
@@ -3480,7 +3482,7 @@ export function StudioArtCanvas({
         return (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-[18]"
+            className="pointer-events-none absolute inset-0 z-[470]"
             style={{
               backgroundImage: `url("${grainUrl}")`,
               backgroundRepeat: 'repeat',
@@ -3514,7 +3516,7 @@ export function StudioArtCanvas({
 
         return (
           <div
-            className="pointer-events-auto absolute z-[560] flex max-w-[calc(100%-16px)] items-center gap-1 rounded-2xl border border-white/20 bg-zinc-950/95 p-1 shadow-2xl backdrop-blur-md"
+            className="pointer-events-auto absolute z-[1100] flex max-w-[calc(100%-16px)] items-center gap-1 rounded-2xl border border-white/20 bg-zinc-950/95 p-1 shadow-2xl backdrop-blur-md"
             style={{
               left: `${clampedCenterX}%`,
               top: `${topPct}%`,

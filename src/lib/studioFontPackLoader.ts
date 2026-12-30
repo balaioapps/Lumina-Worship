@@ -227,9 +227,19 @@ export async function ensureExtraFontsForArt(art: StudioArt): Promise<void> {
       }
     }
   };
-  for (const layer of art.layers) {
+  const collectLayer = (layer: StudioArt['layers'][number]) => {
     collectStyle(layer.style);
     collectStyle(layer.psdTextData?.style);
+  };
+  for (const layer of art.layers) {
+    collectLayer(layer);
+  }
+  if (art.pages) {
+    for (const page of art.pages) {
+      for (const layer of page.layers) {
+        collectLayer(layer);
+      }
+    }
   }
   if (ids.size === 0) return;
   await Promise.all(Array.from(ids).map((id) => ensureExtraFontLoaded(id)));

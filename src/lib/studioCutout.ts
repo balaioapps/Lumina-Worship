@@ -32,6 +32,11 @@ function trimCache<V>(map: Map<string, V>) {
   while (map.size >= MAX_CACHE_ENTRIES) {
     const oldest = map.keys().next().value;
     if (!oldest) break;
+    const evicted = map.get(oldest);
+    if (typeof HTMLCanvasElement !== 'undefined' && evicted instanceof HTMLCanvasElement) {
+      evicted.width = 0;
+      evicted.height = 0;
+    }
     map.delete(oldest);
   }
 }
@@ -428,12 +433,17 @@ export async function exportCutoutPngFile(
     ...opts,
     maxDim: opts.maxDim ?? 1600,
   });
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error('Falha ao gerar PNG recortado.'))),
-      'image/png'
-    );
-  });
-  const cleanName = filenameBase.replace(/\.[^.]+$/, '') || 'retrato';
-  return new File([blob], `${cleanName}-recorte.png`, { type: 'image/png' });
+  try {
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Falha ao gerar PNG recortado.'))),
+        'image/png'
+      );
+    });
+    const cleanName = filenameBase.replace(/\.[^.]+$/, '') || 'retrato';
+    return new File([blob], `${cleanName}-recorte.png`, { type: 'image/png' });
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }

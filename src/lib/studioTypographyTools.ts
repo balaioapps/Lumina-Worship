@@ -174,9 +174,14 @@ export function transformTextCasePreservingRuns(
   } else if (mode === 'title') {
     nextText = toTitleCasePt(raw);
   } else if (mode === 'normal') {
-    nextText = raw.replace(/\S+/g, (w, offset) =>
-      offset === 0 ? w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1).toLocaleLowerCase('pt-BR') : w.toLocaleLowerCase('pt-BR')
-    );
+    let isFirst = true;
+    nextText = raw.replace(/\S+/g, (w) => {
+      if (isFirst) {
+        isFirst = false;
+        return w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1).toLocaleLowerCase('pt-BR');
+      }
+      return w.toLocaleLowerCase('pt-BR');
+    });
   }
 
   // Safely remap textAccentRuns if string length ever changed (rare for ß/İ)

@@ -233,7 +233,7 @@ export async function renderStudioArtExport({
   }
 
   const drawOpts = {
-    nowMs: 10_000,
+    nowMs: Date.now(),
     startedAtMs: 0,
     staticExport: true,
     pixConfig,

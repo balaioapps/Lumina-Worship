@@ -590,6 +590,24 @@ export function StudioWorkspace({
         setFullscreenPreview(false);
         return;
       }
+      if (e.key === 'Escape' && shortcutsOpen) {
+        e.preventDefault();
+        setShortcutsOpen(false);
+        return;
+      }
+      const anyModalOpen =
+        exportModalOpen ||
+        psdBlueprintOpen ||
+        seriesModalOpen ||
+        magicResizeOpen ||
+        saveTplModal.open ||
+        shortcutsOpen ||
+        speakerSwapOpen ||
+        versionsOpen ||
+        newFolderOpen ||
+        Boolean(cutoutBrushLayerId);
+      if (anyModalOpen) return;
+
       const target = e.target as HTMLElement | null;
       const inInput =
         target &&
@@ -897,6 +915,7 @@ export function StudioWorkspace({
     canvasZoom,
     clearSelection,
     copiedStyle,
+    cutoutBrushLayerId,
     editMode,
     editingLayerId,
     exportModalOpen,
@@ -905,14 +924,20 @@ export function StudioWorkspace({
     handleRedo,
     handleUndo,
     magicResizeOpen,
+    newFolderOpen,
+    psdBlueprintOpen,
     saveTplModal.open,
     section,
     selectedLayer,
     selectedLayerIds,
     selectedUnlockedLayers,
+    seriesModalOpen,
     setSelection,
+    shortcutsOpen,
+    speakerSwapOpen,
     updateActiveArt,
     updateLayer,
+    versionsOpen,
   ]);
 
   // Pointer drag / resize / marquee listeners with smart magnetic snap guides (RAF-coalesced)

@@ -1,5 +1,6 @@
 import { convertPsdImageLayerToTextLayer } from './studioPsdImporter';
 import { isCanvasPassthroughOverlay as isAtmosphericOverlayLayer } from './studioHitTest';
+import { syncActivePage } from './studioPages';
 import type { StudioArt, StudioBrandKit, StudioLayer } from '../types/studio';
 
 export type FlyerFieldGroup =
@@ -366,11 +367,11 @@ export function applyChurchDataToArt(
   });
 
   return {
-    art: {
+    art: syncActivePage({
       ...art,
       layers: nextLayers,
       updatedAt: Date.now(),
-    },
+    }),
     updatedCount: updates.size,
   };
 }

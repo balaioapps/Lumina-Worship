@@ -106,8 +106,9 @@ function getAlphaGrid(img: HTMLImageElement): CachedAlphaGrid | null {
   const scale = Math.min(1, MAX_ALPHA_GRID / maxSide);
   const w = Math.max(1, Math.round(img.naturalWidth * scale));
   const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  let canvas: HTMLCanvasElement | null = null;
   try {
-    const canvas = document.createElement('canvas');
+    canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -124,6 +125,11 @@ function getAlphaGrid(img: HTMLImageElement): CachedAlphaGrid | null {
   } catch {
     // Tainted cross-origin image: fall back gracefully to bounding-box hit test
     return null;
+  } finally {
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   }
 }
 
@@ -139,7 +145,11 @@ function sampleImageLayerAlphaAtPoint(
   stageElement: HTMLElement | null
 ): number | null {
   if (!stageElement || layer.kind !== 'image') return null;
-  const layerEl = stageElement.querySelector(`[data-layer-id="${layer.id}"]`);
+  const escapedId =
+    typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(layer.id)
+      : layer.id.replace(/["\\]/g, '\\$&');
+  const layerEl = stageElement.querySelector(`[data-layer-id="${escapedId}"]`);
   const img = layerEl?.querySelector('img') as HTMLImageElement | null;
   if (!img) return null;
   const grid = getAlphaGrid(img);

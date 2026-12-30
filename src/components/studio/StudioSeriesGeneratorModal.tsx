@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FolderPlus, Layers, X } from 'lucide-react';
 import {
   STUDIO_FOLDER_COLORS,
@@ -43,6 +43,22 @@ export function StudioSeriesGeneratorModal({
     return loadStudioFolders();
   }, [foldersProp, open]);
 
+  useEffect(() => {
+    if (open && baseArt) {
+      setFormats([baseArt.format]);
+      setErrorMsg(null);
+    }
+  }, [open, baseArt?.id, baseArt?.format]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open || !baseArt) return null;
 
   const parsedEntries = linesText
@@ -78,8 +94,9 @@ export function StudioSeriesGeneratorModal({
         const current = loadStudioFolders();
         saveStudioFolders([chosenFolder, ...current]);
       }
-    } else if (folderMode === 'existing' && existingFolderId) {
-      chosenFolder = availableFolders.find((f) => f.id === existingFolderId) ?? null;
+    } else if (folderMode === 'existing' && availableFolders.length > 0) {
+      const chosenId = existingFolderId || availableFolders[0].id;
+      chosenFolder = availableFolders.find((f) => f.id === chosenId) ?? null;
     }
 
     const records = generateArtSeriesBatch({

@@ -60,10 +60,11 @@ function resizeLayerList(
     }
 
     // Preserve square visual aspect for circular/diamond masked photos
+    const effectiveMask = ly.style.clipMask || ly.imageMask;
     if (
       orig &&
       ly.kind === 'image' &&
-      (ly.imageMask === 'circle' || ly.imageMask === 'diamond')
+      (effectiveMask === 'circle' || effectiveMask === 'diamond')
     ) {
       const targetH = Math.max(8, Math.min(76, ly.width * aspectFactor * (orig.height / Math.max(1, orig.width))));
       const cx = ly.x + ly.width / 2;
@@ -98,7 +99,7 @@ export function magicResizeArt(
   const resizedPages: StudioArtPage[] = srcPages.map((pg, idx) => ({
     id: opts.inPlace ? pg.id : `pg-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
     name: pg.name,
-    background: { ...pg.background },
+    background: JSON.parse(JSON.stringify(pg.background)) as StudioArt['background'],
     layers: resizeLayerList(synced, pg.layers, targetFormat),
   }));
 

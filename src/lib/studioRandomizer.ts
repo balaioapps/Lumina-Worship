@@ -13,6 +13,7 @@ import {
   createGraphicLayer,
 } from '../data/studioTemplates';
 import { THEME_PRESETS } from '../data/themes';
+import { syncActivePage } from './studioPages';
 import type {
   StudioArt,
   StudioArtCategory,
@@ -185,6 +186,8 @@ export function randomizeArtStyle(art: StudioArt): {
           ...ly.style,
           fontFamily: isHeadline ? pairing.headline : pairing.subtitle,
           color: isMutedRole ? palette.muted : palette.text,
+          textGradient: undefined,
+          textMetalStyle: undefined,
         },
       };
     }
@@ -219,13 +222,13 @@ export function randomizeArtStyle(art: StudioArt): {
   });
 
   return {
-    art: {
+    art: syncActivePage({
       ...art,
       accentColor: palette.accent,
       background: nextBg,
       layers: nextLayers,
       updatedAt: Date.now(),
-    },
+    }),
     paletteName: palette.name,
     pairingName: pairing.name,
     bgLabel: chosenTheme ? chosenTheme.name : chosenGrad?.name ?? 'Degradê',

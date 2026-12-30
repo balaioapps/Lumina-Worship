@@ -208,7 +208,14 @@ export function getOrganicSmokeCanvas(colorHex = '#ffffff', seed = 101): HTMLCan
   ctx.putImageData(img, 0, 0);
   if (smokeCanvasCache.size > 24) {
     const firstKey = smokeCanvasCache.keys().next().value;
-    if (firstKey) smokeCanvasCache.delete(firstKey);
+    if (firstKey) {
+      const evicted = smokeCanvasCache.get(firstKey);
+      if (evicted) {
+        evicted.width = 0;
+        evicted.height = 0;
+      }
+      smokeCanvasCache.delete(firstKey);
+    }
   }
   smokeCanvasCache.set(key, canvas);
   return canvas;

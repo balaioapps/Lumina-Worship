@@ -323,8 +323,9 @@ export async function importUserFontFile(
   const id: StudioUserFontFamily = `${USER_FONT_PREFIX}${rawId}`;
   const cssName = `LuminaUserFont-${rawId}`;
 
+  let loadedFace: FontFace;
   try {
-    await registerFontFaceBuffer(cssName, buffer);
+    loadedFace = await registerFontFaceBuffer(cssName, buffer);
   } catch {
     throw new Error('Não foi possível ler esta fonte. Verifique se o arquivo não está corrompido.');
   }
@@ -338,7 +339,17 @@ export async function importUserFontFile(
           ? 'font/otf'
           : 'font/ttf';
   const blob = new Blob([buffer], { type: mime });
-  await putFontBlob(rawId, blob);
+  try {
+    await putFontBlob(rawId, blob);
+  } catch (err) {
+    try {
+      document.fonts.delete(loadedFace);
+    } catch {
+      // ignore
+    }
+    registeredFaces.delete(cssName);
+    throw err;
+  }
 
   const label = (opts?.label?.trim() || cleanFontLabelFromFileName(file.name)).slice(0, 48);
   const psdKey = opts?.psdFontName ? normalizePsdFontKey(opts.psdFontName) : null;

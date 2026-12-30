@@ -1265,7 +1265,8 @@ export function AtmosphericCanvas({
       lastTime = now;
       const target = targetRef.current;
 
-      const blend = prefersReduced ? 1 : 1 - Math.exp(-dt * 3.4);
+      const isStatic = prefersReduced || target.motionSpeed <= 0;
+      const blend = isStatic ? 1 : 1 - Math.exp(-dt * 3.4);
       for (let i = 0; i < 3; i++) {
         current.baseRgb[i] = lerp(current.baseRgb[i], target.baseRgb[i], blend);
         current.midRgb[i] = lerp(current.midRgb[i], target.midRgb[i], blend);
@@ -1281,7 +1282,7 @@ export function AtmosphericCanvas({
         current.weights[eff] = lerp(current.weights[eff], goal, blend);
       }
 
-      if (!prefersReduced) {
+      if (!isStatic) {
         elapsed += dt * target.motionSpeed;
         smokeElapsed += dt * target.smokeSpeed;
       }
@@ -1346,8 +1347,8 @@ export function AtmosphericCanvas({
       // 1.5. Smooth cinematic Ken Burns drift + gentle light breathing on photorealistic backdrops
       if (target.hasBackdropImage) {
         if (backdropMotionRef.current) {
-          if (prefersReduced) {
-            backdropMotionRef.current.style.transform = 'translate3d(0%, 0%, 0) scale(1.04)';
+          if (isStatic) {
+            backdropMotionRef.current.style.transform = 'translate3d(0%, 0%, 0) scale(1)';
           } else {
             const scale = 1.05 + 0.048 * (0.5 + 0.5 * Math.sin(elapsed * 0.14));
             const tx = Math.sin(elapsed * 0.11) * 1.4;
@@ -1356,7 +1357,7 @@ export function AtmosphericCanvas({
           }
         }
         if (backdropLightRef.current) {
-          const lightPulse = prefersReduced
+          const lightPulse = isStatic
             ? 0.28
             : 0.2 + 0.22 * (0.5 + 0.5 * Math.sin(elapsed * 0.24));
           backdropLightRef.current.style.opacity = lightPulse.toFixed(3);

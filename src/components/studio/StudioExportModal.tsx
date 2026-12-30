@@ -68,9 +68,18 @@ export function StudioExportModal({
   const [copied, setCopied] = useState(false);
   const [rendered, setRendered] = useState<RenderedStudioExport | null>(null);
   const prevUrlRef = useRef<string>('');
+  const prevCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const openRef = useRef<boolean>(open);
   openRef.current = open;
   const copiedTimerRef = useRef<number | null>(null);
+
+  const releaseCanvasRef = () => {
+    if (prevCanvasRef.current) {
+      prevCanvasRef.current.width = 0;
+      prevCanvasRef.current.height = 0;
+      prevCanvasRef.current = null;
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -100,15 +109,22 @@ export function StudioExportModal({
       churchLogoId,
     })
       .then((res) => {
-        if (cancelled) return;
+        if (cancelled) {
+          res.canvas.width = 0;
+          res.canvas.height = 0;
+          return;
+        }
         const nextUrl = URL.createObjectURL(res.blob);
         if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
         prevUrlRef.current = nextUrl;
+        releaseCanvasRef();
+        prevCanvasRef.current = res.canvas;
         setRendered(res);
         setPreviewUrl(nextUrl);
       })
       .catch((err) => {
         if (cancelled) return;
+        releaseCanvasRef();
         setRendered(null);
         setError(err instanceof Error ? err.message : 'Falha ao renderizar a imagem.');
       })
@@ -124,6 +140,13 @@ export function StudioExportModal({
   useEffect(() => {
     if (!open) {
       setBatchProgress(null);
+      setRendered(null);
+      setPreviewUrl('');
+      releaseCanvasRef();
+      if (prevUrlRef.current) {
+        URL.revokeObjectURL(prevUrlRef.current);
+        prevUrlRef.current = '';
+      }
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
@@ -134,6 +157,7 @@ export function StudioExportModal({
   useEffect(() => {
     return () => {
       openRef.current = false;
+      releaseCanvasRef();
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
@@ -172,6 +196,8 @@ export function StudioExportModal({
             instagramConfig,
             churchLogoId,
           });
+          res.canvas.width = 0;
+          res.canvas.height = 0;
           if (!openRef.current) return;
           const num = String(i + 1).padStart(2, '0');
           downloadStudioExportBlob(res.blob, `${art.name}-slide-${num}`, art.format, mode, scale, art);

@@ -92,11 +92,54 @@ const BOX_STYLE_KEYS: Array<keyof StudioLayerStyle> = [
   'filterHue',
 ];
 
+const RESETTABLE_TEXT_KEYS: ReadonlySet<keyof StudioLayerStyle> = new Set([
+  'italic',
+  'underline',
+  'strikethrough',
+  'textShadow',
+  'textGradient',
+  'textGradientAngle',
+  'textStrokeWidth',
+  'textStrokeColor',
+  'textGlowColor',
+  'textGlowSize',
+  'textShadowStyle',
+  'textMetalStyle',
+  'textEffect',
+  'textEffectColor',
+  'textEffectOffset',
+  'textEffectThickness',
+  'textShadowOffsetX',
+  'textShadowOffsetY',
+  'textShadowBlur',
+  'textShadowColor',
+  'textShadowOpacity',
+  'textHighlightEnabled',
+  'textHighlightColor',
+  'textHighlightOpacity',
+  'textHighlightRadius',
+  'textHighlightPad',
+  'textHighlightPadY',
+]);
+
+const RESETTABLE_BOX_KEYS: ReadonlySet<keyof StudioLayerStyle> = new Set([
+  'cardGradient',
+  'cardGradientAngle',
+  'backdropBlurPx',
+  'borderWidth',
+  'borderStyle',
+  'boxShadow',
+]);
+
+function cloneStyleVal<T>(v: T): T {
+  return Array.isArray(v) ? ([...v] as unknown as T) : v;
+}
+
 export function copyLayerStyle(layer: StudioLayer): CopiedLayerStyle {
   const picked: Partial<StudioLayerStyle> = {};
   for (const k of [...TEXT_STYLE_KEYS, ...BOX_STYLE_KEYS]) {
     if (layer.style[k] !== undefined) {
-      (picked as Record<string, unknown>)[k] = layer.style[k];
+      (picked as Record<string, unknown>)[k] = cloneStyleVal(layer.style[k]);
     }
   }
   const entry: CopiedLayerStyle = {
@@ -147,7 +190,9 @@ export function applyCopiedStyleToLayer(
   if (targetIsText && sourceIsText) {
     for (const k of TEXT_STYLE_KEYS) {
       if (copied.style[k] !== undefined) {
-        (nextStyle as Record<string, unknown>)[k] = copied.style[k];
+        (nextStyle as Record<string, unknown>)[k] = cloneStyleVal(copied.style[k]);
+      } else if (RESETTABLE_TEXT_KEYS.has(k)) {
+        (nextStyle as Record<string, unknown>)[k] = undefined;
       }
     }
   } else if (targetIsText && copied.style.color) {
@@ -159,7 +204,9 @@ export function applyCopiedStyleToLayer(
     if (copied.sourceKind === target.kind || (copied.sourceKind === 'shape' && target.kind === 'shape')) {
       for (const k of BOX_STYLE_KEYS) {
         if (copied.style[k] !== undefined) {
-          (nextStyle as Record<string, unknown>)[k] = copied.style[k];
+          (nextStyle as Record<string, unknown>)[k] = cloneStyleVal(copied.style[k]);
+        } else if (RESETTABLE_BOX_KEYS.has(k)) {
+          (nextStyle as Record<string, unknown>)[k] = undefined;
         }
       }
     }

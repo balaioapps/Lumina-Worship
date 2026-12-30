@@ -3,6 +3,7 @@
  * Separate from ephemeral in-memory Undo/Redo so users can restore checkpoints across reloads.
  */
 
+import { getStudioArtDimensions } from './studioFormats';
 import type { StudioArt } from '../types/studio';
 
 export type ArtVersionOrigin = 'manual' | 'export' | 'resize' | 'restore-backup';
@@ -57,17 +58,12 @@ function cloneArt(art: StudioArt): StudioArt {
  * Never throws: falls back to null if capture fails.
  */
 export function captureStageSnapshotMeta(art: StudioArt): string | null {
+  let canvas: HTMLCanvasElement | null = null;
   try {
+    const dims = getStudioArtDimensions(art);
     const w = 120;
-    const h =
-      art.format === '16:9'
-        ? 68
-        : art.format === '1:1'
-          ? 120
-          : art.format === '9:16'
-            ? 213
-            : 150;
-    const canvas = document.createElement('canvas');
+    const h = Math.max(40, Math.min(240, Math.round(w / Math.max(0.25, dims.ratio))));
+    canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
@@ -132,6 +128,11 @@ export function captureStageSnapshotMeta(art: StudioArt): string | null {
     return canvas.toDataURL('image/jpeg', 0.62);
   } catch {
     return null;
+  } finally {
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   }
 }
 

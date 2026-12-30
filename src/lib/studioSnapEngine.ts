@@ -422,9 +422,14 @@ export function applyLayerAlignment(
       break;
   }
 
+  const minX = layer.width > 100 ? 100 - layer.width : 0;
+  const maxX = layer.width > 100 ? 0 : 100 - layer.width;
+  const minY = layer.height > 100 ? 100 - layer.height : 0;
+  const maxY = layer.height > 100 ? 0 : 100 - layer.height;
+
   return {
-    x: Math.max(0, Math.min(100 - layer.width, nextX)),
-    y: Math.max(0, Math.min(100 - layer.height, nextY)),
+    x: Math.max(minX, Math.min(maxX, nextX)),
+    y: Math.max(minY, Math.min(maxY, nextY)),
   };
 }
 

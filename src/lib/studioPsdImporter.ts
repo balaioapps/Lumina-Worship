@@ -824,9 +824,13 @@ function extractDominantPalette(
   sample.width = sw;
   sample.height = sh;
   const ctx = sample.getContext('2d');
-  if (!ctx) return [];
+  if (!ctx) {
+    releaseCanvas(sample);
+    return [];
+  }
   ctx.drawImage(canvas, 0, 0, sw, sh);
   const data = ctx.getImageData(0, 0, sw, sh).data;
+  releaseCanvas(sample);
   const buckets = new Map<string, number>();
   let total = 0;
   for (let i = 0; i < data.length; i += 4) {

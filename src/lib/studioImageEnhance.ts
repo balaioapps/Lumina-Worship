@@ -411,6 +411,11 @@ function trimMap<V>(map: Map<string, V>) {
   while (map.size >= MAX_CACHE) {
     const k = map.keys().next().value;
     if (!k) break;
+    const evicted = map.get(k);
+    if (typeof HTMLCanvasElement !== 'undefined' && evicted instanceof HTMLCanvasElement) {
+      evicted.width = 0;
+      evicted.height = 0;
+    }
     map.delete(k);
   }
 }
