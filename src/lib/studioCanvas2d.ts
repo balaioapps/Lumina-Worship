@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import { getStudioAssetById } from '../data/studioAssetPack';
+import { buildPatternDataUri } from '../data/studioBackgrounds';
 import { resolveStudioFontCss } from '../data/studioFonts';
 import { getStudioGraphicById } from '../data/studioGraphics';
 import { getThemeById } from '../data/themes';
@@ -45,10 +46,13 @@ import {
   STUDIO_FX_VARIANT_META,
   type StudioArt,
   type StudioBlendMode,
+  type StudioLayerStyle,
+  type StudioShapeVariant,
 } from '../types/studio';
 import type { InstagramConfig, PixOfferConfig } from '../types/worship';
 
 const placeholderImgCache = new Map<string, HTMLImageElement>();
+const MAX_PLACEHOLDER_IMG_CACHE = 40;
 
 function getPlaceholderImage2d(rimColor: string, coreColor: string): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null;
@@ -56,6 +60,10 @@ function getPlaceholderImage2d(rimColor: string, coreColor: string): HTMLImageEl
   const existing = placeholderImgCache.get(key);
   if (existing) {
     return existing.complete && existing.naturalWidth > 0 ? existing : null;
+  }
+  if (placeholderImgCache.size >= MAX_PLACEHOLDER_IMG_CACHE) {
+    const oldestKey = placeholderImgCache.keys().next().value;
+    if (oldestKey) placeholderImgCache.delete(oldestKey);
   }
   const img = new Image();
   img.src = buildSpeakerSilhouetteSvgDataUri(rimColor, coreColor);
@@ -309,6 +317,9 @@ function drawCircularText2d(
 const qrImageCache = new Map<string, HTMLImageElement>();
 const svgGraphicCache = new Map<string, HTMLImageElement>();
 const themeBackdropCache = new Map<string, HTMLImageElement>();
+const patternImageCache = new Map<string, { img: HTMLImageElement; tileSize: number }>();
+const MAX_THEME_BACKDROP_CACHE = 40;
+const MAX_PATTERN_IMAGE_CACHE = 40;
 
 function loadCachedThemeBackdrop(url: string | undefined): HTMLImageElement | null {
   if (!url) return null;
@@ -316,12 +327,43 @@ function loadCachedThemeBackdrop(url: string | undefined): HTMLImageElement | nu
   if (existing) {
     return existing.complete && existing.naturalWidth > 0 ? existing : null;
   }
+  if (themeBackdropCache.size >= MAX_THEME_BACKDROP_CACHE) {
+    const oldestKey = themeBackdropCache.keys().next().value;
+    if (oldestKey) themeBackdropCache.delete(oldestKey);
+  }
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.referrerPolicy = 'no-referrer';
   img.src = url;
   themeBackdropCache.set(url, img);
   return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+function loadCachedPatternImg(
+  patternId: string | undefined,
+  color: string | undefined
+): { img: HTMLImageElement; tileSize: number } | null {
+  if (typeof Image === 'undefined' || !patternId || patternId === 'none') return null;
+  const safeColor = sanitizeSvgColor2d(color, '#ffffff');
+  const key = `${patternId}|${safeColor}`;
+  const existing = patternImageCache.get(key);
+  if (existing) {
+    return existing.img.complete && existing.img.naturalWidth > 0 ? existing : null;
+  }
+  const pat = buildPatternDataUri(patternId, safeColor);
+  if (!pat) return null;
+  const match = pat.uri.match(/^url\("([^"]+)"\)$/);
+  const dataUrl = match?.[1];
+  if (!dataUrl) return null;
+  if (patternImageCache.size >= MAX_PATTERN_IMAGE_CACHE) {
+    const oldestKey = patternImageCache.keys().next().value;
+    if (oldestKey) patternImageCache.delete(oldestKey);
+  }
+  const img = new Image();
+  img.src = dataUrl;
+  const entry = { img, tileSize: pat.tileSize };
+  patternImageCache.set(key, entry);
+  return img.complete && img.naturalWidth > 0 ? entry : null;
 }
 
 function loadCachedQr(
@@ -445,11 +487,12 @@ function drawBackdropBlur2d(
   const matrix = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null;
   if (!matrix) return;
 
+  let off: HTMLCanvasElement | null = null;
   try {
     const pad = Math.ceil(blurPx * 2);
     const snapW = Math.max(4, Math.ceil(w + pad * 2));
     const snapH = Math.max(4, Math.ceil(h + pad * 2));
-    const off = document.createElement('canvas');
+    off = document.createElement('canvas');
     off.width = snapW;
     off.height = snapH;
     const octx = off.getContext('2d');
@@ -471,6 +514,11 @@ function drawBackdropBlur2d(
     ctx.restore();
   } catch {
     // Graceful fallback if inverse matrix or canvas copy is unavailable
+  } finally {
+    if (off) {
+      off.width = 0;
+      off.height = 0;
+    }
   }
 }
 
@@ -490,6 +538,107 @@ function drawRoundedRect2d(
   ctx.arcTo(x, y + h, x, y, radius);
   ctx.arcTo(x, y, x + w, y, radius);
   ctx.closePath();
+}
+
+function createAngledLinearGradient2d(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  angleDeg: number,
+  shiftPx = 0
+): CanvasGradient {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  const cx = w / 2;
+  const cy = h / 2;
+  const halfLen = (Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))) / 2;
+  const dx = Math.cos(rad) * halfLen;
+  const dy = Math.sin(rad) * halfLen;
+  return ctx.createLinearGradient(cx - dx + shiftPx, cy - dy, cx + dx - shiftPx, cy + dy);
+}
+
+function traceShapePolygon2d(
+  ctx: CanvasRenderingContext2D,
+  variant: StudioShapeVariant,
+  w: number,
+  h: number
+): boolean {
+  const polyMap: Partial<Record<StudioShapeVariant, Array<[number, number]>>> = {
+    diamond: [
+      [0.5, 0],
+      [1, 0.5],
+      [0.5, 1],
+      [0, 0.5],
+    ],
+    triangle: [
+      [0.5, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    hexagon: [
+      [0.25, 0.04],
+      [0.75, 0.04],
+      [1, 0.5],
+      [0.75, 0.96],
+      [0.25, 0.96],
+      [0, 0.5],
+    ],
+    star: [
+      [0.5, 0],
+      [0.61, 0.35],
+      [0.98, 0.35],
+      [0.68, 0.57],
+      [0.79, 0.91],
+      [0.5, 0.7],
+      [0.21, 0.91],
+      [0.32, 0.57],
+      [0.02, 0.35],
+      [0.39, 0.35],
+    ],
+    ribbon: [
+      [0, 0],
+      [1, 0],
+      [0.93, 0.5],
+      [1, 1],
+      [0, 1],
+      [0.07, 0.5],
+    ],
+  };
+  const pts = polyMap[variant];
+  if (!pts || pts.length < 3) return false;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0] * w, pts[0][1] * h);
+  for (let i = 1; i < pts.length; i++) {
+    ctx.lineTo(pts[i][0] * w, pts[i][1] * h);
+  }
+  ctx.closePath();
+  return true;
+}
+
+function traceArchRect2d(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const rx = w / 2;
+  const ry = Math.min(h * 0.45, h);
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  ctx.lineTo(0, ry);
+  ctx.ellipse(rx, ry, rx, ry, 0, Math.PI, 0, false);
+  ctx.lineTo(w, h);
+  ctx.closePath();
+}
+
+function resolveShapeFill2d(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  style: StudioLayerStyle,
+  fallbackColor: string
+): { fill: string | CanvasGradient; useBgOpacity: boolean } {
+  if (style.cardGradient && style.cardGradient.length >= 2) {
+    const grad = createAngledLinearGradient2d(ctx, w, h, style.cardGradientAngle ?? 135);
+    grad.addColorStop(0, style.cardGradient[0]);
+    grad.addColorStop(1, style.cardGradient[1]);
+    return { fill: grad, useBgOpacity: false };
+  }
+  return { fill: style.bgColor ?? fallbackColor, useBgOpacity: true };
 }
 
 function wrapLines2d(
@@ -539,6 +688,8 @@ export function drawStudioArtOnLiveCanvas(
     imageLayersMap?: Record<string, HTMLImageElement>;
     asOverlay?: boolean;
     transparentBackground?: boolean;
+    /** When true (PNG/JPG static export), renders layers & background cleanly at resting pose */
+    staticExport?: boolean;
   }
 ): void {
   const {
@@ -552,8 +703,9 @@ export function drawStudioArtOnLiveCanvas(
     imageLayersMap,
     asOverlay,
     transparentBackground,
+    staticExport,
   } = options;
-  const elapsedSec = Math.max(0, (nowMs - startedAtMs) / 1000);
+  const elapsedSec = staticExport ? 0 : Math.max(0, (nowMs - startedAtMs) / 1000);
 
   ctx.save();
   ctx.imageSmoothingEnabled = true;
@@ -564,6 +716,18 @@ export function drawStudioArtOnLiveCanvas(
     // Leave canvas alpha completely transparent for cutout PNG exports
   } else if (!asOverlay) {
     const bg = art.background;
+    const bgAnimated = !staticExport && Boolean(bg.gradientAnimated);
+    const bgBlurPx = Math.max(0, bg.blurPx ?? 0) * (width / 1080);
+
+    ctx.save();
+    if (bgBlurPx > 0 && 'filter' in ctx) {
+      const padScale = 1 + Math.min(0.18, (bgBlurPx * 2.4) / Math.max(240, Math.min(width, height)));
+      ctx.translate(width / 2, height / 2);
+      ctx.scale(padScale, padScale);
+      ctx.translate(-width / 2, -height / 2);
+      ctx.filter = `blur(${bgBlurPx.toFixed(1)}px)`;
+    }
+
     if (bg.kind === 'solid' || bg.kind === 'pattern') {
       ctx.fillStyle = bg.solidColor;
       ctx.fillRect(0, 0, width, height);
@@ -576,7 +740,7 @@ export function drawStudioArtOnLiveCanvas(
       ];
       ctx.fillStyle = m1;
       ctx.fillRect(0, 0, width, height);
-      const drift = bg.gradientAnimated ? Math.sin(elapsedSec * 0.35) * width * 0.08 : 0;
+      const drift = bgAnimated ? Math.sin(elapsedSec * 0.35) * width * 0.08 : 0;
       const blobs: Array<[number, number, number, string]> = [
         [width * 0.18 + drift, height * 0.2, width * 0.85, m2],
         [width * 0.84 - drift, height * 0.24, width * 0.8, m3],
@@ -591,14 +755,26 @@ export function drawStudioArtOnLiveCanvas(
       }
     } else if (bg.kind === 'gradient') {
       const [c1, c2, c3] = bg.gradientColors;
-      const shift = bg.gradientAnimated ? Math.sin(elapsedSec * 0.4) * width * 0.12 : 0;
-      const grad =
-        bg.gradientStyle === 'radial'
-          ? ctx.createRadialGradient(width * 0.5, height * 0.42, 10, width * 0.5, height * 0.48, Math.max(width, height) * 0.92)
-          : ctx.createLinearGradient(shift, 0, width - shift, height);
-      grad.addColorStop(0, c2);
-      grad.addColorStop(0.55, c3 ?? c2);
-      grad.addColorStop(1, c3 ?? c1);
+      const shift = bgAnimated ? Math.sin(elapsedSec * 0.4) * width * 0.12 : 0;
+      let grad: CanvasGradient;
+      if (bg.gradientStyle === 'radial') {
+        grad = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.42,
+          10,
+          width * 0.5,
+          height * 0.48,
+          Math.max(width, height) * 0.92
+        );
+      } else if (bg.gradientStyle === 'conic' && typeof ctx.createConicGradient === 'function') {
+        const startRad = (((bg.gradientAngle ?? 135) - 90) * Math.PI) / 180;
+        grad = ctx.createConicGradient(startRad, width * 0.5, height * 0.5);
+      } else {
+        grad = createAngledLinearGradient2d(ctx, width, height, bg.gradientAngle ?? 135, shift);
+      }
+      grad.addColorStop(0, c1);
+      grad.addColorStop(0.55, c2);
+      grad.addColorStop(1, c3 ?? c2);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
 
@@ -737,6 +913,32 @@ export function drawStudioArtOnLiveCanvas(
         ctx.fillRect(0, 0, width, height);
       }
     }
+    ctx.restore();
+
+    // Crisp vector SVG background pattern overlay (matching StudioArtCanvas)
+    if (bg.patternId && bg.patternId !== 'none') {
+      const patEntry = loadCachedPatternImg(bg.patternId, bg.patternColor ?? '#ffffff');
+      if (patEntry) {
+        const patOpacity = Math.max(0, Math.min(1, bg.patternOpacity ?? 0.14));
+        const patScale = Math.max(0.4, Math.min(3, bg.patternScale ?? 1)) * (width / 1080);
+        const tilePx = Math.max(8, patEntry.tileSize * patScale);
+        ctx.save();
+        ctx.globalAlpha = patOpacity;
+        const pattern = ctx.createPattern(patEntry.img, 'repeat');
+        if (pattern && typeof pattern.setTransform === 'function' && typeof DOMMatrix !== 'undefined') {
+          pattern.setTransform(new DOMMatrix().scale(patScale, patScale));
+          ctx.fillStyle = pattern;
+          ctx.fillRect(0, 0, width, height);
+        } else {
+          for (let py = 0; py < height; py += tilePx) {
+            for (let px = 0; px < width; px += tilePx) {
+              ctx.drawImage(patEntry.img, px, py, tilePx, tilePx);
+            }
+          }
+        }
+        ctx.restore();
+      }
+    }
 
     // Subtle atmosphere halo / particles on 2D Live canvas
     if (bg.overlayEffect && bg.overlayEffect !== 'none') {
@@ -796,35 +998,37 @@ export function drawStudioArtOnLiveCanvas(
     let scale = 1;
     let extraRot = 0;
 
-    // Gentle live loop transforms
-    const phase = (elapsedSec / Math.max(1.2, layer.anim.loopDurationSec)) * Math.PI * 2;
-    if (layer.anim.loop === 'float') y += Math.sin(phase) * 8;
-    if (layer.anim.loop === 'float-wide') y += Math.sin(phase) * 14;
-    if (layer.anim.loop === 'pulse' || layer.anim.loop === 'flash-soft') alpha *= 0.82 + Math.sin(phase) * 0.18;
-    if (layer.anim.loop === 'breathe' || layer.anim.loop === 'heartbeat') scale = 1 + Math.sin(phase) * 0.035;
-    if (layer.anim.loop === 'drift' || layer.anim.loop === 'pan-x') x += Math.sin(phase) * 8;
-    if (layer.anim.loop === 'sway') extraRot = Math.sin(phase) * 2;
-    if (layer.anim.loop === 'pendulum') extraRot = Math.sin(phase) * 4.5;
-    if (layer.anim.loop === 'spin-slow') extraRot = (elapsedSec / Math.max(2, layer.anim.loopDurationSec)) * 360;
-    if (layer.anim.loop === 'spin-reverse') extraRot = -(elapsedSec / Math.max(2, layer.anim.loopDurationSec)) * 360;
-    if (layer.anim.loop === 'bounce-soft') y -= Math.abs(Math.sin(phase)) * 10;
+    if (!staticExport) {
+      // Gentle live loop transforms
+      const phase = (elapsedSec / Math.max(1.2, layer.anim.loopDurationSec)) * Math.PI * 2;
+      if (layer.anim.loop === 'float') y += Math.sin(phase) * 8;
+      if (layer.anim.loop === 'float-wide') y += Math.sin(phase) * 14;
+      if (layer.anim.loop === 'pulse' || layer.anim.loop === 'flash-soft') alpha *= 0.82 + Math.sin(phase) * 0.18;
+      if (layer.anim.loop === 'breathe' || layer.anim.loop === 'heartbeat') scale = 1 + Math.sin(phase) * 0.035;
+      if (layer.anim.loop === 'drift' || layer.anim.loop === 'pan-x') x += Math.sin(phase) * 8;
+      if (layer.anim.loop === 'sway') extraRot = Math.sin(phase) * 2;
+      if (layer.anim.loop === 'pendulum') extraRot = Math.sin(phase) * 4.5;
+      if (layer.anim.loop === 'spin-slow') extraRot = (elapsedSec / Math.max(2, layer.anim.loopDurationSec)) * 360;
+      if (layer.anim.loop === 'spin-reverse') extraRot = -(elapsedSec / Math.max(2, layer.anim.loopDurationSec)) * 360;
+      if (layer.anim.loop === 'bounce-soft') y -= Math.abs(Math.sin(phase)) * 10;
 
-    // Entrance fade-in
-    const delaySec = layer.anim.entranceDelayMs / 1000;
-    const durSec = Math.max(0.1, layer.anim.entranceDurationMs / 1000);
-    if (layer.anim.entrance !== 'none' && elapsedSec < delaySec + durSec) {
-      const t = Math.max(0, Math.min(1, (elapsedSec - delaySec) / durSec));
-      alpha *= t;
-      if (layer.anim.entrance === 'rise' || layer.anim.entrance === 'blur-rise' || layer.anim.entrance === 'slide-up-big') {
-        y += (1 - t) * 24;
-      } else if (layer.anim.entrance === 'drop' || layer.anim.entrance === 'slide-down-big') {
-        y -= (1 - t) * 24;
-      } else if (layer.anim.entrance === 'slide-left') {
-        x -= (1 - t) * 28;
-      } else if (layer.anim.entrance === 'slide-right') {
-        x += (1 - t) * 28;
-      } else if (layer.anim.entrance === 'zoom' || layer.anim.entrance === 'pop' || layer.anim.entrance === 'bounce-in') {
-        scale *= 0.85 + 0.15 * t;
+      // Entrance fade-in
+      const delaySec = layer.anim.entranceDelayMs / 1000;
+      const durSec = Math.max(0.1, layer.anim.entranceDurationMs / 1000);
+      if (layer.anim.entrance !== 'none' && elapsedSec < delaySec + durSec) {
+        const t = Math.max(0, Math.min(1, (elapsedSec - delaySec) / durSec));
+        alpha *= t;
+        if (layer.anim.entrance === 'rise' || layer.anim.entrance === 'blur-rise' || layer.anim.entrance === 'slide-up-big') {
+          y += (1 - t) * 24;
+        } else if (layer.anim.entrance === 'drop' || layer.anim.entrance === 'slide-down-big') {
+          y -= (1 - t) * 24;
+        } else if (layer.anim.entrance === 'slide-left') {
+          x -= (1 - t) * 28;
+        } else if (layer.anim.entrance === 'slide-right') {
+          x += (1 - t) * 28;
+        } else if (layer.anim.entrance === 'zoom' || layer.anim.entrance === 'pop' || layer.anim.entrance === 'bounce-in') {
+          scale *= 0.85 + 0.15 * t;
+        }
       }
     }
 
@@ -881,42 +1085,77 @@ export function drawStudioArtOnLiveCanvas(
     } else if (layer.kind === 'shape') {
       const variant = layer.style.shapeVariant ?? 'rect';
       if (variant === 'line') {
-        ctx.fillStyle = layer.style.bgColor ?? '#60a5fa';
+        const shapeFill = resolveShapeFill2d(ctx, w, h, layer.style, '#60a5fa');
+        ctx.save();
+        if (shapeFill.useBgOpacity) ctx.globalAlpha *= layer.style.bgOpacity ?? 1;
+        ctx.fillStyle = shapeFill.fill;
         drawRoundedRect2d(ctx, 0, 0, w, h, h / 2);
         ctx.fill();
+        ctx.restore();
       } else if (variant === 'ring' || variant === 'circle') {
-        ctx.beginPath();
-        ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
         if (variant === 'circle') {
-          ctx.fillStyle = layer.style.bgColor ?? 'rgba(59,130,246,0.35)';
+          const shapeFill = resolveShapeFill2d(ctx, w, h, layer.style, 'rgba(59,130,246,0.35)');
+          ctx.save();
+          if (shapeFill.useBgOpacity) ctx.globalAlpha *= layer.style.bgOpacity ?? 0.45;
+          ctx.beginPath();
+          ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+          ctx.fillStyle = shapeFill.fill;
           ctx.fill();
+          ctx.restore();
         }
         if ((layer.style.borderWidth ?? 0) > 0 || variant === 'ring') {
+          ctx.beginPath();
+          ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
           ctx.strokeStyle = layer.style.borderColor ?? '#ffffff';
-          ctx.lineWidth = Math.max(1, layer.style.borderWidth ?? 2);
+          ctx.lineWidth = Math.max(1, (layer.style.borderWidth ?? 2) * exportScale);
           ctx.stroke();
         }
       } else {
-        const boxRadius = radius || 18 * exportScale;
-        if (layer.style.backdropBlurPx && layer.style.backdropBlurPx > 0) {
+        const isPoly =
+          variant === 'diamond' ||
+          variant === 'triangle' ||
+          variant === 'hexagon' ||
+          variant === 'star' ||
+          variant === 'ribbon';
+        const boxRadius =
+          variant === 'pill-frame' ? Math.min(w, h) / 2 : radius || 18 * exportScale;
+        const traceShape = () => {
+          if (isPoly) {
+            traceShapePolygon2d(ctx, variant, w, h);
+          } else if (variant === 'arch') {
+            traceArchRect2d(ctx, w, h);
+          } else {
+            drawRoundedRect2d(ctx, 0, 0, w, h, boxRadius);
+          }
+        };
+        if (layer.style.backdropBlurPx && layer.style.backdropBlurPx > 0 && !isPoly) {
           drawBackdropBlur2d(ctx, w, h, boxRadius, layer.style.backdropBlurPx * exportScale);
         }
+        const shapeFill = resolveShapeFill2d(ctx, w, h, layer.style, '#0f172a');
         ctx.save();
         applyBoxShadow2d(
           ctx,
           layer.style.boxShadow ? '0 18px 50px rgba(0,0,0,0.42)' : undefined,
           exportScale
         );
-        drawRoundedRect2d(ctx, 0, 0, w, h, boxRadius);
-        ctx.fillStyle = layer.style.bgColor ?? '#0f172a';
-        ctx.globalAlpha *= layer.style.bgOpacity ?? 0.45;
+        traceShape();
+        ctx.fillStyle = shapeFill.fill;
+        if (shapeFill.useBgOpacity) ctx.globalAlpha *= layer.style.bgOpacity ?? 0.45;
         ctx.fill();
         ctx.restore();
-        if ((layer.style.borderWidth ?? 0) > 0) {
-          drawRoundedRect2d(ctx, 0, 0, w, h, boxRadius);
+        if ((layer.style.borderWidth ?? 0) > 0 || variant === 'double-frame') {
+          const bw = Math.max(1, (layer.style.borderWidth ?? (variant === 'double-frame' ? 2 : 1)) * exportScale);
           ctx.strokeStyle = layer.style.borderColor ?? 'rgba(255,255,255,0.25)';
-          ctx.lineWidth = (layer.style.borderWidth ?? 1) * exportScale;
+          ctx.lineWidth = bw;
+          traceShape();
           ctx.stroke();
+          if (variant === 'double-frame') {
+            const inset = Math.max(4 * exportScale, bw * 2.4);
+            if (w > inset * 2.5 && h > inset * 2.5) {
+              drawRoundedRect2d(ctx, inset, inset, w - inset * 2, h - inset * 2, Math.max(0, boxRadius - inset * 0.5));
+              ctx.stroke();
+            }
+          }
         }
       }
     } else if (layer.kind === 'badge') {
@@ -950,10 +1189,35 @@ export function drawStudioArtOnLiveCanvas(
       const label = layer.style.uppercase ? (layer.text ?? '').toUpperCase() : layer.text ?? '';
       ctx.fillText(label, w / 2, h / 2, w - 16);
     } else if (layer.kind === 'text') {
+      // Optional container card background & border on text layers (matches StudioArtCanvas)
+      if ((layer.style.bgOpacity ?? 0) > 0) {
+        ctx.save();
+        drawRoundedRect2d(ctx, 0, 0, w, h, radius);
+        ctx.globalAlpha *= layer.style.bgOpacity ?? 0.5;
+        ctx.fillStyle = layer.style.bgColor ?? '#0f172a';
+        ctx.fill();
+        ctx.restore();
+      }
+      if ((layer.style.borderWidth ?? 0) > 0) {
+        ctx.save();
+        drawRoundedRect2d(ctx, 0, 0, w, h, radius);
+        ctx.strokeStyle = layer.style.borderColor ?? 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = (layer.style.borderWidth ?? 1) * exportScale;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const padPx = Math.max(0, ((layer.style.paddingCqw ?? 0) / 100) * width);
+      const innerW = Math.max(8, w - padPx * 2);
+      const innerH = Math.max(8, h - padPx * 2);
+
       const fs = ((layer.style.fontSizeCqw ?? 5) / 100) * width;
       const weight = layer.style.fontWeight ?? 700;
       const italic = layer.style.italic ? 'italic ' : '';
       ctx.font = `${italic}${weight} ${fs}px ${fontFamily}`;
+      if ('letterSpacing' in ctx && typeof layer.style.letterSpacingEm === 'number' && layer.style.letterSpacingEm !== 0) {
+        (ctx as unknown as { letterSpacing: string }).letterSpacing = `${(layer.style.letterSpacingEm * fs).toFixed(2)}px`;
+      }
       if ('wordSpacing' in ctx && typeof layer.style.wordSpacingEm === 'number') {
         (ctx as unknown as { wordSpacing: string }).wordSpacing = `${(layer.style.wordSpacingEm * fs).toFixed(2)}px`;
       }
@@ -971,11 +1235,13 @@ export function drawStudioArtOnLiveCanvas(
         ? accentLines.map((segs) => segs.map((s) => s.text).join(''))
         : isBlockJustify
           ? raw.split('\n').filter((l) => l.trim().length > 0)
-          : wrapLines2d(ctx, raw, w);
+          : layer.style.noWrap
+            ? raw.split('\n')
+            : wrapLines2d(ctx, raw, innerW);
       const blockSizesPx = isBlockJustify
         ? computeBlockJustifiedSizesPx({
             lines,
-            targetWidthPx: w,
+            targetWidthPx: innerW,
             fontCss: fontFamily,
             fontWeight: weight,
             italic: layer.style.italic,
@@ -989,8 +1255,8 @@ export function drawStudioArtOnLiveCanvas(
       const totalH = isBlockJustify
         ? lineHeightsPx.reduce((acc, v) => acc + v, 0)
         : lines.length * lh;
-      const startY = (h - totalH) / 2;
-      const tx = align === 'left' ? 0 : align === 'right' ? w : w / 2;
+      const startY = padPx + (innerH - totalH) / 2;
+      const tx = align === 'left' ? padPx : align === 'right' ? w - padPx : w / 2;
 
       // Optional highlight bar behind text
       if (
@@ -1006,8 +1272,8 @@ export function drawStudioArtOnLiveCanvas(
         const padY = (layer.style.textHighlightPadY ?? 0.08) * fs;
         const rad = (layer.style.textHighlightRadius ?? 0.16) * fs;
         lines.forEach((line, i) => {
-          const tw = Math.min(w, ctx.measureText(line).width + padX * 2);
-          const rx = align === 'left' ? 0 : align === 'right' ? w - tw : (w - tw) / 2;
+          const tw = Math.min(innerW, ctx.measureText(line).width + padX * 2);
+          const rx = align === 'left' ? padPx : align === 'right' ? w - padPx - tw : padPx + (innerW - tw) / 2;
           drawRoundedRect2d(ctx, rx, startY + i * lh - padY, tw, fs * 1.02 + padY * 2, rad);
           ctx.fill();
         });
@@ -1079,6 +1345,10 @@ export function drawStudioArtOnLiveCanvas(
         (textEffect === 'glitch' ? '#ff006e' : textEffect === 'splice' ? '#38bdf8' : baseColor);
 
       if (isCircleCurve || Math.abs(curveVal) >= 2) {
+        // Reset canvas letterSpacing because curved glyph layout applies letterSpacingPx explicitly per glyph
+        if ('letterSpacing' in ctx) {
+          (ctx as unknown as { letterSpacing: string }).letterSpacing = '0px';
+        }
         const baseCurvedOpts: Omit<CurvedDrawOptions, 'allowSegmentColor'> = {
           letterSpacingPx: (layer.style.letterSpacingEm ?? 0) * fs,
           wordSpacingPx: (layer.style.wordSpacingEm ?? 0) * fs,
@@ -1195,12 +1465,15 @@ export function drawStudioArtOnLiveCanvas(
             allowSegmentColor: boolean
           ) => {
             if (!segsForLine) {
+              const maxTextW = layer.style.noWrap ? undefined : innerW;
               if (mode === 'stroke') {
                 ctx.strokeStyle = fillOrStroke;
-                ctx.strokeText(line, tx + offsetX, ly + offsetY, w);
+                if (maxTextW !== undefined) ctx.strokeText(line, tx + offsetX, ly + offsetY, maxTextW);
+                else ctx.strokeText(line, tx + offsetX, ly + offsetY);
               } else {
                 ctx.fillStyle = fillOrStroke;
-                ctx.fillText(line, tx + offsetX, ly + offsetY, w);
+                if (maxTextW !== undefined) ctx.fillText(line, tx + offsetX, ly + offsetY, maxTextW);
+                else ctx.fillText(line, tx + offsetX, ly + offsetY);
               }
               return;
             }
@@ -1210,10 +1483,14 @@ export function drawStudioArtOnLiveCanvas(
               return ctx.measureText(seg.text).width;
             });
             const totalW = widths.reduce((sum, v) => sum + v, 0);
-            const fitScale = totalW > w && totalW > 0 ? w / totalW : 1;
+            const fitScale = !layer.style.noWrap && totalW > innerW && totalW > 0 ? innerW / totalW : 1;
             const renderedW = totalW * fitScale;
             const startX =
-              align === 'left' ? 0 : align === 'right' ? w - renderedW : (w - renderedW) / 2;
+              align === 'left'
+                ? padPx
+                : align === 'right'
+                  ? w - padPx - renderedW
+                  : padPx + (innerW - renderedW) / 2;
 
             ctx.save();
             ctx.textAlign = 'left';
@@ -1694,6 +1971,8 @@ export function drawStudioArtOnLiveCanvas(
             ctx.drawImage(scratch, ix, iy, iw, ih);
             ctx.restore();
           }
+          scratch.width = 0;
+          scratch.height = 0;
         } else {
           ctx.save();
           if (rimSize > 0 && isCutoutLayer) {

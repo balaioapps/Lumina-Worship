@@ -235,6 +235,7 @@ export async function renderStudioArtExport({
   const drawOpts = {
     nowMs: 10_000,
     startedAtMs: 0,
+    staticExport: true,
     pixConfig,
     instagramConfig,
     logoImg,
@@ -245,14 +246,19 @@ export async function renderStudioArtExport({
   };
 
   try {
-    // Pass 1 triggers async QR code and SVG graphic caches
+    // Pass 1 triggers async QR code, SVG graphic, and background pattern caches
     drawStudioArtOnLiveCanvas(ctx, width, height, art, drawOpts);
 
-    const hasAsyncAssets = art.layers.some(
-      (l) => l.visible && (l.kind === 'pix-qr' || l.kind === 'instagram-qr' || l.kind === 'graphic')
-    );
+    const hasAsyncPattern =
+      mode !== 'png-transparent' &&
+      Boolean(art.background.patternId && art.background.patternId !== 'none');
+    const hasAsyncAssets =
+      hasAsyncPattern ||
+      art.layers.some(
+        (l) => l.visible && (l.kind === 'pix-qr' || l.kind === 'instagram-qr' || l.kind === 'graphic')
+      );
     if (hasAsyncAssets) {
-      await new Promise((r) => window.setTimeout(r, 180));
+      await new Promise((r) => window.setTimeout(r, 220));
       ctx.clearRect(0, 0, width, height);
       drawStudioArtOnLiveCanvas(ctx, width, height, art, drawOpts);
     }

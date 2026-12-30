@@ -7,12 +7,17 @@ import { getStudioFormatMeta } from '../../lib/studioFormats';
 import { StudioArtCanvas } from './StudioArtCanvas';
 
 const templateArtCache = new Map<string, StudioArt>();
+const MAX_TEMPLATE_ART_CACHE = 60;
 
 function getCachedTemplateArt(templateId: string, format: StudioFormat): StudioArt {
   const key = `${templateId}:${format}`;
   const existing = templateArtCache.get(key);
   if (existing) return existing;
   const generated = createArtFromTemplate(templateId, format);
+  if (templateArtCache.size >= MAX_TEMPLATE_ART_CACHE) {
+    const oldestKey = templateArtCache.keys().next().value;
+    if (oldestKey) templateArtCache.delete(oldestKey);
+  }
   templateArtCache.set(key, generated);
   return generated;
 }

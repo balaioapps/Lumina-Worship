@@ -26,6 +26,8 @@ export interface LuminaStudioProjectBundle {
 }
 
 const MAX_EMBED_BYTES = 8 * 1024 * 1024;
+const MAX_PROJECT_FILE_BYTES = 32 * 1024 * 1024;
+const MAX_EMBEDDED_MEDIA_ITEMS = 40;
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -144,6 +146,9 @@ export async function importStudioProjectFile(
   file: File,
   existingIds: Set<string>
 ): Promise<{ record: StudioArtRecord; restoredMediaCount: number }> {
+  if (file.size > MAX_PROJECT_FILE_BYTES) {
+    throw new Error('Arquivo de projeto muito grande (limite de 32 MB).');
+  }
   const text = await file.text();
   let parsed: unknown;
   try {
@@ -181,7 +186,7 @@ export async function importStudioProjectFile(
     const SAFE_DATA_URL_RE =
       /^data:(image\/(png|jpe?g|webp|gif)|video\/(mp4|webm|quicktime));base64,/i;
 
-    for (const item of obj.mediaBlobs) {
+    for (const item of obj.mediaBlobs.slice(0, MAX_EMBEDDED_MEDIA_ITEMS)) {
       if (!item || typeof item.id !== 'string' || typeof item.dataUrl !== 'string') continue;
       const trimmedId = item.id.trim();
       if (!trimmedId || trimmedId.startsWith('/assets/') || trimmedId.startsWith('./assets/')) {
@@ -190,6 +195,7 @@ export async function importStudioProjectFile(
       if (!SAFE_DATA_URL_RE.test(item.dataUrl)) continue;
       try {
         const blob = await dataUrlToBlob(item.dataUrl);
+        if (blob.size > MAX_EMBED_BYTES) continue;
         await saveMediaBlob(trimmedId, blob);
         restoredMediaCount += 1;
         if (!existingMetaIds.has(trimmedId)) {

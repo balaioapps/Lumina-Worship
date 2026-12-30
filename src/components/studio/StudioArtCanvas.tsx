@@ -1405,7 +1405,8 @@ function sanitizeSvgColor(value: string | undefined, fallback: string): string {
 
 function StudioGraphicLayer({ layer }: { layer: StudioLayer }) {
   const item = getStudioGraphicById(layer.graphicId);
-  const gradId = useMemo(() => `sg-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
+  const graphicUid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const gradId = `sg-${graphicUid}`;
 
   const fillMode = layer.style.graphicFillMode ?? 'solid';
   const primaryColor = sanitizeSvgColor(layer.style.color, '#fbbf24');
