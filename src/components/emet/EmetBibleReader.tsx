@@ -50,6 +50,11 @@ import {
   isKeyLexicalMorph,
 } from '../../lib/emetMorphology';
 import {
+  buildCompactCopyAnalysis,
+  buildCompactInterlinearTokens,
+  formatFullModeGloss,
+} from '../../lib/emetInterlinearCompact';
+import {
   HIGHLIGHT_COLOR_META,
   makeVerseKey,
   type EmetHighlightColor,
@@ -193,6 +198,7 @@ export function EmetBibleReader({
   const [projectedVerseNum, setProjectedVerseNum] = useState<number | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSavedFlash, setNoteSavedFlash] = useState(false);
+  const [noteSourceFilter, setNoteSourceFilter] = useState<'all' | 'aquifer' | 'patristic'>('all');
 
   const highlightMap = useMemo(() => {
     const m = new Map<string, EmetVerseHighlight>();
@@ -474,6 +480,23 @@ export function EmetBibleReader({
     () => interlinearChapter.get(selectedVerse) ?? [],
     [interlinearChapter, selectedVerse]
   );
+
+  const noteCounts = useMemo(() => {
+    let aquifer = 0;
+    let patristic = 0;
+    for (const n of notes) {
+      if (n.category === 'patristic') patristic++;
+      else aquifer++;
+    }
+    return { total: notes.length, aquifer, patristic };
+  }, [notes]);
+
+  const filteredNotes = useMemo(() => {
+    if (noteSourceFilter === 'all') return notes;
+    return notes.filter((n) =>
+      noteSourceFilter === 'patristic' ? n.category === 'patristic' : n.category !== 'patristic'
+    );
+  }, [notes, noteSourceFilter]);
 
   const filteredBooks = useMemo(() => {
     const q = normalizeSearchText(bookSearch);
@@ -931,6 +954,26 @@ export function EmetBibleReader({
                     className="h-3.5 w-3.5 accent-amber-700"
                   />
                 </label>
+                <label className="flex cursor-pointer items-center justify-between text-stone-700 dark:text-stone-300">
+                  <span>Interlinear compacto</span>
+                  <input
+                    type="checkbox"
+                    checked={prefs.interlinearCompact}
+                    onChange={(e) => onUpdatePrefs({ interlinearCompact: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-amber-700"
+                  />
+                </label>
+                <label className="flex cursor-pointer items-center justify-between text-stone-700 dark:text-stone-300">
+                  <span>Mostrar transliteração</span>
+                  <input
+                    type="checkbox"
+                    checked={prefs.showInterlinearTransliteration}
+                    onChange={(e) =>
+                      onUpdatePrefs({ showInterlinearTransliteration: e.target.checked })
+                    }
+                    className="h-3.5 w-3.5 accent-amber-700"
+                  />
+                </label>
               </div>
               {/* Compact mobile mode switcher */}
               <div className="mt-2.5 grid grid-cols-3 gap-1 border-t border-stone-200 pt-2.5 text-[11px] md:hidden dark:border-stone-700">
@@ -1221,83 +1264,237 @@ export function EmetBibleReader({
                         )}
                       </div>
 
-                      {/* Inline Interlinear Word Cards */}
-                      {prefs.mode === 'interlinear' && words.length > 0 && (
-                        <div className="mt-3 border-t border-stone-200/80 pt-3 dark:border-stone-800/80">
-                          {isHebrew && (
-                            <div className="mb-1.5 font-sans text-[11px] font-medium text-stone-500 dark:text-stone-400">
-                              ← Leitura hebraica (dir. → esq.)
+                      {/* Inline Interlinear Word Cards / Compact Continuous View */}
+                      {prefs.mode === 'interlinear' && words.length > 0 && (() => {
+                        const compactTokens = buildCompactInterlinearTokens(words);
+                        const copyId = `interl-${v.verse}`;
+                        return (
+                          <div className="mt-3 border-t border-stone-200/80 pt-2.5 dark:border-stone-800/80">
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-sans text-[11px]">
+                              <span className="font-medium text-stone-500 dark:text-stone-400">
+                                {isHebrew
+                                  ? '← Hebraico (dir. → esq.)'
+                                  : 'Grego Koiné (esq. → dir.)'}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <div className="flex items-center rounded-md bg-stone-200/75 p-0.5 text-[10px] dark:bg-stone-800">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onUpdatePrefs({ interlinearCompact: false });
+                                    }}
+                                    className={`rounded px-1.5 py-0.5 font-medium transition-colors ${
+                                      !prefs.interlinearCompact
+                                        ? 'bg-white text-stone-900 shadow-xs dark:bg-[#25272B] dark:text-stone-100'
+                                        : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
+                                    }`}
+                                  >
+                                    Blocos
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onUpdatePrefs({ interlinearCompact: true });
+                                    }}
+                                    className={`rounded px-1.5 py-0.5 font-medium transition-colors ${
+                                      prefs.interlinearCompact
+                                        ? 'bg-white text-stone-900 shadow-xs dark:bg-[#25272B] dark:text-stone-100'
+                                        : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
+                                    }`}
+                                  >
+                                    Compacto
+                                  </button>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onUpdatePrefs({
+                                      showInterlinearTransliteration:
+                                        !prefs.showInterlinearTransliteration,
+                                    });
+                                  }}
+                                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                                    prefs.showInterlinearTransliteration
+                                      ? 'border-amber-600/40 bg-amber-500/10 text-amber-900 dark:border-amber-400/40 dark:text-amber-300'
+                                      : 'border-stone-300 text-stone-500 hover:text-stone-800 dark:border-stone-700 dark:text-stone-400'
+                                  }`}
+                                >
+                                  Translit.
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleCopyText(
+                                      buildCompactCopyAnalysis({
+                                        reference: `${book.name} ${chapter}:${v.verse}`,
+                                        translationLabel: prefs.translation,
+                                        verseText: v.text,
+                                        words,
+                                        isHebrew,
+                                      }),
+                                      copyId
+                                    );
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-stone-600 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-300 dark:hover:bg-stone-800"
+                                >
+                                  {copiedKey === copyId ? (
+                                    <Check className="h-2.5 w-2.5 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="h-2.5 w-2.5" />
+                                  )}
+                                  {copiedKey === copyId ? 'Copiado' : 'Copiar análise'}
+                                </button>
+                              </div>
                             </div>
-                          )}
-                          <div
-                            dir={isHebrew ? 'rtl' : 'ltr'}
-                            className="flex flex-wrap gap-1.5"
-                          >
-                          {words.map((w) => {
-                            const meta = getGrammarMeta(w.morphCode);
-                            const isKey = isKeyLexicalMorph(w.morphCode);
-                            const dimmed = prefs.keyTermsOnly && !isKey;
-                            const cardTone = prefs.grammarColors
-                              ? meta.cardClass
-                              : 'border-stone-200 bg-white dark:border-stone-800 dark:bg-[#17181B]';
-                            return (
-                              <button
-                                key={`${v.verse}-${w.wordOrder}`}
-                                type="button"
+
+                            {prefs.interlinearCompact ? (
+                              <div className="space-y-2 rounded-lg border border-stone-200/90 bg-white/80 p-3 dark:border-stone-800 dark:bg-[#16181B]">
+                                <div
+                                  dir={isHebrew ? 'rtl' : 'ltr'}
+                                  className="flex flex-wrap gap-x-2 gap-y-1 font-serif text-lg leading-relaxed text-stone-900 dark:text-stone-50"
+                                >
+                                  {compactTokens.map(({ word: w }) => {
+                                    const meta = getGrammarMeta(w.morphCode);
+                                    const dimmed = prefs.keyTermsOnly && !isKeyLexicalMorph(w.morphCode);
+                                    return (
+                                      <button
+                                        key={`${v.verse}-c-${w.wordOrder}`}
+                                        type="button"
+                                        onMouseEnter={() => handleStrongHoverStart(w.strongCode)}
+                                        onMouseLeave={handleStrongHoverEnd}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setSelectedVerse(v.verse);
+                                          if (w.strongCode) onOpenStrongInLexicon(w.strongCode);
+                                        }}
+                                        title={`${w.transliteration} · ${formatFullModeGloss(w.glossPt)} · ${decodeMorphSummary(w.morphCode)}${
+                                          w.strongCode ? ` (${w.strongCode})` : ''
+                                        }`}
+                                        className={`rounded px-0.5 transition-colors hover:bg-amber-500/15 ${
+                                          prefs.grammarColors
+                                            ? `underline decoration-2 underline-offset-4 ${meta.tagClass}`
+                                            : ''
+                                        } ${dimmed ? 'opacity-40 hover:opacity-100' : ''}`}
+                                      >
+                                        {w.originalText}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                {prefs.showInterlinearTransliteration && (
+                                  <div
+                                    dir="ltr"
+                                    className="flex flex-wrap gap-x-1.5 gap-y-0.5 font-sans text-xs italic text-stone-500 dark:text-stone-400"
+                                  >
+                                    {compactTokens.map(({ word: w }) => (
+                                      <button
+                                        key={`${v.verse}-tr-${w.wordOrder}`}
+                                        type="button"
+                                        onMouseEnter={() => handleStrongHoverStart(w.strongCode)}
+                                        onMouseLeave={handleStrongHoverEnd}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setSelectedVerse(v.verse);
+                                          if (w.strongCode) onOpenStrongInLexicon(w.strongCode);
+                                        }}
+                                        className="rounded px-0.5 hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300"
+                                      >
+                                        {w.transliteration}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                                <div
+                                  dir="ltr"
+                                  className="border-t border-stone-200/70 pt-1.5 font-sans text-xs leading-relaxed text-stone-700 dark:border-stone-800 dark:text-stone-300"
+                                >
+                                  <span className="mr-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-800/80 dark:text-amber-400/80">
+                                    Literal:
+                                  </span>
+                                  {compactTokens
+                                    .map((t) => t.compactGloss)
+                                    .filter(Boolean)
+                                    .join(' ')}
+                                </div>
+                              </div>
+                            ) : (
+                              <div
                                 dir={isHebrew ? 'rtl' : 'ltr'}
-                                onMouseEnter={() => handleStrongHoverStart(w.strongCode)}
-                                onMouseLeave={handleStrongHoverEnd}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedVerse(v.verse);
-                                  if (w.strongCode) onOpenStrongInLexicon(w.strongCode);
-                                }}
-                                title={`${w.transliteration} · ${decodeMorphSummary(w.morphCode)}${
-                                  w.strongCode ? ` · Clique para abrir ${w.strongCode}` : ''
-                                }`}
-                                className={`flex flex-col items-start rounded-lg border px-2 py-1.5 text-left transition-opacity hover:ring-1 hover:ring-amber-600/50 ${cardTone} ${
-                                  dimmed ? 'opacity-35 hover:opacity-100' : ''
-                                }`}
+                                className="flex flex-wrap gap-1.5"
                               >
-                                <span className="font-serif text-base font-medium leading-tight text-stone-900 dark:text-stone-50">
-                                  {w.originalText}
-                                </span>
-                                <span
-                                  dir="ltr"
-                                  className="mt-0.5 text-[10px] italic text-stone-500 dark:text-stone-400"
-                                >
-                                  {w.transliteration}
-                                </span>
-                                <span
-                                  dir="ltr"
-                                  className="mt-0.5 text-[11px] font-medium text-stone-800 dark:text-stone-200"
-                                >
-                                  {w.glossPt || '—'}
-                                </span>
-                                <div dir="ltr" className="mt-0.5 flex items-center gap-1.5">
-                                  {w.strongCode && (
-                                    <span
-                                      className={`font-mono text-[10px] font-semibold tabular-nums ${
-                                        prefs.grammarColors
-                                          ? meta.tagClass
-                                          : 'text-amber-800 dark:text-amber-400'
+                                {compactTokens.map(({ word: w, fullGloss }) => {
+                                  const meta = getGrammarMeta(w.morphCode);
+                                  const isKey = isKeyLexicalMorph(w.morphCode);
+                                  const dimmed = prefs.keyTermsOnly && !isKey;
+                                  const cardTone = prefs.grammarColors
+                                    ? meta.cardClass
+                                    : 'border-stone-200 bg-white dark:border-stone-800 dark:bg-[#17181B]';
+                                  return (
+                                    <button
+                                      key={`${v.verse}-${w.wordOrder}`}
+                                      type="button"
+                                      dir={isHebrew ? 'rtl' : 'ltr'}
+                                      onMouseEnter={() => handleStrongHoverStart(w.strongCode)}
+                                      onMouseLeave={handleStrongHoverEnd}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedVerse(v.verse);
+                                        if (w.strongCode) onOpenStrongInLexicon(w.strongCode);
+                                      }}
+                                      title={`${w.transliteration} · ${decodeMorphSummary(w.morphCode)}${
+                                        w.strongCode ? ` · Clique para abrir ${w.strongCode}` : ''
+                                      }`}
+                                      className={`flex flex-col items-start rounded-lg border px-2 py-1.5 text-left transition-opacity hover:ring-1 hover:ring-amber-600/50 ${cardTone} ${
+                                        dimmed ? 'opacity-35 hover:opacity-100' : ''
                                       }`}
                                     >
-                                      {w.strongCode}
-                                    </span>
-                                  )}
-                                  {prefs.showMorph && w.morphCode && (
-                                    <span className="font-mono text-[9px] text-stone-500 dark:text-stone-400">
-                                      {w.morphCode}
-                                    </span>
-                                  )}
-                                </div>
-                              </button>
-                            );
-                          })}
+                                      <span className="font-serif text-base font-medium leading-tight text-stone-900 dark:text-stone-50">
+                                        {w.originalText}
+                                      </span>
+                                      {prefs.showInterlinearTransliteration && (
+                                        <span
+                                          dir="ltr"
+                                          className="mt-0.5 text-[10px] italic text-stone-500 dark:text-stone-400"
+                                        >
+                                          {w.transliteration}
+                                        </span>
+                                      )}
+                                      <span
+                                        dir="ltr"
+                                        className="mt-0.5 text-[11px] font-medium text-stone-800 dark:text-stone-200"
+                                      >
+                                        {fullGloss}
+                                      </span>
+                                      <div dir="ltr" className="mt-0.5 flex items-center gap-1.5">
+                                        {w.strongCode && (
+                                          <span
+                                            className={`font-mono text-[10px] font-semibold tabular-nums ${
+                                              prefs.grammarColors
+                                                ? meta.tagClass
+                                                : 'text-amber-800 dark:text-amber-400'
+                                            }`}
+                                          >
+                                            {w.strongCode}
+                                          </span>
+                                        )}
+                                        {prefs.showMorph && w.morphCode && (
+                                          <span className="font-mono text-[9px] text-stone-500 dark:text-stone-400">
+                                            {w.morphCode}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {/* Quick Inline Action Bar on Selected Verse */}
                       {isSel && (
@@ -1501,8 +1698,35 @@ export function EmetBibleReader({
               <div className="space-y-3">
                 {originalText && (
                   <div className="rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-[#1B1D20]">
-                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                      {isHebrew ? 'Texto Massorético (WLC)' : 'Grego Koine (SBLGNT)'}
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                        {isHebrew ? 'Texto Massorético (WLC)' : 'Grego Koine (SBLGNT)'}
+                      </span>
+                      {selectedWords.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyText(
+                              buildCompactCopyAnalysis({
+                                reference: `${book.name} ${chapter}:${selectedVerse}`,
+                                translationLabel: prefs.translation,
+                                verseText: selectedVerseRow?.text ?? '',
+                                words: selectedWords,
+                                isHebrew,
+                              }),
+                              'panel-interl'
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-600 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
+                        >
+                          {copiedKey === 'panel-interl' ? (
+                            <Check className="h-2.5 w-2.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-2.5 w-2.5" />
+                          )}
+                          {copiedKey === 'panel-interl' ? 'Copiado' : 'Copiar análise'}
+                        </button>
+                      )}
                     </div>
                     <p
                       dir={isHebrew ? 'rtl' : 'ltr'}
@@ -1554,7 +1778,7 @@ export function EmetBibleReader({
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[11px]">
                             <span className="font-medium text-stone-800 dark:text-stone-200">
-                              {w.glossPt || '—'}
+                              {formatFullModeGloss(w.glossPt)}
                             </span>
                             <span className="italic text-stone-500 dark:text-stone-400">
                               {w.transliteration}
@@ -1573,62 +1797,118 @@ export function EmetBibleReader({
 
             {exegesisTab === 'study' && (
               <div className="space-y-3">
+                {!loadingExegesis && noteCounts.total > 0 && (
+                  <div className="flex flex-wrap items-center gap-1 rounded-lg bg-stone-200/70 p-1 text-[10px] font-medium dark:bg-stone-800/80">
+                    {(
+                      [
+                        { id: 'all', label: `Todas (${noteCounts.total})` },
+                        { id: 'aquifer', label: `Estudo (${noteCounts.aquifer})` },
+                        { id: 'patristic', label: `Pais da Igreja (${noteCounts.patristic})` },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setNoteSourceFilter(tab.id)}
+                        className={`flex-1 rounded-md px-2 py-1 transition-colors whitespace-nowrap ${
+                          noteSourceFilter === tab.id
+                            ? 'bg-white font-semibold text-stone-900 shadow-xs dark:bg-[#25272B] dark:text-stone-100'
+                            : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {loadingExegesis ? (
                   <div className="flex items-center gap-2 py-8 text-xs text-stone-500 dark:text-stone-400">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700 dark:text-amber-400" />
-                    <span>Carregando notas e comentários...</span>
+                    <span>Carregando notas, perícopes e Catena Patrística...</span>
                   </div>
-                ) : notes.length === 0 ? (
+                ) : filteredNotes.length === 0 ? (
                   <div className="rounded-xl border border-stone-200 bg-white/70 p-4 text-center text-xs text-stone-500 dark:border-stone-800 dark:bg-[#1B1D20] dark:text-stone-400">
                     <Sparkles className="mx-auto mb-2 h-4 w-4 text-amber-700/60 dark:text-amber-400/60" />
                     <p className="font-medium text-stone-700 dark:text-stone-300">
-                      Sem nota de estudo neste versículo
+                      Sem nota nesta categoria
                     </p>
                     <p className="mt-1">
-                      Este versículo ({book.abbrev} {chapter}:{selectedVerse}) não possui nota
-                      Aquifer / Tyndale (PT-BR) indexada.
+                      {book.abbrev} {chapter}:{selectedVerse} não possui comentário{' '}
+                      {noteSourceFilter === 'patristic'
+                        ? 'dos Pais da Igreja (Catena)'
+                        : noteSourceFilter === 'aquifer'
+                          ? 'Aquifer / Tyndale (PT-BR)'
+                          : 'Aquifer / Tyndale ou Pais da Igreja (Catena)'}{' '}
+                      indexado.
                     </p>
                   </div>
                 ) : (
-                  notes.map((n, idx) => (
-                    <article
-                      key={`${n.source}-${idx}`}
-                      className="rounded-xl border border-stone-200 bg-white p-3.5 dark:border-stone-800 dark:bg-[#1B1D20]"
-                    >
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400">
-                          {n.source}
-                        </span>
-                        {n.type && (
-                          <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                            {n.type}
+                  filteredNotes.map((n, idx) => {
+                    const isPatristic = n.category === 'patristic';
+                    return (
+                      <article
+                        key={`${n.source}-${n.title}-${idx}`}
+                        className={`rounded-xl border p-3.5 ${
+                          isPatristic
+                            ? 'border-indigo-500/25 bg-indigo-500/[0.04] dark:border-indigo-400/25 dark:bg-indigo-400/[0.06]'
+                            : 'border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1B1D20]'
+                        }`}
+                      >
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+                          <span
+                            className={`text-[10px] font-bold uppercase tracking-wider ${
+                              isPatristic
+                                ? 'text-indigo-800 dark:text-indigo-300'
+                                : 'text-amber-800 dark:text-amber-400'
+                            }`}
+                          >
+                            {n.source}
                           </span>
+                          <div className="flex items-center gap-1.5">
+                            {n.rangeLabel && (
+                              <span className="rounded bg-amber-500/12 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-amber-900 dark:bg-amber-400/15 dark:text-amber-300">
+                                {n.isPericopeContext ? `Perícope · ${n.rangeLabel}` : n.rangeLabel}
+                              </span>
+                            )}
+                            {!n.rangeLabel && n.type && (
+                              <span className="text-[10px] text-stone-500 dark:text-stone-400">
+                                {isPatristic ? 'Patrística' : 'Versículo'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {n.title && (
+                          <h3 className="mb-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
+                            {n.title}
+                          </h3>
                         )}
-                      </div>
-                      {n.title && (
-                        <h3 className="mb-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
-                          {n.title}
-                        </h3>
-                      )}
-                      <p className="whitespace-pre-line text-xs leading-relaxed text-stone-700 dark:text-stone-300">
-                        {n.content}
-                      </p>
-                    </article>
-                  ))
+                        <p className="whitespace-pre-line text-xs leading-relaxed text-stone-700 dark:text-stone-300">
+                          {n.content}
+                        </p>
+                      </article>
+                    );
+                  })
                 )}
               </div>
             )}
 
             {exegesisTab === 'refs' && (
               <div className="space-y-2">
+                {!loadingExegesis && crossRefs.length > 0 && (
+                  <div className="flex items-center justify-between px-0.5 text-[10px] font-medium text-stone-500 dark:text-stone-400">
+                    <span>Citações AT ↔ NT &amp; TSK</span>
+                    <span className="font-mono tabular-nums">{crossRefs.length} refs</span>
+                  </div>
+                )}
                 {loadingExegesis ? (
                   <div className="flex items-center gap-2 py-8 text-xs text-stone-500 dark:text-stone-400">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700 dark:text-amber-400" />
-                    <span>Carregando citações e paralelos...</span>
+                    <span>Carregando citações e referências TSK...</span>
                   </div>
                 ) : crossRefs.length === 0 ? (
                   <div className="rounded-xl border border-stone-200 bg-white/70 p-4 text-center text-xs text-stone-500 dark:border-stone-800 dark:bg-[#1B1D20] dark:text-stone-400">
-                    Nenhuma citação direta AT ↔ NT ou paralelo sinótico registrado para{' '}
+                    Nenhuma citação AT ↔ NT ou referência cruzada TSK registrada para{' '}
                     {book.abbrev} {chapter}:{selectedVerse}.
                   </div>
                 ) : (

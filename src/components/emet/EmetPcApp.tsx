@@ -20,6 +20,7 @@ import {
   EMET_PC_PREFS_SYNC_EVENT,
   loadEmetPrefs,
   saveEmetPrefs,
+  type EmetDevotionalPeriod,
   type EmetReaderPrefs,
   type EmetSpurgeonDevotional,
   type EmetTranslationId,
@@ -101,7 +102,11 @@ export function EmetPcApp({
   const [studio, setStudio] = useState<EmetPcStudioState>(() => loadEmetStudioState());
   const [strongTarget, setStrongTarget] = useState<string | null>(null);
   const [jumpTarget, setJumpTarget] = useState<EmetJumpTarget | null>(null);
-  const [spurgeonJump, setSpurgeonJump] = useState<{ dk: string; seq: number } | null>(null);
+  const [spurgeonJump, setSpurgeonJump] = useState<{
+    dk: string;
+    period?: EmetDevotionalPeriod;
+    seq: number;
+  } | null>(null);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [pulpitSermonId, setPulpitSermonId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -455,12 +460,13 @@ export function EmetPcApp({
 
   const handleAddDevotionalToSermon = useCallback(
     (entry: EmetSpurgeonDevotional) => {
+      const periodLabel = entry.pr === 'E' ? 'Vigília da Noite' : 'Manhã';
       const quoteBlock = {
         id: createEmetId('blk'),
         kind: 'quote' as const,
-        label: 'Spurgeon',
+        label: `Spurgeon · ${periodLabel}`,
         headline: entry.t,
-        body: `“${entry.q}” (${entry.r})\n\n${entry.p[0] ?? ''}\n— C. H. Spurgeon, ${entry.dl}`,
+        body: `“${entry.q}” (${entry.r})\n\n${entry.p[0] ?? ''}\n— C. H. Spurgeon, ${entry.dl} (${periodLabel})`,
         bibleRefLabel: entry.r,
       };
 
@@ -602,7 +608,8 @@ export function EmetPcApp({
         case 'spurgeon':
           if (action.dk) {
             const dk = action.dk;
-            setSpurgeonJump((prev) => ({ dk, seq: (prev?.seq ?? 0) + 1 }));
+            const period = action.period;
+            setSpurgeonJump((prev) => ({ dk, period, seq: (prev?.seq ?? 0) + 1 }));
           }
           setSection('spurgeon');
           break;
@@ -829,6 +836,9 @@ export function EmetPcApp({
             <EmetSpurgeonView
               readKeys={studio.readDevotionals}
               translation={readerPrefs.translation}
+              fontSize={readerPrefs.devotionalFontSize}
+              fontStyle={readerPrefs.devotionalFontStyle}
+              onChangeTypography={handleUpdatePrefs}
               jumpTarget={spurgeonJump}
               onToggleRead={handleToggleSpurgeonRead}
               onOpenPassage={handleOpenPassage}

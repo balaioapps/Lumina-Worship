@@ -10,6 +10,7 @@ import {
   canonicalStrongCode,
   type StrongPosFilterId,
 } from '../../lib/emetStrongFilter';
+import { findRelatedStrongEntries } from '../../lib/emetStrongFamily';
 
 interface EmetStrongLexiconViewProps {
   initialCode?: string | null;
@@ -90,6 +91,19 @@ export function EmetStrongLexiconView({ initialCode }: EmetStrongLexiconViewProp
       return results[0] ?? null;
     });
   }, [results, initialCode]);
+
+  const relatedFamily = useMemo(() => {
+    if (!selected || allEntries.length === 0) return null;
+    return findRelatedStrongEntries(selected, allEntries, 10);
+  }, [selected, allEntries]);
+
+  const handleJumpRelated = (entry: EmetStrongEntry) => {
+    setQuery(entry.code);
+    setLang(entry.language);
+    setPosFilter('ALL');
+    setOnlyDetailed(false);
+    setSelected(entry);
+  };
 
   const hasAnyFilter =
     query.trim().length > 0 ||
@@ -379,6 +393,43 @@ export function EmetStrongLexiconView({ initialCode }: EmetStrongLexiconViewProp
                     {selected.semanticDomain}
                   </div>
                 )}
+              </section>
+            )}
+
+            {relatedFamily && relatedFamily.related.length > 0 && (
+              <section className="space-y-2.5 border-t border-stone-200 pt-5 dark:border-stone-800">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold text-stone-500 dark:text-stone-400">
+                    Família semântica · {relatedFamily.familyLabel}
+                  </h2>
+                  <span className="font-mono text-[10px] text-stone-400 tabular-nums">
+                    {relatedFamily.related.length} termos
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {relatedFamily.related.map((rel) => (
+                    <button
+                      key={rel.code}
+                      type="button"
+                      onClick={() => handleJumpRelated(rel)}
+                      title={`${rel.code} · ${rel.transliteration} — ${rel.shortDef}`}
+                      className="inline-flex items-baseline gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-left text-xs transition-colors hover:border-amber-600/50 hover:bg-amber-50/50 dark:border-stone-700 dark:bg-[#1b1d21] dark:hover:border-amber-400/50 dark:hover:bg-amber-400/10"
+                    >
+                      <span className="font-mono text-[10px] font-bold text-amber-700 tabular-nums dark:text-amber-400">
+                        {rel.code}
+                      </span>
+                      <span
+                        dir={rel.language === 'HEBREW' ? 'rtl' : 'ltr'}
+                        className="font-serif text-sm font-medium text-stone-900 dark:text-stone-100"
+                      >
+                        {rel.lemma}
+                      </span>
+                      <span className="max-w-[14ch] truncate text-[11px] text-stone-500 dark:text-stone-400">
+                        {rel.shortDef}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </section>
             )}
           </article>

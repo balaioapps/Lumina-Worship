@@ -1,10 +1,15 @@
 import { BIBLE_BOOKS } from '../data/bibleBooks';
 import type { BibleTranslation } from '../types/worship';
 import { findBiblicalCitationsForVerse } from './emetBiblicalCitations';
+import {
+  isVerseInsidePericope,
+  parsePericopeRange,
+  type ResolvedPericopeRange,
+} from './emetPericopeResolver';
 
 /** Saved upstream Emet repository for syncing study bases and features */
 export const EMET_UPSTREAM_REPO_URL = 'https://github.com/balaioapps/Emet';
-export const EMET_UPSTREAM_SYNCED_COMMIT = '8f6a9d8c';
+export const EMET_UPSTREAM_SYNCED_COMMIT = 'bf19571c';
 
 export type EmetTranslationId =
   | 'KJF'
@@ -78,6 +83,9 @@ export interface EmetCommentaryEntry {
   type: string;
   title: string;
   content: string;
+  category?: 'aquifer' | 'patristic';
+  rangeLabel?: string;
+  isPericopeContext?: boolean;
 }
 
 export interface EmetCrossRef {
@@ -111,6 +119,10 @@ export interface EmetReaderPrefs {
   grammarColors: boolean;
   keyTermsOnly: boolean;
   showMorph: boolean;
+  interlinearCompact: boolean;
+  showInterlinearTransliteration: boolean;
+  devotionalFontSize: number;
+  devotionalFontStyle: 'serif' | 'sans';
   lastBookId: number;
   lastChapter: number;
   lastVerse: number;
@@ -131,6 +143,10 @@ export const DEFAULT_EMET_PREFS: EmetReaderPrefs = {
   grammarColors: true,
   keyTermsOnly: false,
   showMorph: false,
+  interlinearCompact: false,
+  showInterlinearTransliteration: true,
+  devotionalFontSize: 19,
+  devotionalFontStyle: 'serif',
   lastBookId: 43, // João
   lastChapter: 1,
   lastVerse: 1,
@@ -161,6 +177,16 @@ export function loadEmetPrefs(): EmetReaderPrefs {
       grammarColors: typeof p.grammarColors === 'boolean' ? p.grammarColors : true,
       keyTermsOnly: Boolean(p.keyTermsOnly),
       showMorph: Boolean(p.showMorph),
+      interlinearCompact: Boolean(p.interlinearCompact),
+      showInterlinearTransliteration:
+        typeof p.showInterlinearTransliteration === 'boolean'
+          ? p.showInterlinearTransliteration
+          : true,
+      devotionalFontSize:
+        typeof p.devotionalFontSize === 'number'
+          ? Math.max(15, Math.min(26, p.devotionalFontSize))
+          : 19,
+      devotionalFontStyle: p.devotionalFontStyle === 'sans' ? 'sans' : 'serif',
       lastBookId:
         typeof p.lastBookId === 'number' && p.lastBookId >= 1 && p.lastBookId <= 66
           ? p.lastBookId
@@ -334,8 +360,21 @@ let strongMapCache: Map<string, EmetStrongEntry> | null = null;
 let strongListCache: EmetStrongEntry[] | null = null;
 let strongInflight: Promise<EmetStrongEntry[]> | null = null;
 
-let notesAndCommentariesCache: Map<string, EmetCommentaryEntry[]> | null = null;
-let notesInflight: Promise<Map<string, EmetCommentaryEntry[]>> | null = null;
+interface IndexedPericopeNote {
+  entry: EmetCommentaryEntry;
+  range: ResolvedPericopeRange;
+}
+
+interface NotesAndCommentariesBundle {
+  directMap: Map<string, EmetCommentaryEntry[]>;
+  pericopesByBook: Map<number, IndexedPericopeNote[]>;
+}
+
+let notesBundleCache: NotesAndCommentariesBundle | null = null;
+let notesBundleInflight: Promise<NotesAndCommentariesBundle> | null = null;
+
+let tskCrossRefsCache: Map<string, EmetCrossRef[]> | null = null;
+let tskCrossRefsInflight: Promise<Map<string, EmetCrossRef[]>> | null = null;
 
 function parseChapterMap(tsv: string): {
   chapterMap: Map<string, EmetVerseRow[]>;
@@ -378,7 +417,7 @@ export async function ensureBibleLoaded(id: EmetTranslationId): Promise<void> {
   const spec = EMET_TRANSLATIONS.find((t) => t.id === id);
   if (!spec) throw new Error(`Tradução desconhecida: ${id}`);
   const p = (async () => {
-    const tsv = await fetchAndDecompressText(spec.path, `bible_v2_${id}`);
+    const tsv = await fetchAndDecompressText(spec.path, `bible_v3_${id}`);
     const parsed = parseChapterMap(tsv);
     bibleCache.set(id, parsed.chapterMap);
     bibleFlatCache.set(id, parsed.flat);
@@ -510,7 +549,7 @@ export async function loadInterlinearChapter(
     if (!inflight) {
       inflight = fetchAndDecompressText(
         `/emet-data/interlinear_books/book_${bookId}.tsv.gz`,
-        `interlinear_book_v4_${bookId}`
+        `interlinear_book_v5_${bookId}`
       )
         .then((tsv) => {
           const map = new Map<string, EmetInterlinearWord[]>();
@@ -573,7 +612,7 @@ export async function ensureStrongLexiconLoaded(): Promise<EmetStrongEntry[]> {
   if (!strongInflight) {
     strongInflight = fetchAndDecompressText(
       '/emet-data/strong_lexicon_ptbr.tsv.gz',
-      'strong_lexicon_v4'
+      'strong_lexicon_v5'
     ).then((tsv) => {
       const map = new Map<string, EmetStrongEntry>();
       const list: EmetStrongEntry[] = [];
@@ -654,52 +693,167 @@ export async function searchStrongEntries(
   return out;
 }
 
+function appendTsvCommentaries(
+  tsv: string,
+  category: 'aquifer' | 'patristic',
+  directMap: Map<string, EmetCommentaryEntry[]>,
+  pericopesByBook: Map<number, IndexedPericopeNote[]>
+): void {
+  const lines = tsv.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+    const cols = line.split('\t');
+    if (cols.length < 7) continue;
+    const b = Number(cols[0]);
+    const c = Number(cols[1]);
+    const v = Number(cols[2]);
+    const content = cols[6].replace(/\\n/g, '\n').trim();
+    if (!b || !c || !v || !content) continue;
+    const source = cols[3].trim();
+    const type = cols[4].trim();
+    const title = cols[5].trim();
+    const parsedRange =
+      category === 'aquifer' && type.toUpperCase().includes('PERICOPE')
+        ? parsePericopeRange(title, c, v)
+        : null;
+
+    const entry: EmetCommentaryEntry = {
+      bookId: b,
+      chapter: c,
+      verse: v,
+      source,
+      type,
+      title,
+      content,
+      category,
+      rangeLabel: parsedRange?.rangeLabel,
+      isPericopeContext: Boolean(parsedRange),
+    };
+
+    if (parsedRange) {
+      let bookList = pericopesByBook.get(b);
+      if (!bookList) {
+        bookList = [];
+        pericopesByBook.set(b, bookList);
+      }
+      bookList.push({ entry, range: parsedRange });
+    } else {
+      const key = `${b}:${c}:${v}`;
+      let arr = directMap.get(key);
+      if (!arr) {
+        arr = [];
+        directMap.set(key, arr);
+      }
+      arr.push(entry);
+    }
+  }
+}
+
 export async function loadVerseNotesAndCommentaries(
   bookId: number,
   chapter: number,
   verse: number
 ): Promise<EmetCommentaryEntry[]> {
-  if (!notesAndCommentariesCache) {
-    if (!notesInflight) {
-      notesInflight = fetchAndDecompressText(
-        '/emet-data/aquifer_study_notes_ptbr.tsv.gz',
-        'aquifer_notes_v2'
-      ).then((aquiferTsv) => {
-        const map = new Map<string, EmetCommentaryEntry[]>();
-        const lines = aquiferTsv.split(/\r?\n/);
+  if (!notesBundleCache) {
+    if (!notesBundleInflight) {
+      notesBundleInflight = Promise.all([
+        fetchAndDecompressText('/emet-data/aquifer_study_notes_ptbr.tsv.gz', 'aquifer_notes_v3'),
+        fetchAndDecompressText('/emet-data/patristic_catena_ptbr.tsv.gz', 'patristic_catena_v1').catch(
+          () => ''
+        ),
+      ])
+        .then(([aquiferTsv, patristicTsv]) => {
+          const directMap = new Map<string, EmetCommentaryEntry[]>();
+          const pericopesByBook = new Map<number, IndexedPericopeNote[]>();
+          appendTsvCommentaries(aquiferTsv, 'aquifer', directMap, pericopesByBook);
+          if (patristicTsv) {
+            appendTsvCommentaries(patristicTsv, 'patristic', directMap, pericopesByBook);
+          }
+          const bundle: NotesAndCommentariesBundle = { directMap, pericopesByBook };
+          notesBundleCache = bundle;
+          return bundle;
+        })
+        .finally(() => {
+          notesBundleInflight = null;
+        });
+    }
+    notesBundleCache = await notesBundleInflight;
+  }
+
+  const direct = notesBundleCache.directMap.get(`${bookId}:${chapter}:${verse}`) ?? [];
+  const bookPericopes = notesBundleCache.pericopesByBook.get(bookId) ?? [];
+  const pericopeMatches: EmetCommentaryEntry[] = [];
+  for (let i = 0; i < bookPericopes.length; i++) {
+    const item = bookPericopes[i];
+    if (isVerseInsidePericope(item.range, chapter, verse)) {
+      pericopeMatches.push({
+        ...item.entry,
+        isPericopeContext: item.entry.chapter !== chapter || item.entry.verse !== verse,
+      });
+    }
+  }
+
+  // Order: direct Aquifer notes -> Patristic Catena -> Pericope range context notes
+  const directAquifer = direct.filter((e) => e.category !== 'patristic');
+  const directPatristic = direct.filter((e) => e.category === 'patristic');
+  return [...directAquifer, ...directPatristic, ...pericopeMatches];
+}
+
+async function ensureTskCrossRefsLoaded(): Promise<Map<string, EmetCrossRef[]>> {
+  if (tskCrossRefsCache) return tskCrossRefsCache;
+  if (!tskCrossRefsInflight) {
+    tskCrossRefsInflight = fetchAndDecompressText(
+      '/emet-data/tsk_cross_references_ptbr.tsv.gz',
+      'tsk_xrefs_v1'
+    )
+      .then((tsv) => {
+        const map = new Map<string, EmetCrossRef[]>();
+        const lines = tsv.split(/\r?\n/);
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
           if (!line) continue;
           const cols = line.split('\t');
-          if (cols.length < 7) continue;
-          const b = Number(cols[0]);
-          const c = Number(cols[1]);
-          const v = Number(cols[2]);
-          const content = cols[6].replace(/\\n/g, '\n').trim();
-          if (!b || !c || !v || !content) continue;
-          const key = `${b}:${c}:${v}`;
-          let arr = map.get(key);
-          if (!arr) {
-            arr = [];
-            map.set(key, arr);
+          if (cols.length < 8) continue;
+          const fromBook = Number(cols[0]);
+          const fromChapter = Number(cols[1]);
+          const fromVerse = Number(cols[2]);
+          const toBook = Number(cols[3]);
+          const toChapter = Number(cols[4]);
+          const toVerse = Number(cols[5]);
+          if (!fromBook || !fromChapter || !fromVerse || !toBook || !toChapter || !toVerse) {
+            continue;
           }
-          arr.push({
-            bookId: b,
-            chapter: c,
-            verse: v,
-            source: cols[3].trim(),
-            type: cols[4].trim(),
-            title: cols[5].trim(),
-            content,
+          const key = `${fromBook}:${fromChapter}:${fromVerse}`;
+          let list = map.get(key);
+          if (!list) {
+            list = [];
+            map.set(key, list);
+          }
+          list.push({
+            fromBook,
+            fromChapter,
+            fromVerse,
+            toBook,
+            toChapter,
+            toVerse,
+            theme: cols[6].trim() || 'TSK',
+            previewText: cols[7].trim(),
           });
         }
-        notesAndCommentariesCache = map;
+        tskCrossRefsCache = map;
         return map;
+      })
+      .catch(() => {
+        const empty = new Map<string, EmetCrossRef[]>();
+        tskCrossRefsCache = empty;
+        return empty;
+      })
+      .finally(() => {
+        tskCrossRefsInflight = null;
       });
-    }
-    notesAndCommentariesCache = await notesInflight;
   }
-  return notesAndCommentariesCache.get(`${bookId}:${chapter}:${verse}`) ?? [];
+  return tskCrossRefsInflight;
 }
 
 export async function loadVerseCrossRefs(
@@ -707,7 +861,28 @@ export async function loadVerseCrossRefs(
   chapter: number,
   verse: number
 ): Promise<EmetCrossRef[]> {
-  return findBiblicalCitationsForVerse(bookId, chapter, verse);
+  const curated = findBiblicalCitationsForVerse(bookId, chapter, verse);
+  const tskMap = await ensureTskCrossRefsLoaded();
+  const tskList = tskMap.get(`${bookId}:${chapter}:${verse}`) ?? [];
+
+  const seen = new Set<string>();
+  const merged: EmetCrossRef[] = [];
+  for (const ref of curated) {
+    const key = `${ref.toBook}:${ref.toChapter}:${ref.toVerse}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(ref);
+    }
+  }
+  for (const ref of tskList) {
+    const key = `${ref.toBook}:${ref.toChapter}:${ref.toVerse}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(ref);
+      if (merged.length >= 40) break;
+    }
+  }
+  return merged;
 }
 
 export function getBookLabel(bookId: number): string {
@@ -722,12 +897,15 @@ export function isHebrewTestament(bookId: number): boolean {
   return bookId >= 1 && bookId <= 39;
 }
 
+export type EmetDevotionalPeriod = 'M' | 'E';
+
 export interface EmetSpurgeonDevotional {
   d: number;
   m: number;
   md: number;
   dk: string; // "MM-DD"
   dl: string; // "1 de Janeiro"
+  pr?: EmetDevotionalPeriod; // 'M' = Manhã, 'E' = Vigília da Noite
   t: string; // title
   r: string; // reference string
   b: number; // bookId
@@ -739,22 +917,70 @@ export interface EmetSpurgeonDevotional {
   tg: string[]; // tags
 }
 
-let spurgeonCache: EmetSpurgeonDevotional[] | null = null;
-let spurgeonInflight: Promise<EmetSpurgeonDevotional[]> | null = null;
+/**
+ * Returns a stable read-tracking key that preserves legacy Morning keys ("MM-DD")
+ * while keeping Evening keys distinct ("MM-DD_E").
+ */
+export function getDevotionalReadKey(dk: string, period: EmetDevotionalPeriod): string {
+  return period === 'E' ? `${dk}_E` : dk;
+}
 
-export async function loadSpurgeonDevotionals(): Promise<EmetSpurgeonDevotional[]> {
-  if (spurgeonCache) return spurgeonCache;
-  if (!spurgeonInflight) {
-    spurgeonInflight = fetchAndDecompressText(
-      '/emet-data/spurgeon_morning_evening_ptbr.json.gz',
-      'spurgeon_ptbr_v2'
-    ).then((jsonText) => {
-      const parsed = JSON.parse(jsonText) as EmetSpurgeonDevotional[];
-      spurgeonCache = Array.isArray(parsed) ? parsed : [];
-      return spurgeonCache;
-    });
+export function estimateDevotionalMinutes(entry: EmetSpurgeonDevotional): number {
+  const words = [entry.t, entry.q, ...entry.p]
+    .join(' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return Math.max(2, Math.min(8, Math.round(words / 165)));
+}
+
+let spurgeonMorningCache: EmetSpurgeonDevotional[] | null = null;
+let spurgeonMorningInflight: Promise<EmetSpurgeonDevotional[]> | null = null;
+let spurgeonEveningCache: EmetSpurgeonDevotional[] | null = null;
+let spurgeonEveningInflight: Promise<EmetSpurgeonDevotional[]> | null = null;
+
+export async function loadSpurgeonDevotionals(
+  period: EmetDevotionalPeriod = 'M'
+): Promise<EmetSpurgeonDevotional[]> {
+  if (period === 'E') {
+    if (spurgeonEveningCache) return spurgeonEveningCache;
+    if (!spurgeonEveningInflight) {
+      spurgeonEveningInflight = fetchAndDecompressText(
+        '/emet-data/spurgeon_evening_ptbr.json.gz',
+        'spurgeon_evening_ptbr_v1'
+      )
+        .then((jsonText) => {
+          const parsed = JSON.parse(jsonText) as EmetSpurgeonDevotional[];
+          spurgeonEveningCache = Array.isArray(parsed)
+            ? parsed.map((item) => ({ ...item, pr: 'E' as const }))
+            : [];
+          return spurgeonEveningCache;
+        })
+        .finally(() => {
+          spurgeonEveningInflight = null;
+        });
+    }
+    return spurgeonEveningInflight;
   }
-  return spurgeonInflight;
+
+  if (spurgeonMorningCache) return spurgeonMorningCache;
+  if (!spurgeonMorningInflight) {
+    spurgeonMorningInflight = fetchAndDecompressText(
+      '/emet-data/spurgeon_morning_evening_ptbr.json.gz',
+      'spurgeon_ptbr_v3'
+    )
+      .then((jsonText) => {
+        const parsed = JSON.parse(jsonText) as EmetSpurgeonDevotional[];
+        spurgeonMorningCache = Array.isArray(parsed)
+          ? parsed.map((item) => ({ ...item, pr: 'M' as const }))
+          : [];
+        return spurgeonMorningCache;
+      })
+      .finally(() => {
+        spurgeonMorningInflight = null;
+      });
+  }
+  return spurgeonMorningInflight;
 }
 
 export function getCachedStudyStatus(): {
@@ -767,8 +993,8 @@ export function getCachedStudyStatus(): {
   return {
     biblesLoaded: bibleCache.size,
     strongLoaded: Boolean(strongListCache),
-    notesLoaded: Boolean(notesAndCommentariesCache),
-    crossRefsLoaded: true,
-    spurgeonLoaded: Boolean(spurgeonCache),
+    notesLoaded: Boolean(notesBundleCache),
+    crossRefsLoaded: Boolean(tskCrossRefsCache),
+    spurgeonLoaded: Boolean(spurgeonMorningCache || spurgeonEveningCache),
   };
 }

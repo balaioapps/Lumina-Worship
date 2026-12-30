@@ -4,16 +4,22 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Copy,
   Loader2,
   MonitorPlay,
+  Moon,
   Plus,
   Search,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import {
+  estimateDevotionalMinutes,
+  getDevotionalReadKey,
   loadSpurgeonDevotionals,
   normalizeSearchText,
+  type EmetDevotionalPeriod,
   type EmetSpurgeonDevotional,
   type EmetTranslationId,
 } from '../../lib/emetDataLoader';
@@ -21,8 +27,11 @@ import {
 interface EmetSpurgeonViewProps {
   readKeys: string[];
   translation: EmetTranslationId;
-  jumpTarget?: { dk: string; seq: number } | null;
-  onToggleRead: (dk: string) => void;
+  fontSize?: number;
+  fontStyle?: 'serif' | 'sans';
+  onChangeTypography?: (patch: { devotionalFontSize?: number; devotionalFontStyle?: 'serif' | 'sans' }) => void;
+  jumpTarget?: { dk: string; period?: EmetDevotionalPeriod; seq: number } | null;
+  onToggleRead: (readKey: string) => void;
   onOpenPassage: (bookId: number, chapter: number, verse: number) => void;
   onAddDevotionalToSermon: (entry: EmetSpurgeonDevotional) => void;
   onProjectVerse: (
@@ -54,15 +63,25 @@ function getTodayDk(): string {
   return `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
+function getDefaultPeriod(): EmetDevotionalPeriod {
+  return new Date().getHours() >= 18 ? 'E' : 'M';
+}
+
 export function EmetSpurgeonView({
   readKeys,
   translation,
+  fontSize = 19,
+  fontStyle = 'serif',
+  onChangeTypography,
   jumpTarget,
   onToggleRead,
   onOpenPassage,
   onAddDevotionalToSermon,
   onProjectVerse,
 }: EmetSpurgeonViewProps) {
+  const [period, setPeriod] = useState<EmetDevotionalPeriod>(
+    jumpTarget?.period ?? getDefaultPeriod()
+  );
   const [entries, setEntries] = useState<EmetSpurgeonDevotional[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -77,15 +96,17 @@ export function EmetSpurgeonView({
 
   useEffect(() => {
     if (!jumpTarget?.dk) return;
+    if (jumpTarget.period) setPeriod(jumpTarget.period);
     setSelectedDk(jumpTarget.dk);
     const m = Number(jumpTarget.dk.slice(0, 2));
     if (m >= 1 && m <= 12) setMonthFilter(m);
-  }, [jumpTarget?.dk, jumpTarget?.seq]);
+  }, [jumpTarget?.dk, jumpTarget?.period, jumpTarget?.seq]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    void loadSpurgeonDevotionals()
+    setError(null);
+    void loadSpurgeonDevotionals(period)
       .then((list) => {
         if (!cancelled) {
           setEntries(list);
@@ -105,9 +126,17 @@ export function EmetSpurgeonView({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [period]);
 
   const readSet = useMemo(() => new Set(readKeys), [readKeys]);
+
+  const periodReadCount = useMemo(() => {
+    let count = 0;
+    for (const item of entries) {
+      if (readSet.has(getDevotionalReadKey(item.dk, period))) count++;
+    }
+    return count;
+  }, [entries, readSet, period]);
 
   const filteredList = useMemo(() => {
     const q = normalizeSearchText(query);
@@ -128,7 +157,10 @@ export function EmetSpurgeonView({
     [entries, selectedDk]
   );
   const current = currentIdx >= 0 ? entries[currentIdx] : entries[0] ?? null;
-  const isRead = current ? readSet.has(current.dk) : false;
+  const currentReadKey = current ? getDevotionalReadKey(current.dk, period) : '';
+  const isRead = current ? readSet.has(currentReadKey) : false;
+  const readingMinutes = current ? estimateDevotionalMinutes(current) : 3;
+  const periodLabel = period === 'E' ? 'Vigília da Noite' : 'Manhã';
 
   const stepDay = (delta: number) => {
     if (entries.length === 0) return;
@@ -141,12 +173,12 @@ export function EmetSpurgeonView({
   const handleCopy = async () => {
     if (!current) return;
     const text = [
-      `${current.t} — ${current.dl}`,
+      `${current.t} — ${current.dl} (${periodLabel})`,
       `"${current.q}" (${current.r})`,
       '',
       ...current.p,
       '',
-      '— C. H. Spurgeon, Manhã e Noite',
+      `— C. H. Spurgeon, Manhã e Noite (${periodLabel})`,
     ].join('\n');
     try {
       await navigator.clipboard.writeText(text);
@@ -156,6 +188,8 @@ export function EmetSpurgeonView({
       // ignore clipboard errors
     }
   };
+
+  const bodyFontClass = fontStyle === 'sans' ? 'font-sans' : 'font-serif';
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -168,7 +202,7 @@ export function EmetSpurgeonView({
                 Manhã e Noite
               </h2>
               <div className="font-mono text-[10px] text-stone-500 tabular-nums dark:text-stone-400">
-                {readKeys.length} / {entries.length || 366} lidos
+                {periodReadCount} / {entries.length || 366} lidos ({period === 'E' ? 'Noite' : 'Manhã'})
               </div>
             </div>
             <button
@@ -182,6 +216,34 @@ export function EmetSpurgeonView({
               className="rounded-lg border border-amber-600/35 bg-amber-500/[0.08] px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-500/15 dark:border-amber-400/35 dark:text-amber-300"
             >
               Hoje
+            </button>
+          </div>
+
+          {/* Morning / Evening Period Switcher */}
+          <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-lg bg-stone-200/75 p-0.5 text-xs font-medium dark:bg-stone-800/80">
+            <button
+              type="button"
+              onClick={() => setPeriod('M')}
+              className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition-colors ${
+                period === 'M'
+                  ? 'bg-white font-semibold text-stone-900 shadow-xs dark:bg-[#25272B] dark:text-stone-100'
+                  : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              Manhã
+            </button>
+            <button
+              type="button"
+              onClick={() => setPeriod('E')}
+              className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition-colors ${
+                period === 'E'
+                  ? 'bg-white font-semibold text-stone-900 shadow-xs dark:bg-[#25272B] dark:text-stone-100'
+                  : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+              Noite
             </button>
           </div>
 
@@ -221,10 +283,10 @@ export function EmetSpurgeonView({
             <div className="space-y-0.5">
               {filteredList.map((item) => {
                 const active = current?.dk === item.dk;
-                const read = readSet.has(item.dk);
+                const read = readSet.has(getDevotionalReadKey(item.dk, period));
                 return (
                   <button
-                    key={item.dk}
+                    key={`${period}-${item.dk}`}
                     type="button"
                     onClick={() => setSelectedDk(item.dk)}
                     className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
@@ -258,7 +320,7 @@ export function EmetSpurgeonView({
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-24 text-sm text-stone-500">
               <Loader2 className="h-4 w-4 animate-spin text-amber-700 dark:text-amber-400" />
-              <span>Carregando devocional Spurgeon...</span>
+              <span>Carregando devocional Spurgeon ({periodLabel})...</span>
             </div>
           ) : error ? (
             <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
@@ -266,13 +328,58 @@ export function EmetSpurgeonView({
             </div>
           ) : current ? (
             <article>
-              {/* Top Date Nav */}
-              <div className="flex items-center justify-between gap-2 border-b border-stone-200 pb-4 dark:border-stone-800">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-amber-800 dark:text-amber-400">
+              {/* Top Date Nav & Reading Comfort Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-4 dark:border-stone-800">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-amber-800 dark:text-amber-400">
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>C. H. Spurgeon · {current.dl}</span>
+                  <span>
+                    C. H. Spurgeon · {periodLabel} · {current.dl}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-stone-200/75 px-1.5 py-0.5 font-sans text-[10px] font-medium normal-case tracking-normal text-stone-600 dark:bg-stone-800 dark:text-stone-400">
+                    <Clock className="h-3 w-3" />~{readingMinutes} min
+                  </span>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
+                  {onChangeTypography && (
+                    <div className="mr-1 flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChangeTypography({
+                            devotionalFontSize: Math.max(15, fontSize - 1),
+                          })
+                        }
+                        title="Diminuir fonte"
+                        className="flex h-7 items-center justify-center rounded-md border border-stone-300 bg-white px-2 text-[11px] font-semibold text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-300"
+                      >
+                        A-
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChangeTypography({
+                            devotionalFontSize: Math.min(26, fontSize + 1),
+                          })
+                        }
+                        title="Aumentar fonte"
+                        className="flex h-7 items-center justify-center rounded-md border border-stone-300 bg-white px-2 text-[11px] font-semibold text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-300"
+                      >
+                        A+
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChangeTypography({
+                            devotionalFontStyle: fontStyle === 'serif' ? 'sans' : 'serif',
+                          })
+                        }
+                        title="Alternar Serifa / Sans"
+                        className="flex h-7 items-center justify-center rounded-md border border-stone-300 bg-white px-2 text-[11px] font-medium text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#1B1D20] dark:text-stone-300"
+                      >
+                        {fontStyle === 'serif' ? 'Serifa' : 'Sans'}
+                      </button>
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={() => stepDay(-1)}
@@ -329,9 +436,14 @@ export function EmetSpurgeonView({
               </blockquote>
 
               {/* Devotional Paragraphs */}
-              <div className="mt-7 space-y-5 font-serif text-[19px] leading-[1.82] text-stone-800 dark:text-stone-200">
+              <div
+                className={`mt-7 space-y-5 leading-[1.82] text-stone-800 dark:text-stone-200 ${bodyFontClass}`}
+                style={{ fontSize }}
+              >
                 {current.p.map((para, idx) => (
-                  <p key={idx}>{para}</p>
+                  <p key={idx} className="whitespace-pre-line">
+                    {para}
+                  </p>
                 ))}
               </div>
 
@@ -339,7 +451,7 @@ export function EmetSpurgeonView({
               <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-5 dark:border-stone-800">
                 <button
                   type="button"
-                  onClick={() => onToggleRead(current.dk)}
+                  onClick={() => onToggleRead(currentReadKey)}
                   className={`flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
                     isRead
                       ? 'border-emerald-600/40 bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/35 dark:bg-emerald-400/12 dark:text-emerald-300'

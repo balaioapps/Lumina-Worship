@@ -16,6 +16,7 @@ import {
   loadSpurgeonDevotionals,
   normalizeSearchText,
   searchStrongEntries,
+  type EmetDevotionalPeriod,
   type EmetSpurgeonDevotional,
   type EmetStrongEntry,
 } from '../../lib/emetDataLoader';
@@ -31,7 +32,7 @@ export type EmetQuickAction =
   | { kind: 'series'; id: string }
   | { kind: 'schedule' }
   | { kind: 'notebook' }
-  | { kind: 'spurgeon'; dk?: string };
+  | { kind: 'spurgeon'; dk?: string; period?: EmetDevotionalPeriod };
 
 interface EmetQuickSearchModalProps {
   studio: EmetPcStudioState;
@@ -77,11 +78,12 @@ export function EmetQuickSearchModal({
           if (!cancelled) setStrongHits([]);
         });
       if (spurgeonList.length === 0) {
-        void loadSpurgeonDevotionals()
-          .then((list) => {
-            if (!cancelled) setSpurgeonList(list);
-          })
-          .catch(() => {});
+        void Promise.all([
+          loadSpurgeonDevotionals('M').catch(() => []),
+          loadSpurgeonDevotionals('E').catch(() => []),
+        ]).then(([morning, evening]) => {
+          if (!cancelled) setSpurgeonList([...morning, ...evening]);
+        });
       }
     }, 140);
     return () => {
@@ -366,14 +368,14 @@ export function EmetQuickSearchModal({
               </div>
               {spurgeonHits.map((sp) => (
                 <button
-                  key={sp.dk}
+                  key={`${sp.pr ?? 'M'}-${sp.dk}`}
                   type="button"
-                  onClick={() => choose({ kind: 'spurgeon', dk: sp.dk })}
+                  onClick={() => choose({ kind: 'spurgeon', dk: sp.dk, period: sp.pr ?? 'M' })}
                   className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-stone-200/70 dark:hover:bg-stone-800/70"
                 >
                   <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
                   <span className="shrink-0 font-semibold text-amber-900 dark:text-amber-300">
-                    {sp.dl}
+                    {sp.dl} · {sp.pr === 'E' ? 'Noite' : 'Manhã'}
                   </span>
                   <span className="truncate text-stone-700 dark:text-stone-300">{sp.t}</span>
                 </button>
