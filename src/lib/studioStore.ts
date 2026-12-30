@@ -211,6 +211,14 @@ function sanitizeLayer(raw: unknown, idx: number): StudioArt['layers'][number] |
     mediaId: clean.mediaId !== undefined ? sanitizeMediaId(clean.mediaId) : undefined,
     imageOriginalMediaId:
       clean.imageOriginalMediaId !== undefined ? sanitizeMediaId(clean.imageOriginalMediaId) : undefined,
+    tickerCastShadow:
+      clean.tickerCastShadow !== undefined
+        ? clampFinite(clean.tickerCastShadow, 0.65, 0, 1)
+        : undefined,
+    badgeSpinSpeedSec:
+      clean.badgeSpinSpeedSec !== undefined
+        ? clampFinite(clean.badgeSpinSpeedSec, 18, 4, 90)
+        : undefined,
     style: rawStyle as StudioArt['layers'][number]['style'],
     anim: {
       entrance: (typeof rawAnim.entrance === 'string' ? rawAnim.entrance : 'none') as StudioArt['layers'][number]['anim']['entrance'],

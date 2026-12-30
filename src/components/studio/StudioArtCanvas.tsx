@@ -39,6 +39,12 @@ import {
   getOrganicSmokeDataUrl,
 } from '../../lib/studioFilmGrain';
 import {
+  buildRibbonSurfaceCss,
+  buildSealSurfaceCss,
+  rgbaFromHex,
+  shadeHex,
+} from '../../lib/studioRealisticMaterials';
+import {
   buildImagePolishCacheKey,
   getCachedEnhancedDataUrl,
   getGrainTileSizePx,
@@ -2456,9 +2462,11 @@ function StudioInstagramQrLayer({
 function StudioCountdownLayer({
   layer,
   startedAt,
+  disableAnimations,
 }: {
   layer: StudioLayer;
   startedAt: number;
+  disableAnimations?: boolean;
 }) {
   const computeRemaining = () => {
     if (layer.countdownMode === 'target-time' && layer.countdownTargetTime) {
@@ -2481,6 +2489,8 @@ function StudioCountdownLayer({
   };
 
   const [remaining, setRemaining] = useState<number>(computeRemaining);
+  const [tickVersion, setTickVersion] = useState<number>(0);
+  const prevLabelRef = useRef<string>('');
 
   useEffect(() => {
     const initial = computeRemaining();
@@ -2490,7 +2500,10 @@ function StudioCountdownLayer({
     const id = window.setInterval(() => {
       if (document.hidden) return;
       const next = computeRemaining();
-      setRemaining(next);
+      setRemaining((prev) => {
+        if (prev !== next) setTickVersion((v) => v + 1);
+        return next;
+      });
       if (layer.countdownMode !== 'target-time' && next <= 0) {
         window.clearInterval(id);
       }
@@ -2502,22 +2515,230 @@ function StudioCountdownLayer({
   const finished = remaining === 0;
   const label =
     finished && layer.countdownFinishText ? layer.countdownFinishText : formatClock(remaining);
+  const prevLabel = prevLabelRef.current;
+  useEffect(() => {
+    prevLabelRef.current = label;
+  }, [label]);
 
+  const styleMode = layer.countdownStyle ?? 'classic';
+  const digitMotion = layer.countdownDigitMotion ?? 'none';
+  const isUrgent = Boolean(layer.countdownUrgentPulse && !finished && remaining > 0 && remaining <= 60);
+  const urgentColor = layer.countdownUrgentColor ?? '#f87171';
+  const effectiveColor = isUrgent ? urgentColor : layer.style.color ?? '#f8f5ee';
+  const fontSize = finished
+    ? (layer.style.fontSizeCqw ?? 10) * 0.42
+    : layer.style.fontSizeCqw ?? 10;
+
+  const fontStyleBase: CSSProperties = {
+    fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? (styleMode === 'split-flap' ? 'mono' : 'anton')),
+    fontSize: `${fontSize.toFixed(2)}cqw`,
+    fontWeight: layer.style.fontWeight ?? (styleMode === 'sculpted' ? 800 : 700),
+    textAlign: layer.style.textAlign ?? 'center',
+    letterSpacing: finished ? '0.12em' : `${layer.style.letterSpacingEm ?? 0.02}em`,
+    lineHeight: 1.02,
+  };
+
+  if (styleMode === 'split-flap' && !finished) {
+    const groups = label.split(':');
+    const cardBg = layer.style.bgColor ?? '#181a1f';
+    const cardTop = shadeHex(cardBg, 0.14);
+    const cardMid = cardBg;
+    const cardBot = shadeHex(cardBg, -0.28);
+    const cardBotTop = shadeHex(cardBg, -0.14);
+    const prevGroups = prevLabel ? prevLabel.split(':') : groups;
+
+    return (
+      <div
+        className="studio-respect-reduced flex h-full w-full items-center justify-center gap-[1.1cqw] tabular-nums"
+        style={{
+          ...fontStyleBase,
+          animation:
+            isUrgent && !disableAnimations
+              ? 'studio-urgent-pulse 1.15s ease-in-out infinite'
+              : undefined,
+        }}
+      >
+        {groups.map((group, gIdx) => {
+          const changed = prevGroups[gIdx] !== group && tickVersion > 0;
+          const animName =
+            !disableAnimations && changed
+              ? digitMotion === 'flip'
+                ? 'studio-digit-flip'
+                : digitMotion === 'pulse'
+                  ? 'studio-digit-pulse'
+                  : undefined
+              : undefined;
+          return (
+            <div key={`g-${gIdx}`} className="flex items-center gap-[1.1cqw]">
+              {gIdx > 0 && (
+                <div className="flex flex-col items-center justify-center gap-[1.5cqw] px-[0.2cqw]">
+                  <span
+                    className="block rounded-full"
+                    style={{
+                      width: `${Math.max(0.55, fontSize * 0.11).toFixed(2)}cqw`,
+                      height: `${Math.max(0.55, fontSize * 0.11).toFixed(2)}cqw`,
+                      backgroundColor: effectiveColor,
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.65), inset 0 1px 1px rgba(255,255,255,0.45)',
+                    }}
+                  />
+                  <span
+                    className="block rounded-full"
+                    style={{
+                      width: `${Math.max(0.55, fontSize * 0.11).toFixed(2)}cqw`,
+                      height: `${Math.max(0.55, fontSize * 0.11).toFixed(2)}cqw`,
+                      backgroundColor: effectiveColor,
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.65), inset 0 1px 1px rgba(255,255,255,0.45)',
+                    }}
+                  />
+                </div>
+              )}
+              <div
+                key={`flap-${gIdx}-${changed ? tickVersion : 0}`}
+                className="studio-respect-reduced relative flex items-center justify-center overflow-hidden"
+                style={{
+                  minWidth: `${(fontSize * 1.48).toFixed(2)}cqw`,
+                  height: `${(fontSize * 1.32).toFixed(2)}cqw`,
+                  paddingInline: `${(fontSize * 0.16).toFixed(2)}cqw`,
+                  borderRadius: `${Math.max(0.5, fontSize * 0.1).toFixed(2)}cqw`,
+                  backgroundImage: `linear-gradient(180deg, ${cardTop} 0%, ${cardMid} 49%, ${cardBot} 50%, ${cardBotTop} 52%, ${cardBot} 100%)`,
+                  boxShadow:
+                    '0 18px 36px rgba(0,0,0,0.62), 0 4px 10px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -2px 0 rgba(0,0,0,0.65)',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  color: effectiveColor,
+                  animation: animName
+                    ? `${animName} ${digitMotion === 'flip' ? '340ms' : '240ms'} cubic-bezier(0.22, 1, 0.36, 1) both`
+                    : undefined,
+                  transformOrigin: '50% 50%',
+                }}
+              >
+                {/* Brushed subtle grain inside card */}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    backgroundImage: 'url(/studio-realistic/tex-brushed-metal.jpg)',
+                    backgroundSize: '300px auto',
+                    mixBlendMode: 'overlay',
+                    opacity: 0.22,
+                  }}
+                />
+                {/* Top specular sheen */}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 top-0 h-1/2"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(180deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.01) 100%)',
+                  }}
+                />
+                <span
+                  className="relative z-10 font-bold leading-none"
+                  style={{
+                    textShadow: '0 3px 6px rgba(0,0,0,0.55)',
+                  }}
+                >
+                  {group}
+                </span>
+                {/* Mechanical center hinge crease */}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 top-1/2 z-20 h-[2px] -translate-y-1/2"
+                  style={{
+                    backgroundColor: 'rgba(0,0,0,0.72)',
+                    boxShadow: '0 1px 0 rgba(255,255,255,0.12)',
+                  }}
+                />
+                {/* Tiny side hinge pins */}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute left-[2px] top-1/2 z-30 h-[10%] w-[3px] -translate-y-1/2 rounded-full bg-black/80"
+                />
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute right-[2px] top-1/2 z-30 h-[10%] w-[3px] -translate-y-1/2 rounded-full bg-black/80"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (styleMode === 'sculpted') {
+    const baseStyle = buildTextInnerStyle({ ...layer.style, color: effectiveColor });
+    const shadowCol = rgbaFromHex('#000000', 0.62);
+    const sculptedShadow = `0 2px 0 ${shadeHex(effectiveColor, -0.52)}, 0 4px 0 ${shadeHex(effectiveColor, -0.66)}, 0 12px 24px ${shadowCol}, 0 22px 46px rgba(0,0,0,0.52)`;
+    const chars = label.split('');
+    const prevChars = prevLabel.split('');
+    return (
+      <div
+        className="studio-respect-reduced flex h-full w-full items-center justify-center tabular-nums"
+        style={{
+          ...fontStyleBase,
+          animation:
+            isUrgent && !disableAnimations
+              ? 'studio-urgent-pulse 1.15s ease-in-out infinite'
+              : undefined,
+        }}
+      >
+        <span className="inline-flex items-center justify-center" style={{ ...baseStyle, textShadow: sculptedShadow }}>
+          {chars.map((ch, idx) => {
+            const changed = prevChars[idx] !== ch && tickVersion > 0 && ch !== ':';
+            const animName =
+              !disableAnimations && changed
+                ? digitMotion === 'flip'
+                  ? 'studio-digit-flip'
+                  : digitMotion === 'pulse'
+                    ? 'studio-digit-pulse'
+                    : undefined
+                : undefined;
+            return (
+              <span
+                key={`sc-${idx}-${changed ? tickVersion : 0}`}
+                className="studio-respect-reduced inline-block"
+                style={{
+                  animation: animName
+                    ? `${animName} ${digitMotion === 'flip' ? '320ms' : '240ms'} cubic-bezier(0.22, 1, 0.36, 1) both`
+                    : undefined,
+                }}
+              >
+                {ch}
+              </span>
+            );
+          })}
+        </span>
+      </div>
+    );
+  }
+
+  // Classic style (with optional urgent pulse & digit motion)
   return (
     <div
-      className="flex h-full w-full items-center justify-center tabular-nums"
+      className="studio-respect-reduced flex h-full w-full items-center justify-center tabular-nums"
       style={{
-        fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'mono'),
-        fontSize: finished
-          ? `${((layer.style.fontSizeCqw ?? 10) * 0.42).toFixed(2)}cqw`
-          : `${(layer.style.fontSizeCqw ?? 10).toFixed(2)}cqw`,
-        fontWeight: layer.style.fontWeight ?? 700,
-        textAlign: layer.style.textAlign ?? 'center',
-        letterSpacing: finished ? '0.12em' : `${layer.style.letterSpacingEm ?? 0.02}em`,
-        lineHeight: 1.02,
+        ...fontStyleBase,
+        animation:
+          isUrgent && !disableAnimations
+            ? 'studio-urgent-pulse 1.15s ease-in-out infinite'
+            : undefined,
       }}
     >
-      <span style={buildTextInnerStyle(layer.style)}>{label}</span>
+      <span
+        key={digitMotion !== 'none' && !disableAnimations ? tickVersion : 'static'}
+        className="studio-respect-reduced"
+        style={{
+          ...buildTextInnerStyle({ ...layer.style, color: effectiveColor }),
+          animation:
+            !disableAnimations && tickVersion > 0 && digitMotion === 'pulse'
+              ? 'studio-digit-pulse 220ms ease-out both'
+              : !disableAnimations && tickVersion > 0 && digitMotion === 'flip'
+                ? 'studio-digit-flip 300ms ease-out both'
+                : undefined,
+        }}
+      >
+        {label}
+      </span>
     </div>
   );
 }
@@ -2987,7 +3208,97 @@ export function StudioArtCanvas({
                 );
               }
 
-              case 'badge':
+              case 'badge': {
+                if (layer.badgeShape === 'orbital-seal') {
+                  const sealMat = layer.badgeMaterial ?? 'metal-seal';
+                  const sealBaseHex = layer.style.bgColor ?? '#b38938';
+                  const sealTextColor = layer.style.color ?? '#fffbeb';
+                  const sealCss = buildSealSurfaceCss(sealMat, sealBaseHex);
+                  const spinDir = layer.badgeSpinDirection ?? 'cw';
+                  const spinSec = Math.max(4, layer.badgeSpinSpeedSec ?? 22);
+                  const rawLabel = (layer.text ?? 'AVISO ESPECIAL').trim() || 'AVISO ESPECIAL';
+                  const ringText = `${rawLabel.toUpperCase()}  •  ${rawLabel.toUpperCase()}  •  `;
+                  const pathId = `seal-orbit-${layer.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+                  return (
+                    <div
+                      className="relative flex h-full w-full items-center justify-center rounded-full"
+                      style={sealCss.outer}
+                    >
+                      {/* Physical surface texture clipped inside medallion */}
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-0 overflow-hidden rounded-full"
+                        style={sealCss.texture}
+                      />
+                      {/* Specular top rim lighting */}
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-[2%] rounded-full"
+                        style={{
+                          boxShadow:
+                            'inset 0 2px 3px rgba(255,255,255,0.42), inset 0 -3px 6px rgba(0,0,0,0.48)',
+                        }}
+                      />
+                      {/* Rotating curved text */}
+                      <svg
+                        viewBox="0 0 200 200"
+                        className="studio-respect-reduced pointer-events-none absolute inset-0 h-full w-full"
+                        style={
+                          !disableAnimations && spinDir !== 'none'
+                            ? {
+                                animation: `${spinDir === 'ccw' ? 'studio-seal-spin-ccw' : 'studio-seal-spin-cw'} ${spinSec}s linear infinite`,
+                                willChange: 'transform',
+                              }
+                            : undefined
+                        }
+                      >
+                        <defs>
+                          <path
+                            id={pathId}
+                            d="M 100, 100 m -71, 0 a 71,71 0 1,1 142,0 a 71,71 0 1,1 -142,0"
+                          />
+                        </defs>
+                        <text
+                          fill={sealTextColor}
+                          fontSize="14"
+                          fontWeight={layer.style.fontWeight ?? 700}
+                          letterSpacing="2.4"
+                          textLength="430"
+                          lengthAdjust="spacing"
+                          style={{
+                            fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
+                            filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.55))',
+                          }}
+                        >
+                          <textPath href={`#${pathId}`} startOffset="0%">
+                            {ringText}
+                          </textPath>
+                        </text>
+                      </svg>
+                      {/* Recessed embossed center plate */}
+                      <div
+                        className="relative z-10 flex h-[54%] w-[54%] items-center justify-center rounded-full px-1 text-center"
+                        style={{
+                          ...sealCss.innerPlate,
+                          color: sealTextColor,
+                          fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'classic'),
+                          fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 2.8 : 1.35)).toFixed(2)}cqw`,
+                          fontWeight: 800,
+                          letterSpacing: '0.08em',
+                          textShadow: '0 2px 4px rgba(0,0,0,0.6)',
+                          lineHeight: 1.05,
+                        }}
+                      >
+                        {layer.badgeCenterText ? (
+                          <span className="line-clamp-2 uppercase">{layer.badgeCenterText}</span>
+                        ) : (
+                          <span className="text-[1.4em] leading-none">✦</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div
                     className="flex h-full w-full items-center px-[1.4cqw]"
@@ -3054,6 +3365,7 @@ export function StudioArtCanvas({
                     )}
                   </div>
                 );
+              }
 
               case 'text': {
                 const curveVal = layer.style.textCurve ?? 0;
@@ -3183,7 +3495,11 @@ export function StudioArtCanvas({
 
               case 'countdown':
                 return (
-                  <StudioCountdownLayer layer={layer} startedAt={effectiveCountdownStart} />
+                  <StudioCountdownLayer
+                    layer={layer}
+                    startedAt={effectiveCountdownStart}
+                    disableAnimations={disableAnimations}
+                  />
                 );
 
               case 'agenda': {
@@ -3261,37 +3577,109 @@ export function StudioArtCanvas({
               }
 
               case 'ticker': {
-                const rawText = (layer.text ?? '').trim() || 'AVISO  ·  SEJAM BEM-VINDOS';
-                const repeated = `${rawText}    ·    ${rawText}    ·    `;
-                const speed = Math.max(8, layer.tickerSpeedSec ?? 22);
+                const rawText = (layer.text ?? '').trim() || 'AVISO  •  SEJAM BEM-VINDOS';
+                const sep = (layer.tickerSeparator ?? '•').trim() || '•';
+                const chunk = `${rawText}    ${sep}    ${rawText}    ${sep}    `;
+                const speed = Math.max(6, layer.tickerSpeedSec ?? 22);
                 const dir =
                   layer.tickerDirection === 'right' ? 'studio-ticker-right' : 'studio-ticker-left';
+                const material = layer.tickerMaterial ?? 'satin';
+                const bgHex = layer.style.bgColor ?? '#9f1239';
+                const bgOp = layer.style.bgOpacity ?? 0.96;
+                const castShadow = layer.tickerCastShadow ?? 0.65;
+                const surface = buildRibbonSurfaceCss(material, bgHex, bgOp, castShadow);
+                const entrance = layer.tickerEntrance ?? 'none';
+                const entranceAnim =
+                  !disableAnimations && entrance !== 'none'
+                    ? `${
+                        entrance === 'sweep-right'
+                          ? 'studio-ribbon-sweep-right'
+                          : entrance === 'cross-over'
+                            ? 'studio-ribbon-cross-over'
+                            : 'studio-ribbon-sweep-left'
+                      } 820ms cubic-bezier(0.18, 0.88, 0.24, 1) both`
+                    : undefined;
+                const isScrolling = !disableAnimations && !layer.tickerPaused;
+                const leadLabel = layer.tickerLeadLabel?.trim() ?? '';
+
                 return (
                   <div
-                    className="flex h-full w-full items-center overflow-hidden"
+                    className="studio-respect-reduced relative flex h-full w-full items-center overflow-hidden"
                     style={{
-                      backgroundColor: hexToRgba(
-                        layer.style.bgColor ?? '#1d4ed8',
-                        layer.style.bgOpacity ?? 0.94
-                      ),
+                      ...surface.container,
                       color: layer.style.color ?? '#ffffff',
                       fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'sans'),
                       fontSize: `${(layer.style.fontSizeCqw ?? (isVertical ? 3.1 : 1.5)).toFixed(2)}cqw`,
                       fontWeight: layer.style.fontWeight ?? 700,
-                      textTransform: layer.style.uppercase ? 'uppercase' : 'none',
-                      letterSpacing: `${layer.style.letterSpacingEm ?? 0.16}em`,
+                      textTransform: layer.style.uppercase !== false ? 'uppercase' : 'none',
+                      letterSpacing: `${layer.style.letterSpacingEm ?? 0.14}em`,
+                      animation: entranceAnim,
                     }}
                   >
+                    {/* Neutral material weave / brushed metal overlay tinted by bgColor */}
+                    {surface.textureOverlay && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-0"
+                        style={surface.textureOverlay}
+                      />
+                    )}
+                    {/* Physical beveled top highlight & bottom edge */}
                     <div
-                      className="studio-respect-reduced flex shrink-0 whitespace-nowrap"
-                      style={
-                        !disableAnimations
-                          ? { animation: `${dir} ${speed}s linear infinite`, willChange: 'transform' }
-                          : undefined
-                      }
-                    >
-                      <span className="pr-[4cqw]">{repeated}</span>
-                      <span className="pr-[4cqw]">{repeated}</span>
+                      aria-hidden
+                      className="pointer-events-none absolute inset-x-0 top-0 h-[1.8px]"
+                      style={surface.topBevel}
+                    />
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px]"
+                      style={surface.bottomBevel}
+                    />
+                    {/* Optional moving specular sheen across the ribbon */}
+                    {layer.tickerSheen && !disableAnimations && (
+                      <div
+                        aria-hidden
+                        className="studio-respect-reduced pointer-events-none absolute inset-y-0 left-0 w-[26%]"
+                        style={{
+                          background:
+                            'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.28) 50%, rgba(255,255,255,0) 100%)',
+                          animation: 'studio-ribbon-sheen 6.5s ease-in-out infinite',
+                          willChange: 'transform, opacity',
+                        }}
+                      />
+                    )}
+                    {/* Optional fixed lead tag (broadcast / alert style) */}
+                    {leadLabel && (
+                      <div
+                        className="relative z-20 flex h-full shrink-0 items-center px-[2.1cqw] font-extrabold"
+                        style={{
+                          backgroundImage: `linear-gradient(180deg, ${shadeHex(layer.tickerLeadBgColor ?? '#f8f5ee', 0.08)} 0%, ${layer.tickerLeadBgColor ?? '#f8f5ee'} 60%, ${shadeHex(layer.tickerLeadBgColor ?? '#f8f5ee', -0.14)} 100%)`,
+                          color: layer.tickerLeadTextColor ?? '#7f1d1d',
+                          boxShadow: '10px 0 24px rgba(0,0,0,0.48), inset -1px 0 0 rgba(255,255,255,0.35)',
+                          letterSpacing: '0.16em',
+                          textShadow: '0 1px 0 rgba(255,255,255,0.25)',
+                        }}
+                      >
+                        {leadLabel}
+                      </div>
+                    )}
+                    {/* Marquee text rail */}
+                    <div className="relative z-10 flex min-w-0 flex-1 items-center overflow-hidden">
+                      <div
+                        className="studio-respect-reduced flex shrink-0 whitespace-nowrap"
+                        style={{
+                          textShadow: '0 1px 3px rgba(0,0,0,0.48)',
+                          ...(isScrolling
+                            ? {
+                                animation: `${dir} ${speed}s linear infinite`,
+                                willChange: 'transform',
+                              }
+                            : {}),
+                        }}
+                      >
+                        <span className="pr-[4cqw]">{chunk}</span>
+                        <span className="pr-[4cqw]">{chunk}</span>
+                      </div>
                     </div>
                   </div>
                 );

@@ -59,6 +59,16 @@ import {
   suggestDuotonePalettesForArt,
 } from '../../lib/studioPhotoEffects';
 import {
+  REALISTIC_ANGLE_PRESETS,
+  REALISTIC_BADGE_MATERIALS,
+  REALISTIC_COUNTDOWN_STYLES,
+  REALISTIC_DURATION_PRESETS_SEC,
+  REALISTIC_PALETTES,
+  REALISTIC_SEPARATOR_PRESETS,
+  REALISTIC_TICKER_MATERIALS,
+  applyRealisticPaletteToArt,
+} from '../../lib/studioRealisticMaterials';
+import {
   STUDIO_BLEND_MODE_LABELS,
   STUDIO_CATEGORY_LABELS,
   STUDIO_COLOR_PALETTES,
@@ -88,6 +98,12 @@ import {
   type StudioLayer,
   type StudioLoopAnim,
   type StudioMetalPreset,
+  type StudioBadgeMaterial,
+  type StudioBadgeShape,
+  type StudioCountdownDigitMotion,
+  type StudioCountdownStyle,
+  type StudioTickerEntrance,
+  type StudioTickerMaterial,
   type StudioOverlayEffectId,
   type StudioShapeVariant,
   type StudioTextEffect,
@@ -1067,8 +1083,338 @@ export function StudioInspector({
     );
   };
 
-  const renderCountdownControls = (layer: StudioLayer) => (
+  const renderRealisticPaletteBar = () => (
+    <div className="space-y-1.5 rounded-lg border border-studio-border-subtle bg-studio-panel/60 p-2.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-semibold text-studio-text">Paletas realistas</span>
+        <span className="text-[10px] text-studio-muted">1 clique</span>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {REALISTIC_PALETTES.map((pal) => (
+          <button
+            key={pal.id}
+            type="button"
+            onClick={() => onUpdateArt((prev) => applyRealisticPaletteToArt(prev, pal.id))}
+            className="flex items-center gap-2 rounded-md border border-studio-border bg-studio-bg px-2 py-1.5 text-left transition-colors hover:border-blue-500"
+            title={pal.description}
+          >
+            <span className="flex shrink-0 -space-x-1">
+              {pal.swatchColors.map((hex, i) => (
+                <span
+                  key={i}
+                  className="h-3.5 w-3.5 rounded-full border border-black/30"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </span>
+            <span className="truncate text-[10px] font-semibold text-studio-body">
+              {pal.label.split(' ')[0]}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderTickerControls = (layer: StudioLayer) => (
+    <div className="space-y-2.5">
+      <div>
+        <Label>Material físico da faixa</Label>
+        <select
+          value={layer.tickerMaterial ?? 'satin'}
+          onChange={(e) =>
+            onUpdateLayer(layer.id, (prev) => ({
+              ...prev,
+              tickerMaterial: e.target.value as StudioTickerMaterial,
+            }))
+          }
+          className={selectCls}
+        >
+          {REALISTIC_TICKER_MATERIALS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label} — {m.shortDesc}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <Label>{`Velocidade (${layer.tickerSpeedSec ?? 22}s)`}</Label>
+          <input
+            type="range"
+            min={6}
+            max={45}
+            value={layer.tickerSpeedSec ?? 22}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({
+                ...prev,
+                tickerSpeedSec: Number(e.target.value),
+              }))
+            }
+            className="w-full accent-blue-500"
+          />
+        </div>
+        <div>
+          <Label>Direção</Label>
+          <select
+            value={layer.tickerDirection ?? 'left'}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({
+                ...prev,
+                tickerDirection: e.target.value as 'left' | 'right',
+              }))
+            }
+            className={selectCls}
+          >
+            <option value="left">Esquerda</option>
+            <option value="right">Direita</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <Label>Ângulo rápido</Label>
+        <div className="flex flex-wrap gap-1">
+          {REALISTIC_ANGLE_PRESETS.map((deg) => {
+            const active = Math.round(layer.rotation ?? 0) === deg;
+            return (
+              <button
+                key={deg}
+                type="button"
+                onClick={() => onUpdateLayer(layer.id, (prev) => ({ ...prev, rotation: deg }))}
+                className={`rounded border px-2 py-0.5 text-[11px] font-mono tabular-nums transition-colors ${
+                  active
+                    ? 'border-blue-500 bg-blue-600/20 text-blue-300'
+                    : 'border-studio-border text-studio-body hover:border-blue-500/60'
+                }`}
+              >
+                {deg > 0 ? `+${deg}°` : `${deg}°`}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <Label>Separador do texto</Label>
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            maxLength={6}
+            value={layer.tickerSeparator ?? '•'}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({ ...prev, tickerSeparator: e.target.value }))
+            }
+            className={`${inputCls} w-14 text-center font-mono`}
+          />
+          <div className="flex flex-wrap gap-1">
+            {REALISTIC_SEPARATOR_PRESETS.map((sep) => (
+              <button
+                key={sep}
+                type="button"
+                onClick={() =>
+                  onUpdateLayer(layer.id, (prev) => ({ ...prev, tickerSeparator: sep }))
+                }
+                className="rounded border border-studio-border px-1.5 py-0.5 text-[11px] text-studio-body hover:border-blue-500"
+              >
+                {sep}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <Label>Etiqueta fixa inicial (opcional, ex.: AVISO)</Label>
+        <div className="grid grid-cols-[1fr_auto_auto] items-center gap-1.5">
+          <input
+            type="text"
+            value={layer.tickerLeadLabel ?? ''}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({ ...prev, tickerLeadLabel: e.target.value }))
+            }
+            placeholder="Ex.: AVISO, AGORA"
+            className={inputCls}
+          />
+          <input
+            type="color"
+            title="Cor de fundo da etiqueta"
+            value={layer.tickerLeadBgColor ?? '#f8f5ee'}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({ ...prev, tickerLeadBgColor: e.target.value }))
+            }
+            className="h-7 w-7 cursor-pointer rounded border border-studio-border bg-transparent p-0"
+          />
+          <input
+            type="color"
+            title="Cor do texto da etiqueta"
+            value={layer.tickerLeadTextColor ?? '#7f1d1d'}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({ ...prev, tickerLeadTextColor: e.target.value }))
+            }
+            className="h-7 w-7 cursor-pointer rounded border border-studio-border bg-transparent p-0"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <Label>{`Sombra projetada (${Math.round((layer.tickerCastShadow ?? 0.65) * 100)}%)`}</Label>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round((layer.tickerCastShadow ?? 0.65) * 100)}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({
+                ...prev,
+                tickerCastShadow: Number(e.target.value) / 100,
+              }))
+            }
+            className="w-full accent-blue-500"
+          />
+        </div>
+        <div>
+          <Label>Entrada da faixa</Label>
+          <select
+            value={layer.tickerEntrance ?? 'none'}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({
+                ...prev,
+                tickerEntrance: e.target.value as StudioTickerEntrance,
+              }))
+            }
+            className={selectCls}
+          >
+            <option value="none">Sem entrada</option>
+            <option value="sweep-left">Varrer da esquerda</option>
+            <option value="sweep-right">Varrer da direita</option>
+            <option value="cross-over">Cruzar em diagonal</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-4 pt-0.5">
+        <label className="flex items-center gap-1.5 text-[11px] text-studio-body">
+          <input
+            type="checkbox"
+            checked={Boolean(layer.tickerSheen)}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({ ...prev, tickerSheen: e.target.checked }))
+            }
+            className="accent-blue-500"
+          />
+          Brilho deslizante
+        </label>
+        <label className="flex items-center gap-1.5 text-[11px] text-studio-body">
+          <input
+            type="checkbox"
+            checked={Boolean(layer.tickerPaused)}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({ ...prev, tickerPaused: e.target.checked }))
+            }
+            className="accent-blue-500"
+          />
+          Pausar letreiro
+        </label>
+      </div>
+    </div>
+  );
+
+  const renderBadgeSealControls = (layer: StudioLayer) => (
     <div className="space-y-2">
+      <div>
+        <Label>Formato do selo</Label>
+        <select
+          value={layer.badgeShape ?? 'pill'}
+          onChange={(e) =>
+            onUpdateLayer(layer.id, (prev) => ({
+              ...prev,
+              badgeShape: e.target.value as StudioBadgeShape,
+            }))
+          }
+          className={selectCls}
+        >
+          <option value="pill">Pílula / Tag</option>
+          <option value="orbital-seal">Selo Circular em Relevo</option>
+        </select>
+      </div>
+      {layer.badgeShape === 'orbital-seal' && (
+        <>
+          <div>
+            <Label>Material do selo</Label>
+            <select
+              value={layer.badgeMaterial ?? 'metal-seal'}
+              onChange={(e) =>
+                onUpdateLayer(layer.id, (prev) => ({
+                  ...prev,
+                  badgeMaterial: e.target.value as StudioBadgeMaterial,
+                }))
+              }
+              className={selectCls}
+            >
+              {REALISTIC_BADGE_MATERIALS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label>Texto central</Label>
+            <input
+              type="text"
+              value={layer.badgeCenterText ?? ''}
+              onChange={(e) =>
+                onUpdateLayer(layer.id, (prev) => ({ ...prev, badgeCenterText: e.target.value }))
+              }
+              placeholder="Ex.: DOM 19H"
+              className={inputCls}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label>Rotação</Label>
+              <select
+                value={layer.badgeSpinDirection ?? 'cw'}
+                onChange={(e) =>
+                  onUpdateLayer(layer.id, (prev) => ({
+                    ...prev,
+                    badgeSpinDirection: e.target.value as 'cw' | 'ccw' | 'none',
+                  }))
+                }
+                className={selectCls}
+              >
+                <option value="cw">Horário</option>
+                <option value="ccw">Anti-horário</option>
+                <option value="none">Parado</option>
+              </select>
+            </div>
+            <div>
+              <Label>{`Ciclo (${layer.badgeSpinSpeedSec ?? 22}s)`}</Label>
+              <input
+                type="range"
+                min={6}
+                max={60}
+                value={layer.badgeSpinSpeedSec ?? 22}
+                onChange={(e) =>
+                  onUpdateLayer(layer.id, (prev) => ({
+                    ...prev,
+                    badgeSpinSpeedSec: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-blue-500"
+              />
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+
+  const renderCountdownControls = (layer: StudioLayer) => (
+    <div className="space-y-2.5">
       <div>
         <Label>Modo de contagem</Label>
         <select
@@ -1087,7 +1433,7 @@ export function StudioInspector({
       </div>
       {layer.countdownMode === 'target-time' ? (
         <div>
-          <Label>Horário de início do culto</Label>
+          <Label>Horário de início</Label>
           <input
             type="time"
             value={layer.countdownTargetTime ?? '19:30'}
@@ -1098,23 +1444,111 @@ export function StudioInspector({
           />
         </div>
       ) : (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap gap-1">
+            {REALISTIC_DURATION_PRESETS_SEC.map((p) => (
+              <button
+                key={p.sec}
+                type="button"
+                onClick={() =>
+                  onUpdateLayer(layer.id, (prev) => ({ ...prev, countdownDurationSec: p.sec }))
+                }
+                className={`rounded border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors ${
+                  (layer.countdownDurationSec ?? 300) === p.sec
+                    ? 'border-blue-500 bg-blue-600/20 text-blue-300'
+                    : 'border-studio-border text-studio-body hover:border-blue-500/60'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div>
+            <Label>Duração em segundos</Label>
+            <input
+              type="number"
+              min={10}
+              max={7200}
+              value={layer.countdownDurationSec ?? 300}
+              onChange={(e) =>
+                onUpdateLayer(layer.id, (prev) => ({
+                  ...prev,
+                  countdownDurationSec: Math.max(10, Number(e.target.value) || 300),
+                }))
+              }
+              className={`${inputCls} font-mono tabular-nums`}
+            />
+          </div>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-2">
         <div>
-          <Label>Duração em segundos</Label>
-          <input
-            type="number"
-            min={10}
-            max={7200}
-            value={layer.countdownDurationSec ?? 300}
+          <Label>Visual dos dígitos</Label>
+          <select
+            value={layer.countdownStyle ?? 'classic'}
             onChange={(e) =>
               onUpdateLayer(layer.id, (prev) => ({
                 ...prev,
-                countdownDurationSec: Math.max(10, Number(e.target.value) || 300),
+                countdownStyle: e.target.value as StudioCountdownStyle,
               }))
             }
-            className={`${inputCls} font-mono tabular-nums`}
-          />
+            className={selectCls}
+          >
+            {REALISTIC_COUNTDOWN_STYLES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
         </div>
-      )}
+        <div>
+          <Label>Movimento</Label>
+          <select
+            value={layer.countdownDigitMotion ?? 'none'}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({
+                ...prev,
+                countdownDigitMotion: e.target.value as StudioCountdownDigitMotion,
+              }))
+            }
+            className={selectCls}
+          >
+            <option value="none">Nenhum</option>
+            <option value="flip">Virada vertical</option>
+            <option value="pulse">Pulso suave</option>
+          </select>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <label className="flex items-center gap-1.5 text-[11px] text-studio-body">
+          <input
+            type="checkbox"
+            checked={Boolean(layer.countdownUrgentPulse)}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({
+                ...prev,
+                countdownUrgentPulse: e.target.checked,
+              }))
+            }
+            className="accent-blue-500"
+          />
+          Pulso no minuto final
+        </label>
+        {layer.countdownUrgentPulse && (
+          <input
+            type="color"
+            title="Cor de alerta no minuto final"
+            value={layer.countdownUrgentColor ?? '#f87171'}
+            onChange={(e) =>
+              onUpdateLayer(layer.id, (prev) => ({
+                ...prev,
+                countdownUrgentColor: e.target.value,
+              }))
+            }
+            className="h-6 w-8 cursor-pointer rounded border border-studio-border bg-transparent p-0"
+          />
+        )}
+      </div>
       <div>
         <Label>Texto ao zerar</Label>
         <input
@@ -1138,9 +1572,13 @@ export function StudioInspector({
           ly.kind === 'pix-qr' ||
           ly.kind === 'instagram-qr' ||
           ly.kind === 'countdown' ||
+          ly.kind === 'ticker' ||
           ly.kind === 'agenda'
       )
       .sort((a, b) => a.y - b.y);
+    const hasRealisticLayer = art.layers.some(
+      (ly) => ly.kind === 'ticker' || ly.kind === 'countdown' || ly.badgeShape === 'orbital-seal'
+    );
 
     return (
       <div className="space-y-4 p-4">
@@ -1150,6 +1588,7 @@ export function StudioInspector({
             Edite textos, dados da igreja e foto do preletor sem mexer no alinhamento.
           </p>
         </div>
+        {hasRealisticLayer && renderRealisticPaletteBar()}
 
         <StudioQuickFlyerForm
           art={art}
@@ -1185,6 +1624,19 @@ export function StudioInspector({
                 {ly.kind === 'pix-qr' && renderPixControls(ly)}
                 {ly.kind === 'instagram-qr' && renderInstagramControls(ly)}
                 {ly.kind === 'countdown' && renderCountdownControls(ly)}
+                {ly.kind === 'ticker' && (
+                  <div className="space-y-2">
+                    <textarea
+                      rows={2}
+                      value={ly.text ?? ''}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (prev) => ({ ...prev, text: e.target.value }))
+                      }
+                      className={`${inputCls} resize-y`}
+                    />
+                    {renderTickerControls(ly)}
+                  </div>
+                )}
                 {ly.kind === 'agenda' && renderAgendaEditor(ly)}
               </div>
             ))}
@@ -1291,41 +1743,18 @@ export function StudioInspector({
           />
         )}
         {ly.kind === 'ticker' && (
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <Label>{`Velocidade (${ly.tickerSpeedSec ?? 22}s)`}</Label>
-              <input
-                type="range"
-                min={8}
-                max={45}
-                value={ly.tickerSpeedSec ?? 22}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (prev) => ({
-                    ...prev,
-                    tickerSpeedSec: Number(e.target.value),
-                  }))
-                }
-                className="w-full accent-blue-500"
-              />
-            </div>
-            <div>
-              <Label>Direção</Label>
-              <select
-                value={ly.tickerDirection ?? 'left'}
-                onChange={(e) =>
-                  onUpdateLayer(ly.id, (prev) => ({
-                    ...prev,
-                    tickerDirection: e.target.value as 'left' | 'right',
-                  }))
-                }
-                className={selectCls}
-              >
-                <option value="left">Esquerda</option>
-                <option value="right">Direita</option>
-              </select>
-            </div>
+          <div className="space-y-3">
+            {renderTickerControls(ly)}
+            {renderRealisticPaletteBar()}
           </div>
         )}
+        {ly.kind === 'badge' && (
+          <div className="space-y-3">
+            {renderBadgeSealControls(ly)}
+            {ly.badgeShape === 'orbital-seal' && renderRealisticPaletteBar()}
+          </div>
+        )}
+        {ly.kind === 'countdown' && renderRealisticPaletteBar()}
         {(ly.kind === 'image' || ly.kind === 'video') && (
           <div className="space-y-2">
             <select

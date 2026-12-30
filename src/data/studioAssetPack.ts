@@ -463,6 +463,47 @@ const PHOTO_MASTERS: PhotoMasterInput[] = [
     recommendedScrim: 0.2,
     url: bgLiquidWavesImg,
   },
+  // 4 Cenários Fotográficos Realistas para Avisos & Contagens Animadas
+  {
+    id: 'photo-stage-dark-editorial',
+    name: 'Palco Concreto Escuro Editorial',
+    category: 'avisos',
+    ratio: '16:9',
+    tags: ['palco', 'concreto', 'escuro', 'editorial', 'aviso', 'contagem', 'realista'],
+    recommendedScrim: 0.22,
+    url: '/studio-realistic/stage-dark-editorial.jpg',
+    tone: 'dark',
+  },
+  {
+    id: 'photo-stage-gold-solemn',
+    name: 'Veludo & Luz Âmbar Solene',
+    category: 'avisos',
+    ratio: '16:9',
+    tags: ['veludo', 'ouro', 'dourado', 'solene', 'cerimonia', 'aviso', 'contagem', 'realista'],
+    recommendedScrim: 0.2,
+    url: '/studio-realistic/stage-gold-solemn.jpg',
+    tone: 'dark',
+  },
+  {
+    id: 'photo-stage-youth-urban',
+    name: 'Estúdio Urbano Dramático',
+    category: 'eventos',
+    ratio: '16:9',
+    tags: ['jovem', 'urbano', 'estudio', 'evento', 'palco', 'aviso', 'contagem', 'realista'],
+    recommendedScrim: 0.22,
+    url: '/studio-realistic/stage-youth-urban.jpg',
+    tone: 'dark',
+  },
+  {
+    id: 'photo-stage-light-minimal',
+    name: 'Travertino Quente Minimalista',
+    category: 'editorial',
+    ratio: '16:9',
+    tags: ['claro', 'travertino', 'pedra', 'minimalista', 'editorial', 'aviso', 'contagem', 'realista'],
+    recommendedScrim: 0.04,
+    url: '/studio-realistic/stage-light-minimal.jpg',
+    tone: 'light',
+  },
 ];
 
 interface PhotoEditionSpec {

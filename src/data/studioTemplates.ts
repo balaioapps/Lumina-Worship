@@ -11,6 +11,7 @@ import {
 import { getStudioGraphicById } from './studioGraphics';
 import { STUDIO_TEMPLATES_EXTRA } from './studioTemplatesExtra';
 import { STUDIO_TEMPLATES_PACK } from './studioTemplatesPack';
+import { STUDIO_TEMPLATES_REALISTIC } from './studioRealisticTemplates';
 
 export type StudioTemplateTier = 'principal' | 'extra';
 
@@ -382,6 +383,7 @@ const STUDIO_TEMPLATES_COUNTDOWN: StudioTemplateDef[] = [
 ];
 
 export const STUDIO_TEMPLATES: StudioTemplateDef[] = [
+  ...STUDIO_TEMPLATES_REALISTIC,
   ...STUDIO_TEMPLATES_PACK,
   ...STUDIO_TEMPLATES_COUNTDOWN,
   ...STUDIO_TEMPLATES_EXTRA,

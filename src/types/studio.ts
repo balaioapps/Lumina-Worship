@@ -667,16 +667,52 @@ export interface StudioLayer {
   countdownDurationSec?: number;
   countdownTargetTime?: string; // HH:MM
   countdownFinishText?: string;
+  countdownStyle?: StudioCountdownStyle;
+  countdownDigitMotion?: StudioCountdownDigitMotion;
+  countdownUrgentPulse?: boolean;
+  countdownUrgentColor?: string;
   /** Agenda block options */
   agendaItems?: StudioAgendaItem[];
   agendaTitle?: string;
-  /** Ticker options */
+  /** Ticker / ribbon options */
   tickerSpeedSec?: number;
   tickerDirection?: 'left' | 'right';
+  tickerMaterial?: StudioTickerMaterial;
+  tickerSeparator?: string;
+  tickerLeadLabel?: string;
+  tickerLeadBgColor?: string;
+  tickerLeadTextColor?: string;
+  tickerCastShadow?: number; // 0..1
+  tickerSheen?: boolean;
+  tickerEntrance?: StudioTickerEntrance;
+  tickerPaused?: boolean;
+  /** Badge / embossed seal options */
+  badgeShape?: StudioBadgeShape;
+  badgeMaterial?: StudioBadgeMaterial;
+  badgeCenterText?: string;
+  badgeSpinSpeedSec?: number;
+  badgeSpinDirection?: 'cw' | 'ccw' | 'none';
   /** Style & motion */
   style: StudioLayerStyle;
   anim: StudioLayerAnim;
 }
+
+export type StudioTickerMaterial =
+  | 'satin'
+  | 'matte-tape'
+  | 'brushed-metal'
+  | 'broadcast-glass'
+  | 'stage-vinyl';
+
+export type StudioTickerEntrance = 'none' | 'sweep-left' | 'sweep-right' | 'cross-over';
+
+export type StudioCountdownStyle = 'classic' | 'split-flap' | 'sculpted';
+
+export type StudioCountdownDigitMotion = 'none' | 'flip' | 'pulse';
+
+export type StudioBadgeShape = 'pill' | 'orbital-seal';
+
+export type StudioBadgeMaterial = 'metal-seal' | 'satin-patch' | 'wax-seal' | 'glass-disc';
 
 export interface StudioArtPage {
   id: string;

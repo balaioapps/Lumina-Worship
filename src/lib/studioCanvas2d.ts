@@ -42,6 +42,7 @@ import {
   resolveImageTint,
 } from './studioPhotoEffects';
 import { buildSpeakerSilhouetteSvgDataUri } from './studioPlaceholders';
+import { rgbaFromHex, shadeHex } from './studioRealisticMaterials';
 import {
   STUDIO_FX_VARIANT_META,
   type StudioArt,
@@ -1159,35 +1160,121 @@ export function drawStudioArtOnLiveCanvas(
         }
       }
     } else if (layer.kind === 'badge') {
-      if (layer.style.backdropBlurPx && layer.style.backdropBlurPx > 0) {
-        drawBackdropBlur2d(ctx, w, h, h / 2, layer.style.backdropBlurPx * exportScale);
-      }
-      if ((layer.style.bgOpacity ?? 0.24) > 0) {
+      if (layer.badgeShape === 'orbital-seal') {
+        const cx = w / 2;
+        const cy = h / 2;
+        const outerR = Math.min(w, h) / 2;
+        const baseHex = layer.style.bgColor ?? '#b38938';
+        const textCol = layer.style.color ?? '#fffbeb';
         ctx.save();
-        applyBoxShadow2d(
-          ctx,
-          layer.style.boxShadow ? '0 16px 46px rgba(0,0,0,0.32)' : undefined,
-          exportScale
+        ctx.shadowColor = 'rgba(0,0,0,0.58)';
+        ctx.shadowBlur = 24 * exportScale;
+        ctx.shadowOffsetY = 10 * exportScale;
+        const outerGrad = ctx.createRadialGradient(
+          cx - outerR * 0.3,
+          cy - outerR * 0.35,
+          outerR * 0.08,
+          cx,
+          cy,
+          outerR
         );
-        drawRoundedRect2d(ctx, 0, 0, w, h, h / 2);
-        ctx.globalAlpha *= layer.style.bgOpacity ?? 0.24;
-        ctx.fillStyle = layer.style.bgColor ?? '#1d4ed8';
+        outerGrad.addColorStop(0, shadeHex(baseHex, 0.35));
+        outerGrad.addColorStop(0.55, baseHex);
+        outerGrad.addColorStop(1, shadeHex(baseHex, -0.45));
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+        ctx.fillStyle = outerGrad;
         ctx.fill();
         ctx.restore();
-      }
-      if ((layer.style.borderWidth ?? 0) > 0) {
-        drawRoundedRect2d(ctx, 0, 0, w, h, h / 2);
-        ctx.strokeStyle = layer.style.borderColor ?? 'rgba(255,255,255,0.35)';
-        ctx.lineWidth = (layer.style.borderWidth ?? 1) * exportScale;
+
+        // Recessed inner medallion
+        const innerR = outerR * 0.54;
+        ctx.save();
+        const innerGrad = ctx.createRadialGradient(
+          cx - innerR * 0.25,
+          cy - innerR * 0.25,
+          innerR * 0.1,
+          cx,
+          cy,
+          innerR
+        );
+        innerGrad.addColorStop(0, shadeHex(baseHex, 0.1));
+        innerGrad.addColorStop(1, shadeHex(baseHex, -0.42));
+        ctx.beginPath();
+        ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+        ctx.fillStyle = innerGrad;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = Math.max(1, 1.5 * exportScale);
         ctx.stroke();
+        ctx.restore();
+
+        // Curved text around seal perimeter
+        const ringBase = ((layer.text ?? 'AVISO ESPECIAL').trim() || 'AVISO ESPECIAL').toUpperCase();
+        const ringText = `${ringBase}  •  ${ringBase}  •  `;
+        const textR = outerR * 0.74;
+        const ringFs = Math.max(9 * exportScale, outerR * 0.16);
+        ctx.save();
+        ctx.font = `${layer.style.fontWeight ?? 700} ${ringFs}px ${fontFamily}`;
+        ctx.fillStyle = textCol;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+        ctx.shadowBlur = 3 * exportScale;
+        const step = (Math.PI * 2) / Math.max(1, ringText.length);
+        for (let i = 0; i < ringText.length; i++) {
+          const angle = -Math.PI / 2 + i * step;
+          ctx.save();
+          ctx.translate(cx + Math.cos(angle) * textR, cy + Math.sin(angle) * textR);
+          ctx.rotate(angle + Math.PI / 2);
+          ctx.fillText(ringText[i], 0, 0);
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Center text
+        const centerLabel = (layer.badgeCenterText ?? '✦').toUpperCase();
+        const centerFs = Math.max(11 * exportScale, outerR * 0.25);
+        ctx.save();
+        ctx.font = `800 ${centerFs}px ${resolveStudioFontCss(layer.style.fontFamily ?? 'classic')}`;
+        ctx.fillStyle = textCol;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.55)';
+        ctx.shadowBlur = 6 * exportScale;
+        ctx.fillText(centerLabel, cx, cy, innerR * 1.7);
+        ctx.restore();
+      } else {
+        if (layer.style.backdropBlurPx && layer.style.backdropBlurPx > 0) {
+          drawBackdropBlur2d(ctx, w, h, h / 2, layer.style.backdropBlurPx * exportScale);
+        }
+        if ((layer.style.bgOpacity ?? 0.24) > 0) {
+          ctx.save();
+          applyBoxShadow2d(
+            ctx,
+            layer.style.boxShadow ? '0 16px 46px rgba(0,0,0,0.32)' : undefined,
+            exportScale
+          );
+          drawRoundedRect2d(ctx, 0, 0, w, h, h / 2);
+          ctx.globalAlpha *= layer.style.bgOpacity ?? 0.24;
+          ctx.fillStyle = layer.style.bgColor ?? '#1d4ed8';
+          ctx.fill();
+          ctx.restore();
+        }
+        if ((layer.style.borderWidth ?? 0) > 0) {
+          drawRoundedRect2d(ctx, 0, 0, w, h, h / 2);
+          ctx.strokeStyle = layer.style.borderColor ?? 'rgba(255,255,255,0.35)';
+          ctx.lineWidth = (layer.style.borderWidth ?? 1) * exportScale;
+          ctx.stroke();
+        }
+        const fs = ((layer.style.fontSizeCqw ?? 3) / 100) * width;
+        ctx.font = `${layer.style.fontWeight ?? 700} ${fs}px ${fontFamily}`;
+        ctx.fillStyle = layer.style.color ?? '#bfdbfe';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const label = layer.style.uppercase ? (layer.text ?? '').toUpperCase() : layer.text ?? '';
+        ctx.fillText(label, w / 2, h / 2, w - 16);
       }
-      const fs = ((layer.style.fontSizeCqw ?? 3) / 100) * width;
-      ctx.font = `${layer.style.fontWeight ?? 700} ${fs}px ${fontFamily}`;
-      ctx.fillStyle = layer.style.color ?? '#bfdbfe';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const label = layer.style.uppercase ? (layer.text ?? '').toUpperCase() : layer.text ?? '';
-      ctx.fillText(label, w / 2, h / 2, w - 16);
     } else if (layer.kind === 'text') {
       // Optional container card background & border on text layers (matches StudioArtCanvas)
       if ((layer.style.bgOpacity ?? 0) > 0) {
@@ -2117,13 +2204,100 @@ export function drawStudioArtOnLiveCanvas(
             ? `${p(hrs)}:${p(mins)}:${p(secs)}`
             : `${p(mins)}:${p(secs)}`;
       const fs = ((layer.style.fontSizeCqw ?? 13) / 100) * width * (remaining === 0 ? 0.44 : 1);
-      ctx.font = `${layer.style.fontWeight ?? 700} ${fs}px ${resolveStudioFontCss(layer.style.fontFamily ?? 'mono')}`;
-      ctx.fillStyle = layer.style.color ?? '#ffffff';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = layer.style.textGlowColor ?? 'rgba(0,0,0,0.6)';
-      ctx.shadowBlur = Math.max(12, (layer.style.textGlowSize ?? 20) * exportScale);
-      ctx.fillText(text, w / 2, h / 2, w);
+      const effectiveColor =
+        layer.countdownUrgentPulse && remaining > 0 && remaining <= 60
+          ? layer.countdownUrgentColor ?? '#f87171'
+          : layer.style.color ?? '#ffffff';
+
+      if (layer.countdownStyle === 'split-flap' && remaining > 0) {
+        const groups = text.split(':');
+        const cardW = fs * 1.48;
+        const cardH = fs * 1.32;
+        const gap = fs * 0.22;
+        const colonW = fs * 0.24;
+        const totalW = groups.length * cardW + (groups.length - 1) * (colonW + gap * 2);
+        let curX = (w - totalW) / 2;
+        const topY = (h - cardH) / 2;
+        const cardBg = layer.style.bgColor ?? '#181a1f';
+        groups.forEach((group, gIdx) => {
+          if (gIdx > 0) {
+            const dotX = curX + colonW / 2;
+            ctx.save();
+            ctx.fillStyle = effectiveColor;
+            ctx.shadowColor = 'rgba(0,0,0,0.6)';
+            ctx.shadowBlur = 6 * exportScale;
+            const dotR = Math.max(2 * exportScale, fs * 0.055);
+            ctx.beginPath();
+            ctx.arc(dotX, h / 2 - fs * 0.16, dotR, 0, Math.PI * 2);
+            ctx.arc(dotX, h / 2 + fs * 0.16, dotR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            curX += colonW + gap;
+          }
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.6)';
+          ctx.shadowBlur = 22 * exportScale;
+          ctx.shadowOffsetY = 10 * exportScale;
+          drawRoundedRect2d(ctx, curX, topY, cardW, cardH, Math.max(6 * exportScale, fs * 0.1));
+          const cardGrad = ctx.createLinearGradient(0, topY, 0, topY + cardH);
+          cardGrad.addColorStop(0, shadeHex(cardBg, 0.15));
+          cardGrad.addColorStop(0.49, cardBg);
+          cardGrad.addColorStop(0.5, shadeHex(cardBg, -0.28));
+          cardGrad.addColorStop(0.52, shadeHex(cardBg, -0.14));
+          cardGrad.addColorStop(1, shadeHex(cardBg, -0.28));
+          ctx.fillStyle = cardGrad;
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+          ctx.lineWidth = Math.max(1, exportScale);
+          drawRoundedRect2d(ctx, curX, topY, cardW, cardH, Math.max(6 * exportScale, fs * 0.1));
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.save();
+          ctx.font = `${layer.style.fontWeight ?? 700} ${fs}px ${resolveStudioFontCss(layer.style.fontFamily ?? 'mono')}`;
+          ctx.fillStyle = effectiveColor;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(0,0,0,0.55)';
+          ctx.shadowBlur = 6 * exportScale;
+          ctx.fillText(group, curX + cardW / 2, h / 2 + fs * 0.03, cardW * 0.9);
+          ctx.restore();
+
+          // Mechanical center hinge seam
+          ctx.save();
+          ctx.fillStyle = 'rgba(0,0,0,0.72)';
+          ctx.fillRect(curX, h / 2 - exportScale, cardW, Math.max(1.5, 2 * exportScale));
+          ctx.fillStyle = 'rgba(255,255,255,0.14)';
+          ctx.fillRect(curX, h / 2 + exportScale, cardW, Math.max(1, exportScale));
+          ctx.restore();
+
+          curX += cardW + gap;
+        });
+      } else if (layer.countdownStyle === 'sculpted') {
+        ctx.save();
+        ctx.font = `${layer.style.fontWeight ?? 800} ${fs}px ${resolveStudioFontCss(layer.style.fontFamily ?? 'anton')}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = shadeHex(effectiveColor, -0.58);
+        ctx.fillText(text, w / 2, h / 2 + 4 * exportScale, w);
+        ctx.fillStyle = effectiveColor;
+        ctx.shadowColor = 'rgba(0,0,0,0.6)';
+        ctx.shadowBlur = 24 * exportScale;
+        ctx.shadowOffsetY = 12 * exportScale;
+        ctx.fillText(text, w / 2, h / 2, w);
+        ctx.restore();
+      } else {
+        ctx.font = `${layer.style.fontWeight ?? 700} ${fs}px ${resolveStudioFontCss(layer.style.fontFamily ?? 'mono')}`;
+        ctx.fillStyle = effectiveColor;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = layer.style.textGlowColor ?? 'rgba(0,0,0,0.6)';
+        ctx.shadowBlur = Math.max(12, (layer.style.textGlowSize ?? 20) * exportScale);
+        ctx.fillText(text, w / 2, h / 2, w);
+      }
     } else if (layer.kind === 'agenda') {
       drawRoundedRect2d(ctx, 0, 0, w, h, radius || 18 * exportScale);
       ctx.save();
@@ -2167,21 +2341,84 @@ export function drawStudioArtOnLiveCanvas(
         curY += rowH;
       });
     } else if (layer.kind === 'ticker') {
-      ctx.fillStyle = layer.style.bgColor ?? '#1d4ed8';
+      const baseHex = layer.style.bgColor ?? '#9f1239';
+      const op = layer.style.bgOpacity ?? 0.96;
+      const castSh = layer.tickerCastShadow ?? 0.65;
+      const mat = layer.tickerMaterial ?? 'satin';
+      ctx.save();
+      if (castSh > 0.01) {
+        ctx.shadowColor = `rgba(0,0,0,${(castSh * 0.6).toFixed(2)})`;
+        ctx.shadowBlur = 28 * castSh * exportScale;
+        ctx.shadowOffsetY = 12 * castSh * exportScale;
+      }
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      if (mat === 'brushed-metal') {
+        grad.addColorStop(0, shadeHex(baseHex, 0.3));
+        grad.addColorStop(0.32, shadeHex(baseHex, -0.04));
+        grad.addColorStop(0.68, shadeHex(baseHex, -0.34));
+        grad.addColorStop(1, shadeHex(baseHex, 0.25));
+      } else if (mat === 'broadcast-glass') {
+        grad.addColorStop(0, rgbaFromHex(baseHex, Math.min(0.92, op * 0.78)));
+        grad.addColorStop(1, rgbaFromHex('#05070d', Math.min(0.94, op * 0.88)));
+      } else {
+        grad.addColorStop(0, shadeHex(baseHex, mat === 'satin' ? 0.2 : 0.1));
+        grad.addColorStop(0.55, baseHex);
+        grad.addColorStop(1, shadeHex(baseHex, -0.32));
+      }
+      ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
-      const raw = `${layer.text ?? 'AVISO'}   ·   ${layer.text ?? 'AVISO'}   ·   `;
+      ctx.restore();
+
+      // Top bevel highlight and bottom shadow line
+      ctx.fillStyle = mat === 'brushed-metal' ? 'rgba(255,255,255,0.52)' : 'rgba(255,255,255,0.28)';
+      ctx.fillRect(0, 0, w, Math.max(1.5, 2 * exportScale));
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.fillRect(0, h - Math.max(2, 3 * exportScale), w, Math.max(2, 3 * exportScale));
+
       const fs = ((layer.style.fontSizeCqw ?? 3) / 100) * width;
-      ctx.font = `700 ${fs}px ${fontFamily}`;
+      const leadText = layer.tickerLeadLabel?.trim() ?? '';
+      let leadW = 0;
+      if (leadText) {
+        ctx.font = `800 ${fs}px ${fontFamily}`;
+        leadW = Math.min(w * 0.32, ctx.measureText(leadText.toUpperCase()).width + fs * 1.9);
+      }
+
+      const sep = (layer.tickerSeparator ?? '•').trim() || '•';
+      const baseText = (layer.text ?? 'AVISO').trim() || 'AVISO';
+      const labelText = layer.style.uppercase !== false ? baseText.toUpperCase() : baseText;
+      const raw = `${labelText}    ${sep}    ${labelText}    ${sep}    `;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(leadW, 0, Math.max(10, w - leadW), h);
+      ctx.clip();
+      ctx.font = `${layer.style.fontWeight ?? 700} ${fs}px ${fontFamily}`;
       ctx.fillStyle = layer.style.color ?? '#ffffff';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      const speedPx = 70;
+      ctx.shadowColor = 'rgba(0,0,0,0.46)';
+      ctx.shadowBlur = 4 * exportScale;
+      const speedPx = layer.tickerPaused ? 0 : 70;
       const measured = Math.max(100, ctx.measureText(raw).width / 2);
-      const offset = (elapsedSec * speedPx) % measured;
-      ctx.beginPath();
-      ctx.rect(0, 0, w, h);
-      ctx.clip();
-      ctx.fillText(raw, -offset, h / 2);
+      const offset = layer.tickerDirection === 'right'
+        ? -(elapsedSec * speedPx) % measured
+        : (elapsedSec * speedPx) % measured;
+      ctx.fillText(raw, leadW - offset, h / 2);
+      ctx.restore();
+
+      if (leadText && leadW > 0) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 16 * exportScale;
+        ctx.shadowOffsetX = 6 * exportScale;
+        ctx.fillStyle = layer.tickerLeadBgColor ?? '#f8f5ee';
+        ctx.fillRect(0, 0, leadW, h);
+        ctx.restore();
+        ctx.font = `800 ${fs}px ${fontFamily}`;
+        ctx.fillStyle = layer.tickerLeadTextColor ?? '#7f1d1d';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(leadText.toUpperCase(), leadW / 2, h / 2, leadW - 8 * exportScale);
+      }
     } else if (layer.kind === 'effect') {
       const variant = layer.style.fxVariant ?? 'flare-gold';
       const meta = STUDIO_FX_VARIANT_META[variant];
