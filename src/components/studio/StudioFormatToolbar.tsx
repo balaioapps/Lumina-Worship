@@ -632,14 +632,34 @@ export function StudioFormatToolbar({
                   {st.textCurveMode === 'circle' ? 'Anel 360°' : 'Curva'}
                 </button>
                 {curveOpen && (
-                  <div className="absolute left-0 top-full z-50 mt-1.5 w-[224px] space-y-2.5 rounded-lg border border-studio-border bg-studio-surface p-2.5 shadow-2xl">
+                  <div className="absolute left-0 top-full z-50 mt-1.5 w-[232px] space-y-2.5 rounded-lg border border-studio-border bg-studio-surface p-2.5 shadow-2xl">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-studio-muted">
+                        Texto curvo
+                      </span>
+                      {(st.textCurve ?? 0) !== 0 || st.textCurveMode === 'circle' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchStyle({
+                              textCurveMode: 'arc',
+                              textCurve: 0,
+                            })
+                          }
+                          className="text-[10px] font-medium text-blue-500 hover:underline"
+                        >
+                          Deixar reto
+                        </button>
+                      ) : null}
+                    </div>
                     <div className="grid grid-cols-2 gap-1">
                       <button
                         type="button"
                         onClick={() =>
                           patchStyle({
                             textCurveMode: 'arc',
-                            textCurve: st.textCurve ?? 0,
+                            textCurve:
+                              st.textCurve && Math.abs(st.textCurve) >= 2 ? st.textCurve : 36,
                           })
                         }
                         className={`rounded border py-1 text-[10px] font-semibold ${
@@ -655,7 +675,10 @@ export function StudioFormatToolbar({
                         onClick={() =>
                           patchStyle({
                             textCurveMode: 'circle',
-                            textCurveRadius: st.textCurveRadius ?? 74,
+                            textCurveRadius: Math.max(
+                              16,
+                              Math.min(48, Math.round(st.textCurveRadius ?? 42))
+                            ),
                           })
                         }
                         className={`rounded border py-1 text-[10px] font-semibold ${
@@ -668,20 +691,41 @@ export function StudioFormatToolbar({
                       </button>
                     </div>
                     {st.textCurveMode === 'circle' ? (
-                      <div>
-                        <div className="mb-0.5 flex justify-between text-[10px] text-studio-muted">
-                          <span>Raio do anel</span>
-                          <span className="tabular-nums">{st.textCurveRadius ?? 74}%</span>
+                      <div className="space-y-2">
+                        <div>
+                          <div className="mb-0.5 flex justify-between text-[10px] text-studio-muted">
+                            <span>Raio do anel</span>
+                            <span className="tabular-nums">
+                              {Math.max(16, Math.min(48, Math.round(st.textCurveRadius ?? 42)))}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={16}
+                            max={48}
+                            step={1}
+                            value={Math.max(16, Math.min(48, Math.round(st.textCurveRadius ?? 42)))}
+                            onChange={(e) => patchStyle({ textCurveRadius: Number(e.target.value) })}
+                            className="w-full accent-blue-500"
+                          />
                         </div>
-                        <input
-                          type="range"
-                          min={28}
-                          max={98}
-                          step={2}
-                          value={st.textCurveRadius ?? 74}
-                          onChange={(e) => patchStyle({ textCurveRadius: Number(e.target.value) })}
-                          className="w-full accent-blue-500"
-                        />
+                        <div>
+                          <div className="mb-0.5 flex justify-between text-[10px] text-studio-muted">
+                            <span>Posição no anel</span>
+                            <span className="tabular-nums">
+                              {Math.round(((st.textCurve ?? 0) / 100) * 180)}°
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-100}
+                            max={100}
+                            step={2}
+                            value={st.textCurve ?? 0}
+                            onChange={(e) => patchStyle({ textCurve: Number(e.target.value) })}
+                            className="w-full accent-blue-500"
+                          />
+                        </div>
                       </div>
                     ) : (
                       <div>

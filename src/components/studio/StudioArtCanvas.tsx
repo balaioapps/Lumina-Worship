@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildPatternDataUri } from '../../data/studioBackgrounds';
@@ -19,7 +19,20 @@ import {
   ensureExtraFontsForArt,
   subscribeExtraFontLoaded,
 } from '../../lib/studioFontPackLoader';
-import { buildStyledTextSegments, hasTextAccentRuns } from '../../lib/studioTextRuns';
+import {
+  buildSvgArcPath,
+  buildSvgCirclePath,
+  computeArcCurveGeometry,
+  computeConcentricArcRadius,
+  computeSvgLinearGradientCoords,
+  normalizeCurveRadiusPct,
+} from '../../lib/studioCurvedText';
+import {
+  buildStyledTextSegments,
+  hasTextAccentRuns,
+  splitSegmentsByNewline,
+  type StudioTextSegment,
+} from '../../lib/studioTextRuns';
 import {
   buildAsymmetricSmokeCss,
   getFilmGrainTileDataUrl,
@@ -274,18 +287,27 @@ function StudioCurvedText({
   isVertical: boolean;
   artRatio: number;
 }) {
+  const instanceUid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const style = layer.style;
   const curveMode = style.textCurveMode ?? 'arc';
   const curve = Math.max(-100, Math.min(100, style.textCurve ?? 0));
   const raw = layer.text ?? '';
   const hasRuns = hasTextAccentRuns(style);
-  const curvedSegments = useMemo(
-    () => (hasRuns ? buildStyledTextSegments(raw, style) : null),
-    [hasRuns, raw, style]
-  );
-  const text = style.uppercase ? raw.toUpperCase() : raw;
-  const pathId = useMemo(() => `curve-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
-  const gradId = useMemo(() => `cgrad-${layer.id.replace(/[^a-zA-Z0-9]/g, '')}`, [layer.id]);
+
+  const styledLines: Array<StudioTextSegment[] | null> = useMemo(() => {
+    if (!hasRuns) return [];
+    const segs = buildStyledTextSegments(raw, style);
+    return splitSegmentsByNewline(segs);
+  }, [hasRuns, raw, style]);
+
+  const plainLines = useMemo(() => {
+    const full = style.uppercase ? raw.toUpperCase() : raw;
+    const parts = full.split('\n');
+    return parts.length > 0 ? parts : [''];
+  }, [raw, style.uppercase]);
+
+  const basePathId = `curve-${instanceUid}`;
+  const gradId = `cgrad-${instanceUid}`;
   const metal = getStudioMetalSpec(style.textMetalStyle);
   const gradStops = metal ? metal.gradientStops : style.textGradient;
   const hasGrad = Boolean(gradStops && gradStops.length >= 2);
@@ -295,28 +317,47 @@ function StudioCurvedText({
   const boxWPct = Math.max(2, layer.width || 40);
   const boxHPct = Math.max(2, layer.height || 10);
   const safeRatio = Math.max(0.2, artRatio || 1);
-  // Match viewBox aspect ratio to the layer box so arc text never shrinks inside wide PSD boxes
+
+  // Match exact layer aspect ratio in arc mode so font size never shrinks via preserveAspectRatio
   const vbW = 1000;
   const vbH = isCircle
     ? 1000
-    : Math.max(80, Math.min(900, Math.round(1000 * ((boxHPct / safeRatio) / boxWPct))));
-  const circleRadius = Math.max(200, Math.min(460, (style.textCurveRadius ?? 38) * 10));
-  const circleRot = (curve / 100) * 180;
-
-  // Match drawCurvedText2d geometry in studioCanvas2d.ts (positive = arch upward, negative = smile downward)
-  const cy = vbH / 2;
-  const tNorm = curve / 100;
-  const endY = cy + tNorm * vbH * 0.21;
-  const ctrlY = endY - tNorm * vbH * 0.95;
-  const d = isCircle
-    ? `M 500,${500 - circleRadius} A ${circleRadius},${circleRadius} 0 1,1 499.9,${500 - circleRadius}`
-    : `M 55,${endY.toFixed(1)} Q 500,${ctrlY.toFixed(1)} 945,${endY.toFixed(1)}`;
+    : Math.max(20, Math.round(1000 * ((boxHPct / safeRatio) / boxWPct)));
 
   const minSidePct = Math.max(4, Math.min(boxWPct, boxHPct / safeRatio));
   const baseFsCqw = style.fontSizeCqw ?? (isVertical ? 5.6 : 2.8);
   const fs = isCircle
-    ? Math.max(14, Math.min(340, baseFsCqw * (1000 / minSidePct)))
-    : Math.max(16, Math.min(360, baseFsCqw * (1000 / boxWPct)));
+    ? Math.max(12, Math.min(360, baseFsCqw * (1000 / minSidePct)))
+    : Math.max(14, Math.min(420, baseFsCqw * (1000 / boxWPct)));
+
+  const lineStep = fs * (style.lineHeight ?? 1.15);
+  const lineCount = isCircle ? 1 : Math.max(1, hasRuns ? styledLines.length : plainLines.length);
+
+  const linePaths = useMemo(() => {
+    if (isCircle) {
+      const circleRadius = normalizeCurveRadiusPct(style.textCurveRadius) * 10;
+      const circleRot = (curve / 100) * 180;
+      return [
+        {
+          id: `${basePathId}-0`,
+          d: buildSvgCirclePath(500, 500, circleRadius, circleRot),
+        },
+      ];
+    }
+    const geo = computeArcCurveGeometry(vbW, vbH, curve);
+    return Array.from({ length: lineCount }, (_, idx) => {
+      const rLine = computeConcentricArcRadius(geo.radius, idx, lineCount, lineStep, geo.sign);
+      return {
+        id: `${basePathId}-${idx}`,
+        d: buildSvgArcPath(geo.cx, geo.centerY, rLine, geo.sign, geo.halfSweep),
+      };
+    });
+  }, [basePathId, curve, isCircle, lineCount, lineStep, style.textCurveRadius, vbH, vbW]);
+
+  const gradCoords = useMemo(() => {
+    const angle = metal ? metal.angle : style.textGradientAngle ?? 180;
+    return computeSvgLinearGradientCoords(vbW, vbH, angle);
+  }, [metal, style.textGradientAngle, vbH, vbW]);
 
   const filterCss = (() => {
     if (hasCustomTextShadow(style)) {
@@ -341,17 +382,80 @@ function StudioCurvedText({
   const effect = style.textEffect ?? 'none';
   const effThickness = Math.max(1, Math.min(10, style.textEffectThickness ?? 3));
   const effOffset = Math.max(1, Math.min(15, style.textEffectOffset ?? 6));
-  const effColor = style.textEffectColor ?? (effect === 'glitch' ? '#ff006e' : style.color ?? '#fbbf24');
+  const effColor =
+    style.textEffectColor ?? (effect === 'glitch' ? '#ff006e' : style.color ?? '#fbbf24');
   const baseFill = hasGrad ? `url(#${gradId})` : style.color ?? '#ffffff';
   const outlineCol = style.color && style.color !== 'transparent' ? style.color : '#ffffff';
-  const offPx = effOffset * 1.4;
+  const offPx = effOffset * fs * 0.015;
   const textFontStyle: CSSProperties = {
     fontFamily: resolveStudioFontCss(style.fontFamily ?? 'sans'),
     fontSize: `${fs}px`,
     fontWeight: style.fontWeight ?? 700,
     fontStyle: style.italic ? 'italic' : 'normal',
     letterSpacing: style.letterSpacingEm ? `${style.letterSpacingEm}em` : undefined,
+    wordSpacing: style.wordSpacingEm ? `${style.wordSpacingEm}em` : undefined,
   };
+
+  // In circle mode join multiple lines cleanly with a space so the 360° ring never drops lines
+  const circleJoinedText = isCircle ? plainLines.join(' ') : '';
+  const circleJoinedSegs = useMemo(() => {
+    if (!isCircle || !hasRuns) return null;
+    const flat: StudioTextSegment[] = [];
+    styledLines.forEach((lineSegs, idx) => {
+      if (idx > 0) flat.push({ text: ' ', isAccent: false, start: 0, end: 1 });
+      if (lineSegs) flat.push(...lineSegs);
+    });
+    return flat;
+  }, [hasRuns, isCircle, styledLines]);
+
+  const renderLineContent = (lineIdx: number, allowSegmentColor: boolean) => {
+    if (isCircle) {
+      if (circleJoinedSegs) {
+        return circleJoinedSegs.map((seg, sIdx) => (
+          <tspan
+            key={sIdx}
+            style={{
+              fontFamily: seg.fontFamily ? resolveStudioFontCss(seg.fontFamily) : undefined,
+            }}
+            fill={allowSegmentColor ? seg.color || undefined : undefined}
+          >
+            {seg.text}
+          </tspan>
+        ));
+      }
+      return circleJoinedText;
+    }
+    if (hasRuns) {
+      const segs = styledLines[lineIdx] ?? [];
+      return segs.map((seg, sIdx) => (
+        <tspan
+          key={sIdx}
+          style={{
+            fontFamily: seg.fontFamily ? resolveStudioFontCss(seg.fontFamily) : undefined,
+          }}
+          fill={allowSegmentColor ? seg.color || undefined : undefined}
+        >
+          {seg.text}
+        </tspan>
+      ));
+    }
+    return plainLines[lineIdx] ?? '';
+  };
+
+  const renderPlainLineText = (lineIdx: number) => {
+    if (isCircle) return circleJoinedText;
+    if (hasRuns) return (styledLines[lineIdx] ?? []).map((s) => s.text).join('');
+    return plainLines[lineIdx] ?? '';
+  };
+
+  const mainStrokeWidth =
+    effect === 'hollow' || effect === 'splice'
+      ? Math.max(1.5, effThickness * fs * 0.032)
+      : strokeW > 0
+        ? Math.max(1.2, strokeW * fs * 0.045)
+        : metal
+          ? Math.max(1, fs * 0.02)
+          : undefined;
 
   return (
     <svg
@@ -361,19 +465,17 @@ function StudioCurvedText({
       style={{ filter: filterCss }}
     >
       <defs>
-        <path
-          id={pathId}
-          d={d}
-          fill="none"
-          transform={isCircle && circleRot !== 0 ? `rotate(${circleRot} 500 500)` : undefined}
-        />
+        {linePaths.map((lp) => (
+          <path key={lp.id} id={lp.id} d={lp.d} fill="none" />
+        ))}
         {hasGrad && gradStops && (
           <linearGradient
             id={gradId}
-            x1="0%"
-            y1="0%"
-            x2={metal ? '0%' : '100%'}
-            y2={metal ? '100%' : '0%'}
+            gradientUnits="userSpaceOnUse"
+            x1={gradCoords.x1}
+            y1={gradCoords.y1}
+            x2={gradCoords.x2}
+            y2={gradCoords.y2}
           >
             {gradStops.map((stop, idx) => (
               <stop
@@ -385,97 +487,115 @@ function StudioCurvedText({
           </linearGradient>
         )}
       </defs>
-      {metal && (
-        <text
-          fill={metal.extrudeColor}
-          transform="translate(3, 4)"
-          style={textFontStyle}
-        >
-          <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
-            {text}
-          </textPath>
-        </text>
-      )}
-      {effect === 'splice' && (
-        <text fill={effColor} transform={`translate(${offPx}, ${offPx})`} style={textFontStyle}>
-          <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
-            {text}
-          </textPath>
-        </text>
-      )}
-      {effect === 'echo' && (
-        <>
-          <text fill={effColor} opacity={0.26} transform={`translate(${offPx * 2}, ${offPx * 2})`} style={textFontStyle}>
-            <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
-              {text}
-            </textPath>
-          </text>
-          <text fill={effColor} opacity={0.54} transform={`translate(${offPx}, ${offPx})`} style={textFontStyle}>
-            <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
-              {text}
-            </textPath>
-          </text>
-        </>
-      )}
-      {effect === 'glitch' && (
-        <>
-          <text fill="#00f5ff" opacity={0.85} transform={`translate(${-offPx}, ${-offPx * 0.35})`} style={textFontStyle}>
-            <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
-              {text}
-            </textPath>
-          </text>
-          <text fill={effColor} opacity={0.85} transform={`translate(${offPx}, ${offPx * 0.35})`} style={textFontStyle}>
-            <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
-              {text}
-            </textPath>
-          </text>
-        </>
-      )}
-      <text
-        fill={effect === 'hollow' || effect === 'splice' ? 'none' : baseFill}
-        stroke={
-          effect === 'hollow' || effect === 'splice'
-            ? outlineCol
-            : strokeW > 0
-              ? style.textStrokeColor ?? '#09090b'
-              : metal
-                ? metal.strokeColor
-                : undefined
-        }
-        strokeWidth={
-          effect === 'hollow' || effect === 'splice'
-            ? Math.max(1.5, effThickness * 1.45)
-            : strokeW > 0
-              ? Math.max(1, strokeW * 1.4)
-              : metal
-                ? 1.1
-                : undefined
-        }
-        style={{
-          ...textFontStyle,
-          paintOrder: strokeW > 0 || metal || effect === 'hollow' || effect === 'splice' ? 'stroke fill' : undefined,
-        }}
-      >
-        <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
-          {curvedSegments
-            ? curvedSegments.map((seg, idx) => (
-                <tspan
-                  key={idx}
-                  style={{
-                    fontFamily: seg.fontFamily ? resolveStudioFontCss(seg.fontFamily) : undefined,
-                  }}
-                  fill={
-                    effect === 'hollow' || effect === 'splice'
-                      ? undefined
-                      : seg.color || undefined
-                  }
+      {linePaths.map((lp, lineIdx) => {
+        const plainLine = renderPlainLineText(lineIdx);
+        return (
+          <g key={lp.id}>
+            {metal && (
+              <text
+                fill={metal.extrudeColor}
+                dominantBaseline="central"
+                transform={`translate(${(fs * 0.035).toFixed(2)}, ${(fs * 0.045).toFixed(2)})`}
+                style={textFontStyle}
+              >
+                <textPath href={`#${lp.id}`} startOffset="50%" textAnchor="middle">
+                  {plainLine}
+                </textPath>
+              </text>
+            )}
+            {effect === 'splice' && (
+              <text
+                fill={effColor}
+                dominantBaseline="central"
+                transform={`translate(${offPx.toFixed(2)}, ${offPx.toFixed(2)})`}
+                style={textFontStyle}
+              >
+                <textPath href={`#${lp.id}`} startOffset="50%" textAnchor="middle">
+                  {plainLine}
+                </textPath>
+              </text>
+            )}
+            {effect === 'echo' && (
+              <>
+                <text
+                  fill={effColor}
+                  opacity={0.26}
+                  dominantBaseline="central"
+                  transform={`translate(${(offPx * 2).toFixed(2)}, ${(offPx * 2).toFixed(2)})`}
+                  style={textFontStyle}
                 >
-                  {seg.text}
-                </tspan>
-              ))
-            : text}
-        </textPath>
-      </text>
+                  <textPath href={`#${lp.id}`} startOffset="50%" textAnchor="middle">
+                    {plainLine}
+                  </textPath>
+                </text>
+                <text
+                  fill={effColor}
+                  opacity={0.54}
+                  dominantBaseline="central"
+                  transform={`translate(${offPx.toFixed(2)}, ${offPx.toFixed(2)})`}
+                  style={textFontStyle}
+                >
+                  <textPath href={`#${lp.id}`} startOffset="50%" textAnchor="middle">
+                    {plainLine}
+                  </textPath>
+                </text>
+              </>
+            )}
+            {effect === 'glitch' && (
+              <>
+                <text
+                  fill="#00f5ff"
+                  opacity={0.85}
+                  dominantBaseline="central"
+                  transform={`translate(${(-offPx).toFixed(2)}, ${(-offPx * 0.35).toFixed(2)})`}
+                  style={textFontStyle}
+                >
+                  <textPath href={`#${lp.id}`} startOffset="50%" textAnchor="middle">
+                    {plainLine}
+                  </textPath>
+                </text>
+                <text
+                  fill={effColor}
+                  opacity={0.85}
+                  dominantBaseline="central"
+                  transform={`translate(${offPx.toFixed(2)}, ${(offPx * 0.35).toFixed(2)})`}
+                  style={textFontStyle}
+                >
+                  <textPath href={`#${lp.id}`} startOffset="50%" textAnchor="middle">
+                    {plainLine}
+                  </textPath>
+                </text>
+              </>
+            )}
+            <text
+              dominantBaseline="central"
+              fill={effect === 'hollow' || effect === 'splice' ? 'none' : baseFill}
+              stroke={
+                effect === 'hollow' || effect === 'splice'
+                  ? outlineCol
+                  : strokeW > 0
+                    ? style.textStrokeColor ?? '#09090b'
+                    : metal
+                      ? metal.strokeColor
+                      : undefined
+              }
+              strokeWidth={mainStrokeWidth}
+              strokeLinejoin="round"
+              style={{
+                ...textFontStyle,
+                paintOrder:
+                  strokeW > 0 || metal || effect === 'hollow' || effect === 'splice'
+                    ? 'stroke fill'
+                    : undefined,
+              }}
+            >
+              <textPath href={`#${lp.id}`} startOffset="50%" textAnchor="middle">
+                {renderLineContent(lineIdx, effect !== 'hollow' && effect !== 'splice')}
+              </textPath>
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -2684,9 +2804,7 @@ export function StudioArtCanvas({
                   alt=""
                   aria-hidden="true"
                   referrerPolicy="no-referrer"
-                  className={`h-full w-full ${
-                    !disableAnimations ? 'studio-bg-animated studio-respect-reduced' : ''
-                  }`}
+                  className="h-full w-full"
                   style={{
                     objectFit: bg.mediaFit ?? 'cover',
                     filter: bgMediaAsset?.photoFilter,

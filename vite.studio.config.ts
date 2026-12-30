@@ -197,8 +197,24 @@ export default defineConfig(() => {
         },
       },
     ],
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'qrcode',
+        'jszip',
+        'jspdf',
+        'ag-psd',
+        'pdfjs-dist',
+        '@imgly/background-removal',
+      ],
+    },
     resolve: {
-      dedupe: ['react', 'react-dom'],
+      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },

@@ -11,15 +11,43 @@ interface ErrorBoundaryState {
   isChunkError: boolean;
 }
 
+const HOOK_MISMATCH_RELOAD_KEY = 'lumina_hook_mismatch_reload_ts';
+const HOOK_MISMATCH_COOLDOWN_MS = 15_000;
+
+function isReactChunkMismatchError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return (
+    /Cannot read properties of null \(reading 'use(State|Effect|Memo|Ref|Callback|Context|Id|Reducer|LayoutEffect)'\)/i.test(
+      msg
+    ) || /Invalid hook call/i.test(msg)
+  );
+}
+
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false, isChunkError: false };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { hasError: true, isChunkError: isDynamicImportError(error) };
+    return {
+      hasError: true,
+      isChunkError: isDynamicImportError(error) || isReactChunkMismatchError(error),
+    };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Error handled gracefully with recovery UI; no sensitive internals exposed to end users.
+  componentDidCatch(error: Error, _info: ErrorInfo): void {
+    // If a stale browser tab loads a lazily split Vite dependency chunk with a newer React hash,
+    // reload once so all modules share the same React instance.
+    if (typeof window !== 'undefined' && isReactChunkMismatchError(error)) {
+      try {
+        const lastReload = Number(window.sessionStorage.getItem(HOOK_MISMATCH_RELOAD_KEY) || '0');
+        const now = Date.now();
+        if (!Number.isFinite(lastReload) || now - lastReload > HOOK_MISMATCH_COOLDOWN_MS) {
+          window.sessionStorage.setItem(HOOK_MISMATCH_RELOAD_KEY, String(now));
+          window.location.reload();
+        }
+      } catch {
+        // Ignore storage errors and show the fallback UI
+      }
+    }
   }
 
   private handleReload = () => {

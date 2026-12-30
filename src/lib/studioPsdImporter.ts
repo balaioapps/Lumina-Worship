@@ -1585,27 +1585,45 @@ function getMeasureCtx(): CanvasRenderingContext2D | null {
  * Measures actual Studio font glyph width/height using Canvas 2D so converted editable
  * PSD text fits accurately inside its original bounding box (no 2x-3x blowups or overlaps).
  */
-function extractPsdTextCurve(td: Layer['text']): {
+function extractPsdTextCurve(
+  td: Layer['text'],
+  opts?: { isCurved?: boolean; boxW?: number; boxH?: number; effSizePx?: number; textLen?: number }
+): {
   textCurve?: number;
   textCurveMode?: 'arc' | 'circle';
+  textCurveRadius?: number;
 } {
   const warp = (td as unknown as { warp?: { style?: string; value?: number } } | undefined)?.warp;
-  if (!warp || typeof warp.style !== 'string') return {};
-  const styleKey = warp.style.toLowerCase();
-  if (styleKey === 'none') return {};
-  const bend = typeof warp.value === 'number' && Number.isFinite(warp.value) ? warp.value : 0;
-  if (Math.abs(bend) < 2) return {};
-  if (
-    styleKey.includes('arc') ||
-    styleKey.includes('arch') ||
-    styleKey.includes('bulge') ||
-    styleKey.includes('shell') ||
-    styleKey.includes('rise')
-  ) {
-    const sign = styleKey.includes('lower') ? -1 : 1;
-    const clamped = Math.max(-100, Math.min(100, Math.round(bend * sign)));
-    if (Math.abs(clamped) >= 2) {
-      return { textCurveMode: 'arc', textCurve: clamped };
+  if (warp && typeof warp.style === 'string' && warp.style.toLowerCase() !== 'none') {
+    const styleKey = warp.style.toLowerCase();
+    const bend = typeof warp.value === 'number' && Number.isFinite(warp.value) ? warp.value : 0;
+    if (Math.abs(bend) >= 2) {
+      if (
+        styleKey.includes('arc') ||
+        styleKey.includes('arch') ||
+        styleKey.includes('bulge') ||
+        styleKey.includes('shell') ||
+        styleKey.includes('rise')
+      ) {
+        const sign = styleKey.includes('lower') ? -1 : 1;
+        const clamped = Math.max(-100, Math.min(100, Math.round(bend * sign)));
+        if (Math.abs(clamped) >= 2) {
+          return { textCurveMode: 'arc', textCurve: clamped };
+        }
+      }
+    }
+  }
+
+  // Detect circular text-on-path (Photoshop vector circle path without Warp)
+  if (opts?.isCurved && opts.boxW && opts.boxH && opts.effSizePx) {
+    const aspect = Math.min(opts.boxW, opts.boxH) / Math.max(opts.boxW, opts.boxH);
+    const shapeType = String((td as unknown as { shapeType?: string } | undefined)?.shapeType ?? '').toLowerCase();
+    if (
+      (shapeType.includes('path') || opts.boxH > opts.effSizePx * 2.8) &&
+      aspect >= 0.65 &&
+      (opts.textLen ?? 0) >= 12
+    ) {
+      return { textCurveMode: 'circle', textCurve: 0, textCurveRadius: 43 };
     }
   }
   return {};
@@ -1862,20 +1880,33 @@ function buildTextStyleFromPsd(
   const letterSpacingEm = typeof base.tracking === 'number' ? round2(base.tracking / 1000) : 0;
   const fontWeight = (base.fauxBold ? 700 : mappedFont.weight) as StudioLayerStyle['fontWeight'];
 
-  const fontSizeCqw = measureFittedFontSizeCqw({
-    text: cleanText,
+  const warpCurve = extractPsdTextCurve(td, {
+    isCurved,
     boxW,
     boxH,
-    docW,
-    fontFamily: mappedFont.fontFamily,
-    fontWeight: fontWeight ?? 400,
-    italic: mappedFont.italic,
-    uppercase,
-    letterSpacingEm,
-    lineHeight,
-    fallbackPx: effSizePx,
-    rotation,
+    effSizePx,
+    textLen: cleanText.trim().length,
   });
+
+  // For circular 360° path text, measuring against straight horizontal boxW crushes
+  // fontSizeCqw by ~3x because glyphs wrap along the full circumference (π * D).
+  const fontSizeCqw =
+    warpCurve.textCurveMode === 'circle'
+      ? Math.max(0.9, Math.min(18, round2((effSizePx / docW) * 100)))
+      : measureFittedFontSizeCqw({
+          text: cleanText,
+          boxW,
+          boxH,
+          docW,
+          fontFamily: mappedFont.fontFamily,
+          fontWeight: fontWeight ?? 400,
+          italic: mappedFont.italic,
+          uppercase,
+          letterSpacingEm,
+          lineHeight,
+          fallbackPx: effSizePx,
+          rotation,
+        });
 
   const fillColor = psdColorToHex(base.fillColor) ?? '#FFFFFF';
 
@@ -1947,7 +1978,6 @@ function buildTextStyleFromPsd(
     }
   }
 
-  const warpCurve = extractPsdTextCurve(td);
   const effBoxHPct = (boxH / docH) * 100;
   const looksLikeWrappedParagraph = isSingleLine && cleanText.trim().length > 52 && effBoxHPct > 4.2;
   const style: StudioLayerStyle = {
@@ -1957,6 +1987,9 @@ function buildTextStyleFromPsd(
     ...(textAccentRuns ? { textAccentRuns } : {}),
     ...(warpCurve.textCurveMode ? { textCurveMode: warpCurve.textCurveMode } : {}),
     ...(warpCurve.textCurve !== undefined ? { textCurve: warpCurve.textCurve } : {}),
+    ...(warpCurve.textCurveRadius !== undefined
+      ? { textCurveRadius: warpCurve.textCurveRadius }
+      : {}),
     fontSizeCqw,
     fontWeight,
     italic: mappedFont.italic,

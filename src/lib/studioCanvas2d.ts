@@ -7,6 +7,11 @@ import { buildInstagramUrl, formatInstagramDisplay } from './instagramLink';
 import { buildPixBrCode } from './pixBrCode';
 import { computeBlockJustifiedSizesPx } from './studioBlockText';
 import {
+  computeArcCurveGeometry,
+  computeConcentricArcRadius,
+  normalizeCurveRadiusPct,
+} from './studioCurvedText';
+import {
   buildStyledTextSegments,
   hasTextAccentRuns,
   splitSegmentsByNewline,
@@ -96,6 +101,66 @@ function mapBlendToComposite(mode: StudioBlendMode): GlobalCompositeOperation {
   }
 }
 
+interface CurvedCharGlyph {
+  ch: string;
+  width: number;
+  color?: string;
+  fontStr?: string;
+}
+
+interface CurvedDrawOptions {
+  letterSpacingPx: number;
+  wordSpacingPx: number;
+  lineHeight: number;
+  baseFontCss: string;
+  italicPrefix: string;
+  weight: number | string;
+  accentLines?: StudioTextSegment[][] | null;
+  allowSegmentColor: boolean;
+}
+
+function buildCurvedGlyphsForLine(
+  ctx: CanvasRenderingContext2D,
+  plainLine: string,
+  segs: StudioTextSegment[] | null | undefined,
+  fs: number,
+  opts: CurvedDrawOptions
+): CurvedCharGlyph[] {
+  const glyphs: CurvedCharGlyph[] = [];
+  const defaultFont = `${opts.italicPrefix}${opts.weight} ${fs}px ${opts.baseFontCss}`;
+  const measureGlyph = (ch: string, fontStr: string): number => {
+    ctx.font = fontStr;
+    const baseW = ctx.measureText(ch).width;
+    const extraSpace = ch === ' ' ? opts.wordSpacingPx : 0;
+    return baseW + opts.letterSpacingPx + extraSpace;
+  };
+
+  if (segs && segs.length > 0) {
+    for (const seg of segs) {
+      const segFontCss = seg.fontFamily ? resolveStudioFontCss(seg.fontFamily) : opts.baseFontCss;
+      const fontStr = `${opts.italicPrefix}${opts.weight} ${fs}px ${segFontCss}`;
+      for (const ch of Array.from(seg.text)) {
+        glyphs.push({
+          ch,
+          width: measureGlyph(ch, fontStr),
+          color: opts.allowSegmentColor ? seg.color : undefined,
+          fontStr,
+        });
+      }
+    }
+  } else {
+    for (const ch of Array.from(plainLine)) {
+      glyphs.push({
+        ch,
+        width: measureGlyph(ch, defaultFont),
+        fontStr: defaultFont,
+      });
+    }
+  }
+  ctx.font = defaultFont;
+  return glyphs;
+}
+
 function drawCurvedText2d(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -105,78 +170,67 @@ function drawCurvedText2d(
   strokeW: number,
   strokeColor: string,
   fs: number,
-  fillStyle: string | CanvasGradient
+  fillStyle: string | CanvasGradient,
+  opts: CurvedDrawOptions
 ) {
-  const chars = Array.from(text);
-  if (chars.length === 0) return;
-  const cx = w / 2;
-  const cy = h / 2;
-  // Positive curve = arch upward; negative = smile downward
-  const tNorm = Math.max(-1, Math.min(1, curve / 100));
-  const halfSpan = w * 0.445;
-  const sag = -tNorm * h * 0.475; // quadratic apex displacement relative to endpoints
-  const endY = cy + tNorm * h * 0.21;
-  const ctrlY = endY + sag * 2;
-
-  // Approximate quadratic curve arc length via 64 samples
-  const samples = 64;
-  const pts: Array<{ x: number; y: number; dx: number; dy: number; len: number }> = [];
-  let acc = 0;
-  let prevX = cx - halfSpan;
-  let prevY = endY;
-  for (let i = 0; i <= samples; i++) {
-    const t = i / samples;
-    const inv = 1 - t;
-    const x = inv * inv * (cx - halfSpan) + 2 * inv * t * cx + t * t * (cx + halfSpan);
-    const y = inv * inv * endY + 2 * inv * t * ctrlY + t * t * endY;
-    const dx = 2 * inv * halfSpan + 2 * t * halfSpan;
-    const dy = 2 * inv * (ctrlY - endY) + 2 * t * (endY - ctrlY);
-    if (i > 0) acc += Math.hypot(x - prevX, y - prevY);
-    pts.push({ x, y, dx, dy, len: acc });
-    prevX = x;
-    prevY = y;
-  }
-
-  const totalArcLen = acc;
-  const charWidths = chars.map((ch) => ctx.measureText(ch).width);
-  const totalTextW = charWidths.reduce((s, v) => s + v, 0);
-  let cursor = (totalArcLen - totalTextW) / 2;
-
-  const sampleAt = (dist: number) => {
-    const clamped = Math.max(0, Math.min(totalArcLen, dist));
-    let idx = 0;
-    while (idx < pts.length - 1 && pts[idx + 1].len < clamped) idx++;
-    const a = pts[idx];
-    const b = pts[Math.min(pts.length - 1, idx + 1)];
-    const segLen = Math.max(0.001, b.len - a.len);
-    const f = (clamped - a.len) / segLen;
-    return {
-      x: a.x + (b.x - a.x) * f,
-      y: a.y + (b.y - a.y) * f,
-      angle: Math.atan2(a.dy + (b.dy - a.dy) * f, a.dx + (b.dx - a.dx) * f),
-    };
-  };
+  const plainLines = text.split('\n');
+  const lineCount = Math.max(
+    1,
+    opts.accentLines && opts.accentLines.length > 0 ? opts.accentLines.length : plainLines.length
+  );
+  const geo = computeArcCurveGeometry(w, h, curve);
+  const lineStep = fs * Math.max(0.7, opts.lineHeight || 1.15);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = fillStyle;
   if (strokeW > 0) {
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(1.5, strokeW * fs * 0.045);
+    ctx.lineWidth = Math.max(1.2, strokeW * fs * 0.045);
     ctx.lineJoin = 'round';
   }
 
-  for (let i = 0; i < chars.length; i++) {
-    const cw = charWidths[i];
-    const p = sampleAt(cursor + cw / 2);
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.angle);
-    if (strokeW > 0) ctx.strokeText(chars[i], 0, 0);
-    ctx.fillText(chars[i], 0, 0);
-    ctx.restore();
-    cursor += cw;
+  const defaultFont = `${opts.italicPrefix}${opts.weight} ${fs}px ${opts.baseFontCss}`;
+  const drawFill = fillStyle !== 'transparent';
+
+  for (let lineIdx = 0; lineIdx < lineCount; lineIdx++) {
+    const segs = opts.accentLines ? opts.accentLines[lineIdx] ?? [] : null;
+    const plainLine = plainLines[lineIdx] ?? '';
+    const glyphs = buildCurvedGlyphsForLine(ctx, plainLine, segs, fs, opts);
+    if (glyphs.length === 0) continue;
+
+    const rLine = computeConcentricArcRadius(geo.radius, lineIdx, lineCount, lineStep, geo.sign);
+    // Subtract trailing letterSpacingPx so centered line aligns symmetrically
+    const totalTextW =
+      glyphs.reduce((s, g) => s + g.width, 0) - (glyphs.length > 0 ? opts.letterSpacingPx : 0);
+    let cursor = -totalTextW / 2;
+
+    for (let i = 0; i < glyphs.length; i++) {
+      const g = glyphs[i];
+      const charCenter = cursor + g.width / 2;
+      const dTheta = charCenter / rLine;
+      cursor += g.width;
+
+      // Match SVG arc path sweep cleanly without piling characters at endpoints
+      if (Math.abs(dTheta) > geo.halfSweep) continue;
+
+      const polarAngle = geo.sign > 0 ? geo.midAngle + dTheta : geo.midAngle - dTheta;
+      const px = geo.cx + Math.cos(polarAngle) * rLine;
+      const py = geo.centerY + Math.sin(polarAngle) * rLine;
+      const rot = geo.sign > 0 ? polarAngle + Math.PI / 2 : polarAngle - Math.PI / 2;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rot);
+      ctx.font = g.fontStr ?? defaultFont;
+      if (strokeW > 0) ctx.strokeText(g.ch, 0, 0);
+      if (drawFill) {
+        ctx.fillStyle = g.color ?? fillStyle;
+        ctx.fillText(g.ch, 0, 0);
+      }
+      ctx.restore();
+    }
   }
+  ctx.font = defaultFont;
 }
 
 function drawCircularText2d(
@@ -189,41 +243,67 @@ function drawCircularText2d(
   strokeW: number,
   strokeColor: string,
   fs: number,
-  fillStyle: string | CanvasGradient
+  fillStyle: string | CanvasGradient,
+  opts: CurvedDrawOptions
 ) {
-  const chars = Array.from(text);
-  if (chars.length === 0) return;
+  const joinedPlain = text.split('\n').join(' ');
+  let joinedSegs: StudioTextSegment[] | null = null;
+  if (opts.accentLines && opts.accentLines.length > 0) {
+    joinedSegs = [];
+    opts.accentLines.forEach((lineSegs, idx) => {
+      if (idx > 0) joinedSegs!.push({ text: ' ', isAccent: false, start: 0, end: 1 });
+      joinedSegs!.push(...lineSegs);
+    });
+  }
+
+  const glyphs = buildCurvedGlyphsForLine(ctx, joinedPlain, joinedSegs, fs, opts);
+  if (glyphs.length === 0) return;
+
   const cx = w / 2;
   const cy = h / 2;
-  const radius = Math.max(24, Math.min(w, h) * (Math.max(22, Math.min(46, radiusPct)) / 100));
-  const charWidths = chars.map((ch) => ctx.measureText(ch).width);
-  const totalTextW = charWidths.reduce((s, v) => s + v, 0);
-  const totalAngle = totalTextW / radius;
-  const baseAngle = -Math.PI / 2 + ((rotCurve / 100) * Math.PI);
-  let cursorAngle = baseAngle - totalAngle / 2;
+  const normRadiusPct = normalizeCurveRadiusPct(radiusPct);
+  const radius = Math.max(16, Math.min(w, h) * (normRadiusPct / 100));
+  const totalTextW =
+    glyphs.reduce((s, g) => s + g.width, 0) - (glyphs.length > 0 ? opts.letterSpacingPx : 0);
+  const baseAngle = -Math.PI / 2 + (rotCurve / 100) * Math.PI;
+  const maxHalfAngle = Math.PI - 0.002;
+  let cursor = -totalTextW / 2;
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = fillStyle;
   if (strokeW > 0) {
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(1.5, strokeW * fs * 0.045);
+    ctx.lineWidth = Math.max(1.2, strokeW * fs * 0.045);
     ctx.lineJoin = 'round';
   }
 
-  for (let i = 0; i < chars.length; i++) {
-    const cw = charWidths[i];
-    const midAngle = cursorAngle + cw / (2 * radius);
+  const defaultFont = `${opts.italicPrefix}${opts.weight} ${fs}px ${opts.baseFontCss}`;
+  const drawFill = fillStyle !== 'transparent';
+
+  for (let i = 0; i < glyphs.length; i++) {
+    const g = glyphs[i];
+    const charCenter = cursor + g.width / 2;
+    const dTheta = charCenter / radius;
+    cursor += g.width;
+
+    // Stop cleanly at 360° matching SVG <textPath> without overlapping double-printed glyphs
+    if (Math.abs(dTheta) > maxHalfAngle) continue;
+
+    const midAngle = baseAngle + dTheta;
     const px = cx + Math.cos(midAngle) * radius;
     const py = cy + Math.sin(midAngle) * radius;
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(midAngle + Math.PI / 2);
-    if (strokeW > 0) ctx.strokeText(chars[i], 0, 0);
-    ctx.fillText(chars[i], 0, 0);
+    ctx.font = g.fontStr ?? defaultFont;
+    if (strokeW > 0) ctx.strokeText(g.ch, 0, 0);
+    if (drawFill) {
+      ctx.fillStyle = g.color ?? fillStyle;
+      ctx.fillText(g.ch, 0, 0);
+    }
     ctx.restore();
-    cursorAngle += cw / radius;
   }
+  ctx.font = defaultFont;
 }
 
 const qrImageCache = new Map<string, HTMLImageElement>();
@@ -999,66 +1079,82 @@ export function drawStudioArtOnLiveCanvas(
         (textEffect === 'glitch' ? '#ff006e' : textEffect === 'splice' ? '#38bdf8' : baseColor);
 
       if (isCircleCurve || Math.abs(curveVal) >= 2) {
+        const baseCurvedOpts: Omit<CurvedDrawOptions, 'allowSegmentColor'> = {
+          letterSpacingPx: (layer.style.letterSpacingEm ?? 0) * fs,
+          wordSpacingPx: (layer.style.wordSpacingEm ?? 0) * fs,
+          lineHeight: layer.style.lineHeight ?? 1.15,
+          baseFontCss: fontFamily,
+          italicPrefix: italic,
+          weight,
+          accentLines,
+        };
         const curveRenderer = isCircleCurve
           ? (
               c2d: CanvasRenderingContext2D,
               str: string,
               sw: number,
               sc: string,
-              fill: string | CanvasGradient
+              fill: string | CanvasGradient,
+              allowSegColor: boolean
             ) =>
               drawCircularText2d(
                 c2d,
                 str,
                 w,
                 h,
-                layer.style.textCurveRadius ?? 38,
+                layer.style.textCurveRadius ?? 42,
                 curveVal,
                 sw,
                 sc,
                 fs,
-                fill
+                fill,
+                { ...baseCurvedOpts, allowSegmentColor: allowSegColor }
               )
           : (
               c2d: CanvasRenderingContext2D,
               str: string,
               sw: number,
               sc: string,
-              fill: string | CanvasGradient
-            ) => drawCurvedText2d(c2d, str, w, h, curveVal, sw, sc, fs, fill);
+              fill: string | CanvasGradient,
+              allowSegColor: boolean
+            ) =>
+              drawCurvedText2d(c2d, str, w, h, curveVal, sw, sc, fs, fill, {
+                ...baseCurvedOpts,
+                allowSegmentColor: allowSegColor,
+              });
 
         if (metal) {
           ctx.save();
           ctx.translate(fs * 0.035, fs * 0.045);
-          curveRenderer(ctx, raw, 0, metal.strokeColor, metal.extrudeColor);
+          curveRenderer(ctx, raw, 0, metal.strokeColor, metal.extrudeColor, false);
           ctx.restore();
         }
         if (textEffect === 'splice') {
           ctx.save();
           ctx.translate(effOffPx, effOffPx);
-          curveRenderer(ctx, raw, 0, '#000', effColor);
+          curveRenderer(ctx, raw, 0, '#000', effColor, false);
           ctx.restore();
         } else if (textEffect === 'echo') {
           ctx.save();
           ctx.globalAlpha *= 0.26;
           ctx.translate(effOffPx * 2, effOffPx * 2);
-          curveRenderer(ctx, raw, 0, '#000', effColor);
+          curveRenderer(ctx, raw, 0, '#000', effColor, false);
           ctx.restore();
           ctx.save();
           ctx.globalAlpha *= 0.54;
           ctx.translate(effOffPx, effOffPx);
-          curveRenderer(ctx, raw, 0, '#000', effColor);
+          curveRenderer(ctx, raw, 0, '#000', effColor, false);
           ctx.restore();
         } else if (textEffect === 'glitch') {
           ctx.save();
           ctx.globalAlpha *= 0.88;
           ctx.translate(-effOffPx, -effOffPx * 0.4);
-          curveRenderer(ctx, raw, 0, '#000', '#00f5ff');
+          curveRenderer(ctx, raw, 0, '#000', '#00f5ff', false);
           ctx.restore();
           ctx.save();
           ctx.globalAlpha *= 0.88;
           ctx.translate(effOffPx, effOffPx * 0.4);
-          curveRenderer(ctx, raw, 0, '#000', effColor);
+          curveRenderer(ctx, raw, 0, '#000', effColor, false);
           ctx.restore();
         }
         curveRenderer(
@@ -1076,7 +1172,8 @@ export function drawStudioArtOnLiveCanvas(
             : strokeW > 0
               ? layer.style.textStrokeColor ?? '#09090b'
               : metal?.strokeColor ?? '#09090b',
-          textEffect === 'hollow' || textEffect === 'splice' ? 'transparent' : resolvedFill
+          textEffect === 'hollow' || textEffect === 'splice' ? 'transparent' : resolvedFill,
+          textEffect !== 'hollow' && textEffect !== 'splice'
         );
       } else {
         let runningY = startY;

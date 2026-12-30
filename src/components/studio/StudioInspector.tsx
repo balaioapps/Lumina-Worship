@@ -3026,7 +3026,14 @@ export function StudioInspector({
                   onClick={() =>
                     onUpdateLayer(ly.id, (p) => ({
                       ...p,
-                      style: { ...p.style, textCurveMode: 'arc' },
+                      style: {
+                        ...p.style,
+                        textCurveMode: 'arc',
+                        textCurve:
+                          p.style.textCurve && Math.abs(p.style.textCurve) >= 2
+                            ? p.style.textCurve
+                            : 36,
+                      },
                     }))
                   }
                   className={`rounded border py-1 text-[10px] font-semibold ${
@@ -3045,7 +3052,10 @@ export function StudioInspector({
                       style: {
                         ...p.style,
                         textCurveMode: 'circle',
-                        textCurveRadius: p.style.textCurveRadius ?? 74,
+                        textCurveRadius: Math.max(
+                          16,
+                          Math.min(48, Math.round(p.style.textCurveRadius ?? 42))
+                        ),
                       },
                     }))
                   }
@@ -3059,22 +3069,41 @@ export function StudioInspector({
                 </button>
               </div>
               {st.textCurveMode === 'circle' ? (
-                <div>
-                  <Label>{`Raio do anel (${st.textCurveRadius ?? 74}%)`}</Label>
-                  <input
-                    type="range"
-                    min={28}
-                    max={98}
-                    step={2}
-                    value={st.textCurveRadius ?? 74}
-                    onChange={(e) =>
-                      onUpdateLayer(ly.id, (p) => ({
-                        ...p,
-                        style: { ...p.style, textCurveRadius: Number(e.target.value) },
-                      }))
-                    }
-                    className="w-full accent-blue-500"
-                  />
+                <div className="space-y-2">
+                  <div>
+                    <Label>{`Raio do anel (${Math.max(16, Math.min(48, Math.round(st.textCurveRadius ?? 42)))}%)`}</Label>
+                    <input
+                      type="range"
+                      min={16}
+                      max={48}
+                      step={1}
+                      value={Math.max(16, Math.min(48, Math.round(st.textCurveRadius ?? 42)))}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (p) => ({
+                          ...p,
+                          style: { ...p.style, textCurveRadius: Number(e.target.value) },
+                        }))
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <Label>{`Posição no anel (${Math.round(((st.textCurve ?? 0) / 100) * 180)}°)`}</Label>
+                    <input
+                      type="range"
+                      min={-100}
+                      max={100}
+                      step={2}
+                      value={st.textCurve ?? 0}
+                      onChange={(e) =>
+                        onUpdateLayer(ly.id, (p) => ({
+                          ...p,
+                          style: { ...p.style, textCurve: Number(e.target.value) },
+                        }))
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
                 </div>
               ) : (
                 <div>
