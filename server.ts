@@ -9,6 +9,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import selfsigned from 'selfsigned';
+import { GoogleGenAI } from '@google/genai';
 
 const require = createRequire(import.meta.url);
 const { registerBackupTransferRoutes } = require('./electron/backupTransferRoutes.cjs') as {
@@ -220,6 +221,303 @@ async function startServer() {
 
   // Unified Song & Chord Search Proxy (Cifra Club primary + snippet resolver + LRCLIB secondary)
   registerSongSearchRoutes(app);
+
+  // AI Professional Worship Lighting Designer: analyzes song structure, mood, lyrics, key, BPM & stage rig
+  app.post('/api/ai/dmx-song-scenes', async (req: Request, res: Response) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        res.status(500).json({
+          error: 'Chave de IA não configurada no servidor. Verifique Settings > Secrets.',
+        });
+        return;
+      }
+
+      const body = req.body as {
+        song?: {
+          id?: string;
+          title?: string;
+          artist?: string;
+          musicalKey?: string;
+          bpm?: number;
+          sections?: Array<{ key?: string; label?: string; sampleLyrics?: string; slideCount?: number }>;
+          fullLyrics?: string;
+        };
+        zones?: Array<{
+          id?: string;
+          name?: string;
+          group?: string;
+          stageZone?: string;
+          profile?: string;
+          position?: { x?: number; y?: number };
+        }>;
+        stylePreference?: string;
+      };
+
+      const song = body?.song;
+      if (!song || !song.title || !String(song.title).trim()) {
+        res.status(400).json({ error: 'Selecione uma música válida para analisar.' });
+        return;
+      }
+
+      const validSections = new Set(['INTRO', 'VERSO', 'PRE_REFRAO', 'REFRAO', 'PONTE', 'SOLO', 'FINAL']);
+      const requestedSections = Array.isArray(song.sections)
+        ? song.sections
+            .filter((s) => s && typeof s.key === 'string' && validSections.has(s.key))
+            .slice(0, 7)
+        : [];
+      const sections =
+        requestedSections.length > 0
+          ? requestedSections
+          : [
+              { key: 'VERSO', label: 'Verso', sampleLyrics: '' },
+              { key: 'REFRAO', label: 'Refrão', sampleLyrics: '' },
+              { key: 'FINAL', label: 'Final / Ministração', sampleLyrics: '' },
+            ];
+
+      const stylePref = ['equilibrado', 'intimista', 'dinamico', 'celebracao'].includes(
+        String(body?.stylePreference)
+      )
+        ? String(body?.stylePreference)
+        : 'equilibrado';
+
+      const styleGuide: Record<string, string> = {
+        equilibrado: 'Equilíbrio clássico de culto moderno: transições suaves, altar natural, paleta coesa de 2 cores + branco quente.',
+        intimista: 'Clima recolhido, profundo e contemplativo: dimmers contidos (35%–78%), fades longos (2.2s–4.5s), cores frias/índigo/roxo/âmbar suave.',
+        dinamico: 'Arco dinâmico forte: contraste acentuado entre Verso (45%) e Refrão/Ponte (95%–100%), centerBack destacado, fades ágeis nos picos (0.8s–1.4s).',
+        celebracao: 'Atmosfera alegre e vibrante de louvor congregacional: dourado, âmbar, ciano, royal blue e branco luminoso, alta energia no Refrão e Ponte.',
+      };
+
+      const zoneSummary = Array.isArray(body?.zones)
+        ? body.zones
+            .slice(0, 48)
+            .map(
+              (z) =>
+                `- ${z.name ?? z.id} (grupo=${z.group ?? '-'}, stageZone=${z.stageZone ?? '-'}, perfil=${z.profile ?? '-'})`
+            )
+            .join('\n')
+        : 'Palco padrão: Altar (RGB 3ch frente), Laterais Esq/Dir (7ch), Fundo (7ch).';
+
+      const lyricsText = String(song.fullLyrics ?? '').slice(0, 3500);
+      const sectionLines = sections
+        .map((s) => `- ${s.key} (${s.label ?? s.key}): "${String(s.sampleLyrics ?? '').slice(0, 260)}"`)
+        .join('\n');
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+
+      const colorSchema = {
+        type: 'object',
+        properties: {
+          dimmer: { type: 'integer', description: 'Intensidade 0 a 255' },
+          r: { type: 'integer', description: 'Vermelho 0 a 255' },
+          g: { type: 'integer', description: 'Verde 0 a 255' },
+          b: { type: 'integer', description: 'Azul 0 a 255' },
+          w: { type: 'integer', description: 'Branco 0 a 255 (use 0 em RGB puro)' },
+        },
+        required: ['dimmer', 'r', 'g', 'b', 'w'],
+      };
+
+      const systemInstruction = [
+        'Você é um lighting designer sênior especializado em iluminação profissional de igrejas (padrão grandMA/ChamSys para cultos ao vivo e transmissão em câmera).',
+        'Crie um projeto de iluminação DMX completo, coerente e cinematográfico para a música enviada, seguindo rigorosamente regras de operador profissional:',
+        '1. ALTAR (luz frontal/key light): mantenha sempre rostos bonitos e naturais para olhos e câmeras (branco quente [255,220,160], âmbar suave [255,155,35], ou leve wash pastel). NUNCA deixe o altar em azul puro escuro, verde neon ou vermelho saturado que distorça tom de pele, salvo se o dimmer estiver bem baixo em momento recolhido.',
+        '2. PROFUNDIDADE E CONTRASTE (2 cores complementares/análogas): separe visualmente ALTAR (frente) vs LATERAIS (esq/dir) vs FUNDO (back) vs CENTERBACK (centro do fundo para criar halo/simetria atrás do ministro).',
+        '3. PROGRESSÃO EMOCIONAL POR SEÇÃO: respeite a narrativa teológica e musical da letra (cruz/arrependimento -> índigo/roxo/vinho profundo; graça/paz/esperança -> ciano/teal/azul celeste; majestade/glória/fogo -> âmbar/dourado/carmesim; celebração/ressurreição -> dourado/branco/royal blue).',
+        '4. DINÂMICA REAL: INTRO (dimmer 30%-50%, fade 2.5-3.5s), VERSO (45%-65%, fade 2.0-3.0s), PRE_REFRAO (65%-82%, fade 1.4-2.2s), REFRAO (88%-100%, fade 0.7-1.4s), PONTE (mudança dramática marcante de cor/contraste coerente com a letra, fade 1.0-2.0s), SOLO (destaque em laterais/centerBack, fade 0.8-1.5s), FINAL (pousar suavemente em 30%-50% quente ou azul sereno, fade 3.0-4.8s).',
+        '5. Nunca invente seções fora das solicitadas. Gere EXATAMENTE uma cena para cada sectionKey listado.',
+        '6. Todos os valores de dimmer, r, g, b, w devem ser inteiros de 0 a 255. Para cores saturadas vibrantes, mantenha w=0. Em tons pastéis/brancos suaves no fundo/laterais use w entre 40 e 210.',
+        '7. Os nomes das cenas devem ser curtos, elegantes e em português (ex.: "Verso · Índigo Íntimo", "Refrão · Ouro & Royal").',
+        '8. Retorne estritamente JSON válido no schema fornecido.',
+      ].join('\n');
+
+      const prompt = [
+        `MÚSICA: "${song.title}"`,
+        `ARTISTA: ${song.artist || 'Desconhecido'}`,
+        `TOM: ${song.musicalKey || 'Não informado'} | BPM: ${song.bpm ? String(song.bpm) : 'Estimar pela letra/estilo'}`,
+        `PREFERÊNCIA DE ESTILO: ${stylePref} — ${styleGuide[stylePref]}`,
+        '',
+        'EQUIPAMENTO DE PALCO:',
+        zoneSummary,
+        '',
+        'SEÇÕES PARA GERAR CENA (gere exatamente 1 cue para cada sectionKey):',
+        sectionLines,
+        '',
+        'LETRA COMPLETA (referência emocional e teológica):',
+        lyricsText || '(sem letra completa; baseie-se no título, artista e seções)',
+      ].join('\n');
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction: systemInstruction,
+        input: prompt,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              conceptTitle: {
+                type: 'string',
+                description: 'Título curto do conceito visual em português',
+              },
+              summary: {
+                type: 'string',
+                description: 'Explicação profissional em 2 frases sobre a paleta, contraste Altar/Fundo e arco dinâmico',
+              },
+              paletteHex: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '2 a 3 cores hexadecimais (#RRGGBB) principais da paleta',
+              },
+              estimatedMood: {
+                type: 'string',
+                description: 'Clima da música em 1 a 3 palavras (ex.: Adoração profunda, Júbilo vibrante)',
+              },
+              estimatedBpm: {
+                type: 'integer',
+                description: 'BPM estimado entre 55 e 160',
+              },
+              cues: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    sectionKey: {
+                      type: 'string',
+                      enum: ['INTRO', 'VERSO', 'PRE_REFRAO', 'REFRAO', 'PONTE', 'SOLO', 'FINAL'],
+                    },
+                    name: { type: 'string' },
+                    description: { type: 'string' },
+                    accentHex: { type: 'string', description: 'Hex #RRGGBB representativo' },
+                    fadeSeconds: { type: 'number', description: 'Tempo de transição em segundos (0.4 a 5.0)' },
+                    masterDimmer: { type: 'integer', description: 'Dimmer master da cena (80 a 255)' },
+                    roleColors: {
+                      type: 'object',
+                      properties: {
+                        altar: colorSchema,
+                        leftSide: colorSchema,
+                        rightSide: colorSchema,
+                        back: colorSchema,
+                        centerBack: colorSchema,
+                      },
+                      required: ['altar', 'leftSide', 'rightSide', 'back', 'centerBack'],
+                    },
+                  },
+                  required: [
+                    'sectionKey',
+                    'name',
+                    'description',
+                    'accentHex',
+                    'fadeSeconds',
+                    'masterDimmer',
+                    'roleColors',
+                  ],
+                },
+              },
+            },
+            required: ['conceptTitle', 'summary', 'paletteHex', 'estimatedMood', 'estimatedBpm', 'cues'],
+          },
+        },
+      });
+
+      const rawText = interaction.output_text?.trim();
+      if (!rawText) {
+        res.status(502).json({ error: 'A IA não retornou uma resposta válida. Tente novamente.' });
+        return;
+      }
+
+      const parsed = JSON.parse(rawText) as {
+        conceptTitle?: string;
+        summary?: string;
+        paletteHex?: string[];
+        estimatedMood?: string;
+        estimatedBpm?: number;
+        cues?: Array<{
+          sectionKey?: string;
+          name?: string;
+          description?: string;
+          accentHex?: string;
+          fadeSeconds?: number;
+          masterDimmer?: number;
+          roleColors?: Record<string, { dimmer?: number; r?: number; g?: number; b?: number; w?: number }>;
+        }>;
+      };
+
+      const clamp255 = (v: unknown, fallback = 0) => {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return fallback;
+        return Math.max(0, Math.min(255, Math.round(n)));
+      };
+      const sanitizeRole = (rc?: { dimmer?: number; r?: number; g?: number; b?: number; w?: number }) => ({
+        dimmer: clamp255(rc?.dimmer, 180),
+        r: clamp255(rc?.r, 255),
+        g: clamp255(rc?.g, 200),
+        b: clamp255(rc?.b, 140),
+        w: clamp255(rc?.w, 0),
+      });
+
+      const safeCues = (Array.isArray(parsed.cues) ? parsed.cues : [])
+        .filter((c) => c && typeof c.sectionKey === 'string' && validSections.has(c.sectionKey))
+        .map((c) => ({
+          sectionKey: String(c.sectionKey),
+          name: String(c.name ?? c.sectionKey).slice(0, 60),
+          description: String(c.description ?? '').slice(0, 180),
+          accentHex: /^#[0-9a-fA-F]{6}$/.test(String(c.accentHex ?? ''))
+            ? String(c.accentHex)
+            : '#2563EB',
+          fadeSeconds: Math.max(0.4, Math.min(5, Number(c.fadeSeconds) || 1.8)),
+          masterDimmer: Math.max(70, clamp255(c.masterDimmer, 220)),
+          roleColors: {
+            altar: sanitizeRole(c.roleColors?.altar),
+            leftSide: sanitizeRole(c.roleColors?.leftSide),
+            rightSide: sanitizeRole(c.roleColors?.rightSide),
+            back: sanitizeRole(c.roleColors?.back),
+            centerBack: sanitizeRole(c.roleColors?.centerBack ?? c.roleColors?.back),
+          },
+        }));
+
+      if (safeCues.length === 0) {
+        res.status(502).json({ error: 'A análise não produziu cenas válidas. Tente novamente.' });
+        return;
+      }
+
+      res.json({
+        conceptTitle: String(parsed.conceptTitle ?? song.title).slice(0, 80),
+        summary: String(parsed.summary ?? '').slice(0, 420),
+        paletteHex: (Array.isArray(parsed.paletteHex) ? parsed.paletteHex : [])
+          .map((h) => String(h))
+          .filter((h) => /^#[0-9a-fA-F]{6}$/.test(h))
+          .slice(0, 4),
+        estimatedMood: String(parsed.estimatedMood ?? 'Adoração').slice(0, 60),
+        estimatedBpm: Math.max(50, Math.min(180, Number(parsed.estimatedBpm) || 72)),
+        cues: safeCues,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const lower = msg.toLowerCase();
+      if (lower.includes('403') || lower.includes('permission_denied') || lower.includes('api_key')) {
+        res.status(403).json({
+          error: 'Não foi possível autenticar com a IA. Verifique a chave em Settings > Secrets.',
+        });
+        return;
+      }
+      if (lower.includes('429') || lower.includes('resource_exhausted')) {
+        res.status(429).json({
+          error: 'Limite temporário de uso da IA atingido. Aguarde alguns instantes e tente novamente.',
+        });
+        return;
+      }
+      console.error('[ai/dmx-song-scenes] error:', msg);
+      res.status(502).json({ error: 'Erro ao analisar a música e gerar cenas DMX.' });
+    }
+  });
 
   // Bible Chapter Proxy across 15 Portuguese translations
   app.get('/api/bible/chapter/:translation/:bookId/:chapter', async (req: Request, res: Response) => {

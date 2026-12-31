@@ -285,6 +285,8 @@ export function SongEditorModal({ initialSong, onClose, onSave }: SongEditorModa
       customMediaId: initialSong?.customMediaId,
       typographyStyle: initialSong?.typographyStyle,
       dmxSceneId: initialSong?.dmxSceneId,
+      dmxSectionScenes: initialSong?.dmxSectionScenes,
+      dmxAiSummary: initialSong?.dmxAiSummary,
       slideDensity,
       sourceLyrics: cleanLyricsOnly.trim() || undefined,
       chordSheet: cleanedChordSheet || undefined,

@@ -95,6 +95,10 @@ export interface Song {
   typographyStyle?: TypographyStyle;
   /** Optional linked DMX lighting scene applied automatically when projecting (Advanced Mode) */
   dmxSceneId?: string;
+  /** Optional per-section DMX lighting cues (normalized section key -> DmxScene.id) for live cue switching */
+  dmxSectionScenes?: Record<string, string>;
+  /** Optional lighting designer concept note generated for this song */
+  dmxAiSummary?: string;
   /** Explicit slide line-density mode chosen by operator */
   slideDensity?: 'short' | 'grouped' | 'full';
   /** Canonical source lyrics preserved for lossless switching between 1 linha, 2-3 linhas and Bloco (4) */
@@ -1302,6 +1306,9 @@ export interface DmxScene {
   masterDimmer: number; // 0..255
   zones: Record<string, DmxRgbwValues>;
   builtin?: boolean;
+  aiGenerated?: boolean;
+  songId?: string;
+  sectionKey?: string;
 }
 
 export type DmxChaseDirection = 'normal' | 'reverse' | 'bounce';

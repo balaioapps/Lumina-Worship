@@ -37,6 +37,7 @@ import {
   parseKineticSlide,
   type SongSlideDensity,
 } from '../../lib/typographyEngine';
+import { resolveSongSectionSceneId } from '../../lib/dmxSongCue';
 import {
   BackgroundPickerModal,
   CustomMediaThumbnail,
@@ -86,6 +87,7 @@ interface SongsWorkspaceProps {
     }
   ) => void;
   dmxScenes?: Array<{ id: string; name: string; accentHex: string }>;
+  onOpenAiDmxForSong?: (songId: string) => void;
   onOpenOnlineSearch: (initialQuery?: string) => void;
   onOpenNewSong: () => void;
   onEditSong: (song: Song) => void;
@@ -151,6 +153,7 @@ export function SongsWorkspace({
   onUpdateSlideText,
   onUpdateSongVisuals,
   dmxScenes = [],
+  onOpenAiDmxForSong,
   onOpenOnlineSearch,
   onOpenNewSong,
   onEditSong,
@@ -1462,22 +1465,45 @@ export function SongsWorkspace({
                   </label>
 
                   {dmxScenes.length > 0 && (
-                    <label className="flex items-center gap-2 text-xs text-studio-muted">
-                      <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
-                      <span className="whitespace-nowrap">Cena DMX</span>
-                      <select
-                        value={selectedSong.dmxSceneId ?? '__none__'}
-                        onChange={(e) => handleSongDmxSceneChange(e.target.value)}
-                        className="h-7 rounded-md border border-studio-border bg-studio-surface px-2 text-xs text-studio-body focus:border-blue-500 focus:outline-none"
-                      >
-                        <option value="__none__">Não trocar luzes</option>
-                        {dmxScenes.map((sc) => (
-                          <option key={sc.id} value={sc.id}>
-                            {sc.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="flex items-center gap-2 text-xs text-studio-muted">
+                        <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
+                        <span className="whitespace-nowrap">Cena DMX</span>
+                        <select
+                          value={selectedSong.dmxSceneId ?? '__none__'}
+                          onChange={(e) => handleSongDmxSceneChange(e.target.value)}
+                          className="h-7 rounded-md border border-studio-border bg-studio-surface px-2 text-xs text-studio-body focus:border-blue-500 focus:outline-none"
+                        >
+                          <option value="__none__">Não trocar luzes</option>
+                          {dmxScenes.map((sc) => (
+                            <option key={sc.id} value={sc.id}>
+                              {sc.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {onOpenAiDmxForSong && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAiDmxForSong(selectedSong.id)}
+                          title="Analisar a letra, clima e seções desta música e criar cenas DMX profissionais automaticamente"
+                          className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
+                            selectedSong.dmxSectionScenes &&
+                            Object.keys(selectedSong.dmxSectionScenes).length > 0
+                              ? 'border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                              : 'border-studio-border bg-studio-surface text-amber-300 hover:border-amber-500/50 hover:bg-amber-500/10'
+                          }`}
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          <span>
+                            {selectedSong.dmxSectionScenes &&
+                            Object.keys(selectedSong.dmxSectionScenes).length > 0
+                              ? `Cenas IA (${Object.keys(selectedSong.dmxSectionScenes).length})`
+                              : 'Criar cenas IA'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   )}
 
                 </div>
@@ -1586,11 +1612,33 @@ export function SongsWorkspace({
 
                     return (
                       <div key={slide.id}>
-                        {showSectionHeader && (
-                          <div className="mb-1.5 mt-4 first:mt-0 px-2 text-xs font-semibold text-studio-muted">
-                            {slide.section}
-                          </div>
-                        )}
+                        {showSectionHeader && (() => {
+                          const sectionCueId =
+                            selectedSong.dmxSectionScenes &&
+                            Object.keys(selectedSong.dmxSectionScenes).length > 0
+                              ? resolveSongSectionSceneId(selectedSong, slide.section)
+                              : undefined;
+                          const sectionScene = sectionCueId
+                            ? dmxScenes.find((sc) => sc.id === sectionCueId)
+                            : undefined;
+                          return (
+                            <div className="mb-1.5 mt-4 flex items-center gap-2 first:mt-0 px-2 text-xs font-semibold text-studio-muted">
+                              <span>{slide.section}</span>
+                              {sectionScene && (
+                                <span
+                                  title={`Luz automática ao projetar: ${sectionScene.name}`}
+                                  className="inline-flex items-center gap-1 text-[10px] font-medium text-studio-subtle"
+                                >
+                                  <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: sectionScene.accentHex }}
+                                  />
+                                  {sectionScene.name}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                         <div
                           ref={(el) => {
                             if (el) slideElementRefs.current.set(slide.id, el);
@@ -1892,6 +1940,20 @@ export function SongsWorkspace({
                             {slide.section && (
                               <span className="truncate text-white/60">· {slide.section}</span>
                             )}
+                            {selectedSong.dmxSectionScenes &&
+                              Object.keys(selectedSong.dmxSectionScenes).length > 0 &&
+                              (() => {
+                                const cueId = resolveSongSectionSceneId(selectedSong, slide.section);
+                                const sc = cueId ? dmxScenes.find((s) => s.id === cueId) : undefined;
+                                if (!sc) return null;
+                                return (
+                                  <span
+                                    title={`Cena DMX automática: ${sc.name}`}
+                                    className="h-2 w-2 shrink-0 rounded-full border border-white/40"
+                                    style={{ backgroundColor: sc.accentHex }}
+                                  />
+                                );
+                              })()}
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
                             {isLive && (

@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFavorites } from '../../hooks/useFavorites';
-import type { ViradaShowRuntime } from '../../hooks/useViradaShowController';
+import type { ViradaShowController } from '../../hooks/useViradaShowController';
 import {
   computeClockTargetTimestamp,
   viradaAudioEngine,
@@ -75,9 +75,8 @@ interface NoticesWorkspaceProps {
   onSendStageAlert: (message: string | null, target?: StageAlertTarget) => void;
   onOpenStageQr?: () => void;
   connectedStageScreens?: number;
-  viradaRuntime?: ViradaShowRuntime;
-  dmxEnabled?: boolean;
-  dmxConnected?: boolean;
+  viradaController?: ViradaShowController;
+  dmxBlackout?: boolean;
 }
 
 const CATEGORIES: { id: NoticeCategory; label: string }[] = [
@@ -263,9 +262,8 @@ export function NoticesWorkspace({
   onSendStageAlert,
   onOpenStageQr,
   connectedStageScreens = 0,
-  viradaRuntime,
-  dmxEnabled = true,
-  dmxConnected = false,
+  viradaController,
+  dmxBlackout = false,
 }: NoticesWorkspaceProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -1034,12 +1032,13 @@ export function NoticesWorkspace({
                 </button>
               </div>
 
-              <ViradaShowControlCard
-                dmxEnabled={dmxEnabled}
-                dmxConnected={dmxConnected}
-                viradaRuntime={viradaRuntime}
-                onStartTest15s={handleStartTest15s}
-              />
+              {viradaController && (
+                <ViradaShowControlCard
+                  controller={viradaController}
+                  dmxBlackout={dmxBlackout}
+                  compact
+                />
+              )}
             </div>
           </div>
 

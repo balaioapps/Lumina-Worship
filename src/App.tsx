@@ -67,6 +67,8 @@ import {
 import { ShortcutsHelpModal } from './components/operator/ShortcutsHelpModal';
 import { SongEditorModal } from './components/operator/SongEditorModal';
 import { SongsWorkspace } from './components/operator/SongsWorkspace';
+import { AiSongDmxModal } from './components/operator/AiSongDmxModal';
+import { normalizeDmxSectionKey, resolveSongSectionSceneId } from './lib/dmxSongCue';
 import { NotificationDetailModal } from './components/operator/NotificationDetailModal';
 import { NotificationsAdminModal } from './components/operator/NotificationsAdminModal';
 import { StableUpdateBanner } from './components/operator/StableUpdateBanner';
@@ -245,6 +247,7 @@ import type {
   DmxDriverMode,
   DmxLightingConfig,
   DmxRgbwValues,
+  DmxScene,
   EmetAuthorizedDevice,
   EmetBibleRef,
   EmetOutline,
@@ -6674,6 +6677,112 @@ function OperatorStudio() {
     [mutateActiveServiceItems, dmxEnabled, handleTriggerDmxScene]
   );
 
+  const [aiDmxModalSongId, setAiDmxModalSongId] = useState<string | null | undefined>(undefined);
+
+  const handlePreviewDmxZoneValues = useCallback(
+    (zoneValues: Record<string, DmxRgbwValues>, fadeSeconds: number, masterDimmer: number) => {
+      setDmxConfig((prev) => {
+        const nextLive = { ...prev.liveValues };
+        for (const zone of prev.zones) {
+          if (zoneValues[zone.id]) {
+            nextLive[zone.id] = { ...zoneValues[zone.id] };
+          }
+        }
+        return {
+          ...prev,
+          blackout: false,
+          activeChaseId: null,
+          chasePaused: false,
+          chases: prev.chases.map((c) => (c.active ? { ...c, active: false } : c)),
+          fadeSeconds,
+          masterDimmer,
+          liveValues: nextLive,
+        };
+      });
+    },
+    []
+  );
+
+  const handleApplyAiSongDmxPlan = useCallback(
+    (payload: {
+      songId: string;
+      scenes: DmxScene[];
+      sectionScenes: Record<string, string>;
+      defaultSceneId: string;
+      summary: string;
+      estimatedBpm?: number;
+    }) => {
+      setDmxConfig((prev) => {
+        // Keep manual, built-in, and other songs' scenes; replace only prior AI scenes for this song
+        const kept = prev.scenes.filter((s) => !(s.aiGenerated && s.songId === payload.songId));
+        return {
+          ...prev,
+          scenes: [...kept, ...payload.scenes],
+        };
+      });
+      setSongs((prev) =>
+        prev.map((s) =>
+          s.id === payload.songId
+            ? {
+                ...s,
+                dmxSceneId: payload.defaultSceneId,
+                dmxSectionScenes: payload.sectionScenes,
+                dmxAiSummary: payload.summary,
+                ...(payload.estimatedBpm && !s.bpm ? { bpm: payload.estimatedBpm } : {}),
+                updatedAt: Date.now(),
+              }
+            : s
+        )
+      );
+      if (dmxEnabled && !liveStateRef.current.blackout && !liveStateRef.current.logoMode) {
+        const c = liveStateRef.current.content;
+        if (c.kind === 'song' && c.songId === payload.songId) {
+          const targetId =
+            resolveSongSectionSceneId(
+              { dmxSceneId: payload.defaultSceneId, dmxSectionScenes: payload.sectionScenes },
+              c.slide?.section
+            ) ?? payload.defaultSceneId;
+          // Defer 1 tick so dmxConfig.scenes already holds the newly added scenes
+          window.setTimeout(() => handleTriggerDmxScene(targetId), 20);
+        }
+      }
+      showOperatorToast(
+        'success',
+        `${payload.scenes.length} cenas DMX criadas e vinculadas à música!`
+      );
+    },
+    [dmxEnabled, handleTriggerDmxScene]
+  );
+
+  const handleClearSongAiScenes = useCallback((songId: string) => {
+    setDmxConfig((prev) => {
+      const removedIds = new Set(
+        prev.scenes.filter((s) => s.aiGenerated && s.songId === songId).map((s) => s.id)
+      );
+      if (removedIds.size === 0) return prev;
+      return {
+        ...prev,
+        scenes: prev.scenes.filter((s) => !removedIds.has(s.id)),
+        activeSceneId:
+          prev.activeSceneId && removedIds.has(prev.activeSceneId) ? null : prev.activeSceneId,
+      };
+    });
+    setSongs((prev) =>
+      prev.map((s) =>
+        s.id === songId
+          ? {
+              ...s,
+              dmxSectionScenes: undefined,
+              dmxAiSummary: undefined,
+              dmxSceneId: s.dmxSceneId?.startsWith('scene-ai-') ? undefined : s.dmxSceneId,
+              updatedAt: Date.now(),
+            }
+          : s
+      )
+    );
+    showOperatorToast('info', 'Cenas automáticas removidas desta música.');
+  }, []);
+
   const activeService = useMemo(
     () => services.find((s) => s.id === activeServiceId) ?? services[0] ?? null,
     [services, activeServiceId]
@@ -6713,20 +6822,48 @@ function OperatorStudio() {
   }, [liveState.content]);
 
   const prevDmxContentIdentityRef = useRef<string>(liveContentIdentityKey);
+  const prevDmxSongSectionKeyRef = useRef<string | null>(null);
+  const liveSongSectionKey = useMemo(() => {
+    if (liveState.content.kind !== 'song') return null;
+    return normalizeDmxSectionKey(liveState.content.slide?.section) ?? 'VERSO';
+  }, [liveState.content]);
+
   useEffect(() => {
-    if (prevDmxContentIdentityRef.current === liveContentIdentityKey) return;
+    const contentChanged = prevDmxContentIdentityRef.current !== liveContentIdentityKey;
+    const sectionChanged =
+      liveState.content.kind === 'song' &&
+      prevDmxSongSectionKeyRef.current !== liveSongSectionKey;
+
+    if (!contentChanged && !sectionChanged) return;
     if (!dmxEnabled) {
       prevDmxContentIdentityRef.current = liveContentIdentityKey;
+      prevDmxSongSectionKeyRef.current = liveSongSectionKey;
       return;
     }
-    // Wait until blackout / logoMode clears before marking this content identity as triggered
+    // Wait until blackout / logoMode clears before marking this content/section as triggered
     if (liveState.blackout || liveState.logoMode) return;
     prevDmxContentIdentityRef.current = liveContentIdentityKey;
+    prevDmxSongSectionKeyRef.current = liveSongSectionKey;
 
     const c = liveState.content;
     if (c.kind === 'idle') return;
 
     const { activeService: svc, songs: allSongs, dmxConfig: cfg } = dmxAutomationContextRef.current;
+
+    // 0) Per-section live lighting cue switching for songs with AI/section DMX cues
+    if (c.kind === 'song') {
+      const song = allSongs.find((s) => s.id === c.songId);
+      if (song?.dmxSectionScenes && Object.keys(song.dmxSectionScenes).length > 0) {
+        const cueSceneId = resolveSongSectionSceneId(song, c.slide?.section);
+        if (cueSceneId) {
+          handleTriggerDmxScene(cueSceneId);
+        }
+        return;
+      }
+      // Within the same song without section cues, never re-trigger on slide stepping
+      if (!contentChanged) return;
+    }
+
     const items = svc?.items ?? [];
 
     // 1) Explicit per-item lighting scene in the active Service Order (always runs when DMX is enabled)
@@ -6769,6 +6906,7 @@ function OperatorStudio() {
     }
   }, [
     liveContentIdentityKey,
+    liveSongSectionKey,
     liveState.blackout,
     liveState.logoMode,
     liveState.content,
@@ -7766,6 +7904,14 @@ function OperatorStudio() {
                     ? dmxConfig.scenes.map(({ id, name, accentHex }) => ({ id, name, accentHex }))
                     : []
                 }
+                onOpenAiDmxForSong={
+                  dmxEnabled ||
+                  features.tabs.dmx ||
+                  features.director.dmxAutomation ||
+                  features.director.dmxControls
+                    ? (songId) => setAiDmxModalSongId(songId)
+                    : undefined
+                }
                 onOpenOnlineSearch={(q) => {
                   setOnlineSearchQuery(q ?? '');
                   setShowOnlineModal(true);
@@ -7895,6 +8041,8 @@ function OperatorStudio() {
             }
             onOpenStageQr={() => setShowStageQrModal(true)}
             connectedStageScreens={connectedStageScreens}
+            viradaController={viradaController}
+            dmxBlackout={dmxConfig.blackout}
           />
         )}
 
@@ -8108,6 +8256,13 @@ function OperatorStudio() {
                 midiEngine.cancelLearn();
               }}
               viradaController={viradaController}
+              onOpenAiSongDmx={() =>
+                setAiDmxModalSongId(
+                  liveState.content.kind === 'song'
+                    ? liveState.content.songId
+                    : selectedSongId || null
+                )
+              }
             />
           </Suspense>
         )}
@@ -8642,6 +8797,18 @@ function OperatorStudio() {
         connectedStageScreens={connectedStageScreens}
       />
 
+      {/* AI Professional Song Lighting Designer Modal */}
+      <AiSongDmxModal
+        open={aiDmxModalSongId !== undefined}
+        songs={songs}
+        initialSongId={aiDmxModalSongId ?? null}
+        dmxConfig={dmxConfig}
+        onClose={() => setAiDmxModalSongId(undefined)}
+        onPreviewLive={handlePreviewDmxZoneValues}
+        onApplyPlan={handleApplyAiSongDmxPlan}
+        onClearSongAiScenes={handleClearSongAiScenes}
+      />
+
       {/* Discreet Offline Indicator (only appears when internet drops) */}
       <OfflineIndicator />
     </div>
@@ -8771,6 +8938,13 @@ function OperatorStudio() {
                     onCancelLearn={() => {
                       midiEngine.cancelLearn();
                     }}
+                    onOpenAiSongDmx={() =>
+                      setAiDmxModalSongId(
+                        liveState.content.kind === 'song'
+                          ? liveState.content.songId
+                          : selectedSongId || null
+                      )
+                    }
                   />
                 </Suspense>
               )}

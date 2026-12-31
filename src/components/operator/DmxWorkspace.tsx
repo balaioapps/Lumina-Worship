@@ -102,6 +102,7 @@ interface DmxWorkspaceProps {
   onStartLearn: (actionKey: string) => void;
   onCancelLearn: () => void;
   viradaController?: ViradaShowController;
+  onOpenAiSongDmx?: () => void;
 }
 
 const FADE_OPTIONS = SCENE_FADE_PRESETS;
@@ -198,6 +199,7 @@ export function DmxWorkspace({
   onStartLearn,
   onCancelLearn,
   viradaController,
+  onOpenAiSongDmx,
 }: DmxWorkspaceProps) {
   const [activeSubTab, setActiveSubTab] = useState<'live' | 'calibration' | 'fixtures' | 'chases' | 'midi' | 'export'>('live');
   const [viewMode, setViewMode] = useState<'culto' | 'completo'>(() => {
@@ -1262,14 +1264,26 @@ export function DmxWorkspace({
 
               {/* Large Worship Scene Pads */}
               <section className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="flex items-center gap-2 text-sm font-semibold text-studio-text">
                     <Sparkles className="h-4 w-4 text-blue-400" />
                     Cenas do Culto
                   </h3>
-                  <span className="text-xs text-studio-muted tabular-nums">
-                    {config.scenes.length} cenas · fade {formatSecondsPt(config.fadeSeconds)}
-                  </span>
+                  <div className="flex items-center gap-2.5">
+                    {onOpenAiSongDmx && (
+                      <button
+                        type="button"
+                        onClick={onOpenAiSongDmx}
+                        className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/15 px-2.5 text-xs font-medium text-amber-200 transition hover:bg-amber-500/25"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+                        Criar cenas da música (IA)
+                      </button>
+                    )}
+                    <span className="text-xs text-studio-muted tabular-nums">
+                      {config.scenes.length} cenas · fade {formatSecondsPt(config.fadeSeconds)}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -2431,6 +2445,26 @@ export function DmxWorkspace({
                 dmxBlackout={config.blackout}
                 compact
               />
+            )}
+
+            {onOpenAiSongDmx && (
+              <div className="rounded-xl border border-amber-500/35 bg-amber-500/[0.06] p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
+                  <Sparkles className="h-4 w-4 text-amber-400" />
+                  Designer de Iluminação IA
+                </div>
+                <p className="text-[11px] leading-relaxed text-studio-muted">
+                  Analisa letra, clima, tom e seções da música para gerar cenas profissionais que trocam sozinhas ao vivo.
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenAiSongDmx}
+                  className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-semibold text-black transition hover:bg-amber-400"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Criar cenas da música (IA)
+                </button>
+              </div>
             )}
 
             {/* Worship Service Sync Rules */}
