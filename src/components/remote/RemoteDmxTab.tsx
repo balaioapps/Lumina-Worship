@@ -89,8 +89,10 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
   } | null>(null);
 
   const masterThrottleRef = useRef<number | null>(null);
+  const masterInFlightRef = useRef<boolean>(false);
   const pendingMasterRef = useRef<number | null>(null);
   const colorThrottleRef = useRef<number | null>(null);
+  const colorInFlightRef = useRef<boolean>(false);
   const pendingColorRef = useRef<{ scope: string; values: Partial<DmxRgbwValues> } | null>(null);
   const onSendCommandRef = useRef(onSendCommand);
   onSendCommandRef.current = onSendCommand;
@@ -114,16 +116,24 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
 
   const serverScopeColorKey = `${serverScopeColor.r},${serverScopeColor.g},${serverScopeColor.b},${serverScopeColor.w},${serverScopeColor.dimmer},${serverScopeColor.strobe}`;
 
-  // Clear optimistic master only when server echoes back and no local drag is queued
+  // Clear optimistic master only when server echoes back and no local drag is queued or in flight
   useEffect(() => {
-    if (masterThrottleRef.current === null && pendingMasterRef.current === null) {
+    if (
+      !masterInFlightRef.current &&
+      masterThrottleRef.current === null &&
+      pendingMasterRef.current === null
+    ) {
       setOptimisticMaster(null);
     }
   }, [dmx?.masterDimmer, dmx?.activeSceneId, dmx?.blackout]);
 
   // Clear optimistic color when authoritative server values update (from PC, scene, or settled drag)
   useEffect(() => {
-    if (colorThrottleRef.current === null && pendingColorRef.current === null) {
+    if (
+      !colorInFlightRef.current &&
+      colorThrottleRef.current === null &&
+      pendingColorRef.current === null
+    ) {
       setOptimisticColor(null);
     }
   }, [serverScopeColorKey, dmx?.activeSceneId, dmx?.blackout, selectedScope]);
@@ -194,53 +204,74 @@ export function RemoteDmxTab({ snapshot, onSendCommand }: RemoteDmxTabProps) {
     };
   }, []);
 
+  const flushMasterQueue = useCallback(() => {
+    if (masterInFlightRef.current || masterThrottleRef.current !== null) return;
+    const nextMaster = pendingMasterRef.current;
+    if (nextMaster === null) return;
+    pendingMasterRef.current = null;
+    masterInFlightRef.current = true;
+    Promise.resolve(onSendCommandRef.current({ action: 'DMX_SET_MASTER', value: nextMaster }))
+      .catch(() => {
+        // handled by parent
+      })
+      .finally(() => {
+        masterInFlightRef.current = false;
+        if (pendingMasterRef.current !== null) {
+          masterThrottleRef.current = window.setTimeout(() => {
+            masterThrottleRef.current = null;
+            flushMasterQueue();
+          }, 55);
+        }
+      });
+  }, []);
+
+  const flushColorQueue = useCallback(() => {
+    if (colorInFlightRef.current || colorThrottleRef.current !== null) return;
+    const pending = pendingColorRef.current;
+    if (!pending) return;
+    pendingColorRef.current = null;
+    colorInFlightRef.current = true;
+    Promise.resolve(
+      onSendCommandRef.current({
+        action: 'DMX_SET_SCOPE_COLOR',
+        scope: pending.scope,
+        values: pending.values,
+      })
+    )
+      .catch(() => {
+        // handled by parent
+      })
+      .finally(() => {
+        colorInFlightRef.current = false;
+        if (pendingColorRef.current !== null) {
+          colorThrottleRef.current = window.setTimeout(() => {
+            colorThrottleRef.current = null;
+            flushColorQueue();
+          }, 65);
+        }
+      });
+  }, []);
+
   const emitMasterThrottled = useCallback(
     (value: number) => {
       setOptimisticMaster(value);
       pendingMasterRef.current = value;
-      if (masterThrottleRef.current) return;
-      const sendNow = () => {
-        const pending = pendingMasterRef.current;
-        pendingMasterRef.current = null;
-        if (pending !== null) {
-          void onSendCommand({ action: 'DMX_SET_MASTER', value: pending });
-        }
-      };
-      sendNow();
-      masterThrottleRef.current = window.setTimeout(() => {
-        masterThrottleRef.current = null;
-        if (pendingMasterRef.current !== null) {
-          sendNow();
-        }
-      }, 65);
+      flushMasterQueue();
     },
-    [onSendCommand]
+    [flushMasterQueue]
   );
 
   const emitColorThrottled = useCallback(
     (scope: string, values: Partial<DmxRgbwValues>) => {
-      pendingColorRef.current = { scope, values };
-      if (colorThrottleRef.current) return;
-      const sendNow = () => {
-        const pending = pendingColorRef.current;
-        pendingColorRef.current = null;
-        if (pending) {
-          void onSendCommand({
-            action: 'DMX_SET_SCOPE_COLOR',
-            scope: pending.scope,
-            values: pending.values,
-          });
-        }
-      };
-      sendNow();
-      colorThrottleRef.current = window.setTimeout(() => {
-        colorThrottleRef.current = null;
-        if (pendingColorRef.current) {
-          sendNow();
-        }
-      }, 75);
+      const prev = pendingColorRef.current;
+      if (prev && prev.scope === scope) {
+        pendingColorRef.current = { scope, values: { ...prev.values, ...values } };
+      } else {
+        pendingColorRef.current = { scope, values };
+      }
+      flushColorQueue();
     },
-    [onSendCommand]
+    [flushColorQueue]
   );
 
   const stageGroups = useMemo(() => {

@@ -350,6 +350,7 @@ const INITIAL_DMX_RUNTIME: DmxDriverRuntimeState = {
   fps: 0,
   lastError: null,
   activeFlashId: null,
+  viradaPhase: null,
   renderedZones: {},
   universePreview: new Array(48).fill(0),
 };

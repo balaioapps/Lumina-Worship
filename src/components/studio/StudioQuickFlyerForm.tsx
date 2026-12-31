@@ -22,6 +22,7 @@ import {
   type FlyerFieldSlot,
 } from '../../lib/studioFlyerQuickEdit';
 import { REALISTIC_DURATION_PRESETS_SEC } from '../../lib/studioRealisticMaterials';
+import { ViradaShowControlCard } from '../operator/ViradaShowControlCard';
 import type { StudioArt, StudioBrandKit, StudioLayer } from '../../types/studio';
 
 interface StudioQuickFlyerFormProps {
@@ -365,6 +366,8 @@ export function StudioQuickFlyerForm({
           </div>
         );
       })}
+
+      {countdownLayers.length > 0 && <ViradaShowControlCard compact />}
 
       {/* Church Profile 1-Click Auto-Fill Card (hidden on pure countdown clocks) */}
       {!isPureCountdown && (

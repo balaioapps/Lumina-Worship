@@ -265,6 +265,12 @@ export interface CountdownState {
   remainingSeconds: number;
   /** Epoch ms when countdown hits 0 if running */
   targetTimestamp: number | null;
+  /** 'duration' (countdown by seconds) or 'target-time' (clock HH:MM like 00:00) */
+  mode?: 'duration' | 'target-time';
+  /** HH:MM clock target when mode === 'target-time' */
+  targetTime?: string;
+  /** Optional celebration text shown when countdown hits 00:00 */
+  finishMessage?: string;
 }
 
 export interface PreacherTimerState {
@@ -1423,6 +1429,14 @@ export interface ScheduleRoster {
   updatedAt: number;
 }
 
-
-
-
+export interface ViradaShowConfig {
+  enabled: boolean;
+  lightShowEnabled: boolean;
+  audioEnabled: boolean;
+  audioTrackId: string | null;
+  audioFileName: string | null;
+  audioDurationSec: number | null;
+  audioVolume: number; // 0..1
+  celebrationDurationSec: number; // seconds after 00:00
+  syncLightsWithAudio: boolean; // keep lights running until audio ends (if longer)
+}

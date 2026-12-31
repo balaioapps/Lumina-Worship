@@ -18,6 +18,12 @@ import {
   X,
 } from 'lucide-react';
 import { useFavorites } from '../../hooks/useFavorites';
+import type { ViradaShowRuntime } from '../../hooks/useViradaShowController';
+import {
+  computeClockTargetTimestamp,
+  viradaAudioEngine,
+} from '../../lib/viradaShowEngine';
+import { ViradaShowControlCard } from './ViradaShowControlCard';
 import type {
   LiveOutputState,
   MusiciansLayoutMode,
@@ -60,12 +66,18 @@ interface NoticesWorkspaceProps {
     durationSeconds?: number;
     remainingSeconds?: number;
     targetTimestamp?: number | null;
+    mode?: 'duration' | 'target-time';
+    targetTime?: string;
+    finishMessage?: string;
   }) => void;
   onUpdatePreacherTimer: (patch: Partial<PreacherTimerState>) => void;
   onUpdateStageSettings: (patch: Partial<StageDisplaySettings>) => void;
   onSendStageAlert: (message: string | null, target?: StageAlertTarget) => void;
   onOpenStageQr?: () => void;
   connectedStageScreens?: number;
+  viradaRuntime?: ViradaShowRuntime;
+  dmxEnabled?: boolean;
+  dmxConnected?: boolean;
 }
 
 const CATEGORIES: { id: NoticeCategory; label: string }[] = [
@@ -251,6 +263,9 @@ export function NoticesWorkspace({
   onSendStageAlert,
   onOpenStageQr,
   connectedStageScreens = 0,
+  viradaRuntime,
+  dmxEnabled = true,
+  dmxConnected = false,
 }: NoticesWorkspaceProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -298,6 +313,23 @@ export function NoticesWorkspace({
   };
 
   const handleStartCountdown = () => {
+    viradaAudioEngine.unlock();
+    const mode = liveState.countdown.mode ?? 'duration';
+    if (mode === 'target-time') {
+      const targetTime = liveState.countdown.targetTime || '00:00';
+      const targetTs = computeClockTargetTimestamp(targetTime) ?? Date.now() + 300_000;
+      const secs = Math.max(0, Math.ceil((targetTs - Date.now()) / 1000));
+      onUpdateCountdown({
+        active: true,
+        running: true,
+        mode: 'target-time',
+        targetTime,
+        durationSeconds: secs,
+        remainingSeconds: secs,
+        targetTimestamp: targetTs,
+      });
+      return;
+    }
     const base =
       liveState.countdown.remainingSeconds > 0
         ? liveState.countdown.remainingSeconds
@@ -305,6 +337,7 @@ export function NoticesWorkspace({
     onUpdateCountdown({
       active: true,
       running: true,
+      mode: 'duration',
       remainingSeconds: base,
       targetTimestamp: Date.now() + base * 1000,
     });
@@ -324,10 +357,44 @@ export function NoticesWorkspace({
 
   const handleSetCountdownSeconds = (secs: number) => {
     onUpdateCountdown({
+      mode: 'duration',
       durationSeconds: secs,
       remainingSeconds: secs,
       running: false,
       targetTimestamp: null,
+    });
+  };
+
+  const handleSetCountdownClock = (hhmm: string, autoStart = false) => {
+    if (autoStart) viradaAudioEngine.unlock();
+    const targetTs = computeClockTargetTimestamp(hhmm) ?? Date.now() + 300_000;
+    const secs = Math.max(0, Math.ceil((targetTs - Date.now()) / 1000));
+    onUpdateCountdown({
+      mode: 'target-time',
+      targetTime: hhmm,
+      durationSeconds: secs,
+      remainingSeconds: secs,
+      running: autoStart,
+      active: autoStart ? true : liveState.countdown.active,
+      targetTimestamp: autoStart ? targetTs : null,
+      headline:
+        liveState.countdown.headline === 'O CULTO COMEÇA EM BREVE' && hhmm === '00:00'
+          ? 'CONTAGEM PARA A VIRADA'
+          : liveState.countdown.headline,
+      finishMessage: liveState.countdown.finishMessage ?? (hhmm === '00:00' ? 'FELIZ ANO NOVO!' : ''),
+    });
+  };
+
+  const handleStartTest15s = () => {
+    viradaAudioEngine.unlock();
+    onUpdateCountdown({
+      active: true,
+      running: true,
+      mode: 'duration',
+      durationSeconds: 15,
+      remainingSeconds: 15,
+      targetTimestamp: Date.now() + 15_000,
+      finishMessage: liveState.countdown.finishMessage?.trim() || 'FELIZ ANO NOVO!',
     });
   };
 
@@ -828,45 +895,110 @@ export function NoticesWorkspace({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs text-studio-muted">Duração rápida</label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {COUNTDOWN_PRESETS.map((p) => (
-                    <button
-                      key={p.seconds}
-                      type="button"
-                      onClick={() => handleSetCountdownSeconds(p.seconds)}
-                      className={`h-8 rounded-lg font-mono text-xs tabular-nums transition-colors ${
-                        liveState.countdown.durationSeconds === p.seconds
-                          ? 'bg-studio-elevated font-semibold text-blue-700 dark:text-blue-300 border border-blue-500/40'
-                          : 'border border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
+                <label className="mb-1 block text-xs text-studio-muted">Mensagem ao zerar (opcional)</label>
+                <input
+                  type="text"
+                  value={liveState.countdown.finishMessage ?? ''}
+                  onChange={(e) => onUpdateCountdown({ finishMessage: e.target.value })}
+                  placeholder="Ex.: FELIZ ANO NOVO!"
+                  className="h-9 w-full rounded-lg border border-studio-border bg-studio-bg px-3 text-xs text-studio-text focus:border-blue-500 focus:outline-none"
+                />
               </div>
 
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={180}
-                  value={customMinutes}
-                  onChange={(e) => setCustomMinutes(e.target.value)}
-                  className="h-9 w-24 rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
-                />
+              {/* Modo: Duração vs Horário Alvo (Virada 00:00) */}
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    const mins = Math.max(1, Math.min(180, Number(customMinutes) || 5));
-                    handleSetCountdownSeconds(mins * 60);
-                  }}
-                  className="h-9 rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs font-medium text-studio-body hover:bg-studio-hover"
+                  onClick={() => onUpdateCountdown({ mode: 'duration' })}
+                  className={`h-8 rounded-lg border text-xs font-semibold transition-colors ${
+                    (liveState.countdown.mode ?? 'duration') === 'duration'
+                      ? 'border-blue-500/60 bg-blue-600/15 text-blue-700 dark:text-blue-300'
+                      : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                  }`}
                 >
-                  Definir minutos
+                  Por duração
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleSetCountdownClock(liveState.countdown.targetTime || '00:00', false)
+                  }
+                  className={`h-8 rounded-lg border text-xs font-semibold transition-colors ${
+                    liveState.countdown.mode === 'target-time'
+                      ? 'border-amber-500/70 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                  }`}
+                >
+                  Horário (Virada 00:00)
                 </button>
               </div>
+
+              {liveState.countdown.mode === 'target-time' ? (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="time"
+                      value={liveState.countdown.targetTime || '00:00'}
+                      onChange={(e) => handleSetCountdownClock(e.target.value, false)}
+                      className="h-9 flex-1 rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-sm text-studio-text tabular-nums focus:border-amber-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSetCountdownClock('00:00', false)}
+                      className={`h-9 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap ${
+                        (liveState.countdown.targetTime || '00:00') === '00:00'
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'border-studio-border bg-studio-elevated text-studio-body hover:text-studio-text'
+                      }`}
+                    >
+                      Virada 00:00
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="mb-1.5 block text-xs text-studio-muted">Duração rápida</label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {COUNTDOWN_PRESETS.map((p) => (
+                        <button
+                          key={p.seconds}
+                          type="button"
+                          onClick={() => handleSetCountdownSeconds(p.seconds)}
+                          className={`h-8 rounded-lg font-mono text-xs tabular-nums transition-colors ${
+                            liveState.countdown.durationSeconds === p.seconds
+                              ? 'bg-studio-elevated font-semibold text-blue-700 dark:text-blue-300 border border-blue-500/40'
+                              : 'border border-studio-border bg-studio-bg text-studio-body hover:bg-studio-elevated'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={180}
+                      value={customMinutes}
+                      onChange={(e) => setCustomMinutes(e.target.value)}
+                      className="h-9 w-24 rounded-lg border border-studio-border bg-studio-bg px-3 font-mono text-xs text-studio-text tabular-nums focus:border-blue-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const mins = Math.max(1, Math.min(180, Number(customMinutes) || 5));
+                        handleSetCountdownSeconds(mins * 60);
+                      }}
+                      className="h-9 rounded-lg border border-studio-border bg-studio-elevated px-3 text-xs font-medium text-studio-body hover:bg-studio-hover"
+                    >
+                      Definir minutos
+                    </button>
+                  </div>
+                </>
+              )}
 
               <div className="flex items-center gap-2 pt-1">
                 {liveState.countdown.running ? (
@@ -890,13 +1022,24 @@ export function NoticesWorkspace({
                 )}
                 <button
                   type="button"
-                  onClick={() => handleSetCountdownSeconds(liveState.countdown.durationSeconds)}
+                  onClick={() =>
+                    liveState.countdown.mode === 'target-time'
+                      ? handleSetCountdownClock(liveState.countdown.targetTime || '00:00', false)
+                      : handleSetCountdownSeconds(liveState.countdown.durationSeconds)
+                  }
                   title="Reiniciar tempo"
                   className="flex h-9 w-9 items-center justify-center rounded-lg border border-studio-border bg-studio-elevated text-studio-body hover:text-studio-text"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                 </button>
               </div>
+
+              <ViradaShowControlCard
+                dmxEnabled={dmxEnabled}
+                dmxConnected={dmxConnected}
+                viradaRuntime={viradaRuntime}
+                onStartTest15s={handleStartTest15s}
+              />
             </div>
           </div>
 

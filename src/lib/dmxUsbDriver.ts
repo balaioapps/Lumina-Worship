@@ -41,6 +41,11 @@ interface NavigatorWithSerial {
 
 export type DmxConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
+export type ViradaDmxOverrideState =
+  | { active: false }
+  | { active: true; phase: 'countdown'; endEpochMs: number }
+  | { active: true; phase: 'celebration'; startedAtEpochMs: number };
+
 export interface DmxDriverRuntimeState {
   connectionStatus: DmxConnectionStatus;
   portLabel: string;
@@ -48,6 +53,7 @@ export interface DmxDriverRuntimeState {
   fps: number;
   lastError: string | null;
   activeFlashId: string | null;
+  viradaPhase: 'countdown' | 'celebration' | null;
   renderedZones: Record<string, DmxRgbwValues>;
   universePreview: number[]; // channels 1..N covering all patched fixtures (min 48, up to 512)
 }
@@ -524,6 +530,200 @@ export function applyFlashOverlayZones(
   return out;
 }
 
+function classifyViradaBank(zone: DmxZone): 'altar' | 'left' | 'right' | 'back' {
+  const stage = (zone.stageZone ?? '').toUpperCase();
+  const grp = (zone.group ?? '').toLowerCase();
+  if (stage === 'ALTAR' || grp.includes('altar')) return 'altar';
+  if (stage === 'LEFT_SIDE' || grp.includes('esq')) return 'left';
+  if (stage === 'RIGHT_SIDE' || grp.includes('dir')) return 'right';
+  if (stage === 'BACK' || grp.includes('fundo')) return 'back';
+  const px = zone.position?.x ?? 0.5;
+  const py = zone.position?.y ?? 0.5;
+  if (py > 0.7) return 'altar';
+  if (px < 0.35) return 'left';
+  if (px > 0.65) return 'right';
+  return 'back';
+}
+
+/**
+ * Evaluates a single frame of the New Year's Eve ("Virada") DMX light show:
+ * - Countdown (final 10s -> 0s): every second all lights snap ON together at 100% max brightness,
+ *   then cut sharply to total blackout before the next beat (final 3s in pure blinding white).
+ * - Celebration (t >= 0): blinding strobe explosion, alternating high-energy color hits,
+ *   rainbow sweeps, cross-stage ping-pong strobe banks, and intense climax bursts.
+ */
+export function evaluateViradaShowFrameZones(
+  zones: DmxZone[],
+  override: Exclude<ViradaDmxOverrideState, { active: false }>,
+  nowEpochMs: number,
+  rgbCalibration?: { r: number; g: number; b: number; w: number },
+  groupCalibrations?: Record<string, DmxGroupCalibration>
+): Record<string, DmxRgbwValues> {
+  const enabledZones = zones.filter((z) => z.enabled);
+  const { stepIdxByZoneId, totalSteps } = buildChaseAddressGroups(enabledZones);
+  const out: Record<string, DmxRgbwValues> = {};
+
+  const writeCalibrated = (
+    zone: DmxZone,
+    dimmer: number,
+    r: number,
+    g: number,
+    b: number,
+    w: number,
+    strobe = 0
+  ) => {
+    const cal = resolveZoneCalibration(zone, rgbCalibration, groupCalibrations);
+    out[zone.id] = {
+      dimmer: clampByte(dimmer),
+      r: clampByte(r * cal.r),
+      g: clampByte(g * cal.g),
+      b: clampByte(b * cal.b),
+      w: clampByte(w * cal.w),
+      strobe: clampByte(strobe),
+    };
+  };
+
+  for (const zone of zones) {
+    if (!zone.enabled) {
+      out[zone.id] = { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+    }
+  }
+
+  let celebrationElapsedMs = -1;
+  if (override.phase === 'countdown') {
+    const remainingMs = override.endEpochMs - nowEpochMs;
+    if (remainingMs <= 0) {
+      celebrationElapsedMs = Math.abs(remainingMs);
+    } else {
+      const clampedRem = Math.min(10_000, remainingMs);
+      const secPhaseMs = (10_000 - clampedRem) % 1000;
+      const isFinalThree = clampedRem <= 3_000;
+      const onWindowMs = isFinalThree ? 290 : 380;
+      const isLightOn = secPhaseMs < onWindowMs;
+
+      for (const zone of enabledZones) {
+        if (!isLightOn) {
+          out[zone.id] = { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+        } else if (isFinalThree) {
+          writeCalibrated(zone, 255, 255, 255, 255, 255, 0);
+        } else {
+          writeCalibrated(zone, 255, 255, 220, 145, 255, 0);
+        }
+      }
+      return out;
+    }
+  } else {
+    celebrationElapsedMs = Math.max(0, nowEpochMs - override.startedAtEpochMs);
+  }
+
+  if (celebrationElapsedMs < 2400) {
+    const strobeOn = Math.floor(celebrationElapsedMs / 80) % 2 === 0;
+    const dim = strobeOn ? 255 : 22;
+    const warmPulse = Math.floor(celebrationElapsedMs / 240) % 2 === 0;
+    for (const zone of enabledZones) {
+      if (warmPulse) {
+        writeCalibrated(zone, dim, 255, 232, 165, 255, 238);
+      } else {
+        writeCalibrated(zone, dim, 255, 255, 255, 255, 238);
+      }
+    }
+    return out;
+  }
+
+  const cycleMs = (celebrationElapsedMs - 2400) % 16_000;
+  const palette: Array<[number, number, number, number]> = [
+    [255, 200, 35, 110],
+    [25, 95, 255, 0],
+    [255, 20, 195, 0],
+    [255, 255, 255, 255],
+    [0, 225, 255, 0],
+  ];
+
+  if (cycleMs < 4000) {
+    const beatMs = 461.5;
+    const beatIdx = Math.floor(cycleMs / beatMs);
+    const beatFrac = (cycleMs % beatMs) / beatMs;
+    const isBlinderBeat = beatIdx % 4 === 3;
+    const cMain = palette[beatIdx % palette.length];
+    const cAlt = palette[(beatIdx + 2) % palette.length];
+    const shutterOn = Math.floor(cycleMs / 75) % 2 === 0;
+
+    for (const zone of enabledZones) {
+      const bank = classifyViradaBank(zone);
+      if (isBlinderBeat) {
+        writeCalibrated(zone, shutterOn ? 255 : 30, 255, 255, 255, 255, 225);
+      } else {
+        const pairA = bank === 'altar' || bank === 'back';
+        const isLitGroup = beatIdx % 2 === 0 ? pairA : !pairA;
+        if (isLitGroup) {
+          const punch = beatFrac < 0.72 ? 255 : 150;
+          writeCalibrated(zone, punch, cMain[0], cMain[1], cMain[2], cMain[3], 0);
+        } else {
+          writeCalibrated(zone, 95, cAlt[0], cAlt[1], cAlt[2], cAlt[3], 0);
+        }
+      }
+    }
+  } else if (cycleMs < 8000) {
+    const segMs = cycleMs - 4000;
+    const slamWindow = segMs % 2000 > 1680;
+    const slamShutter = Math.floor(segMs / 70) % 2 === 0;
+    const waveSpeed = segMs / 1350;
+
+    for (const zone of enabledZones) {
+      if (slamWindow) {
+        writeCalibrated(zone, slamShutter ? 255 : 24, 255, 255, 255, 255, 235);
+      } else {
+        const stepIdx = stepIdxByZoneId.get(zone.id) ?? 0;
+        const hue = ((waveSpeed + stepIdx / Math.max(1, totalSteps)) % 1 + 1) % 1;
+        const [rr, gg, bb] = hsvToRgb(hue, 0.96, 1);
+        writeCalibrated(zone, 255, rr, gg, bb, 0, 0);
+      }
+    }
+  } else if (cycleMs < 12_000) {
+    const segMs = cycleMs - 8000;
+    const step = Math.floor(segMs / 240) % 4;
+    const shutterOn = Math.floor(segMs / 65) % 2 === 0;
+    const col = palette[(Math.floor(segMs / 960) + step) % palette.length];
+
+    for (const zone of enabledZones) {
+      const bank = classifyViradaBank(zone);
+      const activeBank =
+        (step === 0 && bank === 'left') ||
+        (step === 1 && bank === 'back') ||
+        (step === 2 && bank === 'right') ||
+        (step === 3 && bank === 'altar');
+      if (activeBank) {
+        writeCalibrated(
+          zone,
+          shutterOn ? 255 : 40,
+          col[0],
+          col[1],
+          col[2],
+          Math.max(col[3], 120),
+          230
+        );
+      } else {
+        writeCalibrated(zone, 35, col[0] * 0.4, col[1] * 0.4, col[2] * 0.4, 0, 0);
+      }
+    }
+  } else {
+    const segMs = cycleMs - 12_000;
+    const isFinaleBurst = segMs >= 2600;
+    const shutterOn = Math.floor(segMs / 68) % 2 === 0;
+    const pulse = 0.55 + 0.45 * Math.sin((segMs / 1000) * Math.PI * 3.2);
+
+    for (const zone of enabledZones) {
+      if (isFinaleBurst) {
+        writeCalibrated(zone, shutterOn ? 255 : 20, 255, 240, 185, 255, 245);
+      } else {
+        writeCalibrated(zone, clampByte(150 + pulse * 105), 255, 200, 45, 175, 0);
+      }
+    }
+  }
+
+  return out;
+}
+
 class DmxUsbEngine {
   private port: SerialPortLike | null = null;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
@@ -555,6 +755,7 @@ class DmxUsbEngine {
   private renderedFlashId: string | null = null;
   private flashLevel = 0;
   private flashSafetyTimerId: number | null = null;
+  private viradaOverride: ViradaDmxOverrideState = { active: false };
   private autoReconnectAttempted = false;
 
   private tickIntervalId: number | null = null;
@@ -562,10 +763,9 @@ class DmxUsbEngine {
   private txRunning = false;
   private txBusy = false;
   private lastWriteStartMs = 0;
+  private lastWriteEndMs = 0;
   private frameTimestamps: number[] = [];
   private listeners = new Set<(state: DmxDriverRuntimeState) => void>();
-
-  private openDmxFrame = new Uint8Array(513); // [0x00 start code, ...512 channels]
 
   subscribe(listener: (state: DmxDriverRuntimeState) => void): () => void {
     this.listeners.add(listener);
@@ -600,9 +800,19 @@ class DmxUsbEngine {
       fps: this.connectionStatus === 'connected' ? recentFrames : 0,
       lastError: this.lastError,
       activeFlashId: this.activeFlashId,
+      viradaPhase: this.viradaOverride.active ? this.viradaOverride.phase : null,
       renderedZones: { ...this.renderedZones },
       universePreview: Array.from(universe.slice(0, previewLen)),
     };
+  }
+
+  setViradaShowOverride(next: ViradaDmxOverrideState) {
+    this.viradaOverride = next;
+    if (next.active) {
+      this.ensureEngineLoop();
+    }
+    this.stepCrossfade();
+    this.emit(true);
   }
 
   private getFlashButtons(): DmxFlashButton[] {
@@ -816,6 +1026,9 @@ class DmxUsbEngine {
       }
 
       if (enteredBlackout || nextConfig.blackout) {
+        if (enteredBlackout) {
+          this.viradaOverride = { active: false };
+        }
         this.transitionFromZones = Object.fromEntries(
           Object.entries(this.currentZones).map(([k, v]) => [k, { ...v }])
         );
@@ -835,27 +1048,6 @@ class DmxUsbEngine {
       } else if (manualMasterChanged) {
         this.currentMaster = this.targetMaster;
         this.transitionFromMaster = this.targetMaster;
-        // Re-evaluate active chase immediately so dragging Master never flashes the base scene
-        const scaledNow = this.applyMasterAndBlackout(
-          this.currentZones,
-          this.currentMaster,
-          false
-        );
-        const activeChase =
-          nextConfig.activeChaseId
-            ? nextConfig.chases.find((c) => c.id === nextConfig.activeChaseId && c.active) ?? null
-            : null;
-        this.renderedZones = activeChase
-          ? evaluateChaseFrameZones(
-              nextConfig.zones,
-              scaledNow,
-              activeChase,
-              this.chasePhaseCycles,
-              this.currentMaster,
-              nextConfig.rgbCalibration,
-              nextConfig.groupCalibrations
-            )
-          : scaledNow;
         if (zonesTargetChanged) {
           this.transitionFromZones = Object.fromEntries(
             Object.entries(this.currentZones).map(([k, v]) => [k, { ...v }])
@@ -865,6 +1057,8 @@ class DmxUsbEngine {
             ? 0.04
             : Math.max(0, nextConfig.fadeSeconds);
         }
+        // Re-evaluate through stepCrossfade so active chases, crossfades, Flash/Bump & Virada never blink out
+        this.stepCrossfade();
       } else if (lightingTargetChanged) {
         this.transitionFromZones = Object.fromEntries(
           Object.entries(this.currentZones).map(([k, v]) => [k, { ...v }])
@@ -897,7 +1091,7 @@ class DmxUsbEngine {
     }
 
     this.ensureEngineLoop();
-    this.emit(true);
+    this.emit(firstInit || enteredBlackout || exitedBlackout || sceneChanged);
   }
 
   private async tryAutoReconnectSinglePort(mode: Exclude<DmxDriverMode, 'simulation'>) {
@@ -1136,6 +1330,17 @@ class DmxUsbEngine {
       }
     }
 
+    if (this.viradaOverride.active && !this.config.blackout) {
+      finalZones = evaluateViradaShowFrameZones(
+        this.config.zones,
+        this.viradaOverride,
+        Date.now(),
+        this.config.rgbCalibration,
+        this.config.groupCalibrations
+      );
+      changed = true;
+    }
+
     if (changed || settledThisTick) {
       this.currentZones = nextCurrentBase;
       this.renderedZones = finalZones;
@@ -1143,6 +1348,7 @@ class DmxUsbEngine {
       this.emit(settledThisTick);
     } else if (
       this.connectionStatus !== 'connected' &&
+      !this.viradaOverride.active &&
       (!activeChase || isPaused) &&
       !chaseTransitioning &&
       !flashAnimating &&
@@ -1160,9 +1366,11 @@ class DmxUsbEngine {
     if (!this.writer || !this.port || !this.txRunning || !this.config || this.txBusy) return;
 
     // For Open DMX / Sour Light SL3000 (250,000 baud 8N2 = 22.57ms for 513 bytes),
-    // never assert BREAK until at least 29ms has elapsed since the previous packet write started.
+    // leave generous headroom above wire time + FTDI latency timer so BREAK never truncates an in-flight frame.
     if (this.activeMode === 'open-dmx-ftdi' && this.lastWriteStartMs > 0) {
-      const remainingWireMs = this.lastWriteStartMs + 29 - performance.now();
+      const nowPre = performance.now();
+      const nextAllowedMs = Math.max(this.lastWriteStartMs + 38, this.lastWriteEndMs + 10);
+      const remainingWireMs = nextAllowedMs - nowPre;
       if (remainingWireMs > 1) {
         this.scheduleNextTx(remainingWireMs);
         return;
@@ -1187,23 +1395,29 @@ class DmxUsbEngine {
 
       if (this.activeMode === 'enttec-pro') {
         const packet = encodeEnttecProPacket(universe);
-        await this.writer.write(packet);
         this.lastWriteStartMs = performance.now();
+        await this.writer.write(packet);
+        this.lastWriteEndMs = performance.now();
       } else if (this.activeMode === 'open-dmx-ftdi') {
         // Open DMX / Sour Light SL3000: BREAK (>= 88us) + MAB (>= 8us) + 513 bytes @ 250k baud 8N2
         if (this.port.setSignals) {
-          const brkStart = performance.now();
           await this.port.setSignals({ break: true });
-          // Guarantee >= 150us break without setTimeout(1) 15ms Windows timer jitter
-          while (performance.now() - brkStart < 0.18) {
-            // brief spin only if IPC completed sub-180us
+          const brkHoldStart = performance.now();
+          while (performance.now() - brkHoldStart < 0.16) {
+            // sub-ms busy-wait avoids Windows setTimeout(1) 15ms timer jitter
           }
           await this.port.setSignals({ break: false });
+          const mabStart = performance.now();
+          while (performance.now() - mabStart < 0.02) {
+            // 20us MAB margin (>= 8us spec)
+          }
         }
-        this.openDmxFrame[0] = 0x00;
-        this.openDmxFrame.set(universe, 1);
+        const frame = new Uint8Array(513);
+        frame[0] = 0x00;
+        frame.set(universe, 1);
         this.lastWriteStartMs = performance.now();
-        await this.writer.write(this.openDmxFrame);
+        await this.writer.write(frame);
+        this.lastWriteEndMs = performance.now();
       }
 
       const now = performance.now();
@@ -1222,8 +1436,8 @@ class DmxUsbEngine {
 
     if (this.txRunning && this.connectionStatus === 'connected') {
       const elapsed = performance.now() - cycleStart;
-      // Target ~33 Hz (30ms period) with at least 29ms clearance from packet write start
-      const nextDelay = Math.max(4, 30 - elapsed);
+      const targetPeriodMs = this.activeMode === 'open-dmx-ftdi' ? 38 : 30;
+      const nextDelay = Math.max(4, targetPeriodMs - elapsed);
       this.scheduleNextTx(nextDelay);
     }
   }
@@ -1340,6 +1554,7 @@ class DmxUsbEngine {
     this.writer = port.writable.getWriter();
     this.portLabel = describeSerialPort(port);
     this.lastWriteStartMs = 0;
+    this.lastWriteEndMs = 0;
     this.txRunning = true;
     this.connectionStatus = 'connected';
     this.lastError = null;
@@ -1355,6 +1570,7 @@ class DmxUsbEngine {
       this.txTimerId = null;
     }
     this.lastWriteStartMs = 0;
+    this.lastWriteEndMs = 0;
     if (this.writer) {
       try {
         this.writer.releaseLock();
@@ -1381,6 +1597,7 @@ class DmxUsbEngine {
   }
 
   stopEngine() {
+    this.viradaOverride = { active: false };
     this.clearFlashSafetyTimer();
     this.activeFlashId = null;
     this.renderedFlashId = null;

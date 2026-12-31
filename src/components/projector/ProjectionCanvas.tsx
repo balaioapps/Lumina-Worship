@@ -263,6 +263,8 @@ export const ProjectionCanvas = memo(function ProjectionCanvas({
 
     // Countdown takes stage when active
     if (state.countdown.active) {
+      const finishMsg = state.countdown.finishMessage?.trim();
+      const showFinishMsg = liveRemaining === 0 && Boolean(finishMsg);
       return (
         <div
           key="countdown-view"
@@ -275,13 +277,17 @@ export const ProjectionCanvas = memo(function ProjectionCanvas({
             {state.countdown.headline || 'O CULTO COMEÇA EM BREVE'}
           </p>
           <div
-            className="font-mono tabular-nums font-bold leading-none tracking-tight text-white drop-shadow-[0_6px_32px_rgba(0,0,0,0.55)]"
+            className={`leading-none tracking-tight text-white drop-shadow-[0_6px_32px_rgba(0,0,0,0.55)] ${
+              showFinishMsg
+                ? 'font-display-sans font-black uppercase tracking-[0.06em] text-amber-200 drop-shadow-[0_0_40px_rgba(251,191,36,0.65)]'
+                : 'font-mono tabular-nums font-bold'
+            }`}
             style={{
-              fontSize: `${(16.5 * fontScale).toFixed(2)}cqw`,
+              fontSize: `${((showFinishMsg ? 7.8 : 16.5) * fontScale).toFixed(2)}cqw`,
               marginTop: '1.6cqw',
             }}
           >
-            {formatCountdown(liveRemaining)}
+            {showFinishMsg ? finishMsg : formatCountdown(liveRemaining)}
           </div>
           {state.countdown.subtext && (
             <p

@@ -206,19 +206,29 @@ export function MobileRemoteScreen() {
   const sendCommandStrict = useCallback(
     async (command: RemoteCommand) => {
       if (!pin) throw new Error('PIN ausente');
-      const resp = await fetch('/api/remote/command', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin, command }),
-      });
-      if (resp.status === 401) {
-        setPinError('PIN inválido. Confira o código na tela do operador.');
-        setConnected(false);
-        throw new Error('PIN inválido');
-      }
-      if (!resp.ok) {
-        setConnected(false);
-        throw new Error(`Falha ao enviar comando (${resp.status})`);
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 4500);
+      try {
+        const resp = await fetch('/api/remote/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin, command }),
+          signal: controller.signal,
+        });
+        if (resp.status === 401) {
+          setPinError('PIN inválido. Confira o código na tela do operador.');
+          setConnected(false);
+          throw new Error('PIN inválido');
+        }
+        if (resp.status === 400) {
+          throw new Error('Comando não reconhecido pelo servidor.');
+        }
+        if (!resp.ok) {
+          if (resp.status >= 500) setConnected(false);
+          throw new Error(`Falha ao enviar comando (${resp.status})`);
+        }
+      } finally {
+        window.clearTimeout(timeoutId);
       }
     },
     [pin]
@@ -229,8 +239,11 @@ export function MobileRemoteScreen() {
       if (!pin) return;
       try {
         await sendCommandStrict(command);
-      } catch {
-        setConnected(false);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (!msg.includes('não reconhecido')) {
+          setConnected(false);
+        }
       }
     },
     [pin, sendCommandStrict]

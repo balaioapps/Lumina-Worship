@@ -639,10 +639,12 @@ async function startEmbeddedServer() {
   const latestWorkspaceSlices = {};
 
   const sendSse = (res, event, data) => {
+    if (!res || res.writableEnded || res.destroyed) return false;
     try {
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      return true;
     } catch {
-      // ignore
+      return false;
     }
   };
 
@@ -849,9 +851,15 @@ async function startEmbeddedServer() {
       return;
     }
     latestRemoteSnapshot = req.body || null;
-    for (const client of remoteStreams) {
-      sendSse(client, 'snapshot', latestRemoteSnapshot);
+    let removedRemote = false;
+    for (const client of Array.from(remoteStreams)) {
+      if (!sendSse(client, 'snapshot', latestRemoteSnapshot)) {
+        remoteStreams.delete(client);
+        advancedRemoteStreams.delete(client);
+        removedRemote = true;
+      }
     }
+    if (removedRemote) broadcastPresence();
     res.json({ ok: true, connectedRemotes: remoteStreams.size });
   });
 
@@ -1171,9 +1179,18 @@ async function startEmbeddedServer() {
       'DMX_TOGGLE_BLACKOUT',
       'DMX_SET_MASTER',
       'DMX_SET_FADE',
+      'DMX_SET_CHASE_TRANSITION',
+      'DMX_TOGGLE_CHASE_PAUSE',
+      'DMX_SET_AUTO_CYCLE',
+      'DMX_AUTO_CYCLE_STEP',
       'DMX_SET_SCOPE_COLOR',
       'DMX_SAVE_SCENE',
       'DMX_UPDATE_SCENE',
+      'DMX_DUPLICATE_SCENE',
+      'DMX_REORDER_SCENE',
+      'DMX_FLASH_HOLD',
+      'DMX_FLASH_RELEASE',
+      'DMX_SAVE_FLASH_BUTTONS',
       'DMX_DELETE_SCENE',
       'DMX_TOGGLE_CHASE',
       'DMX_SAVE_CHASE',
@@ -1218,8 +1235,10 @@ async function startEmbeddedServer() {
       res.status(400).json({ error: 'Comando inválido.' });
       return;
     }
-    for (const op of operatorStreams) {
-      sendSse(op, 'command', command);
+    for (const op of Array.from(operatorStreams)) {
+      if (!sendSse(op, 'command', command)) {
+        operatorStreams.delete(op);
+      }
     }
     res.json({ ok: true });
   });

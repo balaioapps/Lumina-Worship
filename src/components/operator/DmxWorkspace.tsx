@@ -56,6 +56,8 @@ import {
 import { DmxColorWheel } from '../shared/DmxColorWheel';
 import { DmxFlashPadBar } from '../shared/DmxFlashPadBar';
 import { DmxMotionCreator } from '../shared/DmxMotionCreator';
+import { ViradaShowControlCard } from './ViradaShowControlCard';
+import type { ViradaShowController } from '../../hooks/useViradaShowController';
 import {
   AUTO_CYCLE_INTERVAL_PRESETS,
   CHASE_TRANSITION_PRESETS,
@@ -99,6 +101,7 @@ interface DmxWorkspaceProps {
   onToggleMidiEnabled: (enabled: boolean) => void;
   onStartLearn: (actionKey: string) => void;
   onCancelLearn: () => void;
+  viradaController?: ViradaShowController;
 }
 
 const FADE_OPTIONS = SCENE_FADE_PRESETS;
@@ -194,6 +197,7 @@ export function DmxWorkspace({
   onToggleMidiEnabled,
   onStartLearn,
   onCancelLearn,
+  viradaController,
 }: DmxWorkspaceProps) {
   const [activeSubTab, setActiveSubTab] = useState<'live' | 'calibration' | 'fixtures' | 'chases' | 'midi' | 'export'>('live');
   const [viewMode, setViewMode] = useState<'culto' | 'completo'>(() => {
@@ -1245,6 +1249,14 @@ export function DmxWorkspace({
                   onRelease={onReleaseFlash}
                   heartbeatMs={flashHeartbeatMs}
                   large
+                />
+              )}
+
+              {/* Show da Virada (Contagem + Música + Estrobo) */}
+              {viradaController && (
+                <ViradaShowControlCard
+                  controller={viradaController}
+                  dmxBlackout={config.blackout}
                 />
               )}
 
@@ -2411,8 +2423,16 @@ export function DmxWorkspace({
             </section>
           </div>
 
-          {/* Right Inspector: Culto Sync + DMX Patch */}
+          {/* Right Inspector: Show da Virada + Culto Sync + DMX Patch */}
           <aside className="space-y-5 border-t border-studio-border bg-studio-rail p-5 xl:border-l xl:border-t-0">
+            {viradaController && (
+              <ViradaShowControlCard
+                controller={viradaController}
+                dmxBlackout={config.blackout}
+                compact
+              />
+            )}
+
             {/* Worship Service Sync Rules */}
             <div className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-studio-text">

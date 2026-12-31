@@ -131,6 +131,7 @@ import { useAutoListen } from './hooks/useAutoListen';
 import { useCustomMediaUrl } from './hooks/useCustomMediaUrl';
 import { useFavorites } from './hooks/useFavorites';
 import { useInstagramLiveEngine } from './hooks/useInstagramLiveEngine';
+import { useViradaShowController } from './hooks/useViradaShowController';
 import {
   applyThemeToDocument,
   getDefaultUiPreferences,
@@ -1419,6 +1420,7 @@ function OperatorStudio() {
   const [dmxRuntime, setDmxRuntime] = useState<DmxDriverRuntimeState>(() =>
     dmxUsbEngine.getRuntimeState()
   );
+  const viradaController = useViradaShowController(liveState, dmxEnabled, dmxConfig.blackout);
   const [selectedDmxScope, setSelectedDmxScope] = useState<string>('all');
 
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -1556,7 +1558,23 @@ function OperatorStudio() {
   useEffect(() => saveInstagramConfig(instagramConfig), [instagramConfig]);
   useEffect(() => saveRecentHistory(recentHistory), [recentHistory]);
   useEffect(() => saveEmetOutlines(emetOutlines), [emetOutlines]);
-  useEffect(() => saveDmxConfig(dmxConfig), [dmxConfig]);
+  const dmxConfigRef = useRef<DmxLightingConfig>(dmxConfig);
+  dmxConfigRef.current = dmxConfig;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      saveDmxConfig(dmxConfigRef.current);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [dmxConfig]);
+  useEffect(() => {
+    const flush = () => saveDmxConfig(dmxConfigRef.current);
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+    };
+  }, []);
 
   useEffect(() => {
     if (!dmxEnabled) {
@@ -2950,14 +2968,50 @@ function OperatorStudio() {
   const remoteSnapshotRef = useRef<RemoteSnapshot>(remoteSnapshot);
   remoteSnapshotRef.current = remoteSnapshot;
 
-  const publishRemoteSnapshot = useCallback((snapshot: RemoteSnapshot) => {
-    void fetch('/api/remote/state', {
+  const snapshotInFlightRef = useRef<boolean>(false);
+  const snapshotTimerRef = useRef<number | null>(null);
+  const pendingSnapshotRef = useRef<RemoteSnapshot | null>(null);
+
+  const flushRemoteSnapshot = useCallback(() => {
+    if (snapshotInFlightRef.current || snapshotTimerRef.current !== null) return;
+    const next = pendingSnapshotRef.current;
+    if (!next) return;
+    pendingSnapshotRef.current = null;
+    snapshotInFlightRef.current = true;
+    fetch('/api/remote/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(snapshot),
-    }).catch(() => {
-      // ignore transient network errors
-    });
+      body: JSON.stringify(next),
+    })
+      .catch(() => {
+        // ignore transient network errors
+      })
+      .finally(() => {
+        snapshotInFlightRef.current = false;
+        if (pendingSnapshotRef.current !== null) {
+          snapshotTimerRef.current = window.setTimeout(() => {
+            snapshotTimerRef.current = null;
+            flushRemoteSnapshot();
+          }, 120);
+        }
+      });
+  }, []);
+
+  const publishRemoteSnapshot = useCallback(
+    (snapshot: RemoteSnapshot) => {
+      pendingSnapshotRef.current = snapshot;
+      flushRemoteSnapshot();
+    },
+    [flushRemoteSnapshot]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (snapshotTimerRef.current !== null) {
+        window.clearTimeout(snapshotTimerRef.current);
+        snapshotTimerRef.current = null;
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -5118,6 +5172,15 @@ function OperatorStudio() {
         }
         return { ...prev, settings: nextSettings };
       });
+      if (
+        dmxEnabled &&
+        'dmxSceneId' in patch &&
+        patch.dmxSceneId &&
+        !liveState.blackout &&
+        !liveState.logoMode
+      ) {
+        handleTriggerDmxScene(patch.dmxSceneId);
+      }
     }
   };
 
@@ -6588,8 +6651,27 @@ function OperatorStudio() {
       mutateActiveServiceItems((prev) =>
         prev.map((item) => (item.id === serviceItemId ? { ...item, dmxSceneId } : item))
       );
+      if (dmxEnabled && dmxSceneId && !liveStateRef.current.blackout && !liveStateRef.current.logoMode) {
+        const curSvc = dmxAutomationContextRef.current.activeService;
+        const item = curSvc?.items.find((i) => i.id === serviceItemId);
+        const c = liveStateRef.current.content;
+        const isLiveItem =
+          (item?.type === 'song' && c.kind === 'song' && item.refId === c.songId) ||
+          (item?.type === 'bible' &&
+            c.kind === 'bible' &&
+            item.bibleMeta?.bookId === c.bookId &&
+            item.bibleMeta?.chapter === c.chapter) ||
+          (item?.type === 'outline' && c.kind === 'outline' && item.refId === c.outlineId) ||
+          (item?.type === 'sermon' && c.kind === 'sermon' && item.refId === c.deckId) ||
+          (item?.type === 'media' && c.kind === 'media' && (item.mediaId ?? item.refId) === c.mediaId) ||
+          (item?.type === 'pix' && c.kind === 'pix') ||
+          (item?.type === 'notice' && c.kind === 'notice' && item.refId === c.noticeId);
+        if (isLiveItem) {
+          handleTriggerDmxScene(dmxSceneId);
+        }
+      }
     },
-    [mutateActiveServiceItems]
+    [mutateActiveServiceItems, dmxEnabled, handleTriggerDmxScene]
   );
 
   const activeService = useMemo(
@@ -6633,9 +6715,13 @@ function OperatorStudio() {
   const prevDmxContentIdentityRef = useRef<string>(liveContentIdentityKey);
   useEffect(() => {
     if (prevDmxContentIdentityRef.current === liveContentIdentityKey) return;
-    prevDmxContentIdentityRef.current = liveContentIdentityKey;
-    if (!features.director.dmxAutomation) return;
+    if (!dmxEnabled) {
+      prevDmxContentIdentityRef.current = liveContentIdentityKey;
+      return;
+    }
+    // Wait until blackout / logoMode clears before marking this content identity as triggered
     if (liveState.blackout || liveState.logoMode) return;
+    prevDmxContentIdentityRef.current = liveContentIdentityKey;
 
     const c = liveState.content;
     if (c.kind === 'idle') return;
@@ -6643,7 +6729,7 @@ function OperatorStudio() {
     const { activeService: svc, songs: allSongs, dmxConfig: cfg } = dmxAutomationContextRef.current;
     const items = svc?.items ?? [];
 
-    // 1) Per-item lighting scene in the active Service Order
+    // 1) Explicit per-item lighting scene in the active Service Order (always runs when DMX is enabled)
     const matchedItem = items.find((item) => {
       if (item.type === 'song' && c.kind === 'song') return item.refId === c.songId;
       if (item.type === 'bible' && c.kind === 'bible' && item.bibleMeta) {
@@ -6663,7 +6749,7 @@ function OperatorStudio() {
       return;
     }
 
-    // 2) Song-specific linked scene
+    // 2) Explicit song-linked DMX scene (always runs when DMX is enabled, even if general auto-rules are off)
     if (c.kind === 'song') {
       const song = allSongs.find((s) => s.id === c.songId);
       if (song?.dmxSceneId) {
@@ -6672,7 +6758,8 @@ function OperatorStudio() {
       return;
     }
 
-    // 3) Automatic Moment Rules
+    // 3) Automatic Moment Rules (requires dmxAutomation toggle)
+    if (!features.director.dmxAutomation) return;
     if (c.kind === 'bible' && cfg.bibleSceneId) {
       handleTriggerDmxScene(cfg.bibleSceneId);
     } else if ((c.kind === 'outline' || c.kind === 'sermon') && cfg.sermonSceneId) {
@@ -6685,6 +6772,7 @@ function OperatorStudio() {
     liveState.blackout,
     liveState.logoMode,
     liveState.content,
+    dmxEnabled,
     features.director.dmxAutomation,
     handleTriggerDmxScene,
   ]);
@@ -7671,7 +7759,10 @@ function OperatorStudio() {
                 onUpdateSlideText={handleUpdateSlideText}
                 onUpdateSongVisuals={handleUpdateSongVisuals}
                 dmxScenes={
-                  features.tabs.dmx || features.director.dmxAutomation || features.director.dmxControls
+                  dmxEnabled ||
+                  features.tabs.dmx ||
+                  features.director.dmxAutomation ||
+                  features.director.dmxControls
                     ? dmxConfig.scenes.map(({ id, name, accentHex }) => ({ id, name, accentHex }))
                     : []
                 }
@@ -7690,7 +7781,10 @@ function OperatorStudio() {
                 onMoveServiceItem={handleMoveServiceItem}
                 onOpenServiceItem={handleOpenServiceItem}
                 onUpdateServiceItemScene={
-                  features.tabs.dmx || features.director.dmxAutomation || features.director.dmxControls
+                  dmxEnabled ||
+                  features.tabs.dmx ||
+                  features.director.dmxAutomation ||
+                  features.director.dmxControls
                     ? handleUpdateServiceItemScene
                     : undefined
                 }
@@ -8013,6 +8107,7 @@ function OperatorStudio() {
               onCancelLearn={() => {
                 midiEngine.cancelLearn();
               }}
+              viradaController={viradaController}
             />
           </Suspense>
         )}

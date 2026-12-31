@@ -9,6 +9,7 @@ import { getThemeById } from '../../data/themes';
 import { useCustomMediaUrl } from '../../hooks/useCustomMediaUrl';
 import { buildInstagramUrl, formatInstagramDisplay } from '../../lib/instagramLink';
 import { buildPixBrCode } from '../../lib/pixBrCode';
+import { computeStudioCountdownRemainingMs } from '../../lib/viradaShowEngine';
 import {
   buildCutoutCacheKey,
   getCachedCutoutDataUrl,
@@ -2680,25 +2681,7 @@ function StudioCountdownLayer({
 }) {
   const styleMode = layer.countdownStyle ?? 'classic';
 
-  const computeRemainingMs = () => {
-    if (layer.countdownMode === 'target-time' && layer.countdownTargetTime) {
-      const [hStr, mStr] = layer.countdownTargetTime.split(':');
-      const h = Number(hStr);
-      const m = Number(mStr);
-      if (Number.isFinite(h) && Number.isFinite(m)) {
-        const now = new Date();
-        const target = new Date(now);
-        target.setHours(h, m, 0, 0);
-        if (target.getTime() < now.getTime() - 60_000) {
-          target.setDate(target.getDate() + 1);
-        }
-        return Math.max(0, target.getTime() - now.getTime());
-      }
-    }
-    const durMs = Math.max(0, (layer.countdownDurationSec ?? 300) * 1000);
-    const elapsedMs = Math.max(0, Date.now() - startedAt);
-    return Math.max(0, durMs - elapsedMs);
-  };
+  const computeRemainingMs = () => computeStudioCountdownRemainingMs(layer, startedAt);
 
   const [remainingMs, setRemainingMs] = useState<number>(computeRemainingMs);
   const remaining = Math.ceil(remainingMs / 1000);
