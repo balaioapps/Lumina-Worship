@@ -210,8 +210,14 @@ export function NotificationsAdminModal({ open, onClose }: NotificationsAdminMod
 
   const handleToggleActive = async (item: CloudNotification) => {
     setBusyRowId(item.id);
+    setFeedback(null);
     try {
       await toggleCloudNotificationActive(item.id, !item.active);
+    } catch {
+      setFeedback({
+        kind: 'error',
+        text: 'Não foi possível atualizar o status da notificação. Verifique sua permissão.',
+      });
     } finally {
       setBusyRowId(null);
     }
@@ -219,8 +225,14 @@ export function NotificationsAdminModal({ open, onClose }: NotificationsAdminMod
 
   const handleTogglePinned = async (item: CloudNotification) => {
     setBusyRowId(item.id);
+    setFeedback(null);
     try {
       await toggleCloudNotificationPinned(item.id, !item.pinned);
+    } catch {
+      setFeedback({
+        kind: 'error',
+        text: 'Não foi possível fixar ou desafixar a notificação. Verifique sua permissão.',
+      });
     } finally {
       setBusyRowId(null);
     }
@@ -228,12 +240,18 @@ export function NotificationsAdminModal({ open, onClose }: NotificationsAdminMod
 
   const handleDelete = async (id: string) => {
     setBusyRowId(id);
+    setFeedback(null);
     try {
       await deleteCloudNotification(id);
       if (editingId === id) {
         handleResetForm();
       }
       setConfirmDeleteId(null);
+    } catch {
+      setFeedback({
+        kind: 'error',
+        text: 'Não foi possível excluir a notificação. Verifique sua permissão.',
+      });
     } finally {
       setBusyRowId(null);
     }

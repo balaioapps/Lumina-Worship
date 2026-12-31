@@ -273,12 +273,41 @@ export function saveSongs(songs: Song[]) {
   }
 }
 
+function sanitizeNoticeItem(raw: unknown, index: number): NoticeItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Partial<NoticeItem>;
+  const category =
+    item.category === 'geral' ||
+    item.category === 'estacionamento' ||
+    item.category === 'oferta' ||
+    item.category === 'agenda'
+      ? item.category
+      : 'geral';
+  const id =
+    typeof item.id === 'string' && item.id.trim().length > 0
+      ? item.id.trim()
+      : `notice-${index}-${Date.now().toString(36)}`;
+  return {
+    id,
+    title: typeof item.title === 'string' ? item.title : 'Aviso',
+    body: typeof item.body === 'string' ? item.body : '',
+    category,
+    updatedAt:
+      typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt)
+        ? item.updatedAt
+        : Date.now(),
+  };
+}
+
 export function loadNotices(): NoticeItem[] {
   try {
     const raw = localStorage.getItem(NOTICES_STORAGE_KEY);
     if (!raw) return DEFAULT_NOTICES;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_NOTICES;
+    if (!Array.isArray(parsed)) return DEFAULT_NOTICES;
+    return parsed
+      .map((item, idx) => sanitizeNoticeItem(item, idx))
+      .filter((item): item is NoticeItem => item !== null);
   } catch {
     return DEFAULT_NOTICES;
   }
@@ -617,7 +646,11 @@ export function parseChurchBackupJson(rawText: string): ChurchBackupPayload | nu
         exportedAt: parsed.exportedAt || new Date().toISOString(),
         songs: parsed.songs,
         services: Array.isArray(parsed.services) ? parsed.services : [],
-        notices: Array.isArray(parsed.notices) ? parsed.notices : [],
+        notices: Array.isArray(parsed.notices)
+          ? parsed.notices
+              .map((item, idx) => sanitizeNoticeItem(item, idx))
+              .filter((item): item is NoticeItem => item !== null)
+          : [],
         pixConfig: parsed.pixConfig ? { ...DEFAULT_PIX_CONFIG, ...parsed.pixConfig } : DEFAULT_PIX_CONFIG,
       };
     }
