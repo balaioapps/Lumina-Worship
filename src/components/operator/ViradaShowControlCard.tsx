@@ -59,6 +59,7 @@ export function ViradaShowControlCard({
     audioReady,
     audioPlaying,
     audioPreviewPlaying,
+    audioFadingOut,
     audioDurationSec,
     audioError,
     imageReady,
@@ -249,8 +250,11 @@ export function ViradaShowControlCard({
                   ? `Toca faltando ${config.audioStartLeadSec}s`
                   : 'Toca no segundo 0'}
                 {config.audioStartOffsetSec > 0
-                  ? ` · inicia em ${formatMmSs(config.audioStartOffsetSec)} da faixa`
-                  : ' · do início da faixa'}
+                  ? ` · inicia em ${formatMmSs(config.audioStartOffsetSec)}`
+                  : ' · do início'}
+                {config.audioFadeInSec > 0 || config.audioFadeOutSec > 0
+                  ? ` · fade ${config.audioFadeInSec}s / ${config.audioFadeOutSec}s`
+                  : ''}
               </div>
             </div>
           </div>
@@ -269,10 +273,18 @@ export function ViradaShowControlCard({
                 <button
                   type="button"
                   onClick={controller.togglePreviewAudio}
-                  className="flex h-7 items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2 text-[11px] font-medium text-studio-text hover:bg-studio-elevated"
+                  className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${
+                    audioPreviewPlaying && audioFadingOut
+                      ? 'border-amber-500/60 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                      : 'border-studio-border bg-studio-surface text-studio-text hover:bg-studio-elevated'
+                  }`}
                   title={
                     audioPreviewPlaying
-                      ? 'Parar prévia'
+                      ? audioFadingOut
+                        ? 'Saindo com fade — clique para cortar imediatamente'
+                        : config.audioFadeOutSec > 0
+                          ? `Parar prévia com fade de ${config.audioFadeOutSec}s`
+                          : 'Parar prévia'
                       : `Ouvir a partir de ${formatMmSs(config.audioStartOffsetSec)} e liberar áudio`
                   }
                 >
@@ -281,7 +293,7 @@ export function ViradaShowControlCard({
                   ) : (
                     <Play className="h-3 w-3" />
                   )}
-                  {audioPreviewPlaying ? 'Parar' : 'Ouvir'}
+                  {audioPreviewPlaying ? (audioFadingOut ? 'Cortar' : 'Parar') : 'Ouvir'}
                 </button>
                 <button
                   type="button"
@@ -426,6 +438,90 @@ export function ViradaShowControlCard({
           <span className="w-8 shrink-0 text-right font-mono tabular-nums text-studio-body">
             {Math.round(config.audioVolume * 100)}%
           </span>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="space-y-1 rounded-md border border-studio-border-subtle/70 bg-studio-surface/50 px-2 py-1.5 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-studio-muted">Fade de entrada</span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  step={0.5}
+                  value={config.audioFadeInSec}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    const safe = Number.isFinite(parsed)
+                      ? Math.max(0, Math.min(30, Math.round(parsed * 10) / 10))
+                      : 0;
+                    controller.updateConfig({ audioFadeInSec: safe });
+                  }}
+                  aria-label="Duração do fade de entrada da música em segundos"
+                  className="h-6 w-14 rounded-md border border-studio-border bg-studio-surface px-1.5 text-center font-mono text-[11px] tabular-nums text-studio-text focus:border-amber-500 focus:outline-none"
+                />
+                <span className="text-[10px] text-studio-muted">seg</span>
+              </div>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={20}
+              step={0.5}
+              value={Math.min(20, config.audioFadeInSec)}
+              onChange={(e) => {
+                const parsed = Number(e.target.value);
+                const safe = Number.isFinite(parsed)
+                  ? Math.max(0, Math.min(30, Math.round(parsed * 10) / 10))
+                  : 0;
+                controller.updateConfig({ audioFadeInSec: safe });
+              }}
+              aria-label="Ajuste rápido do fade de entrada"
+              className="h-4 w-full accent-amber-500"
+            />
+          </div>
+
+          <div className="space-y-1 rounded-md border border-studio-border-subtle/70 bg-studio-surface/50 px-2 py-1.5 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-studio-muted">Fade de saída</span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  step={0.5}
+                  value={config.audioFadeOutSec}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    const safe = Number.isFinite(parsed)
+                      ? Math.max(0, Math.min(30, Math.round(parsed * 10) / 10))
+                      : 0;
+                    controller.updateConfig({ audioFadeOutSec: safe });
+                  }}
+                  aria-label="Duração do fade de saída da música em segundos"
+                  className="h-6 w-14 rounded-md border border-studio-border bg-studio-surface px-1.5 text-center font-mono text-[11px] tabular-nums text-studio-text focus:border-amber-500 focus:outline-none"
+                />
+                <span className="text-[10px] text-studio-muted">seg</span>
+              </div>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={20}
+              step={0.5}
+              value={Math.min(20, config.audioFadeOutSec)}
+              onChange={(e) => {
+                const parsed = Number(e.target.value);
+                const safe = Number.isFinite(parsed)
+                  ? Math.max(0, Math.min(30, Math.round(parsed * 10) / 10))
+                  : 0;
+                controller.updateConfig({ audioFadeOutSec: safe });
+              }}
+              aria-label="Ajuste rápido do fade de saída"
+              className="h-4 w-full accent-amber-500"
+            />
+          </div>
         </div>
 
         {audioError && <p className="text-[11px] text-amber-500">{audioError}</p>}
@@ -595,19 +691,28 @@ export function ViradaShowControlCard({
 
       {/* Action Buttons */}
       <div className="flex flex-wrap items-center gap-2">
-        {isActive || controller.testRunning || inAudioWarmup ? (
+        {isActive || controller.testRunning || inAudioWarmup || (audioPlaying && !audioPreviewPlaying) ? (
           <button
             type="button"
             onClick={controller.stopShow}
-            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-500"
+            className={`flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-white transition-colors ${
+              audioFadingOut
+                ? 'bg-amber-600 hover:bg-amber-500'
+                : 'bg-rose-600 hover:bg-rose-500'
+            }`}
           >
             <Square className="h-3.5 w-3.5 fill-current" />
-            {phase === 'celebration' && !lightsShowingVirada && audioPlaying
-              ? 'Parar Música'
-              : 'Parar Show'}{' '}
-            {(phase === 'countdown' || inAudioWarmup) && secondsRemaining !== null
+            {audioFadingOut
+              ? 'Saindo c/ fade... (clique p/ cortar)'
+              : phase === 'celebration' && !lightsShowingVirada && audioPlaying
+                ? 'Parar Música'
+                : 'Parar Show'}{' '}
+            {!audioFadingOut && (phase === 'countdown' || inAudioWarmup) && secondsRemaining !== null
               ? `(${secondsRemaining}s)`
-              : phase === 'celebration' && lightsShowingVirada && celebrationLightsRemainingSec !== null
+              : !audioFadingOut &&
+                  phase === 'celebration' &&
+                  lightsShowingVirada &&
+                  celebrationLightsRemainingSec !== null
                 ? `(luzes ${celebrationLightsRemainingSec}s)`
                 : ''}
           </button>

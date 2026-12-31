@@ -21,6 +21,8 @@ export interface ViradaShowConfig {
   audioVolume: number; // 0..1
   audioStartLeadSec: number; // 0..300 seconds before 00:00
   audioStartOffsetSec: number; // 0..3600 seconds inside the selected audio track
+  audioFadeInSec: number; // 0..30 seconds smooth entry fade
+  audioFadeOutSec: number; // 0..30 seconds smooth exit fade
   lightReturnMode: ViradaLightReturnMode;
   lightShowDurationSec: number; // 5..600 seconds after 00:00
   celebrationImageId: string | null;
@@ -39,6 +41,8 @@ const DEFAULT_VIRADA_CONFIG: ViradaShowConfig = {
   audioVolume: 0.9,
   audioStartLeadSec: 15,
   audioStartOffsetSec: 0,
+  audioFadeInSec: 2,
+  audioFadeOutSec: 3,
   lightReturnMode: 'duration',
   lightShowDurationSec: 30,
   celebrationImageId: null,
@@ -86,6 +90,14 @@ function loadViradaConfig(): ViradaShowConfig {
         typeof parsed.audioStartOffsetSec === 'number' && Number.isFinite(parsed.audioStartOffsetSec)
           ? Math.max(0, Math.min(3600, Math.round(parsed.audioStartOffsetSec)))
           : DEFAULT_VIRADA_CONFIG.audioStartOffsetSec,
+      audioFadeInSec:
+        typeof parsed.audioFadeInSec === 'number' && Number.isFinite(parsed.audioFadeInSec)
+          ? Math.max(0, Math.min(30, Math.round(parsed.audioFadeInSec * 10) / 10))
+          : DEFAULT_VIRADA_CONFIG.audioFadeInSec,
+      audioFadeOutSec:
+        typeof parsed.audioFadeOutSec === 'number' && Number.isFinite(parsed.audioFadeOutSec)
+          ? Math.max(0, Math.min(30, Math.round(parsed.audioFadeOutSec * 10) / 10))
+          : DEFAULT_VIRADA_CONFIG.audioFadeOutSec,
       lightReturnMode:
         parsed.lightReturnMode === 'audio-end' ? 'audio-end' : DEFAULT_VIRADA_CONFIG.lightReturnMode,
       lightShowDurationSec:
@@ -185,6 +197,7 @@ export interface ViradaShowController {
   audioReady: boolean;
   audioPlaying: boolean;
   audioPreviewPlaying: boolean;
+  audioFadingOut: boolean;
   audioDurationSec: number | null;
   audioError: string | null;
   imageReady: boolean;
@@ -223,6 +236,7 @@ export function useViradaShowController(
   const [audioReady, setAudioReady] = useState<boolean>(false);
   const [audioPlaying, setAudioPlaying] = useState<boolean>(false);
   const [audioPreviewPlaying, setAudioPreviewPlaying] = useState<boolean>(false);
+  const [audioFadingOut, setAudioFadingOut] = useState<boolean>(false);
   const [audioDurationSec, setAudioDurationSec] = useState<number | null>(null);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [imageReady, setImageReady] = useState<boolean>(false);
@@ -236,6 +250,15 @@ export function useViradaShowController(
 
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+  const audioEnvelopeTimerRef = useRef<number | null>(null);
+  const audioPlayStartedMsRef = useRef<number>(0);
+  const audioFadeOutStateRef = useRef<{
+    active: boolean;
+    startedAtMs: number;
+    durationMs: number;
+    startGain01: number;
+  } | null>(null);
+  const currentGain01Ref = useRef<number>(1);
   const imagePreviewUrlRef = useRef<string | null>(null);
   const configRef = useRef<ViradaShowConfig>(config);
   configRef.current = config;
@@ -263,12 +286,23 @@ export function useViradaShowController(
 
   useEffect(() => {
     saveViradaConfig(config);
-    if (audioElRef.current) {
+    if (
+      audioElRef.current &&
+      audioEnvelopeTimerRef.current === null &&
+      !audioFadeOutStateRef.current?.active
+    ) {
       audioElRef.current.volume = config.audioVolume;
     }
   }, [config]);
 
   const setAudioBlobUrl = useCallback((blob: Blob | null) => {
+    if (audioEnvelopeTimerRef.current !== null) {
+      window.clearInterval(audioEnvelopeTimerRef.current);
+      audioEnvelopeTimerRef.current = null;
+    }
+    audioFadeOutStateRef.current = null;
+    currentGain01Ref.current = 1;
+    setAudioFadingOut(false);
     if (audioElRef.current) {
       audioElRef.current.pause();
       audioElRef.current.currentTime = 0;
@@ -306,6 +340,14 @@ export function useViradaShowController(
         setAudioPlaying(false);
       });
       el.addEventListener('ended', () => {
+        if (audioEnvelopeTimerRef.current !== null) {
+          window.clearInterval(audioEnvelopeTimerRef.current);
+          audioEnvelopeTimerRef.current = null;
+        }
+        audioFadeOutStateRef.current = null;
+        currentGain01Ref.current = 1;
+        el.volume = configRef.current.audioVolume;
+        setAudioFadingOut(false);
         setAudioPlaying(false);
         setAudioPreviewPlaying(false);
       });
@@ -351,6 +393,10 @@ export function useViradaShowController(
       });
     return () => {
       cancelled = true;
+      if (audioEnvelopeTimerRef.current !== null) {
+        window.clearInterval(audioEnvelopeTimerRef.current);
+        audioEnvelopeTimerRef.current = null;
+      }
       if (audioElRef.current) {
         audioElRef.current.pause();
         audioElRef.current = null;
@@ -427,6 +473,82 @@ export function useViradaShowController(
     [getSafeAudioStartOffset]
   );
 
+  const stopEnvelopeTimer = useCallback(() => {
+    if (audioEnvelopeTimerRef.current !== null) {
+      window.clearInterval(audioEnvelopeTimerRef.current);
+      audioEnvelopeTimerRef.current = null;
+    }
+    audioFadeOutStateRef.current = null;
+    setAudioFadingOut(false);
+  }, []);
+
+  const stepAudioEnvelope = useCallback(() => {
+    const el = audioElRef.current;
+    if (!el || el.paused || el.ended) {
+      stopEnvelopeTimer();
+      return;
+    }
+    const now = performance.now();
+    const cfg = configRef.current;
+    const baseVol = Math.max(0, Math.min(1, cfg.audioVolume));
+
+    // Perceptual fade-in multiplier (0..1)
+    let fadeInFactor = 1;
+    const fadeInMs = Math.max(0, cfg.audioFadeInSec) * 1000;
+    if (fadeInMs > 0) {
+      const elapsed = Math.max(0, now - audioPlayStartedMsRef.current);
+      if (elapsed < fadeInMs) {
+        fadeInFactor = Math.pow(elapsed / fadeInMs, 1.5);
+      }
+    }
+
+    // Manual stop fade-out takes priority if active
+    const manualFadeOut = audioFadeOutStateRef.current;
+    if (manualFadeOut && manualFadeOut.active) {
+      const elapsedOut = Math.max(0, now - manualFadeOut.startedAtMs);
+      const t = Math.max(0, 1 - elapsedOut / Math.max(50, manualFadeOut.durationMs));
+      const gain01 = manualFadeOut.startGain01 * Math.pow(t, 1.5);
+      currentGain01Ref.current = gain01;
+      el.volume = Math.max(0, Math.min(1, baseVol * gain01));
+      if (t <= 0.005) {
+        stopEnvelopeTimer();
+        el.pause();
+        seekAudioStart(el, cfg.audioStartOffsetSec);
+        el.volume = baseVol;
+        currentGain01Ref.current = 1;
+        setAudioPlaying(false);
+        setAudioPreviewPlaying(false);
+      }
+      return;
+    }
+
+    // Automatic track-end fade-out when approaching end of audio file
+    let trackEndFactor = 1;
+    const fadeOutSec = Math.max(0, cfg.audioFadeOutSec);
+    if (fadeOutSec > 0 && Number.isFinite(el.duration) && el.duration > 1.5) {
+      const remainingTrackSec = Math.max(0, el.duration - el.currentTime);
+      if (remainingTrackSec < fadeOutSec) {
+        trackEndFactor = Math.pow(Math.max(0, remainingTrackSec / fadeOutSec), 1.5);
+      }
+    }
+
+    const gain01 = Math.max(0, Math.min(1, fadeInFactor * trackEndFactor));
+    currentGain01Ref.current = gain01;
+    el.volume = Math.max(0, Math.min(1, baseVol * gain01));
+  }, [seekAudioStart, stopEnvelopeTimer]);
+
+  const startAudioEnvelope = useCallback(() => {
+    stopEnvelopeTimer();
+    audioPlayStartedMsRef.current = performance.now();
+    const fadeInMs = Math.max(0, configRef.current.audioFadeInSec) * 1000;
+    const el = audioElRef.current;
+    if (el) {
+      currentGain01Ref.current = fadeInMs > 0 ? 0 : 1;
+      el.volume = fadeInMs > 0 ? 0 : configRef.current.audioVolume;
+    }
+    audioEnvelopeTimerRef.current = window.setInterval(stepAudioEnvelope, 25);
+  }, [stepAudioEnvelope, stopEnvelopeTimer]);
+
   const unlockAudio = useCallback(() => {
     const el = audioElRef.current;
     if (!el || !audioUrlRef.current || !el.paused) return;
@@ -459,30 +581,59 @@ export function useViradaShowController(
     if (!el || !audioUrlRef.current) return;
     setAudioPreviewPlaying(false);
     setAudioError(null);
-    el.volume = configRef.current.audioVolume;
     seekAudioStart(el, configRef.current.audioStartOffsetSec);
+    startAudioEnvelope();
     void el
       .play()
       .then(() => {
         setAudioPlaying(true);
       })
       .catch(() => {
+        stopEnvelopeTimer();
         setAudioPlaying(false);
         setAudioError(
           'O navegador bloqueou o som automático. Clique em Ouvir uma vez para liberar.'
         );
       });
-  }, [seekAudioStart]);
+  }, [seekAudioStart, startAudioEnvelope, stopEnvelopeTimer]);
 
-  const stopViradaAudio = useCallback(() => {
-    const el = audioElRef.current;
-    if (el) {
-      el.pause();
-      seekAudioStart(el, configRef.current.audioStartOffsetSec);
-    }
-    setAudioPlaying(false);
-    setAudioPreviewPlaying(false);
-  }, [seekAudioStart]);
+  const stopViradaAudio = useCallback(
+    (options?: { immediate?: boolean }) => {
+      const el = audioElRef.current;
+      const fadeOutMs = Math.max(0, configRef.current.audioFadeOutSec) * 1000;
+      if (
+        !options?.immediate &&
+        el &&
+        !el.paused &&
+        !el.ended &&
+        fadeOutMs >= 150 &&
+        !audioFadeOutStateRef.current?.active
+      ) {
+        audioFadeOutStateRef.current = {
+          active: true,
+          startedAtMs: performance.now(),
+          durationMs: fadeOutMs,
+          startGain01: Math.max(0.05, currentGain01Ref.current),
+        };
+        setAudioFadingOut(true);
+        if (audioEnvelopeTimerRef.current === null) {
+          audioEnvelopeTimerRef.current = window.setInterval(stepAudioEnvelope, 25);
+        }
+        return;
+      }
+
+      stopEnvelopeTimer();
+      currentGain01Ref.current = 1;
+      if (el) {
+        el.pause();
+        seekAudioStart(el, configRef.current.audioStartOffsetSec);
+        el.volume = configRef.current.audioVolume;
+      }
+      setAudioPlaying(false);
+      setAudioPreviewPlaying(false);
+    },
+    [seekAudioStart, stepAudioEnvelope, stopEnvelopeTimer]
+  );
 
   const triggerCelebrationImageIfSelected = useCallback((key: string) => {
     const cfg = configRef.current;
@@ -565,7 +716,7 @@ export function useViradaShowController(
   );
 
   const clearAudioFile = useCallback(async () => {
-    stopViradaAudio();
+    stopViradaAudio({ immediate: true });
     try {
       await deleteMediaBlob(VIRADA_AUDIO_MEDIA_ID);
     } catch {
@@ -622,14 +773,11 @@ export function useViradaShowController(
     if (!el || !audioUrlRef.current) return;
     setAudioError(null);
     if (!el.paused) {
-      el.pause();
-      seekAudioStart(el, configRef.current.audioStartOffsetSec);
-      setAudioPlaying(false);
-      setAudioPreviewPlaying(false);
+      stopViradaAudio({ immediate: Boolean(audioFadeOutStateRef.current?.active) });
       return;
     }
-    el.volume = configRef.current.audioVolume;
     seekAudioStart(el, configRef.current.audioStartOffsetSec);
+    startAudioEnvelope();
     void el
       .play()
       .then(() => {
@@ -637,10 +785,11 @@ export function useViradaShowController(
         setAudioPreviewPlaying(true);
       })
       .catch(() => {
+        stopEnvelopeTimer();
         setAudioPlaying(false);
         setAudioError('Não foi possível reproduzir este arquivo de áudio.');
       });
-  }, [seekAudioStart]);
+  }, [seekAudioStart, startAudioEnvelope, stopEnvelopeTimer, stopViradaAudio]);
 
   const stopShow = useCallback(() => {
     const wasCountdown = activePhaseRef.current === 'countdown' || manualOverride.mode === 'countdown';
@@ -652,7 +801,7 @@ export function useViradaShowController(
     setSecondsRemaining(null);
     setCelebrationLightsRemainingSec(null);
     setLightsShowingVirada(false);
-    stopViradaAudio();
+    stopViradaAudio({ immediate: Boolean(audioFadeOutStateRef.current?.active) });
     dmxUsbEngine.setViradaShowOverride({ active: false });
     if (wasCountdown && testCountdownSyncedRef.current) {
       testCountdownSyncedRef.current = false;
@@ -671,7 +820,7 @@ export function useViradaShowController(
 
   const startTest15s = useCallback(() => {
     setAudioError(null);
-    stopViradaAudio();
+    stopViradaAudio({ immediate: true });
     const leadSec = configRef.current.audioStartLeadSec;
     const durSec = leadSec > 15 ? Math.min(45, leadSec + 3) : 15;
     const endEpochMs = Date.now() + durSec * 1000;
@@ -1012,6 +1161,7 @@ export function useViradaShowController(
     audioReady,
     audioPlaying,
     audioPreviewPlaying,
+    audioFadingOut,
     audioDurationSec,
     audioError,
     imageReady,
