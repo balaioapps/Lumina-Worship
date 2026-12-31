@@ -207,7 +207,10 @@ async function startServer() {
   app.use((_req: Request, res: Response, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'geolocation=(), payment=(), usb=()');
+    res.setHeader(
+      'Permissions-Policy',
+      'geolocation=(), payment=(), usb=(), midi=(self), bluetooth=(self)'
+    );
     next();
   });
   const defaultJsonParser = express.json({ limit: '2mb' });

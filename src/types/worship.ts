@@ -1397,7 +1397,7 @@ export interface DmxLightingConfig {
   groupCalibrations?: Record<string, DmxGroupCalibration>;
   customColorPads?: DmxCustomColorPad[];
   midiEnabled: boolean;
-  midiMappings: Record<string, { type: 'cc' | 'note'; number: number }>;
+  midiMappings: Record<string, { type: 'cc' | 'note' | 'pc'; number: number }>;
 }
 
 export type TeamRole =

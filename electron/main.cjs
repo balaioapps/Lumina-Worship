@@ -184,7 +184,10 @@ async function startEmbeddedServer() {
   serverApp.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'geolocation=(), payment=(), usb=()');
+    res.setHeader(
+      'Permissions-Policy',
+      'geolocation=(), payment=(), usb=(), midi=(self), bluetooth=(self)'
+    );
     next();
   });
   const defaultJsonParser = express.json({ limit: '2mb' });
@@ -3499,6 +3502,8 @@ async function runUpdateCheck() {
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+// Enable navigator.bluetooth.getDevices() for zero-prompt auto-reconnect to last paired BLE MIDI controller
+app.commandLine.appendSwitch('enable-experimental-web-platform-features');
 
 async function clearDesktopRenderCachesSafely() {
   try {
@@ -3553,22 +3558,87 @@ if (!gotSingleInstanceLock) {
     }
 
     const ses = session.defaultSession;
-    ses.setPermissionCheckHandler((_webContents, permission) => {
-      if (permission === 'serial' || permission === 'media' || permission === 'midi') {
-        return true;
-      }
-      return false;
-    });
+    const ALLOWED_PERMISSIONS = new Set([
+      'serial',
+      'media',
+      'midi',
+      'midiSysex',
+      'bluetooth',
+      'bluetoothScanning',
+    ]);
+    ses.setPermissionCheckHandler((_webContents, permission) => ALLOWED_PERMISSIONS.has(permission));
     if (typeof ses.setPermissionRequestHandler === 'function') {
       ses.setPermissionRequestHandler((_webContents, permission, callback) => {
-        if (permission === 'media' || permission === 'serial' || permission === 'midi') {
-          callback(true);
-          return;
-        }
-        callback(false);
+        callback(ALLOWED_PERMISSIONS.has(permission));
       });
     }
-    ses.setDevicePermissionHandler((details) => details && details.deviceType === 'serial');
+    ses.setDevicePermissionHandler(
+      (details) =>
+        Boolean(details) &&
+        (details.deviceType === 'serial' ||
+          details.deviceType === 'bluetooth' ||
+          details.deviceType === 'hid')
+    );
+
+    // Live Bluetooth LE device scanner bridge for in-app selection (MIDI & controllers)
+    let pendingBleSelectCallback = null;
+    let lastBleDevicesSignature = '';
+    const emitBleEvent = (channel, payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(channel, payload);
+      }
+      const dmxWin = moduleWindows.get('dmx');
+      if (dmxWin && !dmxWin.isDestroyed()) {
+        dmxWin.webContents.send(channel, payload);
+      }
+    };
+    const clearPendingBleScan = (selectedDeviceId = '') => {
+      const cb = pendingBleSelectCallback;
+      pendingBleSelectCallback = null;
+      lastBleDevicesSignature = '';
+      if (typeof cb === 'function') {
+        try {
+          cb(selectedDeviceId || '');
+        } catch {
+          // callback may already have resolved
+        }
+      }
+      emitBleEvent('lumina:ble-scan-stopped', { selectedDeviceId: selectedDeviceId || null });
+    };
+
+    app.on('web-contents-created', (_event, contents) => {
+      contents.on('select-bluetooth-device', (event, deviceList, callback) => {
+        event.preventDefault();
+        pendingBleSelectCallback = callback;
+        const cleanList = Array.isArray(deviceList)
+          ? deviceList.map((d) => ({
+              deviceId: String(d.deviceId || ''),
+              deviceName: String(d.deviceName || '').trim() || 'Dispositivo Bluetooth sem nome',
+            }))
+          : [];
+        const sig = cleanList.map((d) => `${d.deviceId}:${d.deviceName}`).join('|');
+        if (sig !== lastBleDevicesSignature) {
+          lastBleDevicesSignature = sig;
+          emitBleEvent('lumina:ble-scan-devices', cleanList);
+        }
+      });
+      contents.once('destroyed', () => {
+        if (pendingBleSelectCallback) {
+          clearPendingBleScan('');
+        }
+      });
+    });
+
+    ipcMain.handle('lumina:ble-select-device', (_event, deviceId) => {
+      const id = typeof deviceId === 'string' ? deviceId : '';
+      clearPendingBleScan(id);
+      return Boolean(id);
+    });
+
+    ipcMain.handle('lumina:ble-cancel-scan', () => {
+      clearPendingBleScan('');
+      return true;
+    });
     ses.on('select-serial-port', (event, portList, webContents, callback) => {
       event.preventDefault();
       if (!Array.isArray(portList) || portList.length === 0) {

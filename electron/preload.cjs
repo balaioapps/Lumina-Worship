@@ -55,4 +55,18 @@ contextBridge.exposeInMainWorld('luminaDesktop', {
       return () => ipcRenderer.removeListener('lumina:ig-live-status', handler);
     },
   },
+  bluetooth: {
+    selectDevice: (deviceId) => ipcRenderer.invoke('lumina:ble-select-device', deviceId),
+    cancelScan: () => ipcRenderer.invoke('lumina:ble-cancel-scan'),
+    onDevicesUpdated: (callback) => {
+      const handler = (_event, devices) => callback(devices);
+      ipcRenderer.on('lumina:ble-scan-devices', handler);
+      return () => ipcRenderer.removeListener('lumina:ble-scan-devices', handler);
+    },
+    onScanStopped: (callback) => {
+      const handler = (_event, info) => callback(info);
+      ipcRenderer.on('lumina:ble-scan-stopped', handler);
+      return () => ipcRenderer.removeListener('lumina:ble-scan-stopped', handler);
+    },
+  },
 });

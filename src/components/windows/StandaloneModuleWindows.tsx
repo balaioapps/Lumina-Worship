@@ -24,7 +24,10 @@ import {
   loadPresentationMediaMeta,
   savePresentationMediaFile,
 } from '../../lib/mediaStorage';
-import type { MidiEngineRuntimeState } from '../../lib/midiEngine';
+import {
+  createInitialMidiRuntimeState,
+  type MidiEngineRuntimeState,
+} from '../../lib/midiEngine';
 import { postModuleSync, subscribeModuleSync } from '../../lib/moduleWindowSync';
 import {
   STUDIO_STORAGE_KEY,
@@ -355,14 +358,7 @@ const INITIAL_DMX_RUNTIME: DmxDriverRuntimeState = {
   universePreview: new Array(48).fill(0),
 };
 
-const INITIAL_MIDI_RUNTIME: MidiEngineRuntimeState = {
-  supported: typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function',
-  permissionGranted: false,
-  devices: [],
-  lastMessage: null,
-  learningKey: null,
-  lastError: null,
-};
+const INITIAL_MIDI_RUNTIME: MidiEngineRuntimeState = createInitialMidiRuntimeState();
 
 export function DmxModuleWindow() {
   useUiPreferences();
@@ -480,6 +476,29 @@ export function DmxModuleWindow() {
             }}
             onInitMidi={async () => {
               postModuleSync({ type: 'dmx:init-midi' });
+            }}
+            onScanBluetoothMidi={async () => {
+              postModuleSync({ type: 'dmx:scan-ble' });
+              return true;
+            }}
+            onSelectBluetoothDevice={async (deviceId) => {
+              postModuleSync({ type: 'dmx:select-ble', deviceId });
+            }}
+            onCancelBluetoothScan={async () => {
+              postModuleSync({ type: 'dmx:cancel-ble' });
+            }}
+            onReconnectBluetoothMidi={async () => {
+              postModuleSync({ type: 'dmx:reconnect-ble' });
+              return true;
+            }}
+            onDisconnectBluetoothMidi={() => {
+              postModuleSync({ type: 'dmx:disconnect-ble' });
+            }}
+            onForgetBluetoothMidi={() => {
+              postModuleSync({ type: 'dmx:forget-ble' });
+            }}
+            onToggleBluetoothAutoConnect={(enabled) => {
+              postModuleSync({ type: 'dmx:toggle-ble-auto', enabled });
             }}
             onToggleMidiEnabled={(enabled) => {
               const next = { ...configRef.current, midiEnabled: enabled };

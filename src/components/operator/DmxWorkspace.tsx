@@ -3,16 +3,21 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Bluetooth,
+  BluetoothConnected,
+  BluetoothSearching,
   Cable,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Download,
+  ExternalLink,
   EyeOff,
   FileText,
   Lightbulb,
   Link2,
+  Loader2,
   Pause,
   Play,
   Plus,
@@ -98,6 +103,13 @@ interface DmxWorkspaceProps {
   onConnectUsb: (mode: Exclude<DmxDriverMode, 'simulation'>) => Promise<void>;
   onDisconnectUsb: () => Promise<void>;
   onInitMidi: () => Promise<void>;
+  onScanBluetoothMidi?: () => Promise<boolean>;
+  onSelectBluetoothDevice?: (deviceId: string) => Promise<void>;
+  onCancelBluetoothScan?: () => Promise<void>;
+  onReconnectBluetoothMidi?: () => Promise<boolean>;
+  onDisconnectBluetoothMidi?: () => void;
+  onForgetBluetoothMidi?: () => void;
+  onToggleBluetoothAutoConnect?: (enabled: boolean) => void;
   onToggleMidiEnabled: (enabled: boolean) => void;
   onStartLearn: (actionKey: string) => void;
   onCancelLearn: () => void;
@@ -195,6 +207,13 @@ export function DmxWorkspace({
   onConnectUsb,
   onDisconnectUsb,
   onInitMidi,
+  onScanBluetoothMidi,
+  onSelectBluetoothDevice,
+  onCancelBluetoothScan,
+  onReconnectBluetoothMidi,
+  onDisconnectBluetoothMidi,
+  onForgetBluetoothMidi,
+  onToggleBluetoothAutoConnect,
   onToggleMidiEnabled,
   onStartLearn,
   onCancelLearn,
@@ -2986,22 +3005,53 @@ export function DmxWorkspace({
 
       {/* Sub-Tab 5: Controle MIDI & MIDI Learn */}
       {activeSubTab === 'midi' && (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 space-y-6">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-base font-semibold text-studio-text">Controle MIDI, Controladores Bluetooth &amp; MIDI Learn</h2>
               <p className="text-xs text-studio-muted">
-                Conecte pedaleiras, teclados ou pads MIDI (USB ou Bluetooth MIDI pareados pelo sistema) e mapeie qualquer função.
+                Procure controladores Bluetooth MIDI direto pelo programa (com reconexão automática no último usado) ou conecte interfaces USB MIDI.
               </p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {midiRuntime.bleSupported && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (midiRuntime.bleScanning) {
+                      void onCancelBluetoothScan?.();
+                    } else {
+                      void onScanBluetoothMidi?.();
+                    }
+                  }}
+                  disabled={midiRuntime.bleConnecting}
+                  className={`flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold text-white transition-colors ${
+                    midiRuntime.bleScanning
+                      ? 'bg-amber-600 hover:bg-amber-500'
+                      : 'bg-indigo-600 hover:bg-indigo-500'
+                  } disabled:opacity-50`}
+                >
+                  {midiRuntime.bleScanning ? (
+                    <BluetoothSearching className="h-4 w-4 animate-pulse" />
+                  ) : midiRuntime.bleConnecting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Bluetooth className="h-4 w-4" />
+                  )}
+                  {midiRuntime.bleScanning
+                    ? 'Cancelar Busca Bluetooth'
+                    : midiRuntime.bleConnecting
+                      ? 'Conectando...'
+                      : 'Procurar Bluetooth MIDI'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void onInitMidi()}
-                className="flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
+                className="flex h-9 items-center gap-2 rounded-lg border border-studio-border bg-studio-surface px-3.5 text-xs font-semibold text-studio-text hover:bg-studio-elevated"
               >
-                <Radio className="h-4 w-4" />
-                {midiRuntime.permissionGranted ? 'Reconectar / Atualizar Dispositivos' : 'Ativar Acesso MIDI'}
+                <Radio className="h-4 w-4 text-blue-400" />
+                {midiRuntime.permissionGranted ? 'Atualizar MIDI (USB / Sistema)' : 'Ativar MIDI (USB / Sistema)'}
               </button>
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-studio-border bg-studio-panel px-3.5 py-2 text-xs font-medium text-studio-text">
                 <input
@@ -3015,30 +3065,229 @@ export function DmxWorkspace({
             </div>
           </div>
 
-          {midiRuntime.lastError && (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-              <span>{midiRuntime.lastError}</span>
+          {midiRuntime.blockedByPolicy && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/50 bg-amber-500/12 px-4 py-3 text-xs text-amber-900 dark:text-amber-100">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                <div className="space-y-0.5">
+                  <div className="font-semibold">Navegador bloqueou MIDI / Bluetooth dentro desta janela incorporada</div>
+                  <p className="text-[11px] opacity-90">
+                    Por segurança de iframe do navegador, Web MIDI e Bluetooth não abrem aqui dentro. Abra em uma aba separada ou use o aplicativo Lumina Windows.
+                  </p>
+                </div>
+              </div>
+              {typeof window !== 'undefined' && (
+                <a
+                  href={window.location.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-500"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Abrir em Nova Aba
+                </a>
+              )}
+            </div>
+          )}
+
+          {(midiRuntime.bleError || (!midiRuntime.blockedByPolicy && midiRuntime.lastError)) && (
+            <div className="space-y-2">
+              {midiRuntime.bleError && (
+                <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                  <Bluetooth className="h-4 w-4 shrink-0 text-amber-500" />
+                  <span>{midiRuntime.bleError}</span>
+                </div>
+              )}
+              {!midiRuntime.blockedByPolicy && midiRuntime.lastError && (
+                <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                  <span>{midiRuntime.lastError}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* In-App Live Bluetooth Scanner (Desktop & Browser status) */}
+          {midiRuntime.bleScanning && (
+            <div className="rounded-xl border border-indigo-500/60 bg-indigo-500/10 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-studio-text">
+                  <BluetoothSearching className="h-4 w-4 text-indigo-400 animate-pulse" />
+                  <span>Buscando dispositivos Bluetooth próximos...</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void onCancelBluetoothScan?.()}
+                  className="h-7 rounded-md border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-text hover:bg-studio-elevated"
+                >
+                  Cancelar
+                </button>
+              </div>
+              {midiRuntime.bleInAppPickerSupported ? (
+                midiRuntime.bleScannedDevices.length === 0 ? (
+                  <p className="text-xs text-studio-muted">
+                    Ligue sua pedaleira ou controlador Bluetooth MIDI agora. Os aparelhos encontrados aparecerão aqui automaticamente...
+                  </p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {midiRuntime.bleScannedDevices.map((bleDev) => {
+                      const isLast =
+                        midiRuntime.lastBleDevice &&
+                        (bleDev.deviceId === midiRuntime.lastBleDevice.id ||
+                          bleDev.deviceName.toLowerCase() === midiRuntime.lastBleDevice.name.toLowerCase());
+                      return (
+                        <div
+                          key={bleDev.deviceId}
+                          className={`flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs ${
+                            isLast
+                              ? 'border-indigo-500/70 bg-studio-panel'
+                              : 'border-studio-border bg-studio-bg'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 font-semibold text-studio-text">
+                              <span className="truncate">{bleDev.deviceName}</span>
+                              {isLast && (
+                                <span className="shrink-0 rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
+                                  Último usado
+                                </span>
+                              )}
+                            </div>
+                            <div className="truncate font-mono text-[10px] text-studio-muted">
+                              {bleDev.deviceId}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void onSelectBluetoothDevice?.(bleDev.deviceId)}
+                            className="h-7 shrink-0 rounded-md bg-indigo-600 px-3 text-[11px] font-semibold text-white hover:bg-indigo-500"
+                          >
+                            Conectar
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : (
+                <p className="text-xs text-studio-muted">
+                  Selecione o seu controlador Bluetooth na janela exibida pelo navegador.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Last Used Bluetooth Device & Auto-Reconnect Bar */}
+          {midiRuntime.bleSupported && (
+            <div className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {midiRuntime.bleConnectedDevice ? (
+                    <BluetoothConnected className="h-4 w-4 shrink-0 text-emerald-400" />
+                  ) : (
+                    <Bluetooth className="h-4 w-4 shrink-0 text-indigo-400" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-studio-text">
+                      <span>
+                        {midiRuntime.bleConnectedDevice
+                          ? `Bluetooth conectado: ${midiRuntime.bleConnectedDevice.name}`
+                          : midiRuntime.lastBleDevice
+                            ? `Último Bluetooth: ${midiRuntime.lastBleDevice.name}`
+                            : 'Nenhum dispositivo Bluetooth salvo ainda'}
+                      </span>
+                      {midiRuntime.bleConnectedDevice && (
+                        <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-600 dark:text-emerald-300">
+                          Ativo
+                        </span>
+                      )}
+                      {!midiRuntime.bleConnectedDevice && midiRuntime.bleReconnecting && (
+                        <span className="rounded bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
+                          Reconectando...
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-studio-muted">
+                      {midiRuntime.bleConnectedDevice
+                        ? 'Recebendo comandos MIDI sem fio diretamente no Lumina.'
+                        : midiRuntime.lastBleDevice
+                          ? 'Quando ligar este aparelho, o Lumina tenta reconectar automaticamente.'
+                          : 'Clique em “Procurar Bluetooth MIDI” acima para encontrar sua pedaleira ou teclado.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {midiRuntime.bleConnectedDevice ? (
+                    <button
+                      type="button"
+                      onClick={() => onDisconnectBluetoothMidi?.()}
+                      className="h-7 rounded-md border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-text hover:bg-studio-elevated"
+                    >
+                      Desconectar
+                    </button>
+                  ) : (
+                    midiRuntime.lastBleDevice && (
+                      <button
+                        type="button"
+                        disabled={midiRuntime.bleReconnecting || midiRuntime.bleConnecting}
+                        onClick={() => void onReconnectBluetoothMidi?.()}
+                        className="flex h-7 items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Reconectar
+                      </button>
+                    )
+                  )}
+                  {midiRuntime.lastBleDevice && (
+                    <button
+                      type="button"
+                      onClick={() => onForgetBluetoothMidi?.()}
+                      title="Esquecer dispositivo Bluetooth salvo"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-studio-border bg-studio-surface text-studio-muted hover:border-rose-500/40 hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-studio-body">
+                <input
+                  type="checkbox"
+                  checked={midiRuntime.autoConnectLastBle}
+                  onChange={(e) => onToggleBluetoothAutoConnect?.(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded accent-indigo-600"
+                />
+                Conectar automaticamente no último dispositivo Bluetooth usado ao abrir o Lumina
+              </label>
             </div>
           )}
 
           {/* Connected Devices & Live Message Monitor */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-3">
-              <h3 className="text-xs font-semibold text-studio-text uppercase tracking-wider">Dispositivos Conectados (USB / Bluetooth)</h3>
+              <h3 className="text-xs font-semibold text-studio-text uppercase tracking-wider">Dispositivos Conectados (Bluetooth / USB)</h3>
               {midiRuntime.devices.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-studio-border bg-studio-bg p-6 text-center text-xs text-studio-subtle">
-                  Nenhum dispositivo MIDI detectado. Conecte sua controladora USB ou pareie seu teclado/pedal Bluetooth nas configurações do sistema operacional e clique em “Ativar Acesso MIDI”.
+                  Nenhum controlador conectado no momento. Clique em “Procurar Bluetooth MIDI” para buscar seu controle sem fio aqui dentro do programa ou conecte um cabo USB MIDI.
                 </div>
               ) : (
                 <div className="space-y-2">
                   {midiRuntime.devices.map((dev) => (
                     <div key={dev.id} className="flex items-center justify-between rounded-lg border border-studio-border bg-studio-bg p-3 text-xs">
-                      <div>
-                        <div className="font-semibold text-studio-text">{dev.name}</div>
-                        <div className="text-[10px] text-studio-muted">{dev.manufacturer || 'MIDI Input'} · {dev.state}</div>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {dev.transport === 'bluetooth' ? (
+                          <BluetoothConnected className="h-4 w-4 shrink-0 text-indigo-400" />
+                        ) : (
+                          <Cable className="h-4 w-4 shrink-0 text-blue-400" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-studio-text">{dev.name}</div>
+                          <div className="text-[10px] text-studio-muted">{dev.manufacturer || 'MIDI Input'} · {dev.state}</div>
+                        </div>
                       </div>
-                      <span className="rounded bg-emerald-500/15 px-2 py-1 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">Conectado</span>
+                      <span className="shrink-0 rounded bg-emerald-500/15 px-2 py-1 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">Conectado</span>
                     </div>
                   ))}
                 </div>
@@ -3051,7 +3300,7 @@ export function DmxWorkspace({
                 {midiRuntime.lastMessage ? (
                   <div>Última mensagem recebida: <strong className="text-studio-text">{midiRuntime.lastMessage}</strong></div>
                 ) : (
-                  <div className="text-studio-subtle">Aguardando sinal MIDI (pressione uma tecla ou gire um knob)...</div>
+                  <div className="text-studio-subtle">Aguardando sinal MIDI (pressione uma tecla ou pedal)...</div>
                 )}
                 {midiRuntime.learningKey && (
                   <div className="mt-2 text-amber-400 font-semibold animate-pulse">

@@ -58,6 +58,13 @@ export type ModuleSyncMessage =
     }
   | { type: 'dmx:disconnect-usb'; senderId: string }
   | { type: 'dmx:init-midi'; senderId: string }
+  | { type: 'dmx:scan-ble'; senderId: string }
+  | { type: 'dmx:select-ble'; deviceId: string; senderId: string }
+  | { type: 'dmx:cancel-ble'; senderId: string }
+  | { type: 'dmx:reconnect-ble'; senderId: string }
+  | { type: 'dmx:disconnect-ble'; senderId: string }
+  | { type: 'dmx:forget-ble'; senderId: string }
+  | { type: 'dmx:toggle-ble-auto'; enabled: boolean; senderId: string }
   | { type: 'dmx:toggle-midi'; enabled: boolean; senderId: string }
   | { type: 'dmx:start-learn'; actionKey: string; senderId: string }
   | { type: 'dmx:cancel-learn'; senderId: string }

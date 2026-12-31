@@ -170,7 +170,11 @@ import {
 } from './lib/modulePrefs';
 import { dmxUsbEngine, type DmxDriverRuntimeState } from './lib/dmxUsbDriver';
 import { resolveDmxScopeZones } from './lib/dmxScopes';
-import { midiEngine, type MidiEngineRuntimeState } from './lib/midiEngine';
+import {
+  createInitialMidiRuntimeState,
+  midiEngine,
+  type MidiEngineRuntimeState,
+} from './lib/midiEngine';
 import { extractBibleReferencesFromText, formatBibleRefLabel } from './lib/emetPdfParser';
 import {
   SYNC_CHANNEL_NAME,
@@ -1621,14 +1625,9 @@ function OperatorStudio() {
     });
   }, []);
 
-  const [midiRuntime, setMidiRuntime] = useState<MidiEngineRuntimeState>(() => ({
-    supported: false,
-    permissionGranted: false,
-    devices: [],
-    lastMessage: null,
-    learningKey: null,
-    lastError: null,
-  }));
+  const [midiRuntime, setMidiRuntime] = useState<MidiEngineRuntimeState>(() =>
+    createInitialMidiRuntimeState()
+  );
 
   // Persist local collections
   useEffect(() => saveSongs(songs), [songs]);
@@ -6695,6 +6694,35 @@ function OperatorStudio() {
         case 'dmx:init-midi':
           void midiEngine.initMidi();
           break;
+        case 'dmx:scan-ble':
+          void midiEngine.scanAndConnectBluetooth().then((ok) => {
+            if (ok) {
+              setDmxConfig((prev) => (prev.midiEnabled ? prev : { ...prev, midiEnabled: true }));
+            }
+          });
+          break;
+        case 'dmx:select-ble':
+          void midiEngine.selectBluetoothScanDevice(msg.deviceId);
+          break;
+        case 'dmx:cancel-ble':
+          void midiEngine.cancelBluetoothScan();
+          break;
+        case 'dmx:reconnect-ble':
+          void midiEngine.tryAutoReconnectBluetooth({ manual: true }).then((ok) => {
+            if (ok) {
+              setDmxConfig((prev) => (prev.midiEnabled ? prev : { ...prev, midiEnabled: true }));
+            }
+          });
+          break;
+        case 'dmx:disconnect-ble':
+          midiEngine.disconnectBluetooth();
+          break;
+        case 'dmx:forget-ble':
+          midiEngine.forgetLastBluetoothDevice();
+          break;
+        case 'dmx:toggle-ble-auto':
+          midiEngine.setAutoConnectLastBle(msg.enabled);
+          break;
         case 'dmx:toggle-midi':
           setDmxConfig((prev) => ({ ...prev, midiEnabled: msg.enabled }));
           if (msg.enabled) void midiEngine.initMidi();
@@ -8315,6 +8343,25 @@ function OperatorStudio() {
               onInitMidi={async () => {
                 await midiEngine.initMidi();
               }}
+              onScanBluetoothMidi={async () => {
+                const ok = await midiEngine.scanAndConnectBluetooth();
+                if (ok) {
+                  setDmxConfig((prev) => (prev.midiEnabled ? prev : { ...prev, midiEnabled: true }));
+                }
+                return ok;
+              }}
+              onSelectBluetoothDevice={(deviceId) => midiEngine.selectBluetoothScanDevice(deviceId)}
+              onCancelBluetoothScan={() => midiEngine.cancelBluetoothScan()}
+              onReconnectBluetoothMidi={async () => {
+                const ok = await midiEngine.tryAutoReconnectBluetooth({ manual: true });
+                if (ok) {
+                  setDmxConfig((prev) => (prev.midiEnabled ? prev : { ...prev, midiEnabled: true }));
+                }
+                return ok;
+              }}
+              onDisconnectBluetoothMidi={() => midiEngine.disconnectBluetooth()}
+              onForgetBluetoothMidi={() => midiEngine.forgetLastBluetoothDevice()}
+              onToggleBluetoothAutoConnect={(enabled) => midiEngine.setAutoConnectLastBle(enabled)}
               onToggleMidiEnabled={(enabled) => {
                 setDmxConfig((prev) => ({ ...prev, midiEnabled: enabled }));
                 if (enabled) void midiEngine.initMidi();
@@ -8998,6 +9045,33 @@ function OperatorStudio() {
                     onInitMidi={async () => {
                       await midiEngine.initMidi();
                     }}
+                    onScanBluetoothMidi={async () => {
+                      const ok = await midiEngine.scanAndConnectBluetooth();
+                      if (ok) {
+                        setDmxConfig((prev) =>
+                          prev.midiEnabled ? prev : { ...prev, midiEnabled: true }
+                        );
+                      }
+                      return ok;
+                    }}
+                    onSelectBluetoothDevice={(deviceId) =>
+                      midiEngine.selectBluetoothScanDevice(deviceId)
+                    }
+                    onCancelBluetoothScan={() => midiEngine.cancelBluetoothScan()}
+                    onReconnectBluetoothMidi={async () => {
+                      const ok = await midiEngine.tryAutoReconnectBluetooth({ manual: true });
+                      if (ok) {
+                        setDmxConfig((prev) =>
+                          prev.midiEnabled ? prev : { ...prev, midiEnabled: true }
+                        );
+                      }
+                      return ok;
+                    }}
+                    onDisconnectBluetoothMidi={() => midiEngine.disconnectBluetooth()}
+                    onForgetBluetoothMidi={() => midiEngine.forgetLastBluetoothDevice()}
+                    onToggleBluetoothAutoConnect={(enabled) =>
+                      midiEngine.setAutoConnectLastBle(enabled)
+                    }
                     onToggleMidiEnabled={(enabled) => {
                       setDmxConfig((prev) => ({ ...prev, midiEnabled: enabled }));
                       if (enabled) void midiEngine.initMidi();

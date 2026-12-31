@@ -132,6 +132,14 @@ export interface LuminaDesktopAPI {
       }) => void
     ) => () => void;
   };
+  bluetooth?: {
+    selectDevice: (deviceId: string) => Promise<boolean>;
+    cancelScan: () => Promise<boolean>;
+    onDevicesUpdated: (
+      cb: (devices: Array<{ deviceId: string; deviceName: string }>) => void
+    ) => () => void;
+    onScanStopped: (cb: (info: { selectedDeviceId: string | null }) => void) => () => void;
+  };
 }
 
 declare global {
