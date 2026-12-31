@@ -1447,16 +1447,40 @@ export function StudioInspector({
         </select>
       </div>
       {layer.countdownMode === 'target-time' ? (
-        <div>
-          <Label>Horário de início</Label>
-          <input
-            type="time"
-            value={layer.countdownTargetTime ?? '19:30'}
-            onChange={(e) =>
-              onUpdateLayer(layer.id, (prev) => ({ ...prev, countdownTargetTime: e.target.value }))
-            }
-            className={`${inputCls} font-mono tabular-nums`}
-          />
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap gap-1">
+            {[
+              { label: 'Virada (00:00)', time: '00:00' },
+              { label: 'Culto (22:00)', time: '22:00' },
+              { label: 'Início (19:30)', time: '19:30' },
+            ].map((p) => (
+              <button
+                key={p.time}
+                type="button"
+                onClick={() =>
+                  onUpdateLayer(layer.id, (prev) => ({ ...prev, countdownTargetTime: p.time }))
+                }
+                className={`rounded border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors ${
+                  (layer.countdownTargetTime ?? '19:30') === p.time
+                    ? 'border-blue-500 bg-blue-600/20 text-blue-300'
+                    : 'border-studio-border text-studio-body hover:border-blue-500/60'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div>
+            <Label>Horário de início</Label>
+            <input
+              type="time"
+              value={layer.countdownTargetTime ?? '19:30'}
+              onChange={(e) =>
+                onUpdateLayer(layer.id, (prev) => ({ ...prev, countdownTargetTime: e.target.value }))
+              }
+              className={`${inputCls} font-mono tabular-nums`}
+            />
+          </div>
         </div>
       ) : (
         <div className="space-y-1.5">
@@ -1482,13 +1506,13 @@ export function StudioInspector({
             <Label>Duração em segundos</Label>
             <input
               type="number"
-              min={10}
+              min={5}
               max={7200}
               value={layer.countdownDurationSec ?? 300}
               onChange={(e) =>
                 onUpdateLayer(layer.id, (prev) => ({
                   ...prev,
-                  countdownDurationSec: Math.max(10, Number(e.target.value) || 300),
+                  countdownDurationSec: Math.max(5, Number(e.target.value) || 300),
                 }))
               }
               className={`${inputCls} font-mono tabular-nums`}
@@ -1498,7 +1522,7 @@ export function StudioInspector({
       )}
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <Label>Visual dos dígitos</Label>
+          <Label>Visual da contagem</Label>
           <select
             value={layer.countdownStyle ?? 'classic'}
             onChange={(e) =>
@@ -1534,6 +1558,54 @@ export function StudioInspector({
           </select>
         </div>
       </div>
+      {layer.countdownStyle === 'newyear-clock' && (
+        <div className="space-y-2 rounded-lg border border-studio-border/70 bg-studio-bg/50 p-2">
+          <label className="flex items-center gap-1.5 text-[11px] text-studio-body">
+            <input
+              type="checkbox"
+              checked={layer.countdownShowDigital !== false}
+              onChange={(e) =>
+                onUpdateLayer(layer.id, (prev) => ({
+                  ...prev,
+                  countdownShowDigital: e.target.checked,
+                }))
+              }
+              className="accent-blue-500"
+            />
+            Mostrar horário digital no mostrador
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-studio-muted">Fundo do relógio</span>
+              <input
+                type="color"
+                value={layer.style.bgColor ?? '#fbf6eb'}
+                onChange={(e) =>
+                  onUpdateLayer(layer.id, (prev) => ({
+                    ...prev,
+                    style: { ...prev.style, bgColor: e.target.value },
+                  }))
+                }
+                className="h-6 w-8 cursor-pointer rounded border border-studio-border bg-transparent p-0"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-studio-muted">Ouro / Ponteiros</span>
+              <input
+                type="color"
+                value={layer.style.accentColor ?? layer.style.color ?? '#d4a03a'}
+                onChange={(e) =>
+                  onUpdateLayer(layer.id, (prev) => ({
+                    ...prev,
+                    style: { ...prev.style, accentColor: e.target.value, color: e.target.value },
+                  }))
+                }
+                className="h-6 w-8 cursor-pointer rounded border border-studio-border bg-transparent p-0"
+              />
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2">
         <label className="flex items-center gap-1.5 text-[11px] text-studio-body">
           <input
@@ -1572,7 +1644,7 @@ export function StudioInspector({
           onChange={(e) =>
             onUpdateLayer(layer.id, (prev) => ({ ...prev, countdownFinishText: e.target.value }))
           }
-          placeholder="SEJAM BEM-VINDOS!"
+          placeholder="FELIZ ANO NOVO!"
           className={inputCls}
         />
       </div>

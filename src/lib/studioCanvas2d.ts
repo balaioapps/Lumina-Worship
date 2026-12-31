@@ -42,7 +42,14 @@ import {
   resolveImageTint,
 } from './studioPhotoEffects';
 import { buildSpeakerSilhouetteSvgDataUri } from './studioPlaceholders';
-import { rgbaFromHex, shadeHex } from './studioRealisticMaterials';
+import {
+  computeNewYearClockAngles,
+  drawGoldSilkCorners2d,
+  drawOrnateGoldClockDial2d,
+  drawOrnateGoldClockHands2d,
+  rgbaFromHex,
+  shadeHex,
+} from './studioRealisticMaterials';
 import {
   STUDIO_FX_VARIANT_META,
   type StudioArt,
@@ -2320,7 +2327,99 @@ export function drawStudioArtOnLiveCanvas(
           ? layer.countdownUrgentColor ?? '#f87171'
           : layer.style.color ?? '#ffffff';
 
-      if (layer.countdownStyle === 'split-flap' && remaining > 0) {
+      if (layer.countdownStyle === 'newyear-clock') {
+        const dialBg = layer.style.bgColor ?? '#fbf6eb';
+        const goldColor = layer.style.accentColor ?? layer.style.color ?? '#d4a03a';
+        const goldLight = shadeHex(goldColor, 0.72);
+        const goldDark = shadeHex(goldColor, -0.48);
+        const dialSize = Math.min(w, h);
+        const dialX = (w - dialSize) / 2;
+        const dialY = (h - dialSize) / 2;
+        const cx = dialX + dialSize / 2;
+        const cy = dialY + dialSize / 2;
+        const angles = computeNewYearClockAngles(remaining);
+        const finished = remaining === 0;
+
+        ctx.save();
+        if (finished) {
+          ctx.globalAlpha *= 0.24;
+        }
+        ctx.save();
+        ctx.translate(dialX, dialY);
+        drawOrnateGoldClockDial2d(ctx, dialSize, dialBg, goldColor);
+        drawOrnateGoldClockHands2d(ctx, dialSize / 2, dialSize / 2, dialSize * 0.41, angles, goldColor, true);
+        ctx.restore();
+        ctx.restore();
+
+        const isLightDial = (() => {
+          const clean = dialBg.replace('#', '');
+          const n = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean.slice(0, 6), 16);
+          const r = (n >> 16) & 255;
+          const g = (n >> 8) & 255;
+          const b = n & 255;
+          return (0.299 * r + 0.587 * g + 0.114 * b) / 255 >= 0.54;
+        })();
+
+        if (layer.countdownShowDigital !== false && !finished) {
+          const digitalText = hrs > 0 ? `${p(hrs)}:${p(mins)}:${p(secs)}` : `${p(mins)}:${p(secs)}`;
+          const dFs = Math.max(12 * exportScale, ((layer.style.fontSizeCqw ?? 4.6) * 0.9 / 100) * width);
+          const pillW = Math.max(dialSize * 0.34, dFs * digitalText.length * 0.68 + dFs * 1.4);
+          const pillH = dFs * 1.48;
+          const pillX = cx - pillW / 2;
+          const pillY = dialY + dialSize * 0.67 - pillH / 2;
+
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.22)';
+          ctx.shadowBlur = 12 * exportScale;
+          drawRoundedRect2d(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+          ctx.fillStyle = isLightDial ? 'rgba(255,250,239,0.9)' : 'rgba(20,14,9,0.9)';
+          ctx.fill();
+          ctx.strokeStyle = rgbaFromHex(goldColor, 0.58);
+          ctx.lineWidth = Math.max(1, exportScale);
+          ctx.stroke();
+
+          ctx.font = `700 ${dFs}px ${resolveStudioFontCss(layer.style.fontFamily ?? 'classic')}`;
+          ctx.fillStyle =
+            layer.countdownUrgentPulse && remaining > 0 && remaining <= 60
+              ? layer.countdownUrgentColor ?? '#f87171'
+              : isLightDial
+                ? shadeHex(goldColor, -0.45)
+                : goldLight;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(digitalText, cx, pillY + pillH / 2 + dFs * 0.04, pillW * 0.88);
+          ctx.restore();
+        }
+
+        if (finished) {
+          const flashGrad = ctx.createRadialGradient(cx, cy, dialSize * 0.02, cx, cy, dialSize * 0.65);
+          flashGrad.addColorStop(0, 'rgba(255,253,240,0.88)');
+          flashGrad.addColorStop(0.28, 'rgba(255,232,162,0.45)');
+          flashGrad.addColorStop(1, 'rgba(245,192,72,0)');
+          ctx.save();
+          ctx.fillStyle = flashGrad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, dialSize * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+
+          const finishHeadline = (layer.countdownFinishText?.trim() || 'FELIZ ANO NOVO!').toUpperCase();
+          const fFs = Math.max(20 * exportScale, ((layer.style.fontSizeCqw ?? 5.2) * 1.45 / 100) * width);
+          const fGrad = ctx.createLinearGradient(0, cy - fFs * 0.55, 0, cy + fFs * 0.55);
+          fGrad.addColorStop(0, '#fff6cf');
+          fGrad.addColorStop(0.45, goldColor);
+          fGrad.addColorStop(0.78, goldDark);
+          fGrad.addColorStop(1, goldLight);
+          ctx.font = `700 ${fFs}px ${resolveStudioFontCss(layer.style.fontFamily ?? 'classic')}`;
+          ctx.fillStyle = fGrad;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(82,48,6,0.38)';
+          ctx.shadowBlur = 10 * exportScale;
+          ctx.shadowOffsetY = 3 * exportScale;
+          ctx.fillText(finishHeadline, cx, cy, w * 0.9);
+          ctx.restore();
+        }
+      } else if (layer.countdownStyle === 'split-flap' && remaining > 0) {
         const groups = text.split(':');
         const cardW = fs * 1.48;
         const cardH = fs * 1.32;
@@ -2543,7 +2642,9 @@ export function drawStudioArtOnLiveCanvas(
       const inten = Math.max(0.2, Math.min(1.5, layer.style.fxIntensity ?? 1));
       ctx.globalAlpha *= Math.min(1, inten);
 
-      if (meta.category === 'smoke') {
+      if (variant === 'silk-gold-corners') {
+        drawGoldSilkCorners2d(ctx, w, h, fxCol);
+      } else if (meta.category === 'smoke') {
         const isBlackSmoke = variant === 'smoke-black';
         const isWisps = variant === 'smoke-wisps';
         const sA = getOrganicSmokeCanvas(fxCol, 101);

@@ -44,6 +44,7 @@ export type StudioFxLayerVariant =
   | 'radial-glow'
   | 'corner-flare'
   | 'diagonal-spotlight'
+  | 'silk-gold-corners'
   // Smoke (multi-color organic fBm)
   | 'smoke-bottom'
   | 'smoke-wisps'
@@ -717,6 +718,7 @@ export interface StudioLayer {
   countdownTargetTime?: string; // HH:MM
   countdownFinishText?: string;
   countdownStyle?: StudioCountdownStyle;
+  countdownShowDigital?: boolean;
   countdownDigitMotion?: StudioCountdownDigitMotion;
   countdownUrgentPulse?: boolean;
   countdownUrgentColor?: string;
@@ -755,7 +757,7 @@ export type StudioTickerMaterial =
 
 export type StudioTickerEntrance = 'none' | 'sweep-left' | 'sweep-right' | 'cross-over';
 
-export type StudioCountdownStyle = 'classic' | 'split-flap' | 'sculpted';
+export type StudioCountdownStyle = 'classic' | 'split-flap' | 'sculpted' | 'newyear-clock';
 
 export type StudioCountdownDigitMotion = 'none' | 'flip' | 'pulse';
 
@@ -1032,6 +1034,7 @@ export const STUDIO_FX_VARIANT_META: Record<
   'radial-glow': { label: 'Rim Light Radial', category: 'flare', defaultColor: '#ff5500', defaultBlend: 'screen' },
   'corner-flare': { label: 'Flare de Canto', category: 'flare', defaultColor: '#ff7a1a', defaultBlend: 'screen' },
   'diagonal-spotlight': { label: 'Spot Diagonal', category: 'flare', defaultColor: '#00e5ff', defaultBlend: 'screen' },
+  'silk-gold-corners': { label: 'Seda Dourada (Cantos)', category: 'flare', defaultColor: '#d4a03a', defaultBlend: 'normal' },
   // Smoke (organic fBm multi-color)
   'smoke-bottom': { label: 'Fumaça Branca', category: 'smoke', defaultColor: '#e2e8f0', defaultBlend: 'screen' },
   'smoke-wisps': { label: 'Névoa Cinza', category: 'smoke', defaultColor: '#cbd5e1', defaultBlend: 'screen' },

@@ -41,6 +41,9 @@ import {
 import {
   buildRibbonSurfaceCss,
   buildSealSurfaceCss,
+  computeNewYearClockAngles,
+  getGoldSilkCornersDataUrl,
+  getOrnateGoldClockDialDataUrl,
   rgbaFromHex,
   shadeHex,
 } from '../../lib/studioRealisticMaterials';
@@ -1474,6 +1477,26 @@ function StudioEffectLayer({ layer }: { layer: StudioLayer }) {
   const color = layer.style.fxColor ?? layer.style.color ?? meta.defaultColor;
   const intensity = Math.max(0.2, Math.min(1.5, layer.style.fxIntensity ?? 1));
 
+  // ── Draped Gold Silk Corner Ribbons ────────────────────────────────────────
+  if (variant === 'silk-gold-corners') {
+    const silkUrl = getGoldSilkCornersDataUrl(color);
+    return (
+      <div
+        className="pointer-events-none relative h-full w-full overflow-hidden"
+        style={{ opacity: Math.min(1, intensity) }}
+      >
+        {silkUrl && (
+          <img
+            src={silkUrl}
+            alt=""
+            draggable={false}
+            className="h-full w-full select-none object-fill"
+          />
+        )}
+      </div>
+    );
+  }
+
   // ── Smoke (organic fBm multi-color, 10 variants) ──────────────────────────
   if (meta.category === 'smoke') {
     const isBlackSmoke = variant === 'smoke-black';
@@ -2653,7 +2676,10 @@ function StudioCountdownLayer({
   startedAt: number;
   disableAnimations?: boolean;
 }) {
-  const computeRemaining = () => {
+  const styleMode = layer.countdownStyle ?? 'classic';
+  const clockSvgUid = useId().replace(/:/g, '');
+
+  const computeRemainingMs = () => {
     if (layer.countdownMode === 'target-time' && layer.countdownTargetTime) {
       const [hStr, mStr] = layer.countdownTargetTime.split(':');
       const h = Number(hStr);
@@ -2665,38 +2691,43 @@ function StudioCountdownLayer({
         if (target.getTime() < now.getTime() - 60_000) {
           target.setDate(target.getDate() + 1);
         }
-        return Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 1000));
+        return Math.max(0, target.getTime() - now.getTime());
       }
     }
-    const dur = Math.max(0, layer.countdownDurationSec ?? 300);
-    const elapsed = Math.floor((Date.now() - startedAt) / 1000);
-    return Math.max(0, dur - elapsed);
+    const durMs = Math.max(0, (layer.countdownDurationSec ?? 300) * 1000);
+    const elapsedMs = Math.max(0, Date.now() - startedAt);
+    return Math.max(0, durMs - elapsedMs);
   };
 
-  const [remaining, setRemaining] = useState<number>(computeRemaining);
+  const [remainingMs, setRemainingMs] = useState<number>(computeRemainingMs);
+  const remaining = Math.ceil(remainingMs / 1000);
   const [tickVersion, setTickVersion] = useState<number>(0);
   const prevLabelRef = useRef<string>('');
 
   useEffect(() => {
-    const initial = computeRemaining();
-    setRemaining(initial);
+    const initialMs = computeRemainingMs();
+    setRemainingMs(initialMs);
     if (disableAnimations) return;
-    if (layer.countdownMode !== 'target-time' && initial <= 0) return;
+    if (layer.countdownMode !== 'target-time' && initialMs <= 0) return;
 
+    const intervalMs = styleMode === 'newyear-clock' ? 120 : 250;
     const id = window.setInterval(() => {
       if (document.hidden) return;
-      const next = computeRemaining();
-      setRemaining((prev) => {
-        if (prev !== next) setTickVersion((v) => v + 1);
-        return next;
+      const nextMs = computeRemainingMs();
+      const nextSec = Math.ceil(nextMs / 1000);
+      setRemainingMs((prevMs) => {
+        if (Math.ceil(prevMs / 1000) !== nextSec) {
+          setTickVersion((v) => v + 1);
+        }
+        return nextMs;
       });
-      if (layer.countdownMode !== 'target-time' && next <= 0) {
+      if (layer.countdownMode !== 'target-time' && nextMs <= 0) {
         window.clearInterval(id);
       }
-    }, 250);
+    }, intervalMs);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layer.countdownMode, layer.countdownDurationSec, layer.countdownTargetTime, startedAt, disableAnimations]);
+  }, [layer.countdownMode, layer.countdownDurationSec, layer.countdownTargetTime, startedAt, disableAnimations, styleMode]);
 
   const finished = remaining === 0;
   const hasFinishMsg = finished && Boolean(layer.countdownFinishText);
@@ -2706,7 +2737,6 @@ function StudioCountdownLayer({
     prevLabelRef.current = label;
   }, [label]);
 
-  const styleMode = layer.countdownStyle ?? 'classic';
   const digitMotion = layer.countdownDigitMotion ?? 'none';
   const isUrgent = Boolean(layer.countdownUrgentPulse && !finished && remaining > 0 && remaining <= 60);
   const urgentColor = layer.countdownUrgentColor ?? '#f87171';
@@ -2723,6 +2753,209 @@ function StudioCountdownLayer({
     letterSpacing: hasFinishMsg ? '0.12em' : `${layer.style.letterSpacingEm ?? 0.02}em`,
     lineHeight: 1.02,
   };
+
+  if (styleMode === 'newyear-clock') {
+    const dialBg = layer.style.bgColor ?? '#fbf6eb';
+    const goldColor = layer.style.accentColor ?? layer.style.color ?? '#d4a03a';
+    const dialUrl = getOrnateGoldClockDialDataUrl(dialBg, goldColor, 768);
+    const angles = computeNewYearClockAngles(disableAnimations ? remaining : remainingMs / 1000);
+    const showDigital = layer.countdownShowDigital !== false;
+    const digitalText = formatClock(remaining);
+    const finishHeadline = layer.countdownFinishText?.trim() || 'FELIZ ANO NOVO!';
+    const goldLight = shadeHex(goldColor, 0.72);
+    const goldDark = shadeHex(goldColor, -0.48);
+    const finishFs = Math.max(4.4, (layer.style.fontSizeCqw ?? 5.2) * 1.45);
+    const digitalFs = Math.max(2.6, (layer.style.fontSizeCqw ?? 4.6) * 0.9);
+    const isLightDial = (() => {
+      const clean = dialBg.replace('#', '');
+      const n = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean.slice(0, 6), 16);
+      const r = (n >> 16) & 255;
+      const g = (n >> 8) & 255;
+      const b = n & 255;
+      return (0.299 * r + 0.587 * g + 0.114 * b) / 255 >= 0.54;
+    })();
+
+    return (
+      <div className="relative flex h-full w-full items-center justify-center select-none">
+        <div
+          className="relative aspect-square h-full max-h-full max-w-full transition-opacity duration-1000"
+          style={{
+            opacity: finished ? 0.24 : 1,
+            filter: finished ? 'blur(0.4px) saturate(0.88)' : undefined,
+          }}
+        >
+          {dialUrl && (
+            <img
+              src={dialUrl}
+              alt=""
+              draggable={false}
+              className="h-full w-full object-contain"
+            />
+          )}
+
+          <svg
+            viewBox="-100 -100 200 200"
+            className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          >
+            <defs>
+              <linearGradient id={`ny-hand-grad-${clockSvgUid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor={goldLight} />
+                <stop offset="48%" stopColor={goldColor} />
+                <stop offset="100%" stopColor={goldDark} />
+              </linearGradient>
+              <radialGradient id={`ny-cap-grad-${clockSvgUid}`} cx="35%" cy="32%" r="68%">
+                <stop offset="0%" stopColor="#fff9db" />
+                <stop offset="48%" stopColor={goldColor} />
+                <stop offset="100%" stopColor={goldDark} />
+              </radialGradient>
+              <filter id={`ny-hand-shadow-${clockSvgUid}`} x="-30%" y="-30%" width="160%" height="160%">
+                <feDropShadow dx="1" dy="2.5" stdDeviation="2.2" floodColor="#231403" floodOpacity="0.42" />
+              </filter>
+            </defs>
+
+            <g
+              transform={`rotate(${angles.hourDeg.toFixed(2)})`}
+              filter={`url(#ny-hand-shadow-${clockSvgUid})`}
+            >
+              <path
+                d="M 0,10 L 3.4,4 L 2.7,-24 C 5.8,-30 6,-36 0,-45 C -6,-36 -5.8,-30 -2.7,-24 L -3.4,4 Z M 0,-39 C 2.2,-34 2.2,-30 0,-26.5 C -2.2,-30 -2.2,-34 0,-39 Z"
+                fill={`url(#ny-hand-grad-${clockSvgUid})`}
+                fillRule="evenodd"
+                stroke="#fff7d6"
+                strokeWidth="0.5"
+              />
+            </g>
+
+            <g
+              transform={`rotate(${angles.minuteDeg.toFixed(2)})`}
+              filter={`url(#ny-hand-shadow-${clockSvgUid})`}
+            >
+              <path
+                d="M 0,14 L 2.4,5 L 1.9,-38 C 4.4,-45 4.4,-54 0,-66 C -4.4,-54 -4.4,-45 -1.9,-38 L -2.4,5 Z M 0,-58 C 1.5,-52 1.5,-47 0,-42 C -1.5,-47 -1.5,-52 0,-58 Z"
+                fill={`url(#ny-hand-grad-${clockSvgUid})`}
+                fillRule="evenodd"
+                stroke="#fff7d6"
+                strokeWidth="0.45"
+              />
+            </g>
+
+            <g
+              transform={`rotate(${angles.secondDeg.toFixed(2)})`}
+              filter={`url(#ny-hand-shadow-${clockSvgUid})`}
+            >
+              <line
+                x1="0"
+                y1="19"
+                x2="0"
+                y2="-70"
+                stroke={goldLight}
+                strokeWidth="1.25"
+                strokeLinecap="round"
+              />
+              <circle cx="0" cy="15.5" r="2.3" fill={goldColor} stroke="#fff7d6" strokeWidth="0.4" />
+            </g>
+
+            <circle
+              cx="0"
+              cy="0"
+              r="5.2"
+              fill={`url(#ny-cap-grad-${clockSvgUid})`}
+              stroke="#fff7d6"
+              strokeWidth="0.45"
+              filter={`url(#ny-hand-shadow-${clockSvgUid})`}
+            />
+          </svg>
+
+          {showDigital && !finished && (
+            <div
+              className="pointer-events-none absolute left-1/2 top-[67%] -translate-x-1/2 -translate-y-1/2"
+              style={{
+                paddingInline: '2.1cqw',
+                paddingBlock: '0.55cqw',
+                borderRadius: '999px',
+                background: isLightDial
+                  ? 'linear-gradient(180deg, rgba(255,252,243,0.9) 0%, rgba(240,224,193,0.88) 100%)'
+                  : 'linear-gradient(180deg, rgba(28,21,13,0.88) 0%, rgba(12,9,6,0.94) 100%)',
+                border: `1px solid ${rgbaFromHex(goldColor, 0.55)}`,
+                boxShadow: '0 4px 14px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.45)',
+              }}
+            >
+              <span
+                className="block font-bold leading-none tabular-nums"
+                style={{
+                  fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'classic'),
+                  fontSize: `${digitalFs.toFixed(2)}cqw`,
+                  color: isUrgent
+                    ? urgentColor
+                    : isLightDial
+                      ? shadeHex(goldColor, -0.45)
+                      : goldLight,
+                  letterSpacing: '0.1em',
+                }}
+              >
+                {digitalText}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {finished && (
+          <>
+            {!disableAnimations && (
+              <>
+                <div
+                  aria-hidden
+                  className="studio-respect-reduced pointer-events-none absolute inset-[-22%] rounded-full"
+                  style={{
+                    background:
+                      'conic-gradient(from 0deg, transparent 0deg, rgba(255,244,200,0.5) 12deg, transparent 26deg, rgba(255,222,130,0.38) 54deg, transparent 74deg, rgba(255,244,200,0.48) 108deg, transparent 132deg, rgba(255,214,110,0.4) 170deg, transparent 196deg, rgba(255,248,218,0.52) 232deg, transparent 258deg, rgba(255,220,128,0.36) 295deg, transparent 330deg, rgba(255,244,200,0.46) 352deg, transparent 360deg)',
+                    mixBlendMode: 'screen',
+                    filter: 'blur(3px)',
+                    animation: 'studio-midnight-rays 4.2s ease-out forwards',
+                  }}
+                />
+                <div
+                  aria-hidden
+                  className="studio-respect-reduced pointer-events-none absolute inset-[-25%] rounded-full"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(255,253,242,1) 0%, rgba(255,232,162,0.88) 22%, rgba(245,192,72,0.38) 48%, transparent 72%)',
+                    mixBlendMode: 'screen',
+                    animation: 'studio-midnight-flash 2.1s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                  }}
+                />
+              </>
+            )}
+
+            <div
+              className="studio-respect-reduced relative z-20 flex max-w-[92%] flex-col items-center justify-center px-3 text-center"
+              style={{
+                animation: !disableAnimations
+                  ? 'studio-midnight-reveal 950ms cubic-bezier(0.22, 1, 0.36, 1) both'
+                  : undefined,
+              }}
+            >
+              <span
+                className="font-bold uppercase leading-[1.04]"
+                style={{
+                  fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'classic'),
+                  fontSize: `${finishFs.toFixed(2)}cqw`,
+                  letterSpacing: '0.09em',
+                  backgroundImage: `linear-gradient(180deg, #fff6cf 0%, ${goldColor} 45%, ${goldDark} 78%, ${goldLight} 100%)`,
+                  WebkitBackgroundClip: 'text',
+                  backgroundClip: 'text',
+                  color: 'transparent',
+                  filter: 'drop-shadow(0 3px 10px rgba(82,48,6,0.38))',
+                }}
+              >
+                {finishHeadline}
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
 
   if (styleMode === 'split-flap' && !finished) {
     const groups = label.split(':');

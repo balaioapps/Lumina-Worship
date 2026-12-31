@@ -116,6 +116,9 @@ function classifyTextLayer(layer: StudioLayer, maxFontSize: number): {
   if (layer.guidedRole === 'headline' || layer.guidedRole === 'title') {
     return { group: 'title', label: layer.name || 'Título Principal' };
   }
+  if (layer.guidedRole === 'verse') {
+    return { group: 'other', label: 'Versículo' };
+  }
 
   if (INSTAGRAM_RE.test(text) || name.includes('insta') || name.includes('whatsapp')) {
     return { group: 'instagram', label: 'Instagram / Contato' };

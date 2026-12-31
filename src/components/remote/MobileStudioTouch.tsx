@@ -127,6 +127,7 @@ import {
   type StudioBackground,
   type StudioCatalogState,
   type StudioClipMaskType,
+  type StudioCountdownStyle,
   type StudioEntranceAnim,
   type StudioFontFamily,
   type StudioFormat,
@@ -137,6 +138,7 @@ import {
   type StudioPlaylistRecord,
   type StudioSnapGuide,
 } from '../../types/studio';
+import { REALISTIC_COUNTDOWN_STYLES } from '../../lib/studioRealisticMaterials';
 import type {
   CustomMediaBg,
   InstagramConfig,
@@ -4544,26 +4546,190 @@ export function MobileStudioTouch({
                       )}
 
                       {selectedLayer.kind === 'countdown' && (
-                        <label className="block space-y-1">
-                          <span className="text-xs font-semibold text-studio-muted tabular-nums">
-                            Tempo da contagem ({Math.round((selectedLayer.countdownDurationSec ?? 300) / 60)} min)
-                          </span>
-                          <input
-                            type="range"
-                            min={1}
-                            max={60}
-                            step={1}
-                            value={Math.max(1, Math.round((selectedLayer.countdownDurationSec ?? 300) / 60))}
-                            onChange={(e) =>
-                              updateLayer(selectedLayer.id, (l) => ({
-                                ...l,
-                                countdownMode: 'duration',
-                                countdownDurationSec: Number(e.target.value) * 60,
-                              }))
-                            }
-                            className="w-full"
-                          />
-                        </label>
+                        <div className="space-y-3 rounded-xl border border-studio-border/70 bg-studio-bg/50 p-3">
+                          <label className="block space-y-1">
+                            <span className="text-xs font-semibold text-studio-muted">Visual da contagem</span>
+                            <select
+                              value={selectedLayer.countdownStyle ?? 'classic'}
+                              onChange={(e) =>
+                                updateLayer(
+                                  selectedLayer.id,
+                                  (l) => ({
+                                    ...l,
+                                    countdownStyle: e.target.value as StudioCountdownStyle,
+                                  }),
+                                  true
+                                )
+                              }
+                              className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-sm text-studio-text"
+                            >
+                              {REALISTIC_COUNTDOWN_STYLES.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateLayer(selectedLayer.id, (l) => ({ ...l, countdownMode: 'duration' }), true)
+                              }
+                              className={`h-9 rounded-lg border text-xs font-semibold ${
+                                (selectedLayer.countdownMode ?? 'duration') === 'duration'
+                                  ? 'border-blue-500 bg-blue-600/20 text-blue-300'
+                                  : 'border-studio-border text-studio-muted'
+                              }`}
+                            >
+                              Duração (min)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateLayer(
+                                  selectedLayer.id,
+                                  (l) => ({
+                                    ...l,
+                                    countdownMode: 'target-time',
+                                    countdownTargetTime: l.countdownTargetTime ?? '00:00',
+                                  }),
+                                  true
+                                )
+                              }
+                              className={`h-9 rounded-lg border text-xs font-semibold ${
+                                selectedLayer.countdownMode === 'target-time'
+                                  ? 'border-blue-500 bg-blue-600/20 text-blue-300'
+                                  : 'border-studio-border text-studio-muted'
+                              }`}
+                            >
+                              Horário alvo
+                            </button>
+                          </div>
+
+                          {selectedLayer.countdownMode === 'target-time' ? (
+                            <div className="space-y-2">
+                              <div className="flex gap-1.5">
+                                {['00:00', '22:00', '19:30'].map((t) => (
+                                  <button
+                                    key={t}
+                                    type="button"
+                                    onClick={() =>
+                                      updateLayer(
+                                        selectedLayer.id,
+                                        (l) => ({ ...l, countdownTargetTime: t }),
+                                        true
+                                      )
+                                    }
+                                    className={`flex-1 rounded-lg border py-1.5 text-xs font-semibold tabular-nums ${
+                                      (selectedLayer.countdownTargetTime ?? '00:00') === t
+                                        ? 'border-blue-500 bg-blue-600/20 text-blue-300'
+                                        : 'border-studio-border text-studio-muted'
+                                    }`}
+                                  >
+                                    {t === '00:00' ? 'Virada 00:00' : t}
+                                  </button>
+                                ))}
+                              </div>
+                              <input
+                                type="time"
+                                value={selectedLayer.countdownTargetTime ?? '00:00'}
+                                onChange={(e) =>
+                                  updateLayer(selectedLayer.id, (l) => ({
+                                    ...l,
+                                    countdownTargetTime: e.target.value,
+                                  }))
+                                }
+                                className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg px-3 font-mono text-sm text-studio-text"
+                              />
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <div className="flex gap-1.5">
+                                {[
+                                  { label: '10s Teste', sec: 10 },
+                                  { label: '3 min', sec: 180 },
+                                  { label: '5 min', sec: 300 },
+                                  { label: '10 min', sec: 600 },
+                                ].map((p) => (
+                                  <button
+                                    key={p.sec}
+                                    type="button"
+                                    onClick={() =>
+                                      updateLayer(
+                                        selectedLayer.id,
+                                        (l) => ({ ...l, countdownDurationSec: p.sec }),
+                                        true
+                                      )
+                                    }
+                                    className={`flex-1 rounded-lg border py-1 text-[11px] font-semibold tabular-nums ${
+                                      (selectedLayer.countdownDurationSec ?? 300) === p.sec
+                                        ? 'border-blue-500 bg-blue-600/20 text-blue-300'
+                                        : 'border-studio-border text-studio-muted'
+                                    }`}
+                                  >
+                                    {p.label}
+                                  </button>
+                                ))}
+                              </div>
+                              <label className="block space-y-1">
+                                <span className="text-xs font-semibold text-studio-muted tabular-nums">
+                                  Tempo ({Math.max(1, Math.round((selectedLayer.countdownDurationSec ?? 300) / 60))} min)
+                                </span>
+                                <input
+                                  type="range"
+                                  min={1}
+                                  max={60}
+                                  step={1}
+                                  value={Math.max(1, Math.round((selectedLayer.countdownDurationSec ?? 300) / 60))}
+                                  onChange={(e) =>
+                                    updateLayer(selectedLayer.id, (l) => ({
+                                      ...l,
+                                      countdownMode: 'duration',
+                                      countdownDurationSec: Number(e.target.value) * 60,
+                                    }))
+                                  }
+                                  className="w-full"
+                                />
+                              </label>
+                            </div>
+                          )}
+
+                          {selectedLayer.countdownStyle === 'newyear-clock' && (
+                            <label className="flex items-center gap-2 text-xs text-studio-text">
+                              <input
+                                type="checkbox"
+                                checked={selectedLayer.countdownShowDigital !== false}
+                                onChange={(e) =>
+                                  updateLayer(
+                                    selectedLayer.id,
+                                    (l) => ({ ...l, countdownShowDigital: e.target.checked }),
+                                    true
+                                  )
+                                }
+                                className="accent-blue-500"
+                              />
+                              Mostrar horário digital no relógio
+                            </label>
+                          )}
+
+                          <label className="block space-y-1">
+                            <span className="text-xs font-semibold text-studio-muted">Texto ao zerar</span>
+                            <input
+                              type="text"
+                              value={selectedLayer.countdownFinishText ?? ''}
+                              onChange={(e) =>
+                                updateLayer(selectedLayer.id, (l) => ({
+                                  ...l,
+                                  countdownFinishText: e.target.value,
+                                }))
+                              }
+                              placeholder="FELIZ ANO NOVO!"
+                              className="h-10 w-full rounded-xl border border-studio-border bg-studio-bg px-3 text-sm text-studio-text"
+                            />
+                          </label>
+                        </div>
                       )}
 
                       {(selectedLayer.kind === 'text' ||

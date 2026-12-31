@@ -424,6 +424,25 @@
   to { transform: rotate(0deg); }
 }
 
+@keyframes studio-midnight-flash {
+  0% { transform: scale(0.25); opacity: 0.95; }
+  22% { transform: scale(1.28); opacity: 1; }
+  58% { transform: scale(1.55); opacity: 0.42; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+
+@keyframes studio-midnight-rays {
+  0% { transform: rotate(0deg) scale(0.45); opacity: 0; }
+  18% { transform: rotate(8deg) scale(1.08); opacity: 0.92; }
+  100% { transform: rotate(36deg) scale(1.25); opacity: 0.22; }
+}
+
+@keyframes studio-midnight-reveal {
+  0% { transform: scale(0.86) translateY(8%); opacity: 0; filter: blur(6px); }
+  45% { transform: scale(1.03) translateY(0%); opacity: 1; filter: blur(0px); }
+  100% { transform: scale(1) translateY(0%); opacity: 1; filter: blur(0px); }
+}
+
 .studio-bg-animated {
   animation: studio-bg-shift 18s ease-in-out infinite;
   will-change: transform;
