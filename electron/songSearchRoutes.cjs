@@ -66,33 +66,46 @@ function setBoundedCache(cache, key, entry, maxSize) {
 }
 
 async function fetchAllowlisted(targetUrl, headers = {}, timeoutMs = 8000) {
-  const parsed = new URL(targetUrl);
-  if (parsed.protocol !== 'https:' || !ALLOWED_UPSTREAM_HOSTS.has(parsed.hostname)) {
-    throw new Error('Host externo não permitido.');
-  }
-  const isCifraClub = parsed.hostname.includes('cifraclub.com.br');
-  const defaultUserAgent = isCifraClub
-    ? 'CifraClub/5.0.0 (Android; 10)'
-    : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+  let currentUrl = new URL(targetUrl);
+  const MAX_REDIRECTS = 3;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const resp = await fetch(parsed.toString(), {
-      headers: {
-        'User-Agent': defaultUserAgent,
-        Accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8',
-        ...headers,
-      },
-      signal: controller.signal,
-    });
-    if (resp.url) {
-      const finalUrl = new URL(resp.url);
-      if (finalUrl.protocol !== 'https:' || !ALLOWED_UPSTREAM_HOSTS.has(finalUrl.hostname)) {
-        throw new Error('Redirecionamento externo não permitido.');
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      if (currentUrl.protocol !== 'https:' || !ALLOWED_UPSTREAM_HOSTS.has(currentUrl.hostname)) {
+        throw new Error('Host externo não permitido.');
       }
+      const isCifraClub = currentUrl.hostname.includes('cifraclub.com.br');
+      const defaultUserAgent = isCifraClub
+        ? 'CifraClub/5.0.0 (Android; 10)'
+        : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+      const resp = await fetch(currentUrl.toString(), {
+        redirect: 'manual',
+        headers: {
+          'User-Agent': defaultUserAgent,
+          Accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8',
+          ...headers,
+        },
+        signal: controller.signal,
+      });
+
+      if (resp.status >= 300 && resp.status < 400) {
+        const location = resp.headers.get('location');
+        if (!location || hop === MAX_REDIRECTS) {
+          throw new Error('Redirecionamento externo não permitido.');
+        }
+        const nextUrl = new URL(location, currentUrl);
+        if (nextUrl.protocol !== 'https:' || !ALLOWED_UPSTREAM_HOSTS.has(nextUrl.hostname)) {
+          throw new Error('Redirecionamento externo não permitido.');
+        }
+        currentUrl = nextUrl;
+        continue;
+      }
+
+      return resp;
     }
-    return resp;
+    throw new Error('Redirecionamento externo não permitido.');
   } finally {
     clearTimeout(timer);
   }

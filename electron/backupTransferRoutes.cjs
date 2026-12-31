@@ -697,12 +697,17 @@ function registerBackupTransferRoutes(app, deps) {
     const session = getActiveSession(sessionId);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    );
     if (!session) {
       res
         .status(404)
         .send(
           renderTransferPageHtml({
-            sessionId,
+            sessionId: '',
             mode: 'send',
             fileName: '',
             fileSize: 0,

@@ -225,6 +225,16 @@ async function startEmbeddedServer() {
 
       hiddenWin.webContents.setAudioMuted(true);
       hiddenWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      hiddenWin.webContents.on('will-navigate', (event, targetUrl) => {
+        try {
+          const next = new URL(targetUrl);
+          if (next.protocol !== 'https:' || next.hostname !== 'www.cifraclub.com.br') {
+            event.preventDefault();
+          }
+        } catch {
+          event.preventDefault();
+        }
+      });
 
       try {
         await new Promise((resolve, reject) => {
@@ -264,6 +274,15 @@ async function startEmbeddedServer() {
               }
             });
         });
+
+        try {
+          const loadedUrl = new URL(hiddenWin.webContents.getURL());
+          if (loadedUrl.protocol !== 'https:' || loadedUrl.hostname !== 'www.cifraclub.com.br') {
+            throw new Error('Redirecionamento inesperado ao carregar cifra.');
+          }
+        } catch {
+          throw new Error('Host inesperado ao carregar cifra.');
+        }
 
         const extracted = await hiddenWin.webContents.executeJavaScript(
           `(() => {
@@ -957,11 +976,34 @@ async function startEmbeddedServer() {
     res.json({ ok: true, connectedStageScreens: stageStreams.size });
   });
 
-  // Musician-driven global song transposition (strictly validated & rate-limited)
+  // Musician-driven global song transposition (strictly authorized, validated & rate-limited)
+  const isAuthorizedStageCaller = (req) => {
+    if (isOperatorCaller(req)) return true;
+    const rawPin = String(req.headers['x-lumina-pin'] || req.query.pin || '').trim();
+    if (rawPin && verifyRemotePin(req, rawPin).ok) return true;
+    const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    if (secFetchSite === 'same-origin') return true;
+    const origin = String(req.headers.origin || '');
+    const host = String(req.headers.host || '');
+    if (origin && host) {
+      try {
+        if (new URL(origin).host === host) return true;
+      } catch {
+        // ignore invalid origin
+      }
+    }
+    const remoteAddr = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '');
+    return /^(10\.|192\.168\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(remoteAddr) || remoteAddr === '::1';
+  };
+
   const stageTransposeRateMap = new Map();
   const SAFE_SONG_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
 
   serverApp.post('/api/stage/transpose', (req, res) => {
+    if (!isAuthorizedStageCaller(req)) {
+      res.status(403).json({ error: 'Acesso não autorizado para alterar o tom.' });
+      return;
+    }
     const ipKey = String(req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : 'unknown')
       .replace(/^::ffff:/, '')
       .trim();
@@ -1007,6 +1049,10 @@ async function startEmbeddedServer() {
   const stageAutoListenRateMap = new Map();
 
   serverApp.post('/api/stage/auto-listen', (req, res) => {
+    if (!isAuthorizedStageCaller(req)) {
+      res.status(403).json({ error: 'Acesso não autorizado para controlar a escuta automática.' });
+      return;
+    }
     const ipKey = String(req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : 'unknown')
       .replace(/^::ffff:/, '')
       .trim();
@@ -1048,6 +1094,10 @@ async function startEmbeddedServer() {
   const stageVerseActionRateMap = new Map();
 
   serverApp.post('/api/stage/verse-action', (req, res) => {
+    if (!isAuthorizedStageCaller(req)) {
+      res.status(403).json({ error: 'Acesso não autorizado para acionar versículos.' });
+      return;
+    }
     const ipKey = String(req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : 'unknown')
       .replace(/^::ffff:/, '')
       .trim();
@@ -1482,11 +1532,32 @@ async function startEmbeddedServer() {
     res.json({ ok: true });
   });
 
-  serverApp.get('/api/camera/status', (_req, res) => {
+  const isAuthorizedCameraOrOperator = (req, explicitPin) => {
+    if (isOperatorCaller(req)) return { ok: true, rateLimited: false };
+    const candidatePin = String(
+      explicitPin !== undefined ? explicitPin : (req.query.pin || req.headers['x-lumina-pin'] || '')
+    ).trim();
+    if (candidatePin) {
+      return verifyRemotePin(req, candidatePin);
+    }
+    return { ok: false, rateLimited: false };
+  };
+
+  serverApp.get('/api/camera/status', (req, res) => {
+    const auth = isAuthorizedCameraOrOperator(req);
+    if (!auth.ok) {
+      res.status(auth.rateLimited ? 429 : 401).json({ error: 'Acesso à câmera requer operador ou PIN válido.' });
+      return;
+    }
     res.json(getCameraStatusPayload());
   });
 
   serverApp.get('/api/camera/latest.jpg', (req, res) => {
+    const auth = isAuthorizedCameraOrOperator(req);
+    if (!auth.ok) {
+      res.status(auth.rateLimited ? 429 : 401).json({ error: 'Acesso à câmera requer operador ou PIN válido.' });
+      return;
+    }
     const rawSlot = req.query.slot || req.query.source;
     const targetSlot = rawSlot ? normalizeCameraSlot(rawSlot) : pickPrimaryActiveSlot();
     if (!targetSlot) {
@@ -1505,6 +1576,11 @@ async function startEmbeddedServer() {
   });
 
   serverApp.get('/api/camera/stream', (req, res) => {
+    const auth = isAuthorizedCameraOrOperator(req);
+    if (!auth.ok) {
+      res.status(auth.rateLimited ? 429 : 401).json({ error: 'Acesso à câmera requer operador ou PIN válido.' });
+      return;
+    }
     const rawSlot = req.query.slot || req.query.source;
     const targetPool = rawSlot
       ? cameraSlots[normalizeCameraSlot(rawSlot)].streamClients
@@ -2166,9 +2242,28 @@ async function startEmbeddedServer() {
     res.json(buildDiscoveryPayload(getAuthorizedEmetClient(req)));
   });
 
+  const emetPairRateMap = new Map();
+  const EMET_PAIR_WINDOW_MS = 5 * 60 * 1000;
+  const EMET_PAIR_MAX_REQUESTS = 10;
+
   serverApp.post('/api/emet/pair', (req, res) => {
-    const body = req.body || {};
     const ip = extractClientIp(req);
+    const now = Date.now();
+    const bucket = emetPairRateMap.get(ip);
+    if (bucket && bucket.resetAt > now && bucket.count >= EMET_PAIR_MAX_REQUESTS) {
+      res.status(429).json({ error: 'Muitas solicitações de pareamento. Aguarde alguns minutos.' });
+      return;
+    }
+    if (!bucket || bucket.resetAt <= now) {
+      if (emetPairRateMap.size >= 200) {
+        const oldest = emetPairRateMap.keys().next().value;
+        if (oldest !== undefined) emetPairRateMap.delete(oldest);
+      }
+      emetPairRateMap.set(ip, { count: 1, resetAt: now + EMET_PAIR_WINDOW_MS });
+    } else {
+      bucket.count += 1;
+    }
+    const body = req.body || {};
     const clientId =
       String(body.clientId || '').trim().slice(0, 80) ||
       `emet-${crypto.createHash('sha1').update(ip).digest('hex').slice(0, 10)}`;
