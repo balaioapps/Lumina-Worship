@@ -1,3 +1,4 @@
+import { sanitizeInlineSvgMarkup } from '../../lib/htmlUtils';
 import {
   Clock,
   Image as ImageIcon,
@@ -226,7 +227,7 @@ export function StudioLayerThumbnail({ layer, size = 'md' }: StudioLayerThumbnai
           <svg
             viewBox={graphic.viewBox}
             className="h-full w-full"
-            dangerouslySetInnerHTML={{ __html: graphic.svg }}
+            dangerouslySetInnerHTML={{ __html: sanitizeInlineSvgMarkup(graphic.svg) }}
           />
         </div>
       );

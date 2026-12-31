@@ -19,10 +19,7 @@ import {
 } from 'lucide-react';
 import { useFavorites } from '../../hooks/useFavorites';
 import type { ViradaShowController } from '../../hooks/useViradaShowController';
-import {
-  computeClockTargetTimestamp,
-  viradaAudioEngine,
-} from '../../lib/viradaShowEngine';
+import { computeClockTargetTimestamp } from '../../lib/viradaShowEngine';
 import { ViradaShowControlCard } from './ViradaShowControlCard';
 import type {
   LiveOutputState,
@@ -311,7 +308,6 @@ export function NoticesWorkspace({
   };
 
   const handleStartCountdown = () => {
-    viradaAudioEngine.unlock();
     const mode = liveState.countdown.mode ?? 'duration';
     if (mode === 'target-time') {
       const targetTime = liveState.countdown.targetTime || '00:00';
@@ -364,7 +360,6 @@ export function NoticesWorkspace({
   };
 
   const handleSetCountdownClock = (hhmm: string, autoStart = false) => {
-    if (autoStart) viradaAudioEngine.unlock();
     const targetTs = computeClockTargetTimestamp(hhmm) ?? Date.now() + 300_000;
     const secs = Math.max(0, Math.ceil((targetTs - Date.now()) / 1000));
     onUpdateCountdown({
@@ -384,7 +379,6 @@ export function NoticesWorkspace({
   };
 
   const handleStartTest15s = () => {
-    viradaAudioEngine.unlock();
     onUpdateCountdown({
       active: true,
       running: true,

@@ -12,6 +12,7 @@ const path = require('node:path');
 const { registerBackupTransferRoutes } = require('./backupTransferRoutes.cjs');
 const { registerRemoteMediaRoutes } = require('./remoteMediaRoutes.cjs');
 const { registerSongSearchRoutes } = require('./songSearchRoutes.cjs');
+const { registerAiDmxRoutes } = require('./aiDmxRoutes.cjs');
 const { createInstagramLiveController } = require('./instagramLive.cjs');
 
 let autoUpdater = null;
@@ -598,6 +599,7 @@ async function startEmbeddedServer() {
     if (/[?&]mode=(remote|stage)\b/i.test(referer)) return false;
     return true;
   };
+  registerAiDmxRoutes(serverApp, { isOperatorCaller });
   const PIN_WINDOW_MS = 5 * 60 * 1000;
   const PIN_MAX_FAILURES = 15;
   const pinFailuresByIp = new Map();

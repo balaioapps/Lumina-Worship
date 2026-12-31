@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { sanitizeInlineSvgMarkup } from '../../lib/htmlUtils';
 import {
   Check,
   CheckCircle2,
@@ -2309,7 +2310,7 @@ export function StudioGalleryPanel({
                           viewBox={item.viewBox}
                           className="max-h-10 max-w-full"
                           preserveAspectRatio="xMidYMid meet"
-                          dangerouslySetInnerHTML={{ __html: item.svg }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeInlineSvgMarkup(item.svg) }}
                         />
                       </div>
                       <span className="mt-1 w-full truncate text-[9px] text-studio-muted">

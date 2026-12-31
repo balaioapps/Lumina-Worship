@@ -251,8 +251,12 @@ export function loadSongs(): Song[] {
     const repaired = baseList.map(sanitizeLoadedSong);
 
     if (!alreadyCleaned) {
-      localStorage.setItem(SONGS_STORAGE_KEY, JSON.stringify(repaired));
-      localStorage.setItem(LEGACY_SONGS_CLEANED_KEY, '1');
+      try {
+        localStorage.setItem(SONGS_STORAGE_KEY, JSON.stringify(repaired));
+        localStorage.setItem(LEGACY_SONGS_CLEANED_KEY, '1');
+      } catch {
+        // ignore storage quota errors; keep repaired songs in memory
+      }
     }
 
     return repaired;

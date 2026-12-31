@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { sanitizeInlineSvgMarkup } from '../../lib/htmlUtils';
 import {
   ArrowLeftRight,
   Check,
@@ -2695,7 +2696,7 @@ export function MobileElementsSheet({
                   viewBox={g.viewBox}
                   className="h-8 w-8 text-blue-400"
                   // Safe internal static catalog SVG path definitions
-                  dangerouslySetInnerHTML={{ __html: g.svg }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeInlineSvgMarkup(g.svg) }}
                 />
                 <span className="w-full truncate text-center text-[10px] font-medium text-studio-muted">
                   {g.name}

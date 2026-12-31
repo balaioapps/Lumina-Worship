@@ -17,11 +17,15 @@ export interface AutoListenModelSpec {
   }>;
 }
 
-// Runtime WASM + JS glue for onnxruntime-web 1.21.0 (single-threaded, works offline without COOP/COEP)
+// Runtime WASM + JS glue for onnxruntime-web 1.21.0 bundled locally in public/ort (works offline without CDN)
 const ORT_WASM_URL =
-  'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort-wasm-simd-threaded.wasm';
+  typeof window !== 'undefined' && window.location?.origin
+    ? `${window.location.origin}/ort/ort-wasm-simd-threaded.wasm`
+    : '/ort/ort-wasm-simd-threaded.wasm';
 const ORT_MJS_URL =
-  'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort-wasm-simd-threaded.mjs';
+  typeof window !== 'undefined' && window.location?.origin
+    ? `${window.location.origin}/ort/ort-wasm-simd-threaded.mjs`
+    : '/ort/ort-wasm-simd-threaded.mjs';
 
 export const AUTO_LISTEN_MODEL_SPECS: Record<AutoListenModelProfile, AutoListenModelSpec> = {
   fast: {

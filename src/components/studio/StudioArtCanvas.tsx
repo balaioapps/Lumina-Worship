@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import QRCode from 'qrcode';
+import { sanitizeInlineSvgMarkup } from '../../lib/htmlUtils';
 import { buildPatternDataUri } from '../../data/studioBackgrounds';
 import { getStudioAssetById } from '../../data/studioAssetPack';
 import { resolveStudioFontCss } from '../../data/studioFonts';
@@ -1467,7 +1468,7 @@ function StudioGraphicLayer({ layer }: { layer: StudioLayer }) {
           </linearGradient>
         </defs>
       )}
-      <g dangerouslySetInnerHTML={{ __html: svgMarkup }} />
+      <g dangerouslySetInnerHTML={{ __html: sanitizeInlineSvgMarkup(svgMarkup) }} />
     </svg>
   );
 }
