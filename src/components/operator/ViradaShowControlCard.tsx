@@ -32,6 +32,13 @@ function formatCountdownShort(sec: number | null): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function formatMmSs(totalSec: number): string {
+  const clean = Math.max(0, Math.floor(totalSec));
+  const m = Math.floor(clean / 60);
+  const s = clean % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 const AUDIO_LEAD_PRESETS = [0, 10, 15, 20, 30];
 const LIGHT_DURATION_PRESETS = [15, 30, 45, 60];
 
@@ -52,12 +59,15 @@ export function ViradaShowControlCard({
     audioReady,
     audioPlaying,
     audioPreviewPlaying,
+    audioDurationSec,
     audioError,
     imageReady,
     imagePreviewUrl,
     imageError,
     testDurationSec,
   } = controller;
+  const maxAudioOffsetSec =
+    audioDurationSec !== null && audioDurationSec > 1 ? audioDurationSec - 1 : 3600;
   const isActive = phase !== 'idle';
   const inAudioWarmup =
     phase === 'idle' &&
@@ -236,8 +246,11 @@ export function ViradaShowControlCard({
               </div>
               <div className="truncate text-[10px] text-studio-muted">
                 {config.audioStartLeadSec > 0
-                  ? `Toca automaticamente faltando ${config.audioStartLeadSec}s para zerar`
-                  : 'Toca exatamente no segundo 0 (junto com o estrobo)'}
+                  ? `Toca faltando ${config.audioStartLeadSec}s`
+                  : 'Toca no segundo 0'}
+                {config.audioStartOffsetSec > 0
+                  ? ` · inicia em ${formatMmSs(config.audioStartOffsetSec)} da faixa`
+                  : ' · do início da faixa'}
               </div>
             </div>
           </div>
@@ -257,7 +270,11 @@ export function ViradaShowControlCard({
                   type="button"
                   onClick={controller.togglePreviewAudio}
                   className="flex h-7 items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2 text-[11px] font-medium text-studio-text hover:bg-studio-elevated"
-                  title={audioPreviewPlaying ? 'Parar prévia' : 'Testar som e liberar áudio'}
+                  title={
+                    audioPreviewPlaying
+                      ? 'Parar prévia'
+                      : `Ouvir a partir de ${formatMmSs(config.audioStartOffsetSec)} e liberar áudio`
+                  }
                 >
                   {audioPreviewPlaying ? (
                     <Square className="h-3 w-3 fill-current" />
@@ -327,6 +344,69 @@ export function ViradaShowControlCard({
               <span className="text-[10px] text-studio-muted">seg</span>
             </div>
           </div>
+        </div>
+
+        <div className="space-y-1.5 rounded-md border border-studio-border-subtle/70 bg-studio-surface/50 px-2 py-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-studio-muted">
+              Iniciar em qual parte da música:{' '}
+              <strong className="font-mono text-amber-600 dark:text-amber-300">
+                {formatMmSs(config.audioStartOffsetSec)}
+              </strong>
+              {audioDurationSec !== null && (
+                <span className="text-studio-muted"> / {formatMmSs(audioDurationSec)}</span>
+              )}
+            </span>
+            <div className="flex items-center gap-1">
+              {config.audioStartOffsetSec > 0 && (
+                <button
+                  type="button"
+                  onClick={() => controller.updateConfig({ audioStartOffsetSec: 0 })}
+                  className="h-6 rounded-md border border-studio-border bg-studio-surface px-2 text-[10px] font-medium text-studio-body hover:bg-studio-elevated"
+                >
+                  Início (0s)
+                </button>
+              )}
+              <input
+                type="number"
+                min={0}
+                max={maxAudioOffsetSec}
+                value={config.audioStartOffsetSec}
+                onChange={(e) =>
+                  controller.updateConfig({
+                    audioStartOffsetSec: Math.max(
+                      0,
+                      Math.min(maxAudioOffsetSec, Math.round(Number(e.target.value) || 0))
+                    ),
+                  })
+                }
+                aria-label="Segundo inicial dentro da música selecionada"
+                className="h-6 w-14 rounded-md border border-studio-border bg-studio-surface px-1.5 text-center font-mono text-[11px] tabular-nums text-studio-text focus:border-amber-500 focus:outline-none"
+              />
+              <span className="text-[10px] text-studio-muted">seg</span>
+            </div>
+          </div>
+          {audioReady && (
+            <input
+              type="range"
+              min={0}
+              max={audioDurationSec !== null && audioDurationSec > 1 ? audioDurationSec - 1 : 240}
+              value={Math.min(
+                config.audioStartOffsetSec,
+                audioDurationSec !== null && audioDurationSec > 1 ? audioDurationSec - 1 : 240
+              )}
+              onChange={(e) =>
+                controller.updateConfig({
+                  audioStartOffsetSec: Math.max(
+                    0,
+                    Math.min(maxAudioOffsetSec, Math.round(Number(e.target.value) || 0))
+                  ),
+                })
+              }
+              aria-label="Selecionar parte da música para iniciar"
+              className="h-4 w-full accent-amber-500"
+            />
+          )}
         </div>
 
         <div className="flex items-center gap-2 text-[11px] text-studio-muted">

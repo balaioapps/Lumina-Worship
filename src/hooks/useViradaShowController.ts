@@ -20,6 +20,7 @@ export interface ViradaShowConfig {
   audioFileName: string | null;
   audioVolume: number; // 0..1
   audioStartLeadSec: number; // 0..300 seconds before 00:00
+  audioStartOffsetSec: number; // 0..3600 seconds inside the selected audio track
   lightReturnMode: ViradaLightReturnMode;
   lightShowDurationSec: number; // 5..600 seconds after 00:00
   celebrationImageId: string | null;
@@ -37,6 +38,7 @@ const DEFAULT_VIRADA_CONFIG: ViradaShowConfig = {
   audioFileName: null,
   audioVolume: 0.9,
   audioStartLeadSec: 15,
+  audioStartOffsetSec: 0,
   lightReturnMode: 'duration',
   lightShowDurationSec: 30,
   celebrationImageId: null,
@@ -80,6 +82,10 @@ function loadViradaConfig(): ViradaShowConfig {
         typeof parsed.audioStartLeadSec === 'number' && Number.isFinite(parsed.audioStartLeadSec)
           ? Math.max(0, Math.min(300, Math.round(parsed.audioStartLeadSec)))
           : DEFAULT_VIRADA_CONFIG.audioStartLeadSec,
+      audioStartOffsetSec:
+        typeof parsed.audioStartOffsetSec === 'number' && Number.isFinite(parsed.audioStartOffsetSec)
+          ? Math.max(0, Math.min(3600, Math.round(parsed.audioStartOffsetSec)))
+          : DEFAULT_VIRADA_CONFIG.audioStartOffsetSec,
       lightReturnMode:
         parsed.lightReturnMode === 'audio-end' ? 'audio-end' : DEFAULT_VIRADA_CONFIG.lightReturnMode,
       lightShowDurationSec:
@@ -179,6 +185,7 @@ export interface ViradaShowController {
   audioReady: boolean;
   audioPlaying: boolean;
   audioPreviewPlaying: boolean;
+  audioDurationSec: number | null;
   audioError: string | null;
   imageReady: boolean;
   imagePreviewUrl: string | null;
@@ -216,6 +223,7 @@ export function useViradaShowController(
   const [audioReady, setAudioReady] = useState<boolean>(false);
   const [audioPlaying, setAudioPlaying] = useState<boolean>(false);
   const [audioPreviewPlaying, setAudioPreviewPlaying] = useState<boolean>(false);
+  const [audioDurationSec, setAudioDurationSec] = useState<number | null>(null);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [imageReady, setImageReady] = useState<boolean>(false);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
@@ -271,6 +279,7 @@ export function useViradaShowController(
     }
     setAudioPlaying(false);
     setAudioPreviewPlaying(false);
+    setAudioDurationSec(null);
     if (!blob) {
       setAudioReady(false);
       return;
@@ -280,6 +289,16 @@ export function useViradaShowController(
     if (!audioElRef.current) {
       const el = new Audio();
       el.preload = 'auto';
+      el.addEventListener('loadedmetadata', () => {
+        if (Number.isFinite(el.duration) && el.duration > 0) {
+          const dur = Math.floor(el.duration);
+          setAudioDurationSec(dur);
+          if (configRef.current.audioStartOffsetSec > dur) {
+            const clamped = Math.max(0, dur - 1);
+            setConfig((prev) => ({ ...prev, audioStartOffsetSec: clamped }));
+          }
+        }
+      });
       el.addEventListener('play', () => {
         setAudioPlaying(true);
       });
@@ -376,19 +395,53 @@ export function useViradaShowController(
     };
   }, []);
 
+  const getSafeAudioStartOffset = useCallback((el: HTMLAudioElement, rawOffsetSec: number): number => {
+    const requested = Math.max(0, rawOffsetSec || 0);
+    if (Number.isFinite(el.duration) && el.duration > 1) {
+      return Math.min(requested, Math.max(0, el.duration - 0.5));
+    }
+    return requested;
+  }, []);
+
+  const seekAudioStart = useCallback(
+    (el: HTMLAudioElement, rawOffsetSec: number) => {
+      const target = getSafeAudioStartOffset(el, rawOffsetSec);
+      if (el.readyState >= 1) {
+        try {
+          el.currentTime = target;
+        } catch {
+          // ignore seek failure before media buffer
+        }
+        return;
+      }
+      const onMeta = () => {
+        el.removeEventListener('loadedmetadata', onMeta);
+        try {
+          el.currentTime = getSafeAudioStartOffset(el, rawOffsetSec);
+        } catch {
+          // ignore
+        }
+      };
+      el.addEventListener('loadedmetadata', onMeta);
+    },
+    [getSafeAudioStartOffset]
+  );
+
   const unlockAudio = useCallback(() => {
     const el = audioElRef.current;
     if (!el || !audioUrlRef.current || !el.paused) return;
+    const offsetSec = configRef.current.audioStartOffsetSec;
     try {
       const prevVol = el.volume;
       el.volume = 0;
+      seekAudioStart(el, offsetSec);
       const p = el.play();
       if (p) {
         void p
           .then(() => {
             if (triggeredAudioKeyRef.current === null && activePhaseRef.current === 'idle') {
               el.pause();
-              el.currentTime = 0;
+              seekAudioStart(el, configRef.current.audioStartOffsetSec);
             }
             el.volume = prevVol;
           })
@@ -399,7 +452,7 @@ export function useViradaShowController(
     } catch {
       // ignore unlock errors
     }
-  }, []);
+  }, [seekAudioStart]);
 
   const playViradaAudio = useCallback(() => {
     const el = audioElRef.current;
@@ -407,7 +460,7 @@ export function useViradaShowController(
     setAudioPreviewPlaying(false);
     setAudioError(null);
     el.volume = configRef.current.audioVolume;
-    el.currentTime = 0;
+    seekAudioStart(el, configRef.current.audioStartOffsetSec);
     void el
       .play()
       .then(() => {
@@ -419,17 +472,17 @@ export function useViradaShowController(
           'O navegador bloqueou o som automático. Clique em Ouvir uma vez para liberar.'
         );
       });
-  }, []);
+  }, [seekAudioStart]);
 
   const stopViradaAudio = useCallback(() => {
     const el = audioElRef.current;
     if (el) {
       el.pause();
-      el.currentTime = 0;
+      seekAudioStart(el, configRef.current.audioStartOffsetSec);
     }
     setAudioPlaying(false);
     setAudioPreviewPlaying(false);
-  }, []);
+  }, [seekAudioStart]);
 
   const triggerCelebrationImageIfSelected = useCallback((key: string) => {
     const cfg = configRef.current;
@@ -452,6 +505,14 @@ export function useViradaShowController(
         patch.targetTime !== undefined
       ) {
         unlockAudio();
+      }
+      if (
+        patch.audioStartOffsetSec !== undefined &&
+        audioPreviewPlaying &&
+        audioElRef.current &&
+        !audioElRef.current.paused
+      ) {
+        seekAudioStart(audioElRef.current, patch.audioStartOffsetSec);
       }
       setConfig((prev) => {
         const next: ViradaShowConfig = {
@@ -482,7 +543,7 @@ export function useViradaShowController(
         return next;
       });
     },
-    [unlockAudio]
+    [audioPreviewPlaying, seekAudioStart, unlockAudio]
   );
 
   const selectAudioFile = useCallback(
@@ -491,7 +552,11 @@ export function useViradaShowController(
         setAudioError(null);
         await saveMediaBlob(VIRADA_AUDIO_MEDIA_ID, file);
         setAudioBlobUrl(file);
-        setConfig((prev) => ({ ...prev, audioFileName: file.name }));
+        setConfig((prev) => ({
+          ...prev,
+          audioFileName: file.name,
+          audioStartOffsetSec: 0,
+        }));
       } catch {
         setAudioError('Não foi possível salvar o arquivo de áudio neste computador.');
       }
@@ -507,7 +572,7 @@ export function useViradaShowController(
       // ignore
     }
     setAudioBlobUrl(null);
-    setConfig((prev) => ({ ...prev, audioFileName: null }));
+    setConfig((prev) => ({ ...prev, audioFileName: null, audioStartOffsetSec: 0 }));
     setAudioError(null);
   }, [setAudioBlobUrl, stopViradaAudio]);
 
@@ -558,13 +623,13 @@ export function useViradaShowController(
     setAudioError(null);
     if (!el.paused) {
       el.pause();
-      el.currentTime = 0;
+      seekAudioStart(el, configRef.current.audioStartOffsetSec);
       setAudioPlaying(false);
       setAudioPreviewPlaying(false);
       return;
     }
     el.volume = configRef.current.audioVolume;
-    el.currentTime = 0;
+    seekAudioStart(el, configRef.current.audioStartOffsetSec);
     void el
       .play()
       .then(() => {
@@ -575,7 +640,7 @@ export function useViradaShowController(
         setAudioPlaying(false);
         setAudioError('Não foi possível reproduzir este arquivo de áudio.');
       });
-  }, []);
+  }, [seekAudioStart]);
 
   const stopShow = useCallback(() => {
     const wasCountdown = activePhaseRef.current === 'countdown' || manualOverride.mode === 'countdown';
@@ -947,6 +1012,7 @@ export function useViradaShowController(
     audioReady,
     audioPlaying,
     audioPreviewPlaying,
+    audioDurationSec,
     audioError,
     imageReady,
     imagePreviewUrl,
