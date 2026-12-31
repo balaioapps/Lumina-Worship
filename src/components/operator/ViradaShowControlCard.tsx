@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import {
   Clock,
+  Image as ImageIcon,
   Music2,
   Play,
   Sparkles,
@@ -35,16 +36,28 @@ export function ViradaShowControlCard({
   compact = false,
 }: ViradaShowControlCardProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { config, phase, secondsRemaining, audioReady, audioPreviewPlaying, audioError } =
-    controller;
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const {
+    config,
+    phase,
+    secondsRemaining,
+    audioReady,
+    audioPlaying,
+    audioPreviewPlaying,
+    audioError,
+    imageReady,
+    imagePreviewUrl,
+    imageError,
+  } = controller;
   const isActive = phase !== 'idle';
+  const inAudioWarmup = phase === 'idle' && audioPlaying && secondsRemaining !== null && secondsRemaining <= 15;
 
   return (
     <div
       className={`rounded-xl border transition-colors ${
         phase === 'celebration'
           ? 'border-amber-500/70 bg-amber-500/10'
-          : phase === 'countdown'
+          : phase === 'countdown' || inAudioWarmup
             ? 'border-blue-500/70 bg-blue-600/10'
             : 'border-studio-border bg-studio-panel'
       } ${compact ? 'p-3 space-y-2.5' : 'p-4 space-y-3.5'}`}
@@ -55,21 +68,23 @@ export function ViradaShowControlCard({
             className={`h-4 w-4 shrink-0 ${
               phase === 'celebration'
                 ? 'text-amber-400'
-                : phase === 'countdown'
+                : phase === 'countdown' || inAudioWarmup
                   ? 'text-blue-400'
                   : 'text-amber-500'
             }`}
           />
           <div className="min-w-0">
             <div className="truncate text-xs font-semibold text-studio-text">
-              Show da Virada — Contagem, Música &amp; Estrobo
+              Show da Virada — Contagem, Música, Imagem &amp; Estrobo
             </div>
             <p className="truncate text-[11px] text-studio-muted">
               {phase === 'countdown'
                 ? `Batendo e apagando no brilho máximo — ${secondsRemaining ?? 0}s`
                 : phase === 'celebration'
-                  ? 'Show de luzes com estrobo e música em execução'
-                  : '10s finais batendo no máximo + show de estrobo e música ao zerar'}
+                  ? 'Estrobo alternado no máximo, imagem no telão e música tocando'
+                  : inAudioWarmup
+                    ? `Música iniciada nos 15s finais (${secondsRemaining}s) — luzes entram em 10s`
+                    : 'Música aos 15s · batida de luzes aos 10s · estrobo + imagem ao zerar'}
             </p>
           </div>
         </div>
@@ -96,7 +111,7 @@ export function ViradaShowControlCard({
           />
           <div>
             <div className="font-medium text-studio-text">Contagem do Telão</div>
-            <div className="text-studio-muted">Dispara junto com a contagem regressiva ativa</div>
+            <div className="text-studio-muted">Música aos 15s e show completo ao zerar</div>
           </div>
         </label>
 
@@ -135,11 +150,16 @@ export function ViradaShowControlCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2 text-xs">
             <Music2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span className="truncate font-medium text-studio-text">
-              {config.audioFileName && audioReady
-                ? config.audioFileName
-                : 'Nenhuma música escolhida'}
-            </span>
+            <div className="min-w-0">
+              <div className="truncate font-medium text-studio-text">
+                {config.audioFileName && audioReady
+                  ? config.audioFileName
+                  : 'Nenhuma música escolhida'}
+              </div>
+              <div className="truncate text-[10px] text-studio-muted">
+                Começa a tocar automaticamente quando faltarem 15 segundos
+              </div>
+            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -215,16 +235,100 @@ export function ViradaShowControlCard({
         {audioError && <p className="text-[11px] text-amber-500">{audioError}</p>}
       </div>
 
+      {/* Celebration Image Selector (shown when countdown finishes and light show begins) */}
+      <div className="rounded-lg border border-studio-border-subtle bg-studio-bg p-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5 text-xs">
+            {imagePreviewUrl && imageReady ? (
+              <img
+                src={imagePreviewUrl}
+                alt={config.celebrationImageName || 'Imagem da Virada'}
+                className="h-8 w-12 shrink-0 rounded border border-studio-border object-cover bg-black"
+              />
+            ) : (
+              <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded border border-dashed border-studio-border bg-studio-surface text-studio-muted">
+                <ImageIcon className="h-3.5 w-3.5 text-blue-400" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="truncate font-medium text-studio-text">
+                {config.celebrationImageName && imageReady
+                  ? config.celebrationImageName
+                  : 'Nenhuma imagem da virada'}
+              </div>
+              <div className="truncate text-[10px] text-studio-muted">
+                Exibida no telão quando o contador zerar e iniciar o show de luzes
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => imageInputRef.current?.click()}
+              className="flex h-7 items-center gap-1 rounded-md border border-studio-border bg-studio-surface px-2.5 text-[11px] font-medium text-studio-text hover:bg-studio-elevated"
+            >
+              <Upload className="h-3 w-3" />
+              {imageReady ? 'Trocar Imagem' : 'Escolher Imagem'}
+            </button>
+            {imageReady && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    controller.updateConfig({
+                      celebrationImageFit:
+                        config.celebrationImageFit === 'cover' ? 'contain' : 'cover',
+                    })
+                  }
+                  className="flex h-7 items-center rounded-md border border-studio-border bg-studio-surface px-2 text-[11px] font-medium text-studio-body hover:bg-studio-elevated"
+                  title="Alternar entre ajustar sem cortes ou preencher toda a tela"
+                >
+                  {config.celebrationImageFit === 'cover' ? 'Preencher' : 'Ajustar'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void controller.clearCelebrationImage()}
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-studio-border bg-studio-surface text-studio-muted hover:border-rose-500/40 hover:text-rose-400"
+                  aria-label="Remover imagem da Virada"
+                  title="Remover imagem"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </>
+            )}
+          </div>
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*,.png,.jpg,.jpeg,.webp"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                void controller.selectCelebrationImageFile(file);
+                e.target.value = '';
+              }
+            }}
+          />
+        </div>
+
+        {imageError && <p className="text-[11px] text-amber-500">{imageError}</p>}
+      </div>
+
       {/* Action Buttons */}
       <div className="flex flex-wrap items-center gap-2">
-        {isActive || controller.testRunning ? (
+        {isActive || controller.testRunning || inAudioWarmup ? (
           <button
             type="button"
             onClick={controller.stopShow}
             className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-500"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
-            Parar Show {phase === 'countdown' && secondsRemaining !== null ? `(${secondsRemaining}s)` : ''}
+            Parar Show{' '}
+            {(phase === 'countdown' || inAudioWarmup) && secondsRemaining !== null
+              ? `(${secondsRemaining}s)`
+              : ''}
           </button>
         ) : (
           <>
@@ -235,7 +339,7 @@ export function ViradaShowControlCard({
               title={
                 dmxBlackout
                   ? 'Desative o Blackout das luzes antes de testar'
-                  : 'Simula os últimos 15 segundos com batida nos 10s finais e estrobo + música ao zerar'
+                  : 'Testa 15s no telão: música já inicia em 15s, luzes batem nos 10s finais e estrobo + imagem disparam ao zerar'
               }
               className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45"
             >

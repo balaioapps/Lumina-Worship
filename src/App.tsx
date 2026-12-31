@@ -1423,7 +1423,6 @@ function OperatorStudio() {
   const [dmxRuntime, setDmxRuntime] = useState<DmxDriverRuntimeState>(() =>
     dmxUsbEngine.getRuntimeState()
   );
-  const viradaController = useViradaShowController(liveState, dmxEnabled, dmxConfig.blackout);
   const [selectedDmxScope, setSelectedDmxScope] = useState<string>('all');
 
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -1527,6 +1526,60 @@ function OperatorStudio() {
     },
     []
   );
+
+  const viradaController = useViradaShowController(liveState, dmxEnabled, dmxConfig.blackout, {
+    onShowCelebrationImage: (img) => {
+      setCarouselActive(false);
+      commitLiveState((prev) => ({
+        ...prev,
+        blackout: false,
+        clearText: false,
+        logoMode: false,
+        countdown: {
+          ...prev.countdown,
+          active: false,
+          running: false,
+          remainingSeconds: 0,
+          targetTimestamp: null,
+        },
+        content: {
+          kind: 'media',
+          mediaId: img.mediaId,
+          name: img.name,
+          mediaKind: 'image',
+          fit: img.fit,
+          playing: false,
+          muted: false,
+          loop: false,
+          restartNonce: Date.now(),
+        },
+      }));
+    },
+    onSyncTestCountdown: (patch) => {
+      if (patch.active) {
+        setCarouselActive(false);
+      }
+      commitLiveState((prev) => ({
+        ...prev,
+        blackout: patch.active ? false : prev.blackout,
+        clearText: patch.active ? false : prev.clearText,
+        logoMode: patch.active ? false : prev.logoMode,
+        countdown: {
+          ...prev.countdown,
+          ...patch,
+          mode: patch.active ? 'duration' : prev.countdown.mode,
+          headline:
+            patch.active && prev.countdown.headline === 'O CULTO COMEÇA EM BREVE'
+              ? 'CONTAGEM PARA A VIRADA'
+              : prev.countdown.headline,
+          finishMessage:
+            patch.active && !prev.countdown.finishMessage?.trim()
+              ? 'FELIZ ANO NOVO!'
+              : prev.countdown.finishMessage,
+        },
+      }));
+    },
+  });
 
   const handleToggleFreeze = useCallback(() => {
     setFrozenLiveState((prev) => {
@@ -3537,6 +3590,7 @@ function OperatorStudio() {
             countdown: { ...prev.countdown, active: false, running: false, targetTimestamp: null },
           }));
         } else {
+          viradaController.unlockAudio();
           setCarouselActive(false);
           const secs = Math.max(60, Math.round((cmd.minutes ?? 10) * 60));
           commitLiveState((prev) => ({

@@ -549,8 +549,8 @@ function classifyViradaBank(zone: DmxZone): 'altar' | 'left' | 'right' | 'back' 
  * Evaluates a single frame of the New Year's Eve ("Virada") DMX light show:
  * - Countdown (final 10s -> 0s): every second all lights snap ON together at 100% max brightness,
  *   then cut sharply to total blackout before the next beat (final 3s in pure blinding white).
- * - Celebration (t >= 0): blinding strobe explosion, alternating high-energy color hits,
- *   rainbow sweeps, cross-stage ping-pong strobe banks, and intense climax bursts.
+ * - Celebration (t >= 0): maximum-speed DMX strobe alternating dynamically across stage zones
+ *   and fixture steps (Left / Back / Right / Altar + even/odd pairs) with zero weak gaps.
  */
 export function evaluateViradaShowFrameZones(
   zones: DmxZone[],
@@ -583,9 +583,13 @@ export function evaluateViradaShowFrameZones(
     };
   };
 
+  const writeBlack = (zone: DmxZone) => {
+    out[zone.id] = { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+  };
+
   for (const zone of zones) {
     if (!zone.enabled) {
-      out[zone.id] = { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+      writeBlack(zone);
     }
   }
 
@@ -603,7 +607,7 @@ export function evaluateViradaShowFrameZones(
 
       for (const zone of enabledZones) {
         if (!isLightOn) {
-          out[zone.id] = { dimmer: 0, r: 0, g: 0, b: 0, w: 0, strobe: 0 };
+          writeBlack(zone);
         } else if (isFinalThree) {
           writeCalibrated(zone, 255, 255, 255, 255, 255, 0);
         } else {
@@ -616,107 +620,171 @@ export function evaluateViradaShowFrameZones(
     celebrationElapsedMs = Math.max(0, nowEpochMs - override.startedAtEpochMs);
   }
 
-  if (celebrationElapsedMs < 2400) {
-    const strobeOn = Math.floor(celebrationElapsedMs / 80) % 2 === 0;
-    const dim = strobeOn ? 255 : 22;
-    const warmPulse = Math.floor(celebrationElapsedMs / 240) % 2 === 0;
-    for (const zone of enabledZones) {
-      if (warmPulse) {
-        writeCalibrated(zone, dim, 255, 232, 165, 255, 238);
+  const bankByZoneId = new Map<string, 'altar' | 'left' | 'right' | 'back'>();
+  const presentBanksSet = new Set<'altar' | 'left' | 'right' | 'back'>();
+  for (const zone of enabledZones) {
+    const bank = classifyViradaBank(zone);
+    bankByZoneId.set(zone.id, bank);
+    presentBanksSet.add(bank);
+  }
+  const orderedBanks: Array<'left' | 'back' | 'right' | 'altar'> = (
+    ['left', 'back', 'right', 'altar'] as const
+  ).filter((b) => presentBanksSet.has(b));
+  const hasMultipleBanks = orderedBanks.length >= 2;
+
+  const hasHwStrobe = (zone: DmxZone): boolean =>
+    zone.profile === 'dimmer-rgb-00-strobe-7ch' || zone.profile === 'par-7ch';
+
+  // Software frame shutter (~13.8 Hz ON/OFF @ 36ms step = Nyquist peak over DMX512)
+  const fastShutterOn = Math.floor(celebrationElapsedMs / 36) % 2 === 0;
+  const writeUltraStrobe = (
+    zone: DmxZone,
+    r: number,
+    g: number,
+    b: number,
+    w: number,
+    forceSolidFrame = false
+  ) => {
+    if (hasHwStrobe(zone)) {
+      // 7ch fixtures carry an internal max-speed hardware strobe oscillator (CH6/CH7=255);
+      // keeping dimmer at 255 during their active zone window avoids choking the hardware strobe.
+      writeCalibrated(zone, 255, r, g, b, w, 255);
+    } else {
+      const lit = forceSolidFrame ? true : fastShutterOn;
+      if (lit) {
+        writeCalibrated(zone, 255, r, g, b, w, 255);
       } else {
-        writeCalibrated(zone, dim, 255, 255, 255, 255, 238);
+        writeBlack(zone);
+      }
+    }
+  };
+
+  // Phase 0 (0s .. 2.8s): Initial midnight impact — blinding alternating halves + full white punch
+  if (celebrationElapsedMs < 2800) {
+    const hop = Math.floor(celebrationElapsedMs / 72);
+    const isBlinderBurst = hop % 8 === 0 || hop % 8 === 1;
+    const activeHalf = hop % 2; // 0 or 1 alternating every 72ms (~14 alternations/sec)
+    const warmFlip = Math.floor(celebrationElapsedMs / 288) % 2 === 0;
+
+    for (const zone of enabledZones) {
+      const bank = bankByZoneId.get(zone.id) ?? 'altar';
+      const stepIdx = stepIdxByZoneId.get(zone.id) ?? 0;
+      const inGroupA = hasMultipleBanks
+        ? bank === 'left' || bank === 'right'
+        : stepIdx % 2 === 0;
+      const isLit = isBlinderBurst || (activeHalf === 0 ? inGroupA : !inGroupA);
+
+      if (!isLit) {
+        writeBlack(zone);
+      } else if (warmFlip) {
+        writeUltraStrobe(zone, 255, 255, 255, 255);
+      } else {
+        writeUltraStrobe(zone, 255, 225, 130, 255);
       }
     }
     return out;
   }
 
-  const cycleMs = (celebrationElapsedMs - 2400) % 16_000;
+  // Continuous 12s ultra-fast rotating celebration cycle (always max strobe + zone alternation)
+  const cycleMs = (celebrationElapsedMs - 2800) % 12_000;
   const palette: Array<[number, number, number, number]> = [
-    [255, 200, 35, 110],
-    [25, 95, 255, 0],
-    [255, 20, 195, 0],
-    [255, 255, 255, 255],
-    [0, 225, 255, 0],
+    [255, 255, 255, 255], // Pure blinding white
+    [255, 195, 30, 140], // Celebration gold
+    [20, 110, 255, 0], // Electric blue
+    [255, 20, 195, 0], // Vivid magenta
+    [0, 240, 255, 0], // Laser cyan
   ];
 
-  if (cycleMs < 4000) {
-    const beatMs = 461.5;
-    const beatIdx = Math.floor(cycleMs / beatMs);
-    const beatFrac = (cycleMs % beatMs) / beatMs;
-    const isBlinderBeat = beatIdx % 4 === 3;
-    const cMain = palette[beatIdx % palette.length];
-    const cAlt = palette[(beatIdx + 2) % palette.length];
-    const shutterOn = Math.floor(cycleMs / 75) % 2 === 0;
+  if (cycleMs < 3000) {
+    // 0..3s: Lightning 4-zone perimeter ping-pong (Left -> Back -> Right -> Altar) every 72ms
+    const segMs = cycleMs;
+    const hop = Math.floor(segMs / 72);
+    const col = palette[Math.floor(segMs / 288) % palette.length];
 
     for (const zone of enabledZones) {
-      const bank = classifyViradaBank(zone);
-      if (isBlinderBeat) {
-        writeCalibrated(zone, shutterOn ? 255 : 30, 255, 255, 255, 255, 225);
+      const bank = bankByZoneId.get(zone.id) ?? 'altar';
+      const stepIdx = stepIdxByZoneId.get(zone.id) ?? 0;
+      const isLit = hasMultipleBanks
+        ? bank === orderedBanks[hop % orderedBanks.length]
+        : stepIdx === hop % Math.max(1, totalSteps);
+
+      if (isLit) {
+        writeUltraStrobe(zone, col[0], col[1], col[2], Math.max(col[3], 120));
       } else {
-        const pairA = bank === 'altar' || bank === 'back';
-        const isLitGroup = beatIdx % 2 === 0 ? pairA : !pairA;
-        if (isLitGroup) {
-          const punch = beatFrac < 0.72 ? 255 : 150;
-          writeCalibrated(zone, punch, cMain[0], cMain[1], cMain[2], cMain[3], 0);
-        } else {
-          writeCalibrated(zone, 95, cAlt[0], cAlt[1], cAlt[2], cAlt[3], 0);
-        }
+        writeBlack(zone);
       }
     }
-  } else if (cycleMs < 8000) {
-    const segMs = cycleMs - 4000;
-    const slamWindow = segMs % 2000 > 1680;
-    const slamShutter = Math.floor(segMs / 70) % 2 === 0;
-    const waveSpeed = segMs / 1350;
+  } else if (cycleMs < 6000) {
+    // 3..6s: Rapid X-diagonal & odd/even cross-stage strobe every 72ms
+    const segMs = cycleMs - 3000;
+    const hop = Math.floor(segMs / 72);
+    const side = hop % 2;
+    const colA = palette[Math.floor(segMs / 432) % palette.length];
+    const colB = palette[(Math.floor(segMs / 432) + 2) % palette.length];
 
     for (const zone of enabledZones) {
-      if (slamWindow) {
-        writeCalibrated(zone, slamShutter ? 255 : 24, 255, 255, 255, 255, 235);
+      const bank = bankByZoneId.get(zone.id) ?? 'altar';
+      const stepIdx = stepIdxByZoneId.get(zone.id) ?? 0;
+      const isCrossA = hasMultipleBanks
+        ? bank === 'left' || bank === 'altar'
+          ? stepIdx % 2 === 0 || orderedBanks.length <= 2
+          : false
+        : stepIdx % 2 === 0;
+      const isSideA =
+        orderedBanks.length >= 3 ? bank === 'left' || bank === 'back' : isCrossA;
+      const isLit = side === 0 ? isSideA : !isSideA;
+
+      if (isLit) {
+        const c = side === 0 ? colA : colB;
+        writeUltraStrobe(zone, c[0], c[1], c[2], Math.max(c[3], 90));
       } else {
-        const stepIdx = stepIdxByZoneId.get(zone.id) ?? 0;
-        const hue = ((waveSpeed + stepIdx / Math.max(1, totalSteps)) % 1 + 1) % 1;
-        const [rr, gg, bb] = hsvToRgb(hue, 0.96, 1);
-        writeCalibrated(zone, 255, rr, gg, bb, 0, 0);
+        writeBlack(zone);
       }
     }
-  } else if (cycleMs < 12_000) {
-    const segMs = cycleMs - 8000;
-    const step = Math.floor(segMs / 240) % 4;
-    const shutterOn = Math.floor(segMs / 65) % 2 === 0;
-    const col = palette[(Math.floor(segMs / 960) + step) % palette.length];
+  } else if (cycleMs < 9000) {
+    // 6..9s: High-speed chasing rainbow strobe step-by-step across every DMX fixture
+    const segMs = cycleMs - 6000;
+    const hop = Math.floor(segMs / 56);
+    const count = Math.max(1, totalSteps);
+    const leadStep = hop % count;
+    const oppStep = (leadStep + Math.max(1, Math.floor(count / 2))) % count;
 
     for (const zone of enabledZones) {
-      const bank = classifyViradaBank(zone);
-      const activeBank =
-        (step === 0 && bank === 'left') ||
-        (step === 1 && bank === 'back') ||
-        (step === 2 && bank === 'right') ||
-        (step === 3 && bank === 'altar');
-      if (activeBank) {
-        writeCalibrated(
-          zone,
-          shutterOn ? 255 : 40,
-          col[0],
-          col[1],
-          col[2],
-          Math.max(col[3], 120),
-          230
-        );
+      const stepIdx = stepIdxByZoneId.get(zone.id) ?? 0;
+      const isLit = count <= 2 ? stepIdx === leadStep : stepIdx === leadStep || stepIdx === oppStep;
+      if (isLit) {
+        const hue = (((segMs / 950) + stepIdx / count) % 1 + 1) % 1;
+        const [rr, gg, bb] = hsvToRgb(hue, 0.98, 1);
+        writeUltraStrobe(zone, rr, gg, bb, 0);
       } else {
-        writeCalibrated(zone, 35, col[0] * 0.4, col[1] * 0.4, col[2] * 0.4, 0, 0);
+        writeBlack(zone);
       }
     }
   } else {
-    const segMs = cycleMs - 12_000;
-    const isFinaleBurst = segMs >= 2600;
-    const shutterOn = Math.floor(segMs / 68) % 2 === 0;
-    const pulse = 0.55 + 0.45 * Math.sin((segMs / 1000) * Math.PI * 3.2);
+    // 9..12s: Altar+Back vs Sides machine-gun alternation -> full-rig blinding finale
+    const segMs = cycleMs - 9000;
+    const hop = Math.floor(segMs / 68);
+    const isFullBlinder = segMs >= 2100;
 
     for (const zone of enabledZones) {
-      if (isFinaleBurst) {
-        writeCalibrated(zone, shutterOn ? 255 : 20, 255, 240, 185, 255, 245);
+      const bank = bankByZoneId.get(zone.id) ?? 'altar';
+      const stepIdx = stepIdxByZoneId.get(zone.id) ?? 0;
+      if (isFullBlinder) {
+        writeUltraStrobe(zone, 255, 255, 255, 255);
       } else {
-        writeCalibrated(zone, clampByte(150 + pulse * 105), 255, 200, 45, 175, 0);
+        const isGroupA = hasMultipleBanks
+          ? bank === 'altar' || bank === 'back'
+          : stepIdx % 2 === 0;
+        const isLit = hop % 2 === 0 ? isGroupA : !isGroupA;
+        if (isLit) {
+          if (hop % 4 < 2) {
+            writeUltraStrobe(zone, 255, 255, 255, 255);
+          } else {
+            writeUltraStrobe(zone, 255, 200, 50, 210);
+          }
+        } else {
+          writeBlack(zone);
+        }
       }
     }
   }
@@ -759,6 +827,7 @@ class DmxUsbEngine {
   private autoReconnectAttempted = false;
 
   private tickIntervalId: number | null = null;
+  private tickIntervalMs = 30;
   private txTimerId: number | null = null;
   private txRunning = false;
   private txBusy = false;
@@ -777,7 +846,8 @@ class DmxUsbEngine {
 
   private emit(force = false) {
     const now = performance.now();
-    if (!force && now - this.lastEmitMs < 65) {
+    const minEmitMs = this.viradaOverride.active ? 24 : 65;
+    if (!force && now - this.lastEmitMs < minEmitMs) {
       return;
     }
     this.lastEmitMs = now;
@@ -809,6 +879,8 @@ class DmxUsbEngine {
   setViradaShowOverride(next: ViradaDmxOverrideState) {
     this.viradaOverride = next;
     if (next.active) {
+      this.ensureEngineLoop();
+    } else if (this.tickIntervalId !== null && this.tickIntervalMs !== 30) {
       this.ensureEngineLoop();
     }
     this.stepCrossfade();
@@ -1109,11 +1181,17 @@ class DmxUsbEngine {
 
   private ensureEngineLoop() {
     if (typeof window === 'undefined') return;
+    const desiredTickMs = this.viradaOverride.active ? 20 : 30;
+    if (this.tickIntervalId !== null && this.tickIntervalMs !== desiredTickMs) {
+      window.clearInterval(this.tickIntervalId);
+      this.tickIntervalId = null;
+    }
     if (this.tickIntervalId === null) {
+      this.tickIntervalMs = desiredTickMs;
       this.lastTickMs = performance.now();
       this.tickIntervalId = window.setInterval(() => {
         this.stepCrossfade();
-      }, 30); // ~33 Hz smooth animation tick
+      }, desiredTickMs);
     }
     if (this.connectionStatus === 'connected' && this.txRunning && this.txTimerId === null && !this.txBusy) {
       this.scheduleNextTx(0);
@@ -1369,7 +1447,9 @@ class DmxUsbEngine {
     // leave generous headroom above wire time + FTDI latency timer so BREAK never truncates an in-flight frame.
     if (this.activeMode === 'open-dmx-ftdi' && this.lastWriteStartMs > 0) {
       const nowPre = performance.now();
-      const nextAllowedMs = Math.max(this.lastWriteStartMs + 38, this.lastWriteEndMs + 10);
+      const minStartGap = this.viradaOverride.active ? 32 : 38;
+      const minEndGap = this.viradaOverride.active ? 7 : 10;
+      const nextAllowedMs = Math.max(this.lastWriteStartMs + minStartGap, this.lastWriteEndMs + minEndGap);
       const remainingWireMs = nextAllowedMs - nowPre;
       if (remainingWireMs > 1) {
         this.scheduleNextTx(remainingWireMs);
@@ -1436,7 +1516,14 @@ class DmxUsbEngine {
 
     if (this.txRunning && this.connectionStatus === 'connected') {
       const elapsed = performance.now() - cycleStart;
-      const targetPeriodMs = this.activeMode === 'open-dmx-ftdi' ? 38 : 30;
+      const targetPeriodMs =
+        this.activeMode === 'open-dmx-ftdi'
+          ? this.viradaOverride.active
+            ? 32
+            : 38
+          : this.viradaOverride.active
+            ? 22
+            : 30;
       const nextDelay = Math.max(4, targetPeriodMs - elapsed);
       this.scheduleNextTx(nextDelay);
     }

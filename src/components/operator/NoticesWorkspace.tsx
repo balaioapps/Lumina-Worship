@@ -342,6 +342,7 @@ export function NoticesWorkspace({
   };
 
   const handleStartCountdown = () => {
+    viradaController?.unlockAudio();
     const mode = countdown.mode ?? 'duration';
     if (mode === 'target-time') {
       const targetTime = countdown.targetTime || '00:00';
@@ -394,6 +395,9 @@ export function NoticesWorkspace({
   };
 
   const handleSetCountdownClock = (hhmm: string, autoStart = false) => {
+    if (autoStart) {
+      viradaController?.unlockAudio();
+    }
     const targetTs = computeClockTargetTimestamp(hhmm) ?? Date.now() + 300_000;
     const secs = Math.max(0, Math.ceil((targetTs - Date.now()) / 1000));
     onUpdateCountdown({
