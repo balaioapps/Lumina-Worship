@@ -533,10 +533,21 @@ export function applyRealisticPaletteToArt(
 
 // ─── Year-End Ornate Gold Clock & Draped Silk Shaders (1:1 DOM + Canvas 2D) ──
 
-function isLightHexColor(hex: string): boolean {
+export function isLightHexColor(hex: string): boolean {
   const [r, g, b] = hexToRgbTuple(hex);
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   return lum >= 0.54;
+}
+
+export const NY_CLOCK_DIAL_IVORY_URL = '/studio-realistic/ny-clock-dial-ivory.png';
+export const NY_CLOCK_DIAL_DARK_URL = '/studio-realistic/ny-clock-dial-dark.png';
+export const NY_IVORY_SILK_BG_URL = '/studio-realistic/ny-ivory-silk-bg.jpg';
+export const NY_DARK_SILK_BG_URL = '/studio-realistic/ny-dark-silk-bg.jpg';
+export const NY_IVORY_SILK_WIDE_URL = '/studio-realistic/ny-ivory-silk-wide.jpg';
+export const NY_DARK_SILK_WIDE_URL = '/studio-realistic/ny-dark-silk-wide.jpg';
+
+export function getNewYearClockDialUrl(dialBgHex = '#fbf6eb'): string {
+  return isLightHexColor(dialBgHex) ? NY_CLOCK_DIAL_IVORY_URL : NY_CLOCK_DIAL_DARK_URL;
 }
 
 export function computeNewYearClockAngles(remainingSec: number): {
@@ -547,7 +558,7 @@ export function computeNewYearClockAngles(remainingSec: number): {
   const rem = Math.max(0, remainingSec);
   const secondDeg = rem === 0 ? 0 : -((rem % 60) * 6);
   const minuteDeg = rem === 0 ? 0 : -(((rem / 60) % 60) * 6);
-  const hourDeg = rem === 0 ? 0 : -(Math.min(12, rem / 3600) * 30);
+  const hourDeg = rem === 0 ? 0 : -(((rem / 3600) % 12) * 30);
   return { hourDeg, minuteDeg, secondDeg };
 }
 
@@ -760,6 +771,315 @@ export function drawOrnateGoldClockDial2d(
   ctx.restore();
 }
 
+function drawBrushedMetalStreaks(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  width: number,
+  height: number,
+  seed: number
+): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  let s = seed >>> 0;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < 64; i++) {
+    const sy = y0 + rand() * height;
+    const isLight = rand() > 0.48;
+    ctx.fillStyle = isLight ? 'rgba(255,248,220,0.08)' : 'rgba(58,34,4,0.09)';
+    ctx.fillRect(x0, sy, width, Math.max(0.6, height * 0.004));
+  }
+  ctx.restore();
+}
+
+function traceSculptedCathedralHand(
+  ctx: CanvasRenderingContext2D,
+  length: number,
+  baseW: number,
+  tailLen: number,
+  isHour: boolean
+): void {
+  const neckY = -length * (isHour ? 0.56 : 0.62);
+  const bulbW = baseW * (isHour ? 1.52 : 1.38);
+  const bulbY = -length * (isHour ? 0.72 : 0.76);
+  const waistW = baseW * 0.54;
+  ctx.beginPath();
+  ctx.moveTo(0, tailLen);
+  ctx.quadraticCurveTo(baseW * 0.75, tailLen * 0.52, baseW * 0.62, 0);
+  ctx.lineTo(waistW, neckY);
+  ctx.bezierCurveTo(bulbW, neckY - length * 0.04, bulbW, bulbY - length * 0.05, 0, -length);
+  ctx.bezierCurveTo(-bulbW, bulbY - length * 0.05, -bulbW, neckY - length * 0.04, -waistW, neckY);
+  ctx.lineTo(-baseW * 0.62, 0);
+  ctx.quadraticCurveTo(-baseW * 0.75, tailLen * 0.52, 0, tailLen);
+  ctx.closePath();
+}
+
+function paintBeveledBrassHand(
+  ctx: CanvasRenderingContext2D,
+  length: number,
+  baseW: number,
+  tailLen: number,
+  goldHex: string,
+  isHour: boolean,
+  withShadow: boolean
+): void {
+  const goldSpecular = '#fff7db';
+  const goldBright = shadeHex(goldHex, 0.58);
+  const goldMid = shadeHex(goldHex, 0.06);
+  const goldBronze = shadeHex(goldHex, -0.34);
+  const goldDeep = shadeHex(goldHex, -0.64);
+  const eyeCenterY = -length * (isHour ? 0.715 : 0.755);
+  const eyeRx = baseW * (isHour ? 0.54 : 0.46);
+  const eyeRy = length * (isHour ? 0.092 : 0.084);
+
+  const renderBody = (target: CanvasRenderingContext2D) => {
+    target.save();
+    traceSculptedCathedralHand(target, length, baseW, tailLen, isHour);
+    target.clip();
+
+    // Full metallic base fill
+    const baseGrad = target.createLinearGradient(-baseW * 1.4, -length, baseW * 1.4, tailLen);
+    baseGrad.addColorStop(0, goldBright);
+    baseGrad.addColorStop(0.28, goldHex);
+    baseGrad.addColorStop(0.55, goldMid);
+    baseGrad.addColorStop(0.82, goldBronze);
+    baseGrad.addColorStop(1, goldDeep);
+    target.fillStyle = baseGrad;
+    target.fillRect(-baseW * 2.2, -length * 1.08, baseW * 4.4, length * 1.08 + tailLen * 1.15);
+
+    // Split 3D bevel — left lit facet
+    const leftFacet = target.createLinearGradient(-baseW * 1.4, 0, 0, 0);
+    leftFacet.addColorStop(0, goldDeep);
+    leftFacet.addColorStop(0.32, goldBright);
+    leftFacet.addColorStop(0.85, goldSpecular);
+    leftFacet.addColorStop(1, goldBright);
+    target.fillStyle = leftFacet;
+    target.fillRect(-baseW * 2.2, -length * 1.08, baseW * 2.2, length * 1.08 + tailLen * 1.15);
+
+    // Split 3D bevel — right shadow facet
+    const rightFacet = target.createLinearGradient(0, 0, baseW * 1.4, 0);
+    rightFacet.addColorStop(0, goldMid);
+    rightFacet.addColorStop(0.5, goldBronze);
+    rightFacet.addColorStop(0.92, goldDeep);
+    rightFacet.addColorStop(1, goldBronze);
+    target.fillStyle = rightFacet;
+    target.fillRect(0, -length * 1.08, baseW * 2.2, length * 1.08 + tailLen * 1.15);
+
+    // Subtle longitudinal highlight variation (overhead studio softbox reflection)
+    const sheenGrad = target.createLinearGradient(0, -length, 0, tailLen);
+    sheenGrad.addColorStop(0, 'rgba(255,250,232,0.52)');
+    sheenGrad.addColorStop(0.32, 'rgba(255,244,200,0.08)');
+    sheenGrad.addColorStop(0.56, 'rgba(30,16,0,0.22)');
+    sheenGrad.addColorStop(0.78, 'rgba(255,242,196,0.28)');
+    sheenGrad.addColorStop(1, 'rgba(28,15,0,0.34)');
+    target.fillStyle = sheenGrad;
+    target.fillRect(-baseW * 2.2, -length * 1.08, baseW * 4.4, length * 1.08 + tailLen * 1.15);
+
+    // Pierced cathedral eye cutout
+    target.save();
+    target.globalCompositeOperation = 'destination-out';
+    target.beginPath();
+    target.ellipse(0, eyeCenterY, eyeRx, eyeRy, 0, 0, Math.PI * 2);
+    target.fill();
+    target.restore();
+
+    // Brushed metal micro-grain
+    drawBrushedMetalStreaks(
+      target,
+      -baseW * 2,
+      -length,
+      baseW * 4,
+      length + tailLen,
+      isHour ? 1337 : 7331
+    );
+
+    // Machined center ridge line
+    target.strokeStyle = 'rgba(255,250,224,0.72)';
+    target.lineWidth = Math.max(0.8, baseW * 0.08);
+    target.beginPath();
+    target.moveTo(0, tailLen * 0.86);
+    target.lineTo(0, eyeCenterY + eyeRy * 1.05);
+    target.moveTo(0, eyeCenterY - eyeRy * 1.05);
+    target.lineTo(0, -length * 0.94);
+    target.stroke();
+
+    // Dark recessed right-side edge bevel inside clip
+    target.strokeStyle = 'rgba(42,24,2,0.52)';
+    target.lineWidth = Math.max(0.9, baseW * 0.1);
+    target.beginPath();
+    target.ellipse(0, eyeCenterY, eyeRx, eyeRy, 0, 0, Math.PI * 2);
+    target.stroke();
+
+    target.restore();
+
+    // Outer razor specular rim + subtle dark contour for crisp brass contrast against ivory & dark dials
+    target.save();
+    traceSculptedCathedralHand(target, length, baseW, tailLen, isHour);
+    target.strokeStyle = 'rgba(46,26,4,0.44)';
+    target.lineWidth = Math.max(0.8, baseW * 0.065);
+    target.stroke();
+    target.restore();
+
+    // Inner eye brass highlight ring
+    target.save();
+    target.strokeStyle = 'rgba(255,246,210,0.68)';
+    target.lineWidth = Math.max(0.65, baseW * 0.052);
+    target.beginPath();
+    target.ellipse(0, eyeCenterY, eyeRx + baseW * 0.04, eyeRy + baseW * 0.04, 0, -Math.PI * 0.95, Math.PI * 0.15);
+    target.stroke();
+    target.restore();
+  };
+
+  if (withShadow && typeof document !== 'undefined') {
+    const pad = Math.ceil(baseW * 3.2);
+    const cw = Math.ceil(baseW * 4.4 + pad * 2);
+    const ch = Math.ceil(length + tailLen + pad * 2);
+    const off = document.createElement('canvas');
+    off.width = cw;
+    off.height = ch;
+    const octx = off.getContext('2d');
+    if (octx) {
+      octx.translate(cw / 2, pad + length);
+      renderBody(octx);
+      ctx.save();
+      ctx.shadowColor = 'rgba(20, 11, 2, 0.46)';
+      ctx.shadowBlur = Math.max(3, baseW * 0.42);
+      ctx.shadowOffsetX = Math.max(1.2, baseW * 0.14);
+      ctx.shadowOffsetY = Math.max(2, baseW * 0.24);
+      ctx.drawImage(off, -cw / 2, -(pad + length));
+      ctx.restore();
+      return;
+    }
+  }
+  renderBody(ctx);
+}
+
+function paintBeveledSecondHand(
+  ctx: CanvasRenderingContext2D,
+  radius: number,
+  goldHex: string
+): void {
+  const goldSpecular = '#fff7db';
+  const goldLight = shadeHex(goldHex, 0.55);
+  const goldDark = shadeHex(goldHex, -0.58);
+  const topY = -radius * 0.74;
+  const botY = radius * 0.22;
+  const shaftW = Math.max(1.1, radius * 0.0115);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(20, 11, 2, 0.4)';
+  ctx.shadowBlur = Math.max(2.5, radius * 0.025);
+  ctx.shadowOffsetX = Math.max(0.8, radius * 0.008);
+  ctx.shadowOffsetY = Math.max(1.5, radius * 0.015);
+
+  const g = ctx.createLinearGradient(-shaftW * 2, 0, shaftW * 2, 0);
+  g.addColorStop(0, goldDark);
+  g.addColorStop(0.35, goldSpecular);
+  g.addColorStop(0.68, goldLight);
+  g.addColorStop(1, goldDark);
+
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(-shaftW * 0.42, topY);
+  ctx.lineTo(shaftW * 0.42, topY);
+  ctx.lineTo(shaftW * 1.12, botY * 0.65);
+  ctx.lineTo(shaftW * 0.62, botY);
+  ctx.lineTo(-shaftW * 0.62, botY);
+  ctx.lineTo(-shaftW * 1.12, botY * 0.65);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ornate pierced counterweight circle
+  const ringY = radius * 0.145;
+  const ringR = radius * 0.031;
+  ctx.beginPath();
+  ctx.arc(0, ringY, ringR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = goldDark;
+  ctx.lineWidth = Math.max(0.6, shaftW * 0.35);
+  ctx.stroke();
+
+  // Fine tip spearhead accent
+  ctx.beginPath();
+  ctx.arc(0, topY + radius * 0.022, shaftW * 0.95, 0, Math.PI * 2);
+  ctx.fillStyle = goldLight;
+  ctx.fill();
+  ctx.restore();
+}
+
+function paintDomedBrassCap(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  capR: number,
+  goldHex: string
+): void {
+  const goldBright = shadeHex(goldHex, 0.64);
+  const goldDark = shadeHex(goldHex, -0.58);
+  const goldDeep = shadeHex(goldHex, -0.78);
+
+  ctx.save();
+  // Cast shadow on hands
+  ctx.save();
+  ctx.shadowColor = 'rgba(18, 10, 2, 0.56)';
+  ctx.shadowBlur = capR * 0.9;
+  ctx.shadowOffsetX = capR * 0.16;
+  ctx.shadowOffsetY = capR * 0.24;
+  ctx.fillStyle = goldDeep;
+  ctx.beginPath();
+  ctx.arc(cx, cy, capR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Outer lathe-turned flange
+  const flangeGrad = ctx.createLinearGradient(cx - capR, cy - capR, cx + capR, cy + capR);
+  flangeGrad.addColorStop(0, '#fff7dc');
+  flangeGrad.addColorStop(0.28, goldBright);
+  flangeGrad.addColorStop(0.55, goldDark);
+  flangeGrad.addColorStop(0.84, goldBright);
+  flangeGrad.addColorStop(1, goldDeep);
+  ctx.fillStyle = flangeGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, capR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Recessed groove ring
+  ctx.strokeStyle = 'rgba(34,18,2,0.55)';
+  ctx.lineWidth = Math.max(0.7, capR * 0.1);
+  ctx.beginPath();
+  ctx.arc(cx, cy, capR * 0.72, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Inner domed jewel pin
+  const domeR = capR * 0.66;
+  const domeGrad = ctx.createRadialGradient(
+    cx - domeR * 0.34,
+    cy - domeR * 0.38,
+    domeR * 0.08,
+    cx,
+    cy,
+    domeR
+  );
+  domeGrad.addColorStop(0, '#fffdf0');
+  domeGrad.addColorStop(0.28, goldBright);
+  domeGrad.addColorStop(0.68, goldHex);
+  domeGrad.addColorStop(1, goldDeep);
+  ctx.fillStyle = domeGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, domeR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Razor glint highlight
+  ctx.fillStyle = 'rgba(255,253,240,0.88)';
+  ctx.beginPath();
+  ctx.ellipse(cx - domeR * 0.28, cy - domeR * 0.3, domeR * 0.22, domeR * 0.13, -0.65, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawOrnateGoldClockHands2d(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -769,101 +1089,79 @@ export function drawOrnateGoldClockHands2d(
   goldHex = '#d4a03a',
   showSecondHand = true
 ): void {
-  const goldBright = shadeHex(goldHex, 0.72);
-  const goldDark = shadeHex(goldHex, -0.5);
+  // Hour hand
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((angles.hourDeg * Math.PI) / 180);
+  paintBeveledBrassHand(ctx, radius * 0.48, radius * 0.052, radius * 0.14, goldHex, true, true);
+  ctx.restore();
 
-  const drawCathedralHand = (deg: number, length: number, baseW: number, hasEye: boolean) => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((deg * Math.PI) / 180);
-    ctx.shadowColor = 'rgba(32, 18, 2, 0.38)';
-    ctx.shadowBlur = radius * 0.055;
-    ctx.shadowOffsetX = radius * 0.012;
-    ctx.shadowOffsetY = radius * 0.022;
+  // Minute hand
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((angles.minuteDeg * Math.PI) / 180);
+  paintBeveledBrassHand(ctx, radius * 0.70, radius * 0.038, radius * 0.16, goldHex, false, true);
+  ctx.restore();
 
-    const grad = ctx.createLinearGradient(-baseW, 0, baseW, -length);
-    grad.addColorStop(0, goldDark);
-    grad.addColorStop(0.35, goldHex);
-    grad.addColorStop(0.72, goldBright);
-    grad.addColorStop(1, goldHex);
-
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(0, length * 0.19);
-    ctx.lineTo(baseW * 0.52, length * 0.08);
-    ctx.lineTo(baseW * 0.42, -length * 0.56);
-    if (hasEye) {
-      ctx.quadraticCurveTo(baseW * 1.15, -length * 0.7, 0, -length);
-      ctx.quadraticCurveTo(-baseW * 1.15, -length * 0.7, -baseW * 0.42, -length * 0.56);
-    } else {
-      ctx.lineTo(baseW * 0.72, -length * 0.74);
-      ctx.lineTo(0, -length);
-      ctx.lineTo(-baseW * 0.72, -length * 0.74);
-      ctx.lineTo(-baseW * 0.42, -length * 0.56);
-    }
-    ctx.lineTo(-baseW * 0.52, length * 0.08);
-    ctx.closePath();
-    ctx.fill();
-
-    if (hasEye) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.beginPath();
-      ctx.ellipse(0, -length * 0.7, baseW * 0.38, length * 0.1, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    ctx.strokeStyle = rgbaFromHex('#fff7d6', 0.65);
-    ctx.lineWidth = Math.max(0.8, radius * 0.004);
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  drawCathedralHand(angles.hourDeg, radius * 0.48, radius * 0.056, true);
-  drawCathedralHand(angles.minuteDeg, radius * 0.72, radius * 0.04, true);
-
+  // Second hand
   if (showSecondHand) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate((angles.secondDeg * Math.PI) / 180);
-    ctx.shadowColor = 'rgba(32, 18, 2, 0.3)';
-    ctx.shadowBlur = radius * 0.04;
-    ctx.shadowOffsetY = radius * 0.015;
-    ctx.strokeStyle = shadeHex(goldHex, 0.25);
-    ctx.lineWidth = Math.max(1.2, radius * 0.012);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, radius * 0.22);
-    ctx.lineTo(0, -radius * 0.76);
-    ctx.stroke();
-    ctx.fillStyle = goldHex;
-    ctx.beginPath();
-    ctx.arc(0, radius * 0.18, radius * 0.026, 0, Math.PI * 2);
-    ctx.fill();
+    paintBeveledSecondHand(ctx, radius, goldHex);
     ctx.restore();
   }
 
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.45)';
-  ctx.shadowBlur = radius * 0.05;
-  const capR = radius * 0.058;
-  const capGrad = ctx.createRadialGradient(
-    cx - capR * 0.32,
-    cy - capR * 0.32,
-    capR * 0.1,
-    cx,
-    cy,
-    capR
-  );
-  capGrad.addColorStop(0, '#fff9db');
-  capGrad.addColorStop(0.45, goldHex);
-  capGrad.addColorStop(1, goldDark);
-  ctx.fillStyle = capGrad;
-  ctx.beginPath();
-  ctx.arc(cx, cy, capR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  // Domed brass jewel center cap
+  paintDomedBrassCap(ctx, cx, cy, radius * 0.058, goldHex);
+}
+
+const clockHandSpriteCache = new Map<string, string>();
+
+export function getRealisticClockHandDataUrl(
+  part: 'hour' | 'minute' | 'second' | 'cap',
+  goldHex = '#d4a03a',
+  canvasSize = 800
+): string | null {
+  if (typeof document === 'undefined') return null;
+  const key = `${part}|${goldHex.toLowerCase()}|${canvasSize}`;
+  const hit = clockHandSpriteCache.get(key);
+  if (hit) return hit;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasSize;
+  canvas.height = canvasSize;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const cx = canvasSize / 2;
+  const cy = canvasSize / 2;
+  // Matches exact 880x880 dial ratio (outer bezel sits at 0.486 * size)
+  const radius = canvasSize * 0.47;
+
+  if (part === 'hour') {
+    ctx.save();
+    ctx.translate(cx, cy);
+    paintBeveledBrassHand(ctx, radius * 0.48, radius * 0.052, radius * 0.14, goldHex, true, true);
+    ctx.restore();
+  } else if (part === 'minute') {
+    ctx.save();
+    ctx.translate(cx, cy);
+    paintBeveledBrassHand(ctx, radius * 0.70, radius * 0.038, radius * 0.16, goldHex, false, true);
+    ctx.restore();
+  } else if (part === 'second') {
+    ctx.save();
+    ctx.translate(cx, cy);
+    paintBeveledSecondHand(ctx, radius, goldHex);
+    ctx.restore();
+  } else {
+    paintDomedBrassCap(ctx, cx, cy, radius * 0.058, goldHex);
+  }
+
+  const url = canvas.toDataURL('image/png');
+  if (clockHandSpriteCache.size > 32) clockHandSpriteCache.clear();
+  clockHandSpriteCache.set(key, url);
+  return url;
 }
 
 const clockDialDataUrlCache = new Map<string, string>();

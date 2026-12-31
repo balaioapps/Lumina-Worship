@@ -174,6 +174,8 @@ export async function isAutoListenModelCached(profile: AutoListenModelProfile): 
     for (const file of spec.files) {
       const hit = await cache.match(file.url);
       if (!hit || !hit.ok) return false;
+      const lenHeader = hit.headers.get('content-length');
+      if (lenHeader !== null && Number(lenHeader) < 1024) return false;
     }
     return true;
   } catch {
@@ -355,6 +357,17 @@ export async function loadCachedAutoListenAssets(
     wasmRes.arrayBuffer(),
     mjsRes.text(),
   ]);
+
+  if (
+    encoder.byteLength < 100_000 ||
+    decoder.byteLength < 100_000 ||
+    wasmBinary.byteLength < 100_000 ||
+    tokenizerJson.length < 100
+  ) {
+    throw new Error(
+      'Arquivo do modelo offline está vazio ou corrompido. Limpe o cache e baixe novamente.'
+    );
+  }
 
   return { encoder, decoder, tokenizerJson, wasmBinary, wasmMjsText };
 }

@@ -877,7 +877,7 @@ export const STUDIO_CATEGORY_LABELS: Record<StudioArtCategory, string> = {
   pix: 'PIX Oferta',
   instagram: 'Instagram',
   social: 'Social / Comunidade',
-  contagem: 'Contagem',
+  contagem: 'Contadores',
   agenda: 'Agenda',
   'boas-vindas': 'Boas-Vindas',
   versiculo: 'Versículo',

@@ -346,22 +346,32 @@ self.onmessage = async (ev: MessageEvent<IncomingMessage>) => {
   if (!msg) return;
 
   if (msg.type === 'init') {
+    let fallbackMjsBlobUrl: string | null = null;
     try {
+      if (!msg.wasmBinary || msg.wasmBinary.byteLength < 100_000) {
+        throw new Error('Motor de voz offline incompleto ou corrompido. Limpe e baixe o modelo novamente.');
+      }
+      if (!msg.encoder || msg.encoder.byteLength < 100_000) {
+        throw new Error('Codificador de áudio offline incompleto. Limpe e baixe o modelo novamente.');
+      }
+      if (!msg.decoder || msg.decoder.byteLength < 100_000) {
+        throw new Error('Decodificador de voz offline incompleto. Limpe e baixe o modelo novamente.');
+      }
+      if (!msg.tokenizerJson || msg.tokenizerJson.length < 100) {
+        throw new Error('Vocabulário offline inválido. Limpe e baixe o modelo novamente.');
+      }
+
+      self.postMessage({ type: 'stage', label: 'Carregando motor de voz...' });
+
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;
+      ort.env.wasm.initTimeout = 20_000;
       ort.env.wasm.wasmBinary = new Uint8Array(msg.wasmBinary);
-      if (msg.wasmMjsText) {
-        const mjsBlobUrl = URL.createObjectURL(
-          new Blob([msg.wasmMjsText], { type: 'text/javascript' })
-        );
-        const wasmBlobUrl = URL.createObjectURL(
-          new Blob([msg.wasmBinary], { type: 'application/wasm' })
-        );
-        ort.env.wasm.wasmPaths = {
-          mjs: mjsBlobUrl,
-          wasm: wasmBlobUrl,
-        };
-      }
+
+      // Prefer same-origin connector script (avoids blob: dynamic import hangs in Workers / WebViews / CSP)
+      const sameOriginMjs = `${self.location.origin}/ort/ort-wasm-simd-threaded.mjs`;
+      ort.env.wasm.wasmPaths = { mjs: sameOriginMjs };
+
       ensureDspTables();
       loadTokenizer(msg.tokenizerJson);
 
@@ -370,14 +380,48 @@ self.onmessage = async (ev: MessageEvent<IncomingMessage>) => {
         graphOptimizationLevel: 'basic',
       };
 
-      encoderSession = await ort.InferenceSession.create(msg.encoder, sessionOptions);
-      decoderSession = await ort.InferenceSession.create(msg.decoder, sessionOptions);
+      const createSessions = async () => {
+        self.postMessage({ type: 'stage', label: 'Preparando codificador...' });
+        encoderSession = await ort.InferenceSession.create(
+          new Uint8Array(msg.encoder),
+          sessionOptions
+        );
+        self.postMessage({ type: 'stage', label: 'Preparando decodificador...' });
+        decoderSession = await ort.InferenceSession.create(
+          new Uint8Array(msg.decoder),
+          sessionOptions
+        );
+      };
+
+      try {
+        await createSessions();
+      } catch (firstErr) {
+        // Fallback: try cached mjs blob only if same-origin connector failed to load
+        if (msg.wasmMjsText && !encoderSession) {
+          self.postMessage({ type: 'stage', label: 'Tentando conector alternativo...' });
+          fallbackMjsBlobUrl = URL.createObjectURL(
+            new Blob([msg.wasmMjsText], { type: 'text/javascript' })
+          );
+          ort.env.wasm.wasmPaths = { mjs: fallbackMjsBlobUrl };
+          await createSessions();
+        } else {
+          throw firstErr;
+        }
+      }
 
       self.postMessage({ type: 'ready' });
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Falha ao inicializar o motor offline de voz.';
       self.postMessage({ type: 'error', error: message });
+    } finally {
+      if (fallbackMjsBlobUrl) {
+        try {
+          URL.revokeObjectURL(fallbackMjsBlobUrl);
+        } catch {
+          // ignore
+        }
+      }
     }
     return;
   }
@@ -392,3 +436,6 @@ self.onmessage = async (ev: MessageEvent<IncomingMessage>) => {
     }
   }
 };
+
+// Signal immediately that worker module loaded successfully
+self.postMessage({ type: 'boot' });

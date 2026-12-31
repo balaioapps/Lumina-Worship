@@ -47,6 +47,8 @@ import {
   drawGoldSilkCorners2d,
   drawOrnateGoldClockDial2d,
   drawOrnateGoldClockHands2d,
+  getNewYearClockDialUrl,
+  isLightHexColor,
   rgbaFromHex,
   shadeHex,
 } from './studioRealisticMaterials';
@@ -2332,6 +2334,7 @@ export function drawStudioArtOnLiveCanvas(
         const goldColor = layer.style.accentColor ?? layer.style.color ?? '#d4a03a';
         const goldLight = shadeHex(goldColor, 0.72);
         const goldDark = shadeHex(goldColor, -0.48);
+        const isLightDial = isLightHexColor(dialBg);
         const dialSize = Math.min(w, h);
         const dialX = (w - dialSize) / 2;
         const dialY = (h - dialSize) / 2;
@@ -2339,51 +2342,62 @@ export function drawStudioArtOnLiveCanvas(
         const cy = dialY + dialSize / 2;
         const angles = computeNewYearClockAngles(remaining);
         const finished = remaining === 0;
+        const dialPhoto = loadCachedThemeBackdrop(getNewYearClockDialUrl(dialBg));
 
         ctx.save();
         if (finished) {
-          ctx.globalAlpha *= 0.24;
+          ctx.globalAlpha *= 0.28;
         }
         ctx.save();
         ctx.translate(dialX, dialY);
-        drawOrnateGoldClockDial2d(ctx, dialSize, dialBg, goldColor);
-        drawOrnateGoldClockHands2d(ctx, dialSize / 2, dialSize / 2, dialSize * 0.41, angles, goldColor, true);
+        if (dialPhoto) {
+          ctx.save();
+          ctx.shadowColor = isLightDial ? 'rgba(58,36,8,0.28)' : 'rgba(0,0,0,0.68)';
+          ctx.shadowBlur = dialSize * 0.045;
+          ctx.shadowOffsetY = dialSize * 0.022;
+          ctx.drawImage(dialPhoto, 0, 0, dialSize, dialSize);
+          ctx.restore();
+        } else {
+          drawOrnateGoldClockDial2d(ctx, dialSize, dialBg, goldColor);
+        }
+        drawOrnateGoldClockHands2d(
+          ctx,
+          dialSize / 2,
+          dialSize / 2,
+          dialSize * 0.47,
+          angles,
+          goldColor,
+          true
+        );
         ctx.restore();
         ctx.restore();
-
-        const isLightDial = (() => {
-          const clean = dialBg.replace('#', '');
-          const n = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean.slice(0, 6), 16);
-          const r = (n >> 16) & 255;
-          const g = (n >> 8) & 255;
-          const b = n & 255;
-          return (0.299 * r + 0.587 * g + 0.114 * b) / 255 >= 0.54;
-        })();
 
         if (layer.countdownShowDigital !== false && !finished) {
           const digitalText = hrs > 0 ? `${p(hrs)}:${p(mins)}:${p(secs)}` : `${p(mins)}:${p(secs)}`;
-          const dFs = Math.max(12 * exportScale, ((layer.style.fontSizeCqw ?? 4.6) * 0.9 / 100) * width);
-          const pillW = Math.max(dialSize * 0.34, dFs * digitalText.length * 0.68 + dFs * 1.4);
-          const pillH = dFs * 1.48;
+          const dFs = Math.max(12 * exportScale, ((layer.style.fontSizeCqw ?? 4.6) * 0.78 / 100) * width);
+          const pillW = Math.max(dialSize * 0.30, dFs * digitalText.length * 0.68 + dFs * 1.4);
+          const pillH = dFs * 1.44;
           const pillX = cx - pillW / 2;
-          const pillY = dialY + dialSize * 0.67 - pillH / 2;
+          const pillY = dialY + dialSize * 0.675 - pillH / 2;
 
           ctx.save();
-          ctx.shadowColor = 'rgba(0,0,0,0.22)';
+          ctx.shadowColor = isLightDial ? 'rgba(56,36,8,0.18)' : 'rgba(0,0,0,0.58)';
           ctx.shadowBlur = 12 * exportScale;
-          drawRoundedRect2d(ctx, pillX, pillY, pillW, pillH, pillH / 2);
-          ctx.fillStyle = isLightDial ? 'rgba(255,250,239,0.9)' : 'rgba(20,14,9,0.9)';
+          ctx.shadowOffsetY = 3 * exportScale;
+          drawRoundedRect2d(ctx, pillX, pillY, pillW, pillH, Math.max(4, 6 * exportScale));
+          ctx.fillStyle = isLightDial ? 'rgba(250,244,230,0.92)' : 'rgba(18,15,11,0.94)';
           ctx.fill();
-          ctx.strokeStyle = rgbaFromHex(goldColor, 0.58);
+          ctx.strokeStyle = rgbaFromHex(goldColor, isLightDial ? 0.56 : 0.62);
           ctx.lineWidth = Math.max(1, exportScale);
           ctx.stroke();
 
-          ctx.font = `700 ${dFs}px ${resolveStudioFontCss(layer.style.fontFamily ?? 'classic')}`;
+          ctx.shadowColor = 'transparent';
+          ctx.font = `600 ${dFs}px ${resolveStudioFontCss(layer.style.fontFamily ?? 'classic')}`;
           ctx.fillStyle =
             layer.countdownUrgentPulse && remaining > 0 && remaining <= 60
               ? layer.countdownUrgentColor ?? '#f87171'
               : isLightDial
-                ? shadeHex(goldColor, -0.45)
+                ? shadeHex(goldColor, -0.5)
                 : goldLight;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';

@@ -1182,15 +1182,17 @@ export function MobileRemoteScreen() {
       {(() => {
         const al = snapshot?.autoListen;
         const isOn = Boolean(al?.enabled);
-        const isBusy = al?.status === 'loading' || al?.status === 'downloading';
+        const isDownloading = al?.status === 'downloading';
+        const isLoading = al?.status === 'loading';
+        const isBusy = isDownloading || isLoading;
         const isBibleListen =
           isOn && (al?.status === 'listening-bible' || al?.status === 'waiting-song');
         const isHold = isOn && al?.status === 'paused-manual';
         const label =
-          al?.status === 'downloading'
+          isDownloading
             ? `Baixando modelo offline (${Math.round((al.downloadProgress ?? 0) * 100)}%)`
-            : al?.status === 'loading'
-              ? 'Iniciando escuta no PC...'
+            : isLoading
+              ? `${al.downloadLabel || 'Iniciando escuta no PC...'} · Cancelar`
               : isOn
                 ? isHold
                   ? 'Escuta em pausa manual · Parar'
@@ -1205,7 +1207,9 @@ export function MobileRemoteScreen() {
           <div className="flex shrink-0 flex-col gap-2">
             <button
               type="button"
-              disabled={!connected || isBusy || (Boolean(al) && !al?.modelReady && !isOn)}
+              disabled={
+                !connected || isDownloading || (Boolean(al) && !al?.modelReady && !isOn && !isLoading)
+              }
               onClick={() => void sendCommand({ action: 'TOGGLE_AUTO_LISTEN' })}
               className={`flex min-h-[44px] w-full shrink-0 items-center justify-between gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors active:scale-[0.99] disabled:opacity-50 ${
                 isOn && isBibleListen

@@ -90,7 +90,7 @@ interface StudioHomeScreenProps {
   onGeneratedSeries?: (records: StudioArtRecord[], folder: StudioFolder | null) => void;
 }
 
-type HomeFilterTab = 'all' | 'favorites' | 'templates' | 'folders';
+type HomeFilterTab = 'all' | 'contadores' | 'favorites' | 'templates' | 'folders';
 
 const FEATURED_TEMPLATE_LIMIT_MOBILE = 6;
 const FEATURED_TEMPLATE_LIMIT_DESKTOP = 8;
@@ -264,6 +264,12 @@ export function StudioHomeScreen({
       (a, b) => (b.updatedAt || b.draft.updatedAt || 0) - (a.updatedAt || a.draft.updatedAt || 0)
     );
     return sorted.filter((rec) => {
+      if (homeTab === 'contadores') {
+        const isCountdownArt =
+          rec.draft.category === 'contagem' ||
+          rec.draft.layers.some((l) => l.kind === 'countdown');
+        if (!isCountdownArt) return false;
+      }
       if (homeTab === 'folders' && selectedFolderId) {
         if (selectedFolderId === '__unfiled__') {
           if (rec.draft.folderId && folderMap.has(rec.draft.folderId)) return false;
@@ -290,13 +296,24 @@ export function StudioHomeScreen({
     [featuredLimit]
   );
 
+  const countdownTemplatesCount = useMemo(
+    () => STUDIO_TEMPLATES.filter((t) => t.category === 'contagem').length,
+    []
+  );
+
   const filteredBuiltinTemplates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q && homeTab === 'all') return featuredTemplates;
     const pool =
       homeTab === 'favorites'
         ? STUDIO_TEMPLATES.filter((t) => favorites.templates.includes(t.id))
-        : STUDIO_TEMPLATES;
+        : homeTab === 'contadores'
+          ? [...STUDIO_TEMPLATES.filter((t) => t.category === 'contagem')].sort((a, b) => {
+              const aNy = a.id.startsWith('real-contagem-ano-novo') ? 0 : 1;
+              const bNy = b.id.startsWith('real-contagem-ano-novo') ? 0 : 1;
+              return aNy - bNy;
+            })
+          : STUDIO_TEMPLATES;
     if (!q) return pool;
     return pool
       .filter(
@@ -546,6 +563,7 @@ export function StudioHomeScreen({
             {(
               [
                 { id: 'all', label: 'Tudo', count: arts.length },
+                { id: 'contadores', label: 'Contadores', count: countdownTemplatesCount },
                 { id: 'favorites', label: 'Favoritos', count: favoritesCount },
                 { id: 'templates', label: 'Meus Modelos', count: userTemplates.length },
                 { id: 'folders', label: 'Pastas e Séries', count: folders.length },
@@ -754,7 +772,7 @@ export function StudioHomeScreen({
           )}
 
           {/* Block 1: Recent Saved Designs */}
-          {(homeTab === 'all' || homeTab === 'folders') && (
+          {(homeTab === 'all' || homeTab === 'folders' || (homeTab === 'contadores' && sortedFilteredArts.length > 0)) && (
           <section aria-labelledby="studio-home-recents-heading" className="space-y-3.5">
             <div className="flex flex-wrap items-end justify-between gap-2.5">
               <div className="min-w-0">
@@ -762,8 +780,8 @@ export function StudioHomeScreen({
                   id="studio-home-recents-heading"
                   className="text-base font-bold tracking-tight text-studio-text sm:text-lg"
                 >
-                  Designs recentes
-                  {arts.length > 0 && (
+                  {homeTab === 'contadores' ? 'Seus contadores salvos' : 'Designs recentes'}
+                  {(homeTab === 'contadores' ? sortedFilteredArts.length : arts.length) > 0 && (
                     <span className="ml-2 text-xs font-medium tabular-nums text-studio-muted">
                       {sortedFilteredArts.length}
                     </span>
@@ -1203,7 +1221,7 @@ export function StudioHomeScreen({
           )}
 
           {/* Block 3: Featured / Filtered Ready Templates */}
-          {(homeTab === 'all' || homeTab === 'favorites') && (
+          {(homeTab === 'all' || homeTab === 'contadores' || homeTab === 'favorites') && (
           <section aria-labelledby="studio-home-templates-heading" className="space-y-3.5">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
@@ -1212,14 +1230,18 @@ export function StudioHomeScreen({
                   onClick={() => templateRemoval.registerSecretTap()}
                   className="select-none text-base font-bold tracking-tight text-studio-text sm:text-lg"
                 >
-                  {homeTab === 'favorites'
-                    ? 'Modelos favoritos'
-                    : searchQuery.trim()
-                      ? 'Modelos encontrados'
-                      : 'Modelos em destaque'}
+                  {homeTab === 'contadores'
+                    ? 'Contadores e relógios regressivos'
+                    : homeTab === 'favorites'
+                      ? 'Modelos favoritos'
+                      : searchQuery.trim()
+                        ? 'Modelos encontrados'
+                        : 'Modelos em destaque'}
                 </h2>
                 <p className="text-xs text-studio-muted">
-                  Comece com uma arte pronta e personalize textos, fotos e cores.
+                  {homeTab === 'contadores'
+                    ? 'Escolha a hora de término ou duração e projete no telão em tempo real.'
+                    : 'Comece com uma arte pronta e personalize textos, fotos e cores.'}
                 </p>
               </div>
               <button

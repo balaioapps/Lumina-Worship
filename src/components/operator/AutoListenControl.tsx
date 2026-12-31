@@ -43,7 +43,7 @@ function getButtonLabel(state: AutoListenState): string {
     const pct = Math.round(state.downloadProgress * 100);
     return `Baixando ${pct}%`;
   }
-  if (state.status === 'loading') return 'Iniciando...';
+  if (state.status === 'loading') return state.downloadLabel || 'Iniciando...';
   if (state.enabled) {
     if (state.status === 'paused-manual') return 'Pausa manual';
     if (state.status === 'listening-bible' || state.status === 'waiting-song') {
@@ -103,16 +103,16 @@ export function AutoListenControl({
         <button
           type="button"
           onClick={handleMainClick}
-          disabled={isLoading}
-          className={`flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors disabled:opacity-70 ${
+          title={isLoading ? 'Clique para cancelar a inicialização' : undefined}
+          className={`flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors ${
             isListeningSong
               ? 'bg-emerald-600 text-white hover:bg-emerald-500'
               : isListeningBible
                 ? 'bg-sky-600 text-white hover:bg-sky-500'
                 : isPausedManual
                   ? 'bg-amber-600/90 text-white hover:bg-amber-500'
-                  : isDownloading
-                    ? 'bg-blue-600/20 text-blue-700 dark:text-blue-200'
+                  : isDownloading || isLoading
+                    ? 'bg-blue-600/20 text-blue-700 hover:bg-blue-600/30 dark:text-blue-200'
                     : 'text-studio-text hover:bg-studio-elevated'
           }`}
         >

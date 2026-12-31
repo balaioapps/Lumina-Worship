@@ -433,6 +433,7 @@ export function StudioGalleryPanel({
   // ═══════════════════════════════════════════════════════════════════════════
   if (tab === 'templates') {
     const categoryOrder: StudioArtCategory[] = [
+      'contagem',
       'culto',
       'evento',
       'ministerio',
@@ -442,7 +443,6 @@ export function StudioGalleryPanel({
       'boas-vindas',
       'pix',
       'instagram',
-      'contagem',
     ];
     const catCountMap = new Map<StudioArtCategory, number>();
     for (const item of collectionTemplates) {

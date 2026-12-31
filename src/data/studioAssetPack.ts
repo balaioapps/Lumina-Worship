@@ -504,6 +504,47 @@ const PHOTO_MASTERS: PhotoMasterInput[] = [
     url: '/studio-realistic/stage-light-minimal.jpg',
     tone: 'light',
   },
+  // Fundos Fotográficos Reais de Seda Dourada (Contadores de Virada)
+  {
+    id: 'photo-ny-ivory-silk-bg',
+    name: 'Seda Dourada · Marfim Vertical',
+    category: 'texturas',
+    ratio: '9:16',
+    tags: ['seda', 'dourado', 'marfim', 'ano novo', 'virada', 'contagem', 'contador', 'realista'],
+    recommendedScrim: 0,
+    url: '/studio-realistic/ny-ivory-silk-bg.jpg',
+    tone: 'light',
+  },
+  {
+    id: 'photo-ny-dark-silk-bg',
+    name: 'Seda Dourada · Ouro Noturno Vertical',
+    category: 'texturas',
+    ratio: '9:16',
+    tags: ['seda', 'dourado', 'preto', 'veludo', 'ano novo', 'virada', 'contagem', 'contador', 'realista'],
+    recommendedScrim: 0,
+    url: '/studio-realistic/ny-dark-silk-bg.jpg',
+    tone: 'dark',
+  },
+  {
+    id: 'photo-ny-ivory-silk-wide',
+    name: 'Seda Dourada · Marfim Widescreen',
+    category: 'texturas',
+    ratio: '16:9',
+    tags: ['seda', 'dourado', 'marfim', 'ano novo', 'virada', 'contagem', 'contador', 'realista', 'telao'],
+    recommendedScrim: 0,
+    url: '/studio-realistic/ny-ivory-silk-wide.jpg',
+    tone: 'light',
+  },
+  {
+    id: 'photo-ny-dark-silk-wide',
+    name: 'Seda Dourada · Ouro Noturno Widescreen',
+    category: 'texturas',
+    ratio: '16:9',
+    tags: ['seda', 'dourado', 'preto', 'veludo', 'ano novo', 'virada', 'contagem', 'contador', 'realista', 'telao'],
+    recommendedScrim: 0,
+    url: '/studio-realistic/ny-dark-silk-wide.jpg',
+    tone: 'dark',
+  },
 ];
 
 interface PhotoEditionSpec {

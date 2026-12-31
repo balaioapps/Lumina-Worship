@@ -84,6 +84,22 @@ function downsampleTo16k(input: Float32Array, sourceRate: number): Float32Array 
   return out;
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = window.setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        window.clearTimeout(id);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(id);
+        reject(err);
+      }
+    );
+  });
+}
+
 function createInitialState(prefs: AutoListenPreferences): AutoListenState {
   return {
     enabled: false,
@@ -141,7 +157,10 @@ export function useAutoListen({
   const workerProfileRef = useRef<AutoListenModelProfile | null>(null);
   const workerReadyRef = useRef(false);
   const workerBusyRef = useRef(false);
+  const workerBusySinceRef = useRef(0);
   const requestIdRef = useRef(0);
+  const startSeqRef = useRef(0);
+  const bibleIndexTimerRef = useRef<number | null>(null);
   const downloadAbortRef = useRef<AbortController | null>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
@@ -222,6 +241,10 @@ export function useAutoListen({
   }, [prefs.modelProfile, refreshDevices, refreshModelCacheInfo]);
 
   const stopAudioPipeline = useCallback(() => {
+    if (bibleIndexTimerRef.current !== null) {
+      window.clearTimeout(bibleIndexTimerRef.current);
+      bibleIndexTimerRef.current = null;
+    }
     if (tickTimerRef.current !== null) {
       window.clearInterval(tickTimerRef.current);
       tickTimerRef.current = null;
@@ -266,6 +289,7 @@ export function useAutoListen({
     }
     workerReadyRef.current = false;
     workerBusyRef.current = false;
+    workerBusySinceRef.current = 0;
     workerProfileRef.current = null;
   }, []);
 
@@ -463,7 +487,7 @@ export function useAutoListen({
   );
 
   const ensureWorkerReady = useCallback(
-    async (profile: AutoListenModelProfile) => {
+    async (profile: AutoListenModelProfile, mySeq: number) => {
       if (workerRef.current && workerReadyRef.current && workerProfileRef.current === profile) {
         return true;
       }
@@ -472,34 +496,116 @@ export function useAutoListen({
       setState((prev) => ({
         ...prev,
         status: 'loading',
+        downloadLabel: 'Lendo modelo offline...',
         errorMessage: null,
       }));
 
-      const assets = await loadCachedAutoListenAssets(profile);
+      const assets = await withTimeout(
+        loadCachedAutoListenAssets(profile),
+        15_000,
+        'Tempo esgotado ao ler o modelo offline do cache. Tente limpar e baixar novamente.'
+      );
+
+      if (startSeqRef.current !== mySeq || !stateRef.current.enabled) {
+        return false;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        downloadLabel: 'Iniciando motor local...',
+      }));
 
       await new Promise<void>((resolve, reject) => {
-        const worker = new Worker(new URL('../workers/autoListenWorker.ts', import.meta.url), {
-          type: 'module',
-        });
+        let settled = false;
+        let booted = false;
+        const finish = (err?: Error) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(bootTimer);
+          window.clearTimeout(readyTimer);
+          if (err) {
+            disposeWorker();
+            reject(err);
+          } else {
+            resolve();
+          }
+        };
+
+        let worker: Worker;
+        try {
+          worker = new Worker(new URL('../workers/autoListenWorker.ts', import.meta.url), {
+            type: 'module',
+          });
+        } catch (err) {
+          finish(
+            new Error(
+              err instanceof Error
+                ? err.message
+                : 'Não foi possível criar o processo local de reconhecimento.'
+            )
+          );
+          return;
+        }
+
         workerRef.current = worker;
         workerProfileRef.current = profile;
 
-        const onMessage = (ev: MessageEvent<{ type: string; text?: string; error?: string }>) => {
+        const bootTimer = window.setTimeout(() => {
+          if (!booted && !workerReadyRef.current) {
+            finish(
+              new Error(
+                'O motor de voz não respondeu ao iniciar. Recarregue a página ou tente novamente.'
+              )
+            );
+          }
+        }, 12_000);
+
+        const readyTimer = window.setTimeout(() => {
+          if (!workerReadyRef.current) {
+            finish(
+              new Error(
+                'Tempo esgotado ao carregar o modelo offline. Se o problema persistir, limpe e baixe o modelo Rápido.'
+              )
+            );
+          }
+        }, 45_000);
+
+        const onMessage = (
+          ev: MessageEvent<{ type: string; label?: string; text?: string; error?: string }>
+        ) => {
           const msg = ev.data;
           if (!msg) return;
+          if (msg.type === 'boot') {
+            booted = true;
+            window.clearTimeout(bootTimer);
+            return;
+          }
+          if (msg.type === 'stage') {
+            booted = true;
+            window.clearTimeout(bootTimer);
+            if (startSeqRef.current === mySeq && msg.label) {
+              setState((prev) =>
+                prev.status === 'loading' ? { ...prev, downloadLabel: msg.label } : prev
+              );
+            }
+            return;
+          }
           if (msg.type === 'ready') {
             workerReadyRef.current = true;
             workerBusyRef.current = false;
-            resolve();
+            workerBusySinceRef.current = 0;
+            finish();
           } else if (msg.type === 'result') {
             workerBusyRef.current = false;
+            workerBusySinceRef.current = 0;
             if (typeof msg.text === 'string') {
               handleWorkerResult(msg.text);
             }
           } else if (msg.type === 'error') {
             workerBusyRef.current = false;
+            workerBusySinceRef.current = 0;
             if (!workerReadyRef.current) {
-              reject(new Error(msg.error || 'Erro ao carregar modelo offline.'));
+              finish(new Error(msg.error || 'Erro ao carregar modelo offline.'));
             } else {
               setState((prev) => ({
                 ...prev,
@@ -510,27 +616,45 @@ export function useAutoListen({
         };
 
         worker.addEventListener('message', onMessage);
+        worker.addEventListener('messageerror', () => {
+          workerBusyRef.current = false;
+          workerBusySinceRef.current = 0;
+          if (!workerReadyRef.current) {
+            finish(new Error('Falha de comunicação com o motor offline de voz.'));
+          }
+        });
         worker.addEventListener('error', (e) => {
           workerBusyRef.current = false;
+          workerBusySinceRef.current = 0;
           if (!workerReadyRef.current) {
-            reject(new Error(e.message || 'Falha ao iniciar processo local de reconhecimento.'));
+            finish(new Error(e.message || 'Falha ao iniciar processo local de reconhecimento.'));
           }
         });
 
-        worker.postMessage(
-          {
-            type: 'init',
-            encoder: assets.encoder,
-            decoder: assets.decoder,
-            tokenizerJson: assets.tokenizerJson,
-            wasmBinary: assets.wasmBinary,
-            wasmMjsText: assets.wasmMjsText,
-          },
-          [assets.encoder, assets.decoder, assets.wasmBinary]
-        );
+        try {
+          worker.postMessage(
+            {
+              type: 'init',
+              encoder: assets.encoder,
+              decoder: assets.decoder,
+              tokenizerJson: assets.tokenizerJson,
+              wasmBinary: assets.wasmBinary,
+              wasmMjsText: assets.wasmMjsText,
+            },
+            [assets.encoder, assets.decoder, assets.wasmBinary]
+          );
+        } catch (err) {
+          finish(
+            new Error(
+              err instanceof Error
+                ? err.message
+                : 'Falha ao enviar o modelo offline para o motor local.'
+            )
+          );
+        }
       });
 
-      return true;
+      return startSeqRef.current === mySeq && stateRef.current.enabled;
     },
     [disposeWorker, handleWorkerResult]
   );
@@ -551,17 +675,23 @@ export function useAutoListen({
   }, []);
 
   const stopListening = useCallback(() => {
+    startSeqRef.current += 1;
     stopAudioPipeline();
+    if (!workerReadyRef.current) {
+      disposeWorker();
+    }
     workerBusyRef.current = false;
+    workerBusySinceRef.current = 0;
     setState((prev) => ({
       ...prev,
       enabled: false,
       audioLevel: 0,
       status: prev.modelReady ? 'idle' : 'model-missing',
+      downloadLabel: undefined,
       errorMessage: null,
       manualHoldUntil: null,
     }));
-  }, [stopAudioPipeline]);
+  }, [disposeWorker, stopAudioPipeline]);
 
   const startListening = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -569,19 +699,23 @@ export function useAutoListen({
         ...prev,
         enabled: false,
         status: 'error',
+        downloadLabel: undefined,
         errorMessage: 'Este navegador não permite captura de microfone ou mesa de som.',
       }));
       return;
     }
 
+    const mySeq = (startSeqRef.current += 1);
     const profile = prefsRef.current.modelProfile;
     const ready = await isAutoListenModelCached(profile);
+    if (startSeqRef.current !== mySeq) return;
     if (!ready) {
       setState((prev) => ({
         ...prev,
         enabled: false,
         modelReady: false,
         status: 'model-missing',
+        downloadLabel: undefined,
         errorMessage: 'Baixe o modelo offline uma única vez para ativar a escuta sem internet.',
       }));
       return;
@@ -593,41 +727,91 @@ export function useAutoListen({
       enabled: true,
       modelReady: true,
       status: 'loading',
+      downloadLabel: 'Abrindo microfone...',
       errorMessage: null,
     }));
 
-    try {
-      // Begin indexing all 10 offline Bible translations progressively without blocking audio setup
-      ensureBibleIndexStarted();
-      await ensureWorkerReady(profile);
+    let pendingStream: MediaStream | null = null;
+    let pendingAudioCtx: AudioContext | null = null;
 
+    try {
+      // 1) Open microphone & AudioContext IMMEDIATELY inside the user click gesture
+      //    so gesture activation never expires while the 55–92 MB model loads.
       const preferredId = prefsRef.current.preferredDeviceId;
       let stream: MediaStream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            ...(preferredId ? { deviceId: { exact: preferredId } } : {}),
-            echoCancellation: false,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
+        stream = await withTimeout(
+          navigator.mediaDevices.getUserMedia({
+            audio: {
+              ...(preferredId ? { deviceId: { exact: preferredId } } : {}),
+              echoCancellation: false,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          }),
+          15_000,
+          'Tempo esgotado aguardando permissão de microfone. Libere o acesso e tente novamente.'
+        );
+      } catch (firstMicErr) {
+        if (
+          firstMicErr instanceof Error &&
+          firstMicErr.message.includes('Tempo esgotado')
+        ) {
+          throw firstMicErr;
+        }
+        stream = await withTimeout(
+          navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          }),
+          15_000,
+          'Tempo esgotado aguardando permissão de microfone. Libere o acesso e tente novamente.'
+        );
+      }
+      pendingStream = stream;
+
+      if (startSeqRef.current !== mySeq || !stateRef.current.enabled) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
       }
 
-      if (!stateRef.current.enabled) {
+      const audioCtx = new AudioContext();
+      pendingAudioCtx = audioCtx;
+      if (audioCtx.state === 'suspended') {
+        try {
+          await withTimeout(
+            audioCtx.resume(),
+            4_000,
+            'Não foi possível ativar o áudio do navegador.'
+          );
+        } catch {
+          // Proceed cleanly — some browsers resume on first user interaction / audio connect
+        }
+      }
+
+      if (startSeqRef.current !== mySeq || !stateRef.current.enabled) {
+        void audioCtx.close().catch(() => {});
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      // 2) Load & initialize the offline Whisper worker with explicit stage progress and timeouts
+      const workerOk = await ensureWorkerReady(profile, mySeq);
+      if (!workerOk || startSeqRef.current !== mySeq || !stateRef.current.enabled) {
+        void audioCtx.close().catch(() => {});
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
 
       await refreshDevices();
+      if (startSeqRef.current !== mySeq || !stateRef.current.enabled) {
+        void audioCtx.close().catch(() => {});
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
 
       const track = stream.getAudioTracks()[0];
       const trackSettings = track?.getSettings();
@@ -642,15 +826,16 @@ export function useAutoListen({
             enabled: false,
             audioLevel: 0,
             status: 'error',
+            downloadLabel: undefined,
             errorMessage: 'Entrada de áudio desconectada. Verifique o cabo USB ou microfone.',
           }));
         };
       }
 
-      const audioCtx = new AudioContext();
       if (audioCtx.state === 'suspended') {
-        await audioCtx.resume();
+        void audioCtx.resume().catch(() => {});
       }
+
       const source = audioCtx.createMediaStreamSource(stream);
       const processor = audioCtx.createScriptProcessor(4096, 1, 1);
 
@@ -699,6 +884,8 @@ export function useAutoListen({
       audioCtxRef.current = audioCtx;
       sourceNodeRef.current = source;
       processorRef.current = processor;
+      pendingStream = null;
+      pendingAudioCtx = null;
 
       const computeActiveStatus = (): { status: AutoListenState['status']; focus: 'song' | 'bible' } => {
         const curLive = liveStateRef.current;
@@ -719,10 +906,19 @@ export function useAutoListen({
         enabled: true,
         status: initial.status,
         listenFocus: initial.focus,
+        downloadLabel: undefined,
         deviceId: activeDeviceId,
         deviceLabel: activeDeviceLabel,
         errorMessage: null,
       }));
+
+      // 3) Defer heavy offline Bible index build until after audio capture is live
+      bibleIndexTimerRef.current = window.setTimeout(() => {
+        bibleIndexTimerRef.current = null;
+        if (stateRef.current.enabled) {
+          ensureBibleIndexStarted();
+        }
+      }, 1000);
 
       tickTimerRef.current = window.setInterval(() => {
         const curState = stateRef.current;
@@ -731,6 +927,12 @@ export function useAutoListen({
         const next = computeActiveStatus();
         if (curState.status !== next.status || curState.listenFocus !== next.focus) {
           setState((prev) => ({ ...prev, status: next.status, listenFocus: next.focus }));
+        }
+
+        // Release stuck workerBusy flag if a single inference somehow stalled > 18s
+        if (workerBusyRef.current && Date.now() - workerBusySinceRef.current > 18_000) {
+          workerBusyRef.current = false;
+          workerBusySinceRef.current = 0;
         }
 
         // Keep transcribing in both song mode and Bible/preaching mode (only skip when paused manually during a song without Bible detection)
@@ -747,6 +949,7 @@ export function useAutoListen({
         const windowSamples = next.focus === 'song' ? SONG_WINDOW_SAMPLES : RING_SAMPLES;
         const audioChunk = readLatestRingAudio(windowSamples);
         workerBusyRef.current = true;
+        workerBusySinceRef.current = Date.now();
         requestIdRef.current += 1;
         workerRef.current.postMessage(
           { type: 'transcribe', requestId: requestIdRef.current, audio: audioChunk },
@@ -754,6 +957,13 @@ export function useAutoListen({
         );
       }, TRANSCRIBE_INTERVAL_MS);
     } catch (err) {
+      if (pendingAudioCtx) {
+        void pendingAudioCtx.close().catch(() => {});
+      }
+      if (pendingStream) {
+        pendingStream.getTracks().forEach((t) => t.stop());
+      }
+      if (startSeqRef.current !== mySeq) return;
       stopAudioPipeline();
       let message = 'Não foi possível ativar a escuta de áudio.';
       if (err instanceof DOMException) {
@@ -772,6 +982,7 @@ export function useAutoListen({
         enabled: false,
         audioLevel: 0,
         status: 'error',
+        downloadLabel: undefined,
         errorMessage: message,
       }));
     }

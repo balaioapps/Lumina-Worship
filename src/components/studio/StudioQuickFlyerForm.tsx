@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Clock,
   Eye,
   EyeOff,
   ImagePlus,
@@ -20,6 +21,7 @@ import {
   type FlyerFieldGroup,
   type FlyerFieldSlot,
 } from '../../lib/studioFlyerQuickEdit';
+import { REALISTIC_DURATION_PRESETS_SEC } from '../../lib/studioRealisticMaterials';
 import type { StudioArt, StudioBrandKit, StudioLayer } from '../../types/studio';
 
 interface StudioQuickFlyerFormProps {
@@ -101,6 +103,12 @@ export function StudioQuickFlyerForm({
   const [fillNotice, setFillNotice] = useState<string | null>(null);
 
   const analysis = useMemo(() => analyzeFlyerQuickFields(art), [art]);
+  const countdownLayers = useMemo(
+    () => art.layers.filter((l) => l.kind === 'countdown'),
+    [art.layers]
+  );
+  const isPureCountdown =
+    countdownLayers.length > 0 && !analysis.hasChurchSlots && !analysis.hasChurchPlaceholders;
 
   const groupedFields = useMemo(() => {
     const map = new Map<FlyerFieldGroup, FlyerFieldSlot[]>();
@@ -175,7 +183,191 @@ export function StudioQuickFlyerForm({
 
   return (
     <div className="space-y-4">
-      {/* Church Profile 1-Click Auto-Fill Card */}
+      {/* Inline Custom Countdown Controls (Hora de término / Duração) */}
+      {countdownLayers.map((cd) => {
+        const mode = cd.countdownMode ?? 'target-time';
+        const isClock = cd.countdownStyle === 'newyear-clock';
+        return (
+          <div
+            key={cd.id}
+            className="space-y-3 rounded-xl border border-studio-border bg-studio-surface p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => onSelectLayer?.(cd.id)}
+                className="flex min-w-0 items-center gap-1.5 text-left text-xs font-semibold text-studio-text hover:text-blue-500"
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                <span className="truncate">{cd.name || 'Contador regressivo'}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={cd.visible ? 'Ocultar contador' : 'Mostrar contador'}
+                onClick={() =>
+                  onUpdateLayer(cd.id, (prev) => ({ ...prev, visible: !prev.visible }))
+                }
+                className={`flex shrink-0 items-center justify-center rounded-md text-studio-muted hover:text-studio-text ${
+                  isMobile ? 'min-h-[36px] min-w-[36px]' : 'h-6 w-6'
+                }`}
+              >
+                {cd.visible ? (
+                  <Eye className="h-3.5 w-3.5" />
+                ) : (
+                  <EyeOff className="h-3.5 w-3.5 opacity-50" />
+                )}
+              </button>
+            </div>
+
+            {/* Mode Switch */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateLayer(cd.id, (prev) => ({
+                    ...prev,
+                    countdownMode: 'target-time',
+                    countdownTargetTime: prev.countdownTargetTime || '00:00',
+                  }))
+                }
+                className={`rounded-lg border px-2 text-[11px] font-semibold transition-colors ${btnMin} ${
+                  mode === 'target-time'
+                    ? 'border-blue-500 bg-blue-600/15 text-blue-600 dark:text-blue-400'
+                    : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                Hora de término
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateLayer(cd.id, (prev) => ({
+                    ...prev,
+                    countdownMode: 'duration',
+                    countdownDurationSec: prev.countdownDurationSec || 300,
+                  }))
+                }
+                className={`rounded-lg border px-2 text-[11px] font-semibold transition-colors ${btnMin} ${
+                  mode === 'duration'
+                    ? 'border-blue-500 bg-blue-600/15 text-blue-600 dark:text-blue-400'
+                    : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                }`}
+              >
+                Duração
+              </button>
+            </div>
+
+            {mode === 'target-time' ? (
+              <div className="space-y-2">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-studio-muted">
+                    Hora de término (conta automaticamente até este horário)
+                  </span>
+                  <input
+                    type="time"
+                    value={cd.countdownTargetTime ?? '00:00'}
+                    onChange={(e) =>
+                      onUpdateLayer(cd.id, (prev) => ({
+                        ...prev,
+                        countdownMode: 'target-time',
+                        countdownTargetTime: e.target.value,
+                      }))
+                    }
+                    className={`${inputCls} font-mono text-sm tabular-nums`}
+                  />
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {['00:00', '22:00', '21:00', '19:30'].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayer(cd.id, (prev) => ({
+                          ...prev,
+                          countdownMode: 'target-time',
+                          countdownTargetTime: t,
+                        }))
+                      }
+                      className={`rounded-lg border font-mono text-[11px] font-semibold tabular-nums transition-colors ${
+                        isMobile ? 'min-h-[38px]' : 'h-7'
+                      } ${
+                        (cd.countdownTargetTime ?? '00:00') === t
+                          ? 'border-amber-500/70 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                          : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-1.5">
+                {REALISTIC_DURATION_PRESETS_SEC.map((p) => (
+                  <button
+                    key={p.sec}
+                    type="button"
+                    onClick={() =>
+                      onUpdateLayer(cd.id, (prev) => ({
+                        ...prev,
+                        countdownMode: 'duration',
+                        countdownDurationSec: p.sec,
+                      }))
+                    }
+                    className={`rounded-lg border px-1.5 text-[11px] font-semibold tabular-nums transition-colors ${
+                      isMobile ? 'min-h-[38px]' : 'h-7'
+                    } ${
+                      (cd.countdownDurationSec ?? 300) === p.sec
+                        ? 'border-amber-500/70 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                        : 'border-studio-border bg-studio-bg text-studio-muted hover:text-studio-text'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-medium text-studio-muted">
+                Mensagem ao zerar
+              </span>
+              <input
+                type="text"
+                value={cd.countdownFinishText ?? ''}
+                onChange={(e) =>
+                  onUpdateLayer(cd.id, (prev) => ({
+                    ...prev,
+                    countdownFinishText: e.target.value,
+                  }))
+                }
+                placeholder="Ex.: FELIZ ANO NOVO!"
+                className={inputCls}
+              />
+            </label>
+
+            {isClock && (
+              <label className="flex cursor-pointer items-center justify-between gap-2 pt-0.5 text-xs text-studio-text">
+                <span>Mostrar visor digital</span>
+                <input
+                  type="checkbox"
+                  checked={cd.countdownShowDigital !== false}
+                  onChange={(e) =>
+                    onUpdateLayer(cd.id, (prev) => ({
+                      ...prev,
+                      countdownShowDigital: e.target.checked,
+                    }))
+                  }
+                  className="h-4 w-4 accent-blue-600"
+                />
+              </label>
+            )}
+          </div>
+        );
+      })}
+
+      {/* Church Profile 1-Click Auto-Fill Card (hidden on pure countdown clocks) */}
+      {!isPureCountdown && (
       <div className="rounded-xl border border-studio-border bg-studio-surface p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -281,6 +473,7 @@ export function StudioQuickFlyerForm({
           </div>
         )}
       </div>
+      )}
 
       {/* Detected Speaker Photo Slots */}
       {analysis.speakers.length > 0 && (

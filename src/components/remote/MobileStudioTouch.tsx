@@ -3894,7 +3894,14 @@ export function MobileStudioTouch({
                     >
                       Todos ({collectionTemplates.length})
                     </button>
-                    {(Object.keys(STUDIO_CATEGORY_LABELS) as StudioArtCategory[])
+                    {(
+                      [
+                        'contagem',
+                        ...(Object.keys(STUDIO_CATEGORY_LABELS) as StudioArtCategory[]).filter(
+                          (c) => c !== 'contagem'
+                        ),
+                      ] as StudioArtCategory[]
+                    )
                       .map((cat) => ({
                         cat,
                         count: collectionTemplates.filter((t) => t.category === cat).length,

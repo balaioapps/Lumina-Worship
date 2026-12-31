@@ -43,7 +43,9 @@ import {
   buildSealSurfaceCss,
   computeNewYearClockAngles,
   getGoldSilkCornersDataUrl,
-  getOrnateGoldClockDialDataUrl,
+  getNewYearClockDialUrl,
+  getRealisticClockHandDataUrl,
+  isLightHexColor,
   rgbaFromHex,
   shadeHex,
 } from '../../lib/studioRealisticMaterials';
@@ -2677,7 +2679,6 @@ function StudioCountdownLayer({
   disableAnimations?: boolean;
 }) {
   const styleMode = layer.countdownStyle ?? 'classic';
-  const clockSvgUid = useId().replace(/:/g, '');
 
   const computeRemainingMs = () => {
     if (layer.countdownMode === 'target-time' && layer.countdownTargetTime) {
@@ -2757,7 +2758,12 @@ function StudioCountdownLayer({
   if (styleMode === 'newyear-clock') {
     const dialBg = layer.style.bgColor ?? '#fbf6eb';
     const goldColor = layer.style.accentColor ?? layer.style.color ?? '#d4a03a';
-    const dialUrl = getOrnateGoldClockDialDataUrl(dialBg, goldColor, 768);
+    const isLightDial = isLightHexColor(dialBg);
+    const dialUrl = getNewYearClockDialUrl(dialBg);
+    const hourHandUrl = getRealisticClockHandDataUrl('hour', goldColor, 800);
+    const minuteHandUrl = getRealisticClockHandDataUrl('minute', goldColor, 800);
+    const secondHandUrl = getRealisticClockHandDataUrl('second', goldColor, 800);
+    const capUrl = getRealisticClockHandDataUrl('cap', goldColor, 800);
     const angles = computeNewYearClockAngles(disableAnimations ? remaining : remainingMs / 1000);
     const showDigital = layer.countdownShowDigital !== false;
     const digitalText = formatClock(remaining);
@@ -2765,132 +2771,94 @@ function StudioCountdownLayer({
     const goldLight = shadeHex(goldColor, 0.72);
     const goldDark = shadeHex(goldColor, -0.48);
     const finishFs = Math.max(4.4, (layer.style.fontSizeCqw ?? 5.2) * 1.45);
-    const digitalFs = Math.max(2.6, (layer.style.fontSizeCqw ?? 4.6) * 0.9);
-    const isLightDial = (() => {
-      const clean = dialBg.replace('#', '');
-      const n = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean.slice(0, 6), 16);
-      const r = (n >> 16) & 255;
-      const g = (n >> 8) & 255;
-      const b = n & 255;
-      return (0.299 * r + 0.587 * g + 0.114 * b) / 255 >= 0.54;
-    })();
+    const digitalFs = Math.max(2.4, (layer.style.fontSizeCqw ?? 4.6) * 0.78);
 
     return (
       <div className="relative flex h-full w-full items-center justify-center select-none">
         <div
           className="relative aspect-square h-full max-h-full max-w-full transition-opacity duration-1000"
           style={{
-            opacity: finished ? 0.24 : 1,
-            filter: finished ? 'blur(0.4px) saturate(0.88)' : undefined,
+            opacity: finished ? 0.28 : 1,
+            filter: finished
+              ? 'blur(0.4px) saturate(0.92)'
+              : isLightDial
+                ? 'drop-shadow(0 18px 34px rgba(58,36,8,0.28)) drop-shadow(0 4px 10px rgba(42,24,4,0.18))'
+                : 'drop-shadow(0 22px 42px rgba(0,0,0,0.68)) drop-shadow(0 6px 14px rgba(18,10,2,0.52))',
           }}
         >
-          {dialUrl && (
+          {/* Photorealistic antique sculpted gold & porcelain/obsidian dial */}
+          <img
+            src={dialUrl}
+            alt=""
+            draggable={false}
+            className="pointer-events-none h-full w-full object-contain"
+          />
+
+          {/* 3D beveled brushed-brass cathedral hands (zero vector look) */}
+          {hourHandUrl && (
             <img
-              src={dialUrl}
+              src={hourHandUrl}
               alt=""
               draggable={false}
-              className="h-full w-full object-contain"
+              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+              style={{ transform: `rotate(${angles.hourDeg.toFixed(2)}deg)` }}
+            />
+          )}
+          {minuteHandUrl && (
+            <img
+              src={minuteHandUrl}
+              alt=""
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+              style={{ transform: `rotate(${angles.minuteDeg.toFixed(2)}deg)` }}
+            />
+          )}
+          {secondHandUrl && (
+            <img
+              src={secondHandUrl}
+              alt=""
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+              style={{ transform: `rotate(${angles.secondDeg.toFixed(2)}deg)` }}
+            />
+          )}
+          {capUrl && (
+            <img
+              src={capUrl}
+              alt=""
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
             />
           )}
 
-          <svg
-            viewBox="-100 -100 200 200"
-            className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-          >
-            <defs>
-              <linearGradient id={`ny-hand-grad-${clockSvgUid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor={goldLight} />
-                <stop offset="48%" stopColor={goldColor} />
-                <stop offset="100%" stopColor={goldDark} />
-              </linearGradient>
-              <radialGradient id={`ny-cap-grad-${clockSvgUid}`} cx="35%" cy="32%" r="68%">
-                <stop offset="0%" stopColor="#fff9db" />
-                <stop offset="48%" stopColor={goldColor} />
-                <stop offset="100%" stopColor={goldDark} />
-              </radialGradient>
-              <filter id={`ny-hand-shadow-${clockSvgUid}`} x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="1" dy="2.5" stdDeviation="2.2" floodColor="#231403" floodOpacity="0.42" />
-              </filter>
-            </defs>
-
-            <g
-              transform={`rotate(${angles.hourDeg.toFixed(2)})`}
-              filter={`url(#ny-hand-shadow-${clockSvgUid})`}
-            >
-              <path
-                d="M 0,10 L 3.4,4 L 2.7,-24 C 5.8,-30 6,-36 0,-45 C -6,-36 -5.8,-30 -2.7,-24 L -3.4,4 Z M 0,-39 C 2.2,-34 2.2,-30 0,-26.5 C -2.2,-30 -2.2,-34 0,-39 Z"
-                fill={`url(#ny-hand-grad-${clockSvgUid})`}
-                fillRule="evenodd"
-                stroke="#fff7d6"
-                strokeWidth="0.5"
-              />
-            </g>
-
-            <g
-              transform={`rotate(${angles.minuteDeg.toFixed(2)})`}
-              filter={`url(#ny-hand-shadow-${clockSvgUid})`}
-            >
-              <path
-                d="M 0,14 L 2.4,5 L 1.9,-38 C 4.4,-45 4.4,-54 0,-66 C -4.4,-54 -4.4,-45 -1.9,-38 L -2.4,5 Z M 0,-58 C 1.5,-52 1.5,-47 0,-42 C -1.5,-47 -1.5,-52 0,-58 Z"
-                fill={`url(#ny-hand-grad-${clockSvgUid})`}
-                fillRule="evenodd"
-                stroke="#fff7d6"
-                strokeWidth="0.45"
-              />
-            </g>
-
-            <g
-              transform={`rotate(${angles.secondDeg.toFixed(2)})`}
-              filter={`url(#ny-hand-shadow-${clockSvgUid})`}
-            >
-              <line
-                x1="0"
-                y1="19"
-                x2="0"
-                y2="-70"
-                stroke={goldLight}
-                strokeWidth="1.25"
-                strokeLinecap="round"
-              />
-              <circle cx="0" cy="15.5" r="2.3" fill={goldColor} stroke="#fff7d6" strokeWidth="0.4" />
-            </g>
-
-            <circle
-              cx="0"
-              cy="0"
-              r="5.2"
-              fill={`url(#ny-cap-grad-${clockSvgUid})`}
-              stroke="#fff7d6"
-              strokeWidth="0.45"
-              filter={`url(#ny-hand-shadow-${clockSvgUid})`}
-            />
-          </svg>
-
+          {/* Engraved digital countdown plaque inside the recessed dial */}
           {showDigital && !finished && (
             <div
-              className="pointer-events-none absolute left-1/2 top-[67%] -translate-x-1/2 -translate-y-1/2"
+              className="pointer-events-none absolute left-1/2 top-[67.5%] -translate-x-1/2 -translate-y-1/2"
               style={{
-                paddingInline: '2.1cqw',
-                paddingBlock: '0.55cqw',
-                borderRadius: '999px',
+                paddingInline: '1.9cqw',
+                paddingBlock: '0.45cqw',
+                borderRadius: '6px',
                 background: isLightDial
-                  ? 'linear-gradient(180deg, rgba(255,252,243,0.9) 0%, rgba(240,224,193,0.88) 100%)'
-                  : 'linear-gradient(180deg, rgba(28,21,13,0.88) 0%, rgba(12,9,6,0.94) 100%)',
-                border: `1px solid ${rgbaFromHex(goldColor, 0.55)}`,
-                boxShadow: '0 4px 14px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.45)',
+                  ? 'linear-gradient(180deg, rgba(252,247,236,0.92) 0%, rgba(238,225,198,0.9) 100%)'
+                  : 'linear-gradient(180deg, rgba(24,20,15,0.92) 0%, rgba(11,9,6,0.96) 100%)',
+                border: `1px solid ${rgbaFromHex(goldColor, isLightDial ? 0.56 : 0.62)}`,
+                boxShadow: isLightDial
+                  ? '0 4px 12px rgba(56,36,8,0.16), inset 0 1px 0 rgba(255,255,255,0.7)'
+                  : '0 6px 18px rgba(0,0,0,0.58), inset 0 1px 0 rgba(255,244,210,0.22)',
               }}
             >
               <span
-                className="block font-bold leading-none tabular-nums"
+                className="block font-semibold leading-none tabular-nums"
                 style={{
                   fontFamily: resolveStudioFontCss(layer.style.fontFamily ?? 'classic'),
                   fontSize: `${digitalFs.toFixed(2)}cqw`,
                   color: isUrgent
                     ? urgentColor
                     : isLightDial
-                      ? shadeHex(goldColor, -0.45)
+                      ? shadeHex(goldColor, -0.5)
                       : goldLight,
-                  letterSpacing: '0.1em',
+                  letterSpacing: '0.12em',
                 }}
               >
                 {digitalText}
