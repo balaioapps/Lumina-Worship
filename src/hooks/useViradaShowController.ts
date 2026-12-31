@@ -5,16 +5,23 @@ import type { LiveOutputState, MediaFitMode } from '../types/worship';
 
 const VIRADA_STORAGE_KEY = 'lumina_virada_show_v1';
 const VIRADA_AUDIO_MEDIA_ID = 'virada_show_audio_v1';
-const AUDIO_LEAD_MS = 15_000;
 const LIGHTS_COUNTDOWN_LEAD_MS = 10_000;
+const LIGHTS_PREARM_MS = 10_200;
+
+export type ViradaLightReturnMode = 'duration' | 'audio-end';
 
 export interface ViradaShowConfig {
   enabled: boolean;
   syncProjectorCountdown: boolean;
   useTargetTime: boolean;
   targetTime: string; // HH:MM
+  autoStartCountdownEnabled: boolean;
+  countdownStartTime: string; // HH:MM (e.g. '23:50')
   audioFileName: string | null;
   audioVolume: number; // 0..1
+  audioStartLeadSec: number; // 0..300 seconds before 00:00
+  lightReturnMode: ViradaLightReturnMode;
+  lightShowDurationSec: number; // 5..600 seconds after 00:00
   celebrationImageId: string | null;
   celebrationImageName: string | null;
   celebrationImageFit: MediaFitMode;
@@ -25,8 +32,13 @@ const DEFAULT_VIRADA_CONFIG: ViradaShowConfig = {
   syncProjectorCountdown: true,
   useTargetTime: false,
   targetTime: '00:00',
+  autoStartCountdownEnabled: false,
+  countdownStartTime: '23:50',
   audioFileName: null,
   audioVolume: 0.9,
+  audioStartLeadSec: 15,
+  lightReturnMode: 'duration',
+  lightShowDurationSec: 30,
   celebrationImageId: null,
   celebrationImageName: null,
   celebrationImageFit: 'contain',
@@ -51,11 +63,29 @@ function loadViradaConfig(): ViradaShowConfig {
         typeof parsed.targetTime === 'string' && /^\d{2}:\d{2}$/.test(parsed.targetTime)
           ? parsed.targetTime
           : '00:00',
+      autoStartCountdownEnabled:
+        typeof parsed.autoStartCountdownEnabled === 'boolean'
+          ? parsed.autoStartCountdownEnabled
+          : DEFAULT_VIRADA_CONFIG.autoStartCountdownEnabled,
+      countdownStartTime:
+        typeof parsed.countdownStartTime === 'string' && /^\d{2}:\d{2}$/.test(parsed.countdownStartTime)
+          ? parsed.countdownStartTime
+          : DEFAULT_VIRADA_CONFIG.countdownStartTime,
       audioFileName: typeof parsed.audioFileName === 'string' ? parsed.audioFileName : null,
       audioVolume:
         typeof parsed.audioVolume === 'number' && Number.isFinite(parsed.audioVolume)
           ? Math.max(0, Math.min(1, parsed.audioVolume))
           : 0.9,
+      audioStartLeadSec:
+        typeof parsed.audioStartLeadSec === 'number' && Number.isFinite(parsed.audioStartLeadSec)
+          ? Math.max(0, Math.min(300, Math.round(parsed.audioStartLeadSec)))
+          : DEFAULT_VIRADA_CONFIG.audioStartLeadSec,
+      lightReturnMode:
+        parsed.lightReturnMode === 'audio-end' ? 'audio-end' : DEFAULT_VIRADA_CONFIG.lightReturnMode,
+      lightShowDurationSec:
+        typeof parsed.lightShowDurationSec === 'number' && Number.isFinite(parsed.lightShowDurationSec)
+          ? Math.max(5, Math.min(600, Math.round(parsed.lightShowDurationSec)))
+          : DEFAULT_VIRADA_CONFIG.lightShowDurationSec,
       celebrationImageId:
         typeof parsed.celebrationImageId === 'string' && parsed.celebrationImageId.trim()
           ? parsed.celebrationImageId
@@ -95,6 +125,27 @@ function computeNextTargetEpochMs(hhmm: string, nowMs: number): number | null {
   return d.getTime();
 }
 
+function computeCountdownStartBeforeTarget(startHhmm: string, targetEpochMs: number): number | null {
+  const m = /^(\d{2}):(\d{2})$/.exec(startHhmm);
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute) || hour > 23 || minute > 59) {
+    return null;
+  }
+  const d = new Date(targetEpochMs);
+  d.setHours(hour, minute, 0, 0);
+  if (d.getTime() >= targetEpochMs) {
+    d.setDate(d.getDate() - 1);
+  }
+  const diff = targetEpochMs - d.getTime();
+  // Prevent degenerate same-minute 24h offset
+  if (diff <= 0 || diff >= 23 * 3600_000) {
+    return null;
+  }
+  return d.getTime();
+}
+
 export type ViradaRuntimePhase = 'idle' | 'countdown' | 'celebration';
 
 export interface ViradaShowControllerCallbacks {
@@ -110,12 +161,21 @@ export interface ViradaShowControllerCallbacks {
     remainingSeconds?: number;
     targetTimestamp: number | null;
   }) => void;
+  onAutoStartCountdown?: (payload: {
+    targetTime: string;
+    targetTimestamp: number;
+    durationSeconds: number;
+    remainingSeconds: number;
+  }) => void;
 }
 
 export interface ViradaShowController {
   config: ViradaShowConfig;
   phase: ViradaRuntimePhase;
   secondsRemaining: number | null;
+  countdownStartSecondsRemaining: number | null;
+  celebrationLightsRemainingSec: number | null;
+  lightsShowingVirada: boolean;
   audioReady: boolean;
   audioPlaying: boolean;
   audioPreviewPlaying: boolean;
@@ -124,6 +184,7 @@ export interface ViradaShowController {
   imagePreviewUrl: string | null;
   imageError: string | null;
   testRunning: boolean;
+  testDurationSec: number;
   updateConfig: (patch: Partial<ViradaShowConfig>) => void;
   selectAudioFile: (file: File) => Promise<void>;
   clearAudioFile: () => Promise<void>;
@@ -145,6 +206,13 @@ export function useViradaShowController(
   const [config, setConfig] = useState<ViradaShowConfig>(() => loadViradaConfig());
   const [phase, setPhase] = useState<ViradaRuntimePhase>('idle');
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
+  const [countdownStartSecondsRemaining, setCountdownStartSecondsRemaining] = useState<number | null>(
+    null
+  );
+  const [celebrationLightsRemainingSec, setCelebrationLightsRemainingSec] = useState<number | null>(
+    null
+  );
+  const [lightsShowingVirada, setLightsShowingVirada] = useState<boolean>(false);
   const [audioReady, setAudioReady] = useState<boolean>(false);
   const [audioPlaying, setAudioPlaying] = useState<boolean>(false);
   const [audioPreviewPlaying, setAudioPreviewPlaying] = useState<boolean>(false);
@@ -168,11 +236,22 @@ export function useViradaShowController(
   callbacksRef.current = callbacks;
 
   const activePhaseRef = useRef<ViradaRuntimePhase>('idle');
+  const celebrationLightsActiveRef = useRef<boolean>(false);
   const triggeredAudioKeyRef = useRef<string | null>(null);
   const triggeredCelebrationKeyRef = useRef<string | null>(null);
   const triggeredImageKeyRef = useRef<string | null>(null);
+  const triggeredAutoStartKeyRef = useRef<string | null>(null);
   const testCountdownSyncedRef = useRef<boolean>(false);
   const clockTargetRef = useRef<{ hhmm: string; endEpochMs: number } | null>(null);
+
+  const liveCountdownStateRef = useRef({
+    active: liveState.countdown.active,
+    running: liveState.countdown.running,
+  });
+  liveCountdownStateRef.current = {
+    active: liveState.countdown.active,
+    running: liveState.countdown.running,
+  };
 
   useEffect(() => {
     saveViradaConfig(config);
@@ -364,18 +443,47 @@ export function useViradaShowController(
     });
   }, []);
 
-  const updateConfig = useCallback((patch: Partial<ViradaShowConfig>) => {
-    setConfig((prev) => {
-      const next = { ...prev, ...patch };
-      if (patch.targetTime !== undefined && patch.targetTime !== prev.targetTime) {
-        clockTargetRef.current = null;
-        triggeredCelebrationKeyRef.current = null;
-        triggeredAudioKeyRef.current = null;
-        triggeredImageKeyRef.current = null;
+  const updateConfig = useCallback(
+    (patch: Partial<ViradaShowConfig>) => {
+      if (
+        patch.autoStartCountdownEnabled === true ||
+        patch.useTargetTime === true ||
+        patch.countdownStartTime !== undefined ||
+        patch.targetTime !== undefined
+      ) {
+        unlockAudio();
       }
-      return next;
-    });
-  }, []);
+      setConfig((prev) => {
+        const next: ViradaShowConfig = {
+          ...prev,
+          ...patch,
+          // Enabling scheduled countdown start automatically activates target-time mode
+          useTargetTime:
+            patch.autoStartCountdownEnabled === true
+              ? true
+              : patch.useTargetTime !== undefined
+                ? patch.useTargetTime
+                : prev.useTargetTime,
+        };
+        if (patch.targetTime !== undefined && patch.targetTime !== prev.targetTime) {
+          clockTargetRef.current = null;
+          triggeredCelebrationKeyRef.current = null;
+          triggeredAudioKeyRef.current = null;
+          triggeredImageKeyRef.current = null;
+          triggeredAutoStartKeyRef.current = null;
+        }
+        if (
+          (patch.countdownStartTime !== undefined &&
+            patch.countdownStartTime !== prev.countdownStartTime) ||
+          (patch.autoStartCountdownEnabled === true && !prev.autoStartCountdownEnabled)
+        ) {
+          triggeredAutoStartKeyRef.current = null;
+        }
+        return next;
+      });
+    },
+    [unlockAudio]
+  );
 
   const selectAudioFile = useCallback(
     async (file: File) => {
@@ -473,9 +581,12 @@ export function useViradaShowController(
     const wasCountdown = activePhaseRef.current === 'countdown' || manualOverride.mode === 'countdown';
     setManualOverride({ mode: 'none' });
     activePhaseRef.current = 'idle';
+    celebrationLightsActiveRef.current = false;
     triggeredAudioKeyRef.current = null;
     setPhase('idle');
     setSecondsRemaining(null);
+    setCelebrationLightsRemainingSec(null);
+    setLightsShowingVirada(false);
     stopViradaAudio();
     dmxUsbEngine.setViradaShowOverride({ active: false });
     if (wasCountdown && testCountdownSyncedRef.current) {
@@ -490,26 +601,35 @@ export function useViradaShowController(
     }
   }, [manualOverride.mode, stopViradaAudio]);
 
+  const testDurationSec =
+    config.audioStartLeadSec > 15 ? Math.min(45, config.audioStartLeadSec + 3) : 15;
+
   const startTest15s = useCallback(() => {
     setAudioError(null);
     stopViradaAudio();
-    const endEpochMs = Date.now() + AUDIO_LEAD_MS;
+    const leadSec = configRef.current.audioStartLeadSec;
+    const durSec = leadSec > 15 ? Math.min(45, leadSec + 3) : 15;
+    const endEpochMs = Date.now() + durSec * 1000;
     const key = `test:${endEpochMs}`;
     triggeredCelebrationKeyRef.current = null;
     triggeredImageKeyRef.current = null;
-    triggeredAudioKeyRef.current = key;
+    triggeredAudioKeyRef.current = null;
     testCountdownSyncedRef.current = true;
     setManualOverride({ mode: 'countdown', endEpochMs });
-    // Start music immediately since 15s test begins at the 15s audio cue point
-    playViradaAudio();
+    if (leadSec >= durSec) {
+      triggeredAudioKeyRef.current = key;
+      playViradaAudio();
+    } else {
+      unlockAudio();
+    }
     callbacksRef.current?.onSyncTestCountdown?.({
       active: true,
       running: true,
-      durationSeconds: 15,
-      remainingSeconds: 15,
+      durationSeconds: durSec,
+      remainingSeconds: durSec,
       targetTimestamp: endEpochMs,
     });
-  }, [playViradaAudio, stopViradaAudio]);
+  }, [playViradaAudio, stopViradaAudio, unlockAudio]);
 
   const startCelebrationNow = useCallback(() => {
     setAudioError(null);
@@ -518,12 +638,19 @@ export function useViradaShowController(
     triggeredCelebrationKeyRef.current = key;
     triggeredAudioKeyRef.current = key;
     testCountdownSyncedRef.current = false;
+    celebrationLightsActiveRef.current = true;
     setManualOverride({ mode: 'celebration', startedAtEpochMs: now });
     activePhaseRef.current = 'celebration';
     setPhase('celebration');
     setSecondsRemaining(0);
+    setCelebrationLightsRemainingSec(
+      configRef.current.lightReturnMode === 'duration' ? configRef.current.lightShowDurationSec : null
+    );
     if (dmxEnabled && !dmxBlackout) {
+      setLightsShowingVirada(true);
       dmxUsbEngine.setViradaShowOverride({ active: true, phase: 'celebration', startedAtEpochMs: now });
+    } else {
+      setLightsShowingVirada(false);
     }
     playViradaAudio();
     triggerCelebrationImageIfSelected(key);
@@ -536,18 +663,58 @@ export function useViradaShowController(
     }
   }, [dmxEnabled, dmxBlackout, manualOverride.mode, stopShow]);
 
-  // Main synchronization ticker (monitors manual test, projector countdown, and target clock)
+  // Main synchronization ticker (monitors scheduled start, test, projector countdown, audio cue & DMX return)
   useEffect(() => {
     const canDriveDmx = dmxEnabled && !dmxBlackout;
 
     const tick = () => {
       const now = Date.now();
+      const cfg = configRef.current;
+      const audioLeadMs = Math.max(0, cfg.audioStartLeadSec * 1000);
 
       if (manualOverride.mode === 'celebration') {
         if (activePhaseRef.current !== 'celebration') {
           activePhaseRef.current = 'celebration';
           setPhase('celebration');
           setSecondsRemaining(0);
+        }
+
+        const elapsedMs = Math.max(0, now - manualOverride.startedAtEpochMs);
+        const audioEl = audioElRef.current;
+        const hasAudioTrack = Boolean(cfg.audioFileName && audioUrlRef.current);
+        const isAudioStillPlaying = Boolean(audioEl && !audioEl.paused && !audioEl.ended);
+
+        let shouldLightsStayActive = false;
+        if (celebrationLightsActiveRef.current) {
+          if (cfg.lightReturnMode === 'audio-end' && hasAudioTrack) {
+            // Allow 1200ms startup grace for audio play() promise to resolve before checking paused
+            shouldLightsStayActive = isAudioStillPlaying || elapsedMs < 1200;
+            setCelebrationLightsRemainingSec(null);
+          } else {
+            const targetDurMs = Math.max(5, cfg.lightShowDurationSec) * 1000;
+            const remLightsMs = targetDurMs - elapsedMs;
+            shouldLightsStayActive = remLightsMs > 0;
+            setCelebrationLightsRemainingSec(
+              remLightsMs > 0 ? Math.ceil(remLightsMs / 1000) : 0
+            );
+          }
+
+          if (!shouldLightsStayActive) {
+            celebrationLightsActiveRef.current = false;
+            setLightsShowingVirada(false);
+            setCelebrationLightsRemainingSec(null);
+            dmxUsbEngine.setViradaShowOverride({ active: false });
+          } else if (canDriveDmx) {
+            setLightsShowingVirada(true);
+          }
+        }
+
+        // Exit celebration mode once BOTH DMX lights returned to normal AND music finished
+        if (!celebrationLightsActiveRef.current && (!isAudioStillPlaying || !hasAudioTrack)) {
+          activePhaseRef.current = 'idle';
+          setPhase('idle');
+          setSecondsRemaining(null);
+          setManualOverride({ mode: 'none' });
         }
         return;
       }
@@ -559,11 +726,13 @@ export function useViradaShowController(
           const startedAt = manualOverride.endEpochMs;
           triggeredCelebrationKeyRef.current = testKey;
           testCountdownSyncedRef.current = false;
+          celebrationLightsActiveRef.current = true;
           setManualOverride({ mode: 'celebration', startedAtEpochMs: startedAt });
           activePhaseRef.current = 'celebration';
           setPhase('celebration');
           setSecondsRemaining(0);
           if (canDriveDmx) {
+            setLightsShowingVirada(true);
             dmxUsbEngine.setViradaShowOverride({
               active: true,
               phase: 'celebration',
@@ -579,15 +748,16 @@ export function useViradaShowController(
         }
         const remSec = Math.ceil(remMs / 1000);
         setSecondsRemaining(remSec);
-        if (remMs <= AUDIO_LEAD_MS && triggeredAudioKeyRef.current !== testKey) {
+        if (audioLeadMs > 0 && remMs <= audioLeadMs && triggeredAudioKeyRef.current !== testKey) {
           triggeredAudioKeyRef.current = testKey;
           playViradaAudio();
         }
-        if (remMs <= LIGHTS_COUNTDOWN_LEAD_MS) {
+        if (remMs <= LIGHTS_PREARM_MS) {
           if (activePhaseRef.current !== 'countdown') {
             activePhaseRef.current = 'countdown';
             setPhase('countdown');
             if (canDriveDmx) {
+              setLightsShowingVirada(true);
               dmxUsbEngine.setViradaShowOverride({
                 active: true,
                 phase: 'countdown',
@@ -598,19 +768,63 @@ export function useViradaShowController(
         } else if (activePhaseRef.current !== 'idle') {
           activePhaseRef.current = 'idle';
           setPhase('idle');
+          setLightsShowingVirada(false);
           dmxUsbEngine.setViradaShowOverride({ active: false });
         }
         return;
       }
 
-      if (!configRef.current.enabled) {
+      if (!cfg.enabled) {
+        setCountdownStartSecondsRemaining(null);
         if (activePhaseRef.current !== 'idle') {
           activePhaseRef.current = 'idle';
           setPhase('idle');
           setSecondsRemaining(null);
+          setLightsShowingVirada(false);
           dmxUsbEngine.setViradaShowOverride({ active: false });
         }
         return;
+      }
+
+      // Compute scheduled clock target whenever Hora da Virada or scheduled start is enabled
+      let clockEndMs: number | null = null;
+      if (cfg.useTargetTime || cfg.autoStartCountdownEnabled) {
+        if (!clockTargetRef.current || clockTargetRef.current.hhmm !== cfg.targetTime) {
+          const nextMs = computeNextTargetEpochMs(cfg.targetTime, now);
+          clockTargetRef.current = nextMs ? { hhmm: cfg.targetTime, endEpochMs: nextMs } : null;
+        }
+        if (clockTargetRef.current) {
+          clockEndMs = clockTargetRef.current.endEpochMs;
+        }
+      }
+
+      // Scheduled automatic projector countdown start (e.g. open countdown on Telão at 23:50)
+      if (cfg.autoStartCountdownEnabled && clockEndMs !== null) {
+        const startEpochMs = computeCountdownStartBeforeTarget(cfg.countdownStartTime, clockEndMs);
+        const autoKey = `clock:${clockEndMs}`;
+        if (startEpochMs !== null) {
+          if (now < startEpochMs) {
+            setCountdownStartSecondsRemaining(Math.ceil((startEpochMs - now) / 1000));
+          } else {
+            setCountdownStartSecondsRemaining(null);
+            if (now < clockEndMs && triggeredAutoStartKeyRef.current !== autoKey) {
+              triggeredAutoStartKeyRef.current = autoKey;
+              if (!liveCountdownStateRef.current.active || !liveCountdownStateRef.current.running) {
+                const remSecs = Math.max(1, Math.ceil((clockEndMs - now) / 1000));
+                callbacksRef.current?.onAutoStartCountdown?.({
+                  targetTime: cfg.targetTime,
+                  targetTimestamp: clockEndMs,
+                  durationSeconds: remSecs,
+                  remainingSeconds: remSecs,
+                });
+              }
+            }
+          }
+        } else {
+          setCountdownStartSecondsRemaining(null);
+        }
+      } else {
+        setCountdownStartSecondsRemaining(null);
       }
 
       let activeEndMs: number | null = null;
@@ -618,23 +832,17 @@ export function useViradaShowController(
 
       // Priority 1: Active Projector Countdown (liveState.countdown)
       if (
-        configRef.current.syncProjectorCountdown &&
+        cfg.syncProjectorCountdown &&
         liveState.countdown.active &&
         liveState.countdown.running &&
         liveState.countdown.targetTimestamp
       ) {
         activeEndMs = liveState.countdown.targetTimestamp;
         activeKey = `proj:${activeEndMs}`;
-      } else if (configRef.current.useTargetTime) {
+      } else if (cfg.useTargetTime && clockEndMs !== null) {
         // Priority 2: Scheduled target time clock (HH:MM)
-        if (!clockTargetRef.current || clockTargetRef.current.hhmm !== configRef.current.targetTime) {
-          const nextMs = computeNextTargetEpochMs(configRef.current.targetTime, now);
-          clockTargetRef.current = nextMs ? { hhmm: configRef.current.targetTime, endEpochMs: nextMs } : null;
-        }
-        if (clockTargetRef.current) {
-          activeEndMs = clockTargetRef.current.endEpochMs;
-          activeKey = `clock:${activeEndMs}`;
-        }
+        activeEndMs = clockEndMs;
+        activeKey = `clock:${activeEndMs}`;
       }
 
       if (activeEndMs === null || activeKey === null) {
@@ -646,6 +854,7 @@ export function useViradaShowController(
           activePhaseRef.current = 'idle';
           setPhase('idle');
           setSecondsRemaining(null);
+          setLightsShowingVirada(false);
           dmxUsbEngine.setViradaShowOverride({ active: false });
         }
         return;
@@ -655,11 +864,13 @@ export function useViradaShowController(
       if (remMs <= 0 && remMs > -180_000) {
         if (triggeredCelebrationKeyRef.current !== activeKey) {
           triggeredCelebrationKeyRef.current = activeKey;
+          celebrationLightsActiveRef.current = true;
           setManualOverride({ mode: 'celebration', startedAtEpochMs: activeEndMs });
           activePhaseRef.current = 'celebration';
           setPhase('celebration');
           setSecondsRemaining(0);
           if (canDriveDmx) {
+            setLightsShowingVirada(true);
             dmxUsbEngine.setViradaShowOverride({
               active: true,
               phase: 'celebration',
@@ -675,19 +886,20 @@ export function useViradaShowController(
         return;
       }
 
-      // From 15 seconds remaining: start playing the selected music!
-      if (remMs > 0 && remMs <= AUDIO_LEAD_MS && triggeredAudioKeyRef.current !== activeKey) {
+      // From configured lead seconds remaining: start playing the selected music!
+      if (audioLeadMs > 0 && remMs > 0 && remMs <= audioLeadMs && triggeredAudioKeyRef.current !== activeKey) {
         triggeredAudioKeyRef.current = activeKey;
         playViradaAudio();
       }
 
-      // From 10 seconds remaining: DMX final beats on/off at max brightness
-      if (remMs > 0 && remMs <= LIGHTS_COUNTDOWN_LEAD_MS) {
-        setSecondsRemaining(Math.ceil(remMs / 1000));
+      // Pre-arm DMX engine 200ms early so the first flash at exact 10.000s locks to the digit
+      if (remMs > 0 && remMs <= LIGHTS_PREARM_MS) {
+        setSecondsRemaining(Math.min(10, Math.ceil(remMs / 1000)));
         if (activePhaseRef.current !== 'countdown') {
           activePhaseRef.current = 'countdown';
           setPhase('countdown');
           if (canDriveDmx) {
+            setLightsShowingVirada(true);
             dmxUsbEngine.setViradaShowOverride({
               active: true,
               phase: 'countdown',
@@ -698,19 +910,20 @@ export function useViradaShowController(
       } else {
         const shouldShowRem =
           remMs > 0 &&
-          (configRef.current.useTargetTime ||
-            (configRef.current.syncProjectorCountdown && remMs <= AUDIO_LEAD_MS));
+          (cfg.useTargetTime ||
+            (cfg.syncProjectorCountdown && remMs <= Math.max(LIGHTS_COUNTDOWN_LEAD_MS, audioLeadMs)));
         setSecondsRemaining(shouldShowRem ? Math.ceil(remMs / 1000) : null);
         if (activePhaseRef.current !== 'idle') {
           activePhaseRef.current = 'idle';
           setPhase('idle');
+          setLightsShowingVirada(false);
           dmxUsbEngine.setViradaShowOverride({ active: false });
         }
       }
     };
 
     tick();
-    const id = window.setInterval(tick, 50);
+    const id = window.setInterval(tick, 35);
     return () => window.clearInterval(id);
   }, [
     manualOverride,
@@ -728,6 +941,9 @@ export function useViradaShowController(
     config,
     phase,
     secondsRemaining,
+    countdownStartSecondsRemaining,
+    celebrationLightsRemainingSec,
+    lightsShowingVirada,
     audioReady,
     audioPlaying,
     audioPreviewPlaying,
@@ -736,6 +952,7 @@ export function useViradaShowController(
     imagePreviewUrl,
     imageError,
     testRunning: manualOverride.mode !== 'none',
+    testDurationSec,
     updateConfig,
     selectAudioFile,
     clearAudioFile,

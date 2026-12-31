@@ -79,29 +79,50 @@ export const ProjectionCanvas = memo(function ProjectionCanvas({
   const qrCustomBg = useCustomMediaUrl(qrCustomBgId);
   const churchLogo = useCustomMediaUrl(state.settings.churchLogoId);
 
-  // Countdown tick
+  // Countdown tick aligned to exact second boundaries so digits & DMX lights lock together
   useEffect(() => {
+    const targetTs = state.countdown.targetTimestamp;
     const computeRemaining = () => {
-      if (state.countdown.running && state.countdown.targetTimestamp) {
-        return Math.max(0, Math.ceil((state.countdown.targetTimestamp - Date.now()) / 1000));
+      if (state.countdown.running && targetTs) {
+        return Math.max(0, Math.ceil((targetTs - Date.now()) / 1000));
       }
       return state.countdown.remainingSeconds;
     };
 
     const initial = computeRemaining();
     setLiveRemaining(initial);
-    if (!state.countdown.running || !state.countdown.targetTimestamp || initial <= 0) return;
+    if (!state.countdown.running || !targetTs || initial <= 0) return;
 
-    const interval = window.setInterval(() => {
-      if (isPreview && document.hidden) return;
-      const next = computeRemaining();
-      setLiveRemaining(next);
-      if (next <= 0) {
-        window.clearInterval(interval);
+    let timerId: number | null = null;
+    let cancelled = false;
+
+    const tick = () => {
+      if (cancelled) return;
+      const now = Date.now();
+      const remMs = targetTs - now;
+      if (remMs <= 0) {
+        setLiveRemaining(0);
+        return;
       }
-    }, 250);
+      setLiveRemaining(Math.ceil(remMs / 1000));
+      const msUntilNextFlip = ((remMs - 1) % 1000) + 1;
+      const waitMs = isPreview && document.hidden ? 500 : Math.min(msUntilNextFlip + 2, 1000);
+      timerId = window.setTimeout(tick, waitMs);
+    };
 
-    return () => window.clearInterval(interval);
+    const firstRemMs = targetTs - Date.now();
+    if (firstRemMs > 0) {
+      const firstFlip = ((firstRemMs - 1) % 1000) + 1;
+      timerId = window.setTimeout(
+        tick,
+        isPreview && document.hidden ? 500 : Math.min(firstFlip + 2, 1000)
+      );
+    }
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
   }, [state.countdown.running, state.countdown.targetTimestamp, state.countdown.remainingSeconds, isPreview]);
 
   // Generate offline EMVCo BR Code QR whenever PIX slide is active

@@ -1,9 +1,11 @@
 import { useRef } from 'react';
 import {
+  CalendarClock,
   Clock,
   Image as ImageIcon,
   Music2,
   Play,
+  RotateCcw,
   Sparkles,
   Square,
   Trash2,
@@ -30,6 +32,9 @@ function formatCountdownShort(sec: number | null): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+const AUDIO_LEAD_PRESETS = [0, 10, 15, 20, 30];
+const LIGHT_DURATION_PRESETS = [15, 30, 45, 60];
+
 export function ViradaShowControlCard({
   controller,
   dmxBlackout = false,
@@ -41,6 +46,9 @@ export function ViradaShowControlCard({
     config,
     phase,
     secondsRemaining,
+    countdownStartSecondsRemaining,
+    celebrationLightsRemainingSec,
+    lightsShowingVirada,
     audioReady,
     audioPlaying,
     audioPreviewPlaying,
@@ -48,9 +56,44 @@ export function ViradaShowControlCard({
     imageReady,
     imagePreviewUrl,
     imageError,
+    testDurationSec,
   } = controller;
   const isActive = phase !== 'idle';
-  const inAudioWarmup = phase === 'idle' && audioPlaying && secondsRemaining !== null && secondsRemaining <= 15;
+  const inAudioWarmup =
+    phase === 'idle' &&
+    audioPlaying &&
+    secondsRemaining !== null &&
+    secondsRemaining <= Math.max(1, config.audioStartLeadSec);
+  const sameStartAndTarget =
+    config.autoStartCountdownEnabled && config.countdownStartTime === config.targetTime;
+
+  const statusText = (() => {
+    if (phase === 'countdown') {
+      return `Batendo no máximo com o relógio — ${secondsRemaining ?? 0}s`;
+    }
+    if (phase === 'celebration') {
+      if (!lightsShowingVirada && audioPlaying) {
+        return 'Luzes já voltaram ao normal — música finalizando';
+      }
+      if (config.lightReturnMode === 'audio-end' && audioReady) {
+        return 'Estrobo e imagem ativos — luzes voltam ao fim da música';
+      }
+      if (celebrationLightsRemainingSec !== null) {
+        return `Estrobo e imagem ativos — luzes voltam ao normal em ${celebrationLightsRemainingSec}s`;
+      }
+      return 'Estrobo alternado no máximo, imagem no telão e música tocando';
+    }
+    if (inAudioWarmup) {
+      return `Música iniciada (${secondsRemaining}s) — batida de luzes entra aos 10s`;
+    }
+    const audioCueLabel =
+      config.audioStartLeadSec > 0 ? `música aos ${config.audioStartLeadSec}s` : 'música ao zerar';
+    const returnLabel =
+      config.lightReturnMode === 'audio-end' && audioReady
+        ? 'luzes voltam no fim da música'
+        : `luzes voltam após ${config.lightShowDurationSec}s`;
+    return `10s finais batendo + ${audioCueLabel} + ${returnLabel}`;
+  })();
 
   return (
     <div
@@ -75,17 +118,9 @@ export function ViradaShowControlCard({
           />
           <div className="min-w-0">
             <div className="truncate text-xs font-semibold text-studio-text">
-              Show da Virada — Contagem, Música, Imagem &amp; Estrobo
+              Show da Virada — Horário, Música, Imagem &amp; Estrobo
             </div>
-            <p className="truncate text-[11px] text-studio-muted">
-              {phase === 'countdown'
-                ? `Batendo e apagando no brilho máximo — ${secondsRemaining ?? 0}s`
-                : phase === 'celebration'
-                  ? 'Estrobo alternado no máximo, imagem no telão e música tocando'
-                  : inAudioWarmup
-                    ? `Música iniciada nos 15s finais (${secondsRemaining}s) — luzes entram em 10s`
-                    : 'Música aos 15s · batida de luzes aos 10s · estrobo + imagem ao zerar'}
-            </p>
+            <p className="truncate text-[11px] text-studio-muted">{statusText}</p>
           </div>
         </div>
 
@@ -100,7 +135,7 @@ export function ViradaShowControlCard({
         </label>
       </div>
 
-      {/* Trigger Sources */}
+      {/* Trigger Sources + Scheduled Telão Start */}
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-studio-border-subtle bg-studio-bg p-2.5 text-[11px]">
           <input
@@ -111,7 +146,7 @@ export function ViradaShowControlCard({
           />
           <div>
             <div className="font-medium text-studio-text">Contagem do Telão</div>
-            <div className="text-studio-muted">Música aos 15s e show completo ao zerar</div>
+            <div className="text-studio-muted">Sincroniza música, batida e estrobo</div>
           </div>
         </label>
 
@@ -120,7 +155,12 @@ export function ViradaShowControlCard({
             <input
               type="checkbox"
               checked={config.useTargetTime}
-              onChange={(e) => controller.updateConfig({ useTargetTime: e.target.checked })}
+              onChange={(e) =>
+                controller.updateConfig({
+                  useTargetTime: e.target.checked,
+                  ...(e.target.checked ? {} : { autoStartCountdownEnabled: false }),
+                })
+              }
               className="mt-0.5 h-3.5 w-3.5 accent-blue-600"
             />
             <div>
@@ -130,8 +170,8 @@ export function ViradaShowControlCard({
               </div>
               <div className="text-studio-muted">
                 {config.useTargetTime && secondsRemaining !== null && phase === 'idle'
-                  ? `Faltam ${formatCountdownShort(secondsRemaining)}`
-                  : 'Disparo automático'}
+                  ? `Zera em ${formatCountdownShort(secondsRemaining)}`
+                  : 'Horário que zera'}
               </div>
             </div>
           </label>
@@ -139,13 +179,51 @@ export function ViradaShowControlCard({
             type="time"
             value={config.targetTime}
             onChange={(e) => controller.updateConfig({ targetTime: e.target.value })}
-            aria-label="Horário alvo do Show da Virada"
+            aria-label="Horário alvo da Virada"
             className="h-7 rounded border border-studio-border bg-studio-surface px-1.5 font-mono text-xs text-studio-text focus:border-blue-500 focus:outline-none"
           />
         </div>
       </div>
 
-      {/* Audio File Selector */}
+      {/* Scheduled Automatic Countdown Opening on Projector (e.g. 23:50 -> 00:00) */}
+      <div className="rounded-lg border border-studio-border-subtle bg-studio-bg p-2.5 space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <label className="flex cursor-pointer items-start gap-2">
+            <input
+              type="checkbox"
+              checked={config.autoStartCountdownEnabled}
+              onChange={(e) =>
+                controller.updateConfig({ autoStartCountdownEnabled: e.target.checked })
+              }
+              className="mt-0.5 h-3.5 w-3.5 accent-blue-600"
+            />
+            <div>
+              <div className="flex items-center gap-1 font-medium text-studio-text">
+                <CalendarClock className="h-3 w-3 text-amber-400" />
+                Abrir contagem no telão automaticamente às
+              </div>
+              <div className="text-studio-muted">
+                {sameStartAndTarget
+                  ? 'Escolha um horário anterior ao horário que zera'
+                  : config.autoStartCountdownEnabled
+                    ? countdownStartSecondsRemaining !== null
+                      ? `Abre no telão às ${config.countdownStartTime} (em ${formatCountdownShort(countdownStartSecondsRemaining)}) até ${config.targetTime}`
+                      : `Janela ativa (${config.countdownStartTime} → ${config.targetTime})`
+                    : `Ex.: abrir às 23:50 contando até ${config.targetTime}`}
+              </div>
+            </div>
+          </label>
+          <input
+            type="time"
+            value={config.countdownStartTime}
+            onChange={(e) => controller.updateConfig({ countdownStartTime: e.target.value })}
+            aria-label="Horário para iniciar contagem no telão"
+            className="h-7 rounded border border-studio-border bg-studio-surface px-1.5 font-mono text-xs text-studio-text focus:border-amber-500 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Audio File Selector + Configurable Lead Seconds */}
       <div className="rounded-lg border border-studio-border-subtle bg-studio-bg p-2.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2 text-xs">
@@ -157,7 +235,9 @@ export function ViradaShowControlCard({
                   : 'Nenhuma música escolhida'}
               </div>
               <div className="truncate text-[10px] text-studio-muted">
-                Começa a tocar automaticamente quando faltarem 15 segundos
+                {config.audioStartLeadSec > 0
+                  ? `Toca automaticamente faltando ${config.audioStartLeadSec}s para zerar`
+                  : 'Toca exatamente no segundo 0 (junto com o estrobo)'}
               </div>
             </div>
           </div>
@@ -213,6 +293,42 @@ export function ViradaShowControlCard({
           />
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px]">
+          <span className="text-studio-muted">Iniciar música faltando:</span>
+          <div className="flex flex-wrap items-center gap-1">
+            {AUDIO_LEAD_PRESETS.map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                onClick={() => controller.updateConfig({ audioStartLeadSec: sec })}
+                className={`h-6 rounded-md border px-2 font-mono text-[10px] font-semibold tabular-nums transition-colors ${
+                  config.audioStartLeadSec === sec
+                    ? 'border-amber-500/70 bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                    : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated'
+                }`}
+              >
+                {sec}s
+              </button>
+            ))}
+            <div className="flex items-center gap-1 pl-0.5">
+              <input
+                type="number"
+                min={0}
+                max={300}
+                value={config.audioStartLeadSec}
+                onChange={(e) =>
+                  controller.updateConfig({
+                    audioStartLeadSec: Math.max(0, Math.min(300, Math.round(Number(e.target.value) || 0))),
+                  })
+                }
+                aria-label="Segundos antes de zerar para iniciar a música"
+                className="h-6 w-12 rounded-md border border-studio-border bg-studio-surface px-1.5 text-center font-mono text-[11px] tabular-nums text-studio-text focus:border-amber-500 focus:outline-none"
+              />
+              <span className="text-[10px] text-studio-muted">seg</span>
+            </div>
+          </div>
+        </div>
+
         <div className="flex items-center gap-2 text-[11px] text-studio-muted">
           <Volume2 className="h-3.5 w-3.5 shrink-0" />
           <span className="shrink-0">Volume</span>
@@ -233,6 +349,87 @@ export function ViradaShowControlCard({
         </div>
 
         {audioError && <p className="text-[11px] text-amber-500">{audioError}</p>}
+      </div>
+
+      {/* Light Show Return Timing */}
+      <div className="rounded-lg border border-studio-border-subtle bg-studio-bg p-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-1.5 font-medium text-studio-text">
+            <RotateCcw className="h-3.5 w-3.5 text-blue-400" />
+            <span>Luzes voltam ao movimento normal</span>
+          </div>
+          <div className="grid grid-cols-2 gap-1 rounded-md border border-studio-border bg-studio-surface p-0.5">
+            <button
+              type="button"
+              onClick={() => controller.updateConfig({ lightReturnMode: 'duration' })}
+              className={`h-6 rounded px-2 text-[10px] font-semibold transition-colors ${
+                config.lightReturnMode === 'duration'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-studio-muted hover:text-studio-text'
+              }`}
+            >
+              Após tempo
+            </button>
+            <button
+              type="button"
+              onClick={() => controller.updateConfig({ lightReturnMode: 'audio-end' })}
+              className={`h-6 rounded px-2 text-[10px] font-semibold transition-colors ${
+                config.lightReturnMode === 'audio-end'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-studio-muted hover:text-studio-text'
+              }`}
+            >
+              Fim da música
+            </button>
+          </div>
+        </div>
+
+        {config.lightReturnMode === 'duration' ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="text-studio-muted">Duração do estrobo após zerar:</span>
+            <div className="flex flex-wrap items-center gap-1">
+              {LIGHT_DURATION_PRESETS.map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => controller.updateConfig({ lightShowDurationSec: sec })}
+                  className={`h-6 rounded-md border px-2 font-mono text-[10px] font-semibold tabular-nums transition-colors ${
+                    config.lightShowDurationSec === sec
+                      ? 'border-blue-500/70 bg-blue-600/20 text-blue-700 dark:text-blue-300'
+                      : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated'
+                  }`}
+                >
+                  {sec}s
+                </button>
+              ))}
+              <div className="flex items-center gap-1 pl-0.5">
+                <input
+                  type="number"
+                  min={5}
+                  max={600}
+                  value={config.lightShowDurationSec}
+                  onChange={(e) =>
+                    controller.updateConfig({
+                      lightShowDurationSec: Math.max(
+                        5,
+                        Math.min(600, Math.round(Number(e.target.value) || 30))
+                      ),
+                    })
+                  }
+                  aria-label="Segundos para as luzes voltarem ao movimento normal"
+                  className="h-6 w-12 rounded-md border border-studio-border bg-studio-surface px-1.5 text-center font-mono text-[11px] tabular-nums text-studio-text focus:border-blue-500 focus:outline-none"
+                />
+                <span className="text-[10px] text-studio-muted">seg</span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="text-[10px] text-studio-muted">
+            {audioReady
+              ? 'O estrobo acompanha até o fim da música e então volta suavemente para a cena/movimento normal.'
+              : `Sem música selecionada, volta após ${config.lightShowDurationSec}s.`}
+          </p>
+        )}
       </div>
 
       {/* Celebration Image Selector (shown when countdown finishes and light show begins) */}
@@ -325,10 +522,14 @@ export function ViradaShowControlCard({
             className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-500"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
-            Parar Show{' '}
+            {phase === 'celebration' && !lightsShowingVirada && audioPlaying
+              ? 'Parar Música'
+              : 'Parar Show'}{' '}
             {(phase === 'countdown' || inAudioWarmup) && secondsRemaining !== null
               ? `(${secondsRemaining}s)`
-              : ''}
+              : phase === 'celebration' && lightsShowingVirada && celebrationLightsRemainingSec !== null
+                ? `(luzes ${celebrationLightsRemainingSec}s)`
+                : ''}
           </button>
         ) : (
           <>
@@ -339,12 +540,12 @@ export function ViradaShowControlCard({
               title={
                 dmxBlackout
                   ? 'Desative o Blackout das luzes antes de testar'
-                  : 'Testa 15s no telão: música já inicia em 15s, luzes batem nos 10s finais e estrobo + imagem disparam ao zerar'
+                  : `Testa ${testDurationSec}s no telão com música, batida sincronizada nos 10s, estrobo e imagem ao zerar`
               }
               className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45"
             >
               <Play className="h-3.5 w-3.5" />
-              Testar 15s
+              Testar {testDurationSec}s
             </button>
             <button
               type="button"

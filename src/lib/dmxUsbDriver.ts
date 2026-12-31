@@ -598,11 +598,17 @@ export function evaluateViradaShowFrameZones(
     const remainingMs = override.endEpochMs - nowEpochMs;
     if (remainingMs <= 0) {
       celebrationElapsedMs = Math.abs(remainingMs);
+    } else if (remainingMs > 10_025) {
+      for (const zone of enabledZones) {
+        writeBlack(zone);
+      }
+      return out;
     } else {
-      const clampedRem = Math.min(10_000, remainingMs);
-      const secPhaseMs = (10_000 - clampedRem) % 1000;
-      const isFinalThree = clampedRem <= 3_000;
-      const onWindowMs = isFinalThree ? 290 : 380;
+      // +25ms lead compensates USB-DMX frame wire time (~22.6ms) so physical LEDs lock to each digit flip
+      const elapsedIn10s = Math.max(0, 10_000 - remainingMs + 25);
+      const secPhaseMs = elapsedIn10s % 1000;
+      const isFinalThree = remainingMs <= 3_025;
+      const onWindowMs = isFinalThree ? 360 : 420;
       const isLightOn = secPhaseMs < onWindowMs;
 
       for (const zone of enabledZones) {
@@ -877,7 +883,16 @@ class DmxUsbEngine {
   }
 
   setViradaShowOverride(next: ViradaDmxOverrideState) {
+    const wasActive = this.viradaOverride.active;
     this.viradaOverride = next;
+    if (wasActive && !next.active && this.config && !this.config.blackout) {
+      // Smooth 1s crossfade when exiting Virada back to normal scene/chase movement
+      this.chaseTransitionFromZones = Object.fromEntries(
+        Object.entries(this.renderedZones).map(([k, v]) => [k, { ...v }])
+      );
+      this.chaseTransitionElapsedSec = 0;
+      this.chaseTransitionDurationSec = 1.0;
+    }
     if (next.active) {
       this.ensureEngineLoop();
     } else if (this.tickIntervalId !== null && this.tickIntervalMs !== 30) {

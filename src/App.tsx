@@ -1579,6 +1579,30 @@ function OperatorStudio() {
         },
       }));
     },
+    onAutoStartCountdown: ({ targetTime, targetTimestamp, durationSeconds, remainingSeconds }) => {
+      setCarouselActive(false);
+      commitLiveState((prev) => ({
+        ...prev,
+        blackout: false,
+        clearText: false,
+        logoMode: false,
+        countdown: {
+          ...prev.countdown,
+          active: true,
+          running: true,
+          mode: 'target-time',
+          targetTime,
+          targetTimestamp,
+          durationSeconds,
+          remainingSeconds,
+          headline:
+            prev.countdown.headline === 'O CULTO COMEÇA EM BREVE'
+              ? 'CONTAGEM PARA A VIRADA'
+              : prev.countdown.headline,
+          finishMessage: prev.countdown.finishMessage?.trim() || 'FELIZ ANO NOVO!',
+        },
+      }));
+    },
   });
 
   const handleToggleFreeze = useCallback(() => {
