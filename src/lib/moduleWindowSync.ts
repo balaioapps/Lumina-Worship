@@ -68,6 +68,7 @@ export type ModuleSyncMessage =
   | { type: 'dmx:toggle-midi'; enabled: boolean; senderId: string }
   | { type: 'dmx:start-learn'; actionKey: string; senderId: string }
   | { type: 'dmx:cancel-learn'; senderId: string }
+  | { type: 'dmx:midi-action'; actionId: string; value: number; senderId: string }
   | { type: 'ig:open-phone-qr-https'; senderId: string }
   | { type: 'ig:open-studio'; senderId: string };
 

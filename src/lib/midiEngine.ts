@@ -144,13 +144,37 @@ function isPermissionsPolicyError(err: unknown): boolean {
         ? err
         : String(err ?? '');
   const lower = msg.toLowerCase();
+  if (lower.includes('user gesture') || lower.includes('user activation')) {
+    return false;
+  }
+  const inIframe = typeof window !== 'undefined' && window.self !== window.top;
   return (
     lower.includes('permissions policy') ||
     lower.includes('permission policy') ||
     lower.includes('feature policy') ||
     lower.includes('disallowed by') ||
-    lower.includes('securityerror')
+    (inIframe && lower.includes('securityerror'))
   );
+}
+
+function withPromiseTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutMessage: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -344,12 +368,18 @@ class MidiEngine {
     };
   }
 
-  public syncConfig(config: DmxLightingConfig) {
+  public syncConfig(config: DmxLightingConfig, options?: { skipAutoReconnect?: boolean }) {
     this.currentConfig = config;
-    if (config.midiEnabled && !this.midiAccess && this.state.supported && !this.state.blockedByPolicy) {
+    if (
+      !options?.skipAutoReconnect &&
+      config.midiEnabled &&
+      !this.midiAccess &&
+      this.state.supported &&
+      !this.state.blockedByPolicy
+    ) {
       void this.initMidi({ silent: true });
     }
-    if (!this.autoReconnectBooted) {
+    if (!this.autoReconnectBooted && !options?.skipAutoReconnect) {
       this.autoReconnectBooted = true;
       if (this.state.autoConnectLastBle && this.state.lastBleDevice && this.state.bleSupported) {
         void this.tryAutoReconnectBluetooth();
@@ -420,13 +450,25 @@ class MidiEngine {
     };
 
     if (!nav.bluetooth || typeof nav.bluetooth.requestDevice !== 'function') {
-      this.state.bleError =
-        'Bluetooth Web não é suportado neste navegador. Use Google Chrome, Microsoft Edge ou o Lumina Desktop.';
+      const insecureHttp =
+        typeof window !== 'undefined' &&
+        window.isSecureContext === false;
+      this.state.bleError = insecureHttp
+        ? 'O navegador bloqueia Bluetooth em endereço HTTP comum. Use HTTPS (QR Code HTTPS), localhost ou o Lumina Desktop.'
+        : 'Bluetooth Web não é suportado neste navegador. Use Google Chrome, Microsoft Edge ou o Lumina Desktop.';
       this.notifyState();
       return false;
     }
 
+    // Stop background auto-reconnect & clear any orphaned desktop scan before opening a new picker
     this.bleManualDisconnect = false;
+    this.stopAutoReconnectLoop();
+    try {
+      await window.luminaDesktop?.bluetooth?.cancelScan?.();
+    } catch {
+      // ignore desktop cancel errors
+    }
+
     this.state.bleError = null;
     this.state.bleScannedDevices = [];
     this.state.bleScanning = true;
@@ -446,13 +488,20 @@ class MidiEngine {
       this.state.bleScannedDevices = [];
       const msg = err instanceof Error ? err.message : String(err ?? '');
       const lower = msg.toLowerCase();
-      if (lower.includes('cancel') || lower.includes('chosen') || err instanceof Error && err.name === 'NotFoundError') {
+      if (
+        lower.includes('cancel') ||
+        lower.includes('chosen') ||
+        (err instanceof Error && err.name === 'NotFoundError')
+      ) {
         // User cancelled or closed the picker — do not show an error
         this.state.bleError = null;
       } else if (isPermissionsPolicyError(err)) {
         this.state.blockedByPolicy = true;
         this.state.bleError =
           'Bluetooth bloqueado nesta janela incorporada. Abra em nova aba ou use o Lumina Desktop.';
+      } else if (lower.includes('user gesture') || lower.includes('user activation')) {
+        this.state.bleError =
+          'Clique diretamente no botão "Procurar Bluetooth MIDI" na janela principal para autorizar a busca.';
       } else {
         this.state.bleError = msg
           ? `Não foi possível buscar dispositivos Bluetooth: ${msg}`
@@ -483,7 +532,9 @@ class MidiEngine {
   }
 
   public async tryAutoReconnectBluetooth(options?: { manual?: boolean }): Promise<boolean> {
-    if (this.autoReconnectInFlight) return false;
+    if (this.autoReconnectInFlight || this.state.bleScanning || this.state.bleConnecting) {
+      return false;
+    }
     if (this.state.bleConnectedDevice && this.activeBleDevice?.gatt?.connected) {
       return true;
     }
@@ -538,7 +589,12 @@ class MidiEngine {
         return false;
       }
 
-      // If watchAdvertisements is supported and GATT isn't immediately reachable, listen in background
+      const ok = await this.connectToBleDevice(target, { quiet: !options?.manual });
+      if (ok) {
+        return true;
+      }
+
+      // Only watch advertisements AFTER direct connect fails so scan & connect don't collide on Windows BLE
       if (typeof target.watchAdvertisements === 'function' && !target.watchingAdvertisements) {
         try {
           const onAdv = () => {
@@ -554,11 +610,10 @@ class MidiEngine {
         }
       }
 
-      const ok = await this.connectToBleDevice(target, { quiet: !options?.manual });
-      if (!ok && options?.manual) {
+      if (options?.manual) {
         this.state.bleError = `Não foi possível reconectar em "${saved.name}". Confirme se o aparelho está ligado e próximo.`;
       }
-      return ok;
+      return false;
     } catch {
       if (options?.manual) {
         this.state.bleError = `Falha ao tentar reconectar em "${saved.name}".`;
@@ -569,6 +624,28 @@ class MidiEngine {
       this.state.bleReconnecting = false;
       this.notifyState();
     }
+  }
+
+  private async tryAttachOsMidiFallback(deviceName?: string): Promise<boolean> {
+    if (!this.state.supported || this.state.blockedByPolicy) return false;
+    const beforeIds = new Set(this.state.devices.map((d) => d.id));
+    const midiOk = await this.initMidi({ silent: true });
+    if (!midiOk || !this.midiAccess?.inputs) return false;
+    const cleanTarget = (deviceName || '').trim().toLowerCase();
+    for (const input of this.midiAccess.inputs.values()) {
+      const inputName = String(input.name || '').trim().toLowerCase();
+      const nameMatches =
+        cleanTarget.length >= 3 &&
+        (inputName.includes(cleanTarget) || cleanTarget.includes(inputName));
+      const isNewInput = !beforeIds.has(input.id);
+      if (nameMatches || isNewInput) {
+        this.state.bleError = null;
+        this.state.lastError = null;
+        this.updateDevicesList();
+        return true;
+      }
+    }
+    return false;
   }
 
   private async connectToBleDevice(
@@ -590,46 +667,92 @@ class MidiEngine {
     }
     this.notifyState();
 
+    let lastErr: unknown = null;
     try {
       // Tear down previous BLE device safely if switching devices
       if (this.activeBleDevice && this.activeBleDevice.id !== device.id) {
         this.disconnectBluetoothInternal(false);
       }
 
-      device.removeEventListener('gattserverdisconnected', this.onBleDisconnected);
-      device.addEventListener('gattserverdisconnected', this.onBleDisconnected);
+      const maxAttempts = options?.quiet ? 2 : 3;
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          device.removeEventListener('gattserverdisconnected', this.onBleDisconnected);
+          const server = device.gatt.connected
+            ? device.gatt
+            : await withPromiseTimeout(
+                device.gatt.connect(),
+                10000,
+                'Tempo esgotado ao conectar no dispositivo Bluetooth.'
+              );
 
-      const server = device.gatt.connected ? device.gatt : await device.gatt.connect();
-      const service = await server.getPrimaryService(BLE_MIDI_SERVICE_UUID);
-      const characteristic = await service.getCharacteristic(BLE_MIDI_CHARACTERISTIC_UUID);
+          const service = await withPromiseTimeout(
+            server.getPrimaryService(BLE_MIDI_SERVICE_UUID),
+            8000,
+            'Tempo esgotado ao localizar o serviço BLE MIDI.'
+          );
+          const characteristic = await withPromiseTimeout(
+            service.getCharacteristic(BLE_MIDI_CHARACTERISTIC_UUID),
+            8000,
+            'Tempo esgotado ao abrir canal de dados MIDI.'
+          );
 
-      this.cleanupBleCharOnly();
-      characteristic.addEventListener('characteristicvaluechanged', this.onBleCharacteristicChanged);
-      await characteristic.startNotifications();
+          this.cleanupBleCharOnly();
+          characteristic.addEventListener('characteristicvaluechanged', this.onBleCharacteristicChanged);
+          await withPromiseTimeout(
+            characteristic.startNotifications(),
+            8000,
+            'Tempo esgotado ao ativar leitura MIDI.'
+          );
 
-      const devName = device.name?.trim() || 'Controlador Bluetooth MIDI';
-      const meta: SavedBleDeviceMeta = {
-        id: device.id,
-        name: devName,
-        connectedAt: Date.now(),
-      };
-      this.activeBleDevice = device;
-      this.activeBleChar = characteristic;
-      this.state.bleConnectedDevice = { id: device.id, name: devName };
-      this.state.lastBleDevice = meta;
-      this.state.bleError = null;
-      this.state.blockedByPolicy = false;
-      saveLastBleDevice(meta);
-      this.stopAutoReconnectLoop();
-      this.updateDevicesList();
-      return true;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err ?? '');
+          device.addEventListener('gattserverdisconnected', this.onBleDisconnected);
+
+          const devName = device.name?.trim() || 'Controlador Bluetooth MIDI';
+          const meta: SavedBleDeviceMeta = {
+            id: device.id,
+            name: devName,
+            connectedAt: Date.now(),
+          };
+          this.activeBleDevice = device;
+          this.activeBleChar = characteristic;
+          this.state.bleConnectedDevice = { id: device.id, name: devName };
+          this.state.lastBleDevice = meta;
+          this.state.bleError = null;
+          this.state.blockedByPolicy = false;
+          saveLastBleDevice(meta);
+          this.stopAutoReconnectLoop();
+          this.updateDevicesList();
+          return true;
+        } catch (err) {
+          lastErr = err;
+          try {
+            if (device.gatt?.connected) {
+              device.gatt.disconnect();
+            }
+          } catch {
+            // ignore disconnect cleanup
+          }
+          const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+          const missingService = msg.includes('no services matching');
+          if (missingService || attempt >= maxAttempts) {
+            break;
+          }
+          await delayMs(400);
+        }
+      }
+
+      // If Windows/macOS already paired the controller natively as an OS MIDI port, attach via Web MIDI automatically
+      const fallbackAttached = await this.tryAttachOsMidiFallback(device.name);
+      if (fallbackAttached) {
+        return true;
+      }
+
+      const msg = lastErr instanceof Error ? lastErr.message : String(lastErr ?? '');
       const lower = msg.toLowerCase();
       if (!options?.quiet) {
         if (lower.includes('no services matching') || lower.includes('service')) {
           this.state.bleError =
-            `"${device.name || 'Dispositivo'}" conectou via Bluetooth, mas não usa o padrão BLE MIDI (UUID 03b80e5a). Verifique se o controlador está em modo BLE MIDI.`;
+            `"${device.name || 'Dispositivo'}" conectou via Bluetooth, mas não expôs o perfil BLE MIDI (UUID 03b80e5a). Verifique se a pedaleira/teclado está em modo BLE MIDI ou clique em "Ativar MIDI (USB / Sistema)" caso já esteja pareado no Windows.`;
         } else {
           this.state.bleError = msg
             ? `Erro ao conectar no Bluetooth: ${msg}`

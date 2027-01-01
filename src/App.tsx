@@ -1808,9 +1808,8 @@ function OperatorStudio() {
     setDmxConfig((prev) => ({ ...prev, blackout: !prev.blackout }));
   }, []);
 
-  useEffect(() => {
-    if (!dmxEnabled) return;
-    return midiEngine.subscribeActions((actionId, value) => {
+  const handleDmxMidiAction = useCallback(
+    (actionId: string, value: number) => {
       if (actionId === 'action-blackout') {
         handleToggleDmxBlackout();
       } else if (actionId === 'action-white-test') {
@@ -1849,8 +1848,14 @@ function OperatorStudio() {
           })),
         }));
       }
-    });
-  }, [dmxEnabled, handleTriggerDmxScene, handleToggleDmxBlackout]);
+    },
+    [handleTriggerDmxScene, handleToggleDmxBlackout]
+  );
+
+  useEffect(() => {
+    if (!dmxEnabled) return;
+    return midiEngine.subscribeActions(handleDmxMidiAction);
+  }, [dmxEnabled, handleDmxMidiAction]);
 
   // Auto-sync DMX Blackout with Projector Blackout (Advanced Mode only)
   const prevProjBlackoutRef = useRef(liveState.blackout);
@@ -6698,7 +6703,11 @@ function OperatorStudio() {
           void dmxUsbEngine.disconnect(false);
           break;
         case 'dmx:init-midi':
-          void midiEngine.initMidi();
+          void midiEngine.initMidi().then((ok) => {
+            if (ok) {
+              setDmxConfig((prev) => (prev.midiEnabled ? prev : { ...prev, midiEnabled: true }));
+            }
+          });
           break;
         case 'dmx:scan-ble':
           void midiEngine.scanAndConnectBluetooth().then((ok) => {
@@ -6746,6 +6755,9 @@ function OperatorStudio() {
           break;
         case 'dmx:cancel-learn':
           midiEngine.cancelLearn();
+          break;
+        case 'dmx:midi-action':
+          handleDmxMidiAction(msg.actionId, msg.value);
           break;
         case 'ig:open-phone-qr-https':
           setRemoteModalDefaultHttps(true);
@@ -8347,7 +8359,10 @@ function OperatorStudio() {
                 await dmxUsbEngine.disconnect(false);
               }}
               onInitMidi={async () => {
-                await midiEngine.initMidi();
+                const ok = await midiEngine.initMidi();
+                if (ok) {
+                  setDmxConfig((prev) => (prev.midiEnabled ? prev : { ...prev, midiEnabled: true }));
+                }
               }}
               onScanBluetoothMidi={async () => {
                 const ok = await midiEngine.scanAndConnectBluetooth();
@@ -9049,7 +9064,12 @@ function OperatorStudio() {
                       await dmxUsbEngine.disconnect(false);
                     }}
                     onInitMidi={async () => {
-                      await midiEngine.initMidi();
+                      const ok = await midiEngine.initMidi();
+                      if (ok) {
+                        setDmxConfig((prev) =>
+                          prev.midiEnabled ? prev : { ...prev, midiEnabled: true }
+                        );
+                      }
                     }}
                     onScanBluetoothMidi={async () => {
                       const ok = await midiEngine.scanAndConnectBluetooth();

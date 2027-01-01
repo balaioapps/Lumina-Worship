@@ -26,6 +26,7 @@ import {
 } from '../../lib/mediaStorage';
 import {
   createInitialMidiRuntimeState,
+  midiEngine,
   type MidiEngineRuntimeState,
 } from '../../lib/midiEngine';
 import { postModuleSync, subscribeModuleSync } from '../../lib/moduleWindowSync';
@@ -367,11 +368,68 @@ export function DmxModuleWindow() {
   configRef.current = config;
   const [runtime, setRuntime] = useState<DmxDriverRuntimeState>(INITIAL_DMX_RUNTIME);
   const [midiRuntime, setMidiRuntime] = useState<MidiEngineRuntimeState>(INITIAL_MIDI_RUNTIME);
+  const [localMidiRuntime, setLocalMidiRuntime] = useState<MidiEngineRuntimeState>(INITIAL_MIDI_RUNTIME);
   const [selectedScope, setSelectedScope] = useState<string>('all');
 
   useEffect(() => {
     document.title = 'Mesa DMX · Iluminação — Lumina Worship';
   }, []);
+
+  useEffect(() => {
+    midiEngine.syncConfig(config, { skipAutoReconnect: true });
+  }, [config]);
+
+  useEffect(() => {
+    const unsubState = midiEngine.subscribeState(setLocalMidiRuntime);
+    const unsubActions = midiEngine.subscribeActions((actionId, value) => {
+      postModuleSync({ type: 'dmx:midi-action', actionId, value });
+    });
+    return () => {
+      unsubState();
+      unsubActions();
+    };
+  }, []);
+
+  const effectiveMidiRuntime = useMemo<MidiEngineRuntimeState>(() => {
+    const useLocalBle = Boolean(
+      localMidiRuntime.bleConnectedDevice ||
+        localMidiRuntime.bleScanning ||
+        localMidiRuntime.bleConnecting ||
+        localMidiRuntime.bleReconnecting ||
+        localMidiRuntime.bleError
+    );
+    const seenIds = new Set<string>();
+    const mergedDevices = [...localMidiRuntime.devices, ...midiRuntime.devices].filter((d) => {
+      if (seenIds.has(d.id)) return false;
+      seenIds.add(d.id);
+      return true;
+    });
+    return {
+      ...midiRuntime,
+      supported: localMidiRuntime.supported || midiRuntime.supported,
+      permissionGranted: localMidiRuntime.permissionGranted || midiRuntime.permissionGranted,
+      blockedByPolicy: localMidiRuntime.blockedByPolicy || midiRuntime.blockedByPolicy,
+      devices: mergedDevices,
+      lastMessage: localMidiRuntime.lastMessage || midiRuntime.lastMessage,
+      learningKey: localMidiRuntime.learningKey || midiRuntime.learningKey,
+      lastError: localMidiRuntime.lastError || midiRuntime.lastError,
+      bleSupported: localMidiRuntime.bleSupported || midiRuntime.bleSupported,
+      bleInAppPickerSupported:
+        localMidiRuntime.bleInAppPickerSupported || midiRuntime.bleInAppPickerSupported,
+      bleScanning: useLocalBle ? localMidiRuntime.bleScanning : midiRuntime.bleScanning,
+      bleConnecting: useLocalBle ? localMidiRuntime.bleConnecting : midiRuntime.bleConnecting,
+      bleReconnecting: useLocalBle ? localMidiRuntime.bleReconnecting : midiRuntime.bleReconnecting,
+      bleScannedDevices:
+        localMidiRuntime.bleScannedDevices.length > 0
+          ? localMidiRuntime.bleScannedDevices
+          : midiRuntime.bleScannedDevices,
+      bleConnectedDevice:
+        localMidiRuntime.bleConnectedDevice || midiRuntime.bleConnectedDevice,
+      lastBleDevice: localMidiRuntime.lastBleDevice || midiRuntime.lastBleDevice,
+      autoConnectLastBle: localMidiRuntime.autoConnectLastBle,
+      bleError: localMidiRuntime.bleError ?? midiRuntime.bleError,
+    };
+  }, [localMidiRuntime, midiRuntime]);
 
   useEffect(() => {
     const unsub = subscribeModuleSync((msg) => {
@@ -461,7 +519,7 @@ export function DmxModuleWindow() {
           <DmxWorkspace
             config={config}
             runtime={runtime}
-            midiRuntime={midiRuntime}
+            midiRuntime={effectiveMidiRuntime}
             selectedScope={selectedScope}
             onSelectScope={setSelectedScope}
             onUpdateConfig={handleUpdateConfig}
@@ -475,39 +533,72 @@ export function DmxModuleWindow() {
               postModuleSync({ type: 'dmx:disconnect-usb' });
             }}
             onInitMidi={async () => {
+              // Run directly inside this window first so browser user-gesture permission prompt succeeds
+              const ok = await midiEngine.initMidi();
+              if (ok) {
+                handleUpdateConfig((prev) => (prev.midiEnabled ? prev : { ...prev, midiEnabled: true }));
+              }
               postModuleSync({ type: 'dmx:init-midi' });
             }}
             onScanBluetoothMidi={async () => {
-              postModuleSync({ type: 'dmx:scan-ble' });
-              return true;
+              // Web Bluetooth requestDevice requires a direct user gesture in the clicked window
+              const ok = await midiEngine.scanAndConnectBluetooth();
+              if (ok) {
+                handleUpdateConfig((prev) => (prev.midiEnabled ? prev : { ...prev, midiEnabled: true }));
+              }
+              return ok;
             }}
             onSelectBluetoothDevice={async (deviceId) => {
-              postModuleSync({ type: 'dmx:select-ble', deviceId });
+              await midiEngine.selectBluetoothScanDevice(deviceId);
             }}
             onCancelBluetoothScan={async () => {
+              await midiEngine.cancelBluetoothScan();
               postModuleSync({ type: 'dmx:cancel-ble' });
             }}
             onReconnectBluetoothMidi={async () => {
+              const ok = await midiEngine.tryAutoReconnectBluetooth({ manual: true });
+              if (ok) {
+                handleUpdateConfig((prev) => (prev.midiEnabled ? prev : { ...prev, midiEnabled: true }));
+                return true;
+              }
               postModuleSync({ type: 'dmx:reconnect-ble' });
-              return true;
+              return false;
             }}
             onDisconnectBluetoothMidi={() => {
+              midiEngine.disconnectBluetooth();
               postModuleSync({ type: 'dmx:disconnect-ble' });
             }}
             onForgetBluetoothMidi={() => {
+              midiEngine.forgetLastBluetoothDevice();
               postModuleSync({ type: 'dmx:forget-ble' });
             }}
             onToggleBluetoothAutoConnect={(enabled) => {
+              midiEngine.setAutoConnectLastBle(enabled);
               postModuleSync({ type: 'dmx:toggle-ble-auto', enabled });
             }}
             onToggleMidiEnabled={(enabled) => {
-              const next = { ...configRef.current, midiEnabled: enabled };
-              configRef.current = next;
-              setConfig(next);
+              handleUpdateConfig((prev) => ({ ...prev, midiEnabled: enabled }));
+              if (enabled) {
+                void midiEngine.initMidi();
+              }
               postModuleSync({ type: 'dmx:toggle-midi', enabled });
             }}
-            onStartLearn={(actionKey) => postModuleSync({ type: 'dmx:start-learn', actionKey })}
-            onCancelLearn={() => postModuleSync({ type: 'dmx:cancel-learn' })}
+            onStartLearn={(actionKey) => {
+              midiEngine.startLearn(actionKey, (mapping) => {
+                handleUpdateConfig((prev) => ({
+                  ...prev,
+                  midiMappings: {
+                    ...(prev.midiMappings ?? {}),
+                    [actionKey]: mapping,
+                  },
+                }));
+              });
+              postModuleSync({ type: 'dmx:start-learn', actionKey });
+            }}
+            onCancelLearn={() => {
+              midiEngine.cancelLearn();
+              postModuleSync({ type: 'dmx:cancel-learn' });
+            }}
           />
         </Suspense>
       </div>

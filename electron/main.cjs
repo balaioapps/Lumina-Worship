@@ -186,7 +186,7 @@ async function startEmbeddedServer() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader(
       'Permissions-Policy',
-      'geolocation=(), payment=(), usb=(), midi=(self), bluetooth=(self)'
+      'geolocation=(), payment=(), usb=(), midi=*, bluetooth=*'
     );
     next();
   });
@@ -3607,8 +3607,17 @@ if (!gotSingleInstanceLock) {
     };
 
     app.on('web-contents-created', (_event, contents) => {
+      let ownBleCallback = null;
       contents.on('select-bluetooth-device', (event, deviceList, callback) => {
         event.preventDefault();
+        if (pendingBleSelectCallback && pendingBleSelectCallback !== ownBleCallback) {
+          try {
+            pendingBleSelectCallback('');
+          } catch {
+            // ignore previously resolved callback
+          }
+        }
+        ownBleCallback = callback;
         pendingBleSelectCallback = callback;
         const cleanList = Array.isArray(deviceList)
           ? deviceList.map((d) => ({
@@ -3622,11 +3631,16 @@ if (!gotSingleInstanceLock) {
           emitBleEvent('lumina:ble-scan-devices', cleanList);
         }
       });
-      contents.once('destroyed', () => {
-        if (pendingBleSelectCallback) {
+      const cleanupOwnBle = () => {
+        if (ownBleCallback && pendingBleSelectCallback === ownBleCallback) {
           clearPendingBleScan('');
         }
+        ownBleCallback = null;
+      };
+      contents.on('did-start-navigation', (_navEvent, _url, _isInPlace, isMainFrame) => {
+        if (isMainFrame) cleanupOwnBle();
       });
+      contents.once('destroyed', cleanupOwnBle);
     });
 
     ipcMain.handle('lumina:ble-select-device', (_event, deviceId) => {

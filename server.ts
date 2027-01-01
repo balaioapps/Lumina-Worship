@@ -209,7 +209,7 @@ async function startServer() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader(
       'Permissions-Policy',
-      'geolocation=(), payment=(), usb=(), midi=(self), bluetooth=(self)'
+      'geolocation=(), payment=(), usb=(), midi=*, bluetooth=*'
     );
     next();
   });

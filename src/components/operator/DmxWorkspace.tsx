@@ -3014,37 +3014,35 @@ export function DmxWorkspace({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
-              {midiRuntime.bleSupported && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (midiRuntime.bleScanning) {
-                      void onCancelBluetoothScan?.();
-                    } else {
-                      void onScanBluetoothMidi?.();
-                    }
-                  }}
-                  disabled={midiRuntime.bleConnecting}
-                  className={`flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold text-white transition-colors ${
-                    midiRuntime.bleScanning
-                      ? 'bg-amber-600 hover:bg-amber-500'
-                      : 'bg-indigo-600 hover:bg-indigo-500'
-                  } disabled:opacity-50`}
-                >
-                  {midiRuntime.bleScanning ? (
-                    <BluetoothSearching className="h-4 w-4 animate-pulse" />
-                  ) : midiRuntime.bleConnecting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Bluetooth className="h-4 w-4" />
-                  )}
-                  {midiRuntime.bleScanning
-                    ? 'Cancelar Busca Bluetooth'
-                    : midiRuntime.bleConnecting
-                      ? 'Conectando...'
-                      : 'Procurar Bluetooth MIDI'}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (midiRuntime.bleScanning) {
+                    void onCancelBluetoothScan?.();
+                  } else {
+                    void onScanBluetoothMidi?.();
+                  }
+                }}
+                disabled={midiRuntime.bleConnecting}
+                className={`flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold text-white transition-colors ${
+                  midiRuntime.bleScanning
+                    ? 'bg-amber-600 hover:bg-amber-500'
+                    : 'bg-indigo-600 hover:bg-indigo-500'
+                } disabled:opacity-50`}
+              >
+                {midiRuntime.bleScanning ? (
+                  <BluetoothSearching className="h-4 w-4 animate-pulse" />
+                ) : midiRuntime.bleConnecting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Bluetooth className="h-4 w-4" />
+                )}
+                {midiRuntime.bleScanning
+                  ? 'Cancelar Busca Bluetooth'
+                  : midiRuntime.bleConnecting
+                    ? 'Conectando...'
+                    : 'Procurar Bluetooth MIDI'}
+              </button>
               <button
                 type="button"
                 onClick={() => void onInitMidi()}
@@ -3072,7 +3070,7 @@ export function DmxWorkspace({
                 <div className="space-y-0.5">
                   <div className="font-semibold">Navegador bloqueou MIDI / Bluetooth dentro desta janela incorporada</div>
                   <p className="text-[11px] opacity-90">
-                    Por segurança de iframe do navegador, Web MIDI e Bluetooth não abrem aqui dentro. Abra em uma aba separada ou use o aplicativo Lumina Windows.
+                    Por segurança de iframe do navegador, Web MIDI e Bluetooth não abrem aqui dentro. Clique em “Abrir em Nova Aba” para conectar direto no Chrome/Edge ou use o aplicativo Lumina Windows.
                   </p>
                 </div>
               </div>
@@ -3178,7 +3176,7 @@ export function DmxWorkspace({
           )}
 
           {/* Last Used Bluetooth Device & Auto-Reconnect Bar */}
-          {midiRuntime.bleSupported && (
+          {(midiRuntime.bleSupported || midiRuntime.lastBleDevice || midiRuntime.bleError) && (
             <div className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">
