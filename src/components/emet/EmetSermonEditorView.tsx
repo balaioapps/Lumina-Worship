@@ -9,6 +9,7 @@ import {
   Download,
   FileText,
   Loader2,
+  Pin,
   Plus,
   Presentation,
   Printer,
@@ -29,7 +30,7 @@ import {
   isCampaignSermon,
   type CampaignPreset,
 } from '../../lib/emetCampaignPresets';
-import { printSermonSheet } from '../../lib/emetPrint';
+import { printSermonSheet, type EmetPdfStyle } from '../../lib/emetPrint';
 import type { EmetOutline } from '../../types/worship';
 import {
   BLOCK_KIND_META,
@@ -65,6 +66,10 @@ interface EmetSermonEditorViewProps {
   ) => void;
   luminaOutlines?: EmetOutline[];
   onImportLuminaOutline?: (outline: EmetOutline) => void;
+  pinnedOutlineIds?: string[];
+  onTogglePinSermon?: (id: string) => void;
+  lastPdfStyle?: EmetPdfStyle;
+  onChangePdfStyle?: (style: EmetPdfStyle) => void;
 }
 
 export function EmetSermonEditorView({
@@ -82,6 +87,10 @@ export function EmetSermonEditorView({
   onSendToLumina,
   luminaOutlines = [],
   onImportLuminaOutline,
+  pinnedOutlineIds = [],
+  onTogglePinSermon,
+  lastPdfStyle = 'SERMON',
+  onChangePdfStyle,
 }: EmetSermonEditorViewProps) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | EmetPcSermonStatus>('all');
@@ -105,6 +114,8 @@ export function EmetSermonEditorView({
     [sermons, activeSermonId]
   );
 
+  const pinnedSet = useMemo(() => new Set(pinnedOutlineIds), [pinnedOutlineIds]);
+
   const filteredSermons = useMemo(() => {
     const q = normalizeSearchText(search);
     return [...sermons]
@@ -119,8 +130,13 @@ export function EmetSermonEditorView({
           normalizeSearchText(s.theme).includes(q)
         );
       })
-      .sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [sermons, search, statusFilter, seriesFilter]);
+      .sort((a, b) => {
+        const aPin = pinnedSet.has(a.id) ? 1 : 0;
+        const bPin = pinnedSet.has(b.id) ? 1 : 0;
+        if (aPin !== bPin) return bPin - aPin;
+        return b.updatedAt - a.updatedAt;
+      });
+  }, [sermons, search, statusFilter, seriesFilter, pinnedSet]);
 
   const patchSermon = (patch: Partial<EmetPcSermon>) => {
     if (!activeSermon) return;
@@ -348,40 +364,60 @@ export function EmetSermonEditorView({
             <div className="space-y-1">
               {filteredSermons.map((s) => {
                 const active = activeSermon?.id === s.id;
+                const isPinned = pinnedSet.has(s.id);
                 const statusMeta = SERMON_STATUS_META[s.status];
                 return (
-                  <button
+                  <div
                     key={s.id}
-                    type="button"
-                    onClick={() => onSelectSermon(s.id)}
-                    className={`block w-full rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                    className={`group flex items-start gap-1 rounded-xl border px-3 py-2.5 transition-colors ${
                       active
                         ? 'border-amber-600/40 bg-white shadow-sm dark:border-amber-400/35 dark:bg-[#222428]'
                         : 'border-transparent hover:bg-stone-200/60 dark:hover:bg-stone-800/60'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-stone-900 dark:text-stone-100">
-                        {s.title || 'Sem título'}
-                      </span>
-                      <span
-                        title={statusMeta.label}
-                        className={`h-2 w-2 shrink-0 rounded-full ${statusMeta.dotClass}`}
-                      />
-                    </div>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-stone-500 dark:text-stone-400">
-                      <span className="truncate">{s.baseScripture || `${s.blocks.length} blocos`}</span>
-                      <span className="shrink-0 font-mono tabular-nums">
-                        {s.dateIso ? formatIsoDatePtBr(s.dateIso) : ''}
-                      </span>
-                    </div>
-                    {s.sentToLuminaAt && (
-                      <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-                        <Check className="h-3 w-3" />
-                        Enviado ao Lumina
+                    <button
+                      type="button"
+                      onClick={() => onSelectSermon(s.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          {s.title || 'Sem título'}
+                        </span>
+                        <span
+                          title={statusMeta.label}
+                          className={`h-2 w-2 shrink-0 rounded-full ${statusMeta.dotClass}`}
+                        />
                       </div>
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-stone-500 dark:text-stone-400">
+                        <span className="truncate">{s.baseScripture || `${s.blocks.length} blocos`}</span>
+                        <span className="shrink-0 font-mono tabular-nums">
+                          {s.dateIso ? formatIsoDatePtBr(s.dateIso) : ''}
+                        </span>
+                      </div>
+                      {s.sentToLuminaAt && (
+                        <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                          <Check className="h-3 w-3" />
+                          Enviado ao Lumina
+                        </div>
+                      )}
+                    </button>
+                    {onTogglePinSermon && (
+                      <button
+                        type="button"
+                        onClick={() => onTogglePinSermon(s.id)}
+                        title={isPinned ? 'Desafixar esboço' : 'Fixar esboço no topo'}
+                        aria-label={isPinned ? 'Desafixar esboço' : 'Fixar esboço no topo'}
+                        className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${
+                          isPinned
+                            ? 'text-amber-700 hover:bg-amber-500/10 dark:text-amber-400'
+                            : 'text-stone-400 opacity-0 hover:bg-stone-200 hover:text-stone-700 group-hover:opacity-100 dark:hover:bg-stone-700 dark:hover:text-stone-200'
+                        }`}
+                      >
+                        <Pin className={`h-3 w-3 ${isPinned ? 'fill-current' : ''}`} />
+                      </button>
                     )}
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -516,14 +552,17 @@ export function EmetSermonEditorView({
                   <Printer className="h-3.5 w-3.5" />
                 </button>
                 {printMenuOpen && (
-                  <div className="absolute right-0 top-9 z-30 w-56 rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl dark:border-stone-700 dark:bg-[#1B1D20]">
+                  <div className="absolute right-0 top-9 z-30 w-60 rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl dark:border-stone-700 dark:bg-[#1B1D20]">
                     <button
                       type="button"
                       onClick={() => {
+                        onChangePdfStyle?.('SERMON');
                         printSermonSheet(activeSermon, { includeStageNotes: true, mode: 'pulpit' });
                         setPrintMenuOpen(false);
                       }}
-                      className="block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-amber-50 dark:hover:bg-amber-400/10"
+                      className={`block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-amber-50 dark:hover:bg-amber-400/10 ${
+                        lastPdfStyle === 'SERMON' ? 'bg-amber-500/[0.08]' : ''
+                      }`}
                     >
                       <div className="font-semibold text-stone-900 dark:text-stone-100">
                         Folha de púlpito (PDF)
@@ -533,6 +572,7 @@ export function EmetSermonEditorView({
                     <button
                       type="button"
                       onClick={() => {
+                        onChangePdfStyle?.('SERMON');
                         printSermonSheet(activeSermon, { includeStageNotes: false, mode: 'full' });
                         setPrintMenuOpen(false);
                       }}
@@ -542,6 +582,24 @@ export function EmetSermonEditorView({
                         Roteiro para equipe (PDF)
                       </div>
                       <div className="text-[10px] text-stone-500">Sem notas privadas</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangePdfStyle?.('DAILY_MESSAGE');
+                        printSermonSheet(activeSermon, { includeStageNotes: false, mode: 'daily' });
+                        setPrintMenuOpen(false);
+                      }}
+                      className={`block w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-amber-50 dark:hover:bg-amber-400/10 ${
+                        lastPdfStyle === 'DAILY_MESSAGE' ? 'bg-amber-500/[0.08]' : ''
+                      }`}
+                    >
+                      <div className="font-semibold text-stone-900 dark:text-stone-100">
+                        Mensagem diária (PDF)
+                      </div>
+                      <div className="text-[10px] text-stone-500">
+                        Devocional limpo, sem notas de palco
+                      </div>
                     </button>
                   </div>
                 )}

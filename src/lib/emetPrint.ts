@@ -5,14 +5,45 @@ import {
 } from './emetStudioStore';
 import { escapeHtml } from './htmlUtils';
 
+export type EmetPdfStyle = 'SERMON' | 'DAILY_MESSAGE';
+
 /**
- * Generates a book-quality printable sermon / pulpit sheet inside a hidden iframe
+ * Strips stage cues and private preacher notes from block body lines so
+ * the "Mensagem Diária" PDF/print layout reads cleanly as a devotional sheet.
+ */
+export function filterDailyBodyLines(rawBody: string): string[] {
+  const lines = rawBody.split(/\r?\n/);
+  const cleaned: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const lower = trimmed.toLowerCase();
+    if (
+      lower.startsWith('[palco]') ||
+      lower.startsWith('notas do pregador:') ||
+      lower.startsWith('nota do pregador:') ||
+      lower.startsWith('nota privada:')
+    ) {
+      continue;
+    }
+    if (trimmed === '' && cleaned[cleaned.length - 1] === '') {
+      continue;
+    }
+    cleaned.push(line);
+  }
+  while (cleaned.length > 0 && cleaned[0].trim() === '') cleaned.shift();
+  while (cleaned.length > 0 && cleaned[cleaned.length - 1].trim() === '') cleaned.pop();
+  return cleaned;
+}
+
+/**
+ * Generates a book-quality printable sermon / pulpit / daily message sheet inside a hidden iframe
  * so it works reliably inside Electron & sandboxed iframes without popup blockers.
  */
 export function printSermonSheet(
   sermon: EmetPcSermon,
-  options: { includeStageNotes: boolean; mode: 'full' | 'pulpit' }
+  options: { includeStageNotes: boolean; mode: 'full' | 'pulpit' | 'daily' }
 ): void {
+  const isDaily = options.mode === 'daily';
   const title = escapeHtml(sermon.title || 'Sem título');
   const metaParts: string[] = [];
   if (sermon.preacher) metaParts.push(escapeHtml(sermon.preacher));
@@ -56,14 +87,15 @@ export function printSermonSheet(
   const blocksHtml = sermon.blocks
     .map((blk) => {
       const kindMeta = BLOCK_KIND_META[blk.kind];
+      const cleanBody = isDaily ? filterDailyBodyLines(blk.body).join('\n') : blk.body;
       if (blk.kind === 'cover') {
-        return blk.body
-          ? `<div class="cover-sub">${escapeHtml(blk.body).replace(/\n/g, '<br/>')}</div>`
+        return cleanBody
+          ? `<div class="cover-sub">${escapeHtml(cleanBody).replace(/\n/g, '<br/>')}</div>`
           : '';
       }
       const isQuote = blk.kind === 'quote' || blk.kind === 'scripture';
-      const bodyHtml = blk.body
-        ? `<div class="${isQuote ? 'quote-body' : 'block-body'}">${escapeHtml(blk.body).replace(
+      const bodyHtml = cleanBody
+        ? `<div class="${isQuote ? 'quote-body' : 'block-body'}">${escapeHtml(cleanBody).replace(
             /\n/g,
             '<br/>'
           )}</div>`
@@ -76,17 +108,21 @@ export function printSermonSheet(
           ? `<div class="roster-meta">${rosterMetaParts.join(' · ')}</div>`
           : '';
       const notesHtml =
-        options.includeStageNotes && blk.stageNotes?.trim()
+        !isDaily && options.includeStageNotes && blk.stageNotes?.trim()
           ? `<div class="stage-note"><strong>Nota de púlpito:</strong> ${escapeHtml(
               blk.stageNotes.trim()
             ).replace(/\n/g, '<br/>')}</div>`
           : '';
       const kickerLabel = blk.dayLabel?.trim() || blk.label || kindMeta.label;
       return `
-        <section class="block">
-          <div class="block-kicker">${escapeHtml(kickerLabel)} · ${escapeHtml(
-            kindMeta.label
-          )}</div>
+        <section class="${isDaily ? 'block daily-block' : 'block'}">
+          ${
+            isDaily
+              ? `<div class="block-kicker">${escapeHtml(kindMeta.label)}</div>`
+              : `<div class="block-kicker">${escapeHtml(kickerLabel)} · ${escapeHtml(
+                  kindMeta.label
+                )}</div>`
+          }
           <h2 class="block-title">${escapeHtml(blk.headline || kindMeta.label)}</h2>
           ${rosterMetaHtml}
           ${bodyHtml}
@@ -96,7 +132,13 @@ export function printSermonSheet(
     })
     .join('');
 
-  const fontSize = options.mode === 'pulpit' ? '13.5pt' : '11pt';
+  const fontSize = options.mode === 'pulpit' ? '13.5pt' : isDaily ? '11.5pt' : '11pt';
+  const brandLabel =
+    options.mode === 'pulpit'
+      ? 'Folha de Púlpito'
+      : isDaily
+        ? 'Mensagem Diária'
+        : 'Esboço de Estudo';
   const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -147,6 +189,14 @@ export function printSermonSheet(
     .block {
       break-inside: avoid;
       margin-bottom: 18pt;
+    }
+    .daily-block {
+      margin-bottom: 20pt;
+      padding-bottom: 12pt;
+      border-bottom: 1px solid #e7e5e4;
+    }
+    .daily-block:last-of-type {
+      border-bottom: 0;
     }
     .block-kicker {
       font-family: system-ui, -apple-system, sans-serif;
@@ -213,11 +263,11 @@ export function printSermonSheet(
 </head>
 <body>
   <header>
-    <div class="brand">Emet PC · ${options.mode === 'pulpit' ? 'Folha de Púlpito' : 'Esboço de Estudo'}</div>
+    <div class="brand">Emet PC · ${brandLabel}</div>
     <h1>${title}</h1>
     <div class="meta">${metaParts.join(' · ')}</div>
   </header>
-  ${rosterHtml}
+  ${isDaily ? '' : rosterHtml}
   ${blocksHtml}
   <footer>Preparado no Emet PC · Lumina Worship</footer>
 </body>

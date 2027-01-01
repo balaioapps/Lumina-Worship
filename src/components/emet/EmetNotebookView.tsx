@@ -6,6 +6,7 @@ import {
   Highlighter,
   MonitorPlay,
   Plus,
+  RotateCcw,
   Search,
   StickyNote,
   Trash2,
@@ -21,8 +22,31 @@ import {
   type EmetPcStudioState,
 } from '../../lib/emetStudioStore';
 
+export interface EmetSelectiveResetSelection {
+  notes: boolean;
+  highlights: boolean;
+  bookmarks: boolean;
+  readDevotionals: boolean;
+  recentSearches: boolean;
+  sermons: boolean;
+  series: boolean;
+  schedule: boolean;
+}
+
+const EMPTY_RESET_SELECTION: EmetSelectiveResetSelection = {
+  notes: false,
+  highlights: false,
+  bookmarks: false,
+  readDevotionals: false,
+  recentSearches: false,
+  sermons: false,
+  series: false,
+  schedule: false,
+};
+
 interface EmetNotebookViewProps {
   studio: EmetPcStudioState;
+  recentSearchesCount?: number;
   onOpenPassage: (bookId: number, chapter: number, verse: number) => void;
   onRemoveHighlight: (key: string) => void;
   onSaveNote: (
@@ -50,12 +74,14 @@ interface EmetNotebookViewProps {
     translation: EmetTranslationId
   ) => void;
   onRestoreBackup: (payload: EmetBackupPayload, mode: 'merge' | 'replace') => void;
+  onSelectiveReset?: (selection: EmetSelectiveResetSelection) => void;
 }
 
 type NotebookTab = 'notes' | 'highlights' | 'bookmarks' | 'backup';
 
 export function EmetNotebookView({
   studio,
+  recentSearchesCount = 0,
   onOpenPassage,
   onRemoveHighlight,
   onSaveNote,
@@ -64,6 +90,7 @@ export function EmetNotebookView({
   onProjectVerse,
   onAddVerseToSermon,
   onRestoreBackup,
+  onSelectiveReset,
 }: EmetNotebookViewProps) {
   const [tab, setTab] = useState<NotebookTab>('notes');
   const [search, setSearch] = useState('');
@@ -74,6 +101,11 @@ export function EmetNotebookView({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingBackup, setPendingBackup] = useState<EmetBackupPayload | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
+  const [resetSelection, setResetSelection] =
+    useState<EmetSelectiveResetSelection>(EMPTY_RESET_SELECTION);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  const selectedResetCount = Object.values(resetSelection).filter(Boolean).length;
 
   const q = normalizeSearchText(search);
 
@@ -607,6 +639,125 @@ export function EmetNotebookView({
                 </div>
               )}
             </div>
+
+            {onSelectiveReset && (
+              <div className="rounded-2xl border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-[#17181B]">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300">
+                    <RotateCcw className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="font-serif text-xl font-semibold text-stone-900 dark:text-stone-100">
+                      Reiniciar Progresso & Dados
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-stone-600 dark:text-stone-400">
+                      Escolha exatamente quais registros locais deseja limpar. Recomendamos exportar um backup antes de confirmar.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {(
+                    [
+                      { key: 'notes', label: 'Anotações pessoais', count: studio.notes.length },
+                      { key: 'highlights', label: 'Destaques de versículos', count: studio.highlights.length },
+                      { key: 'bookmarks', label: 'Favoritos', count: studio.bookmarks.length },
+                      {
+                        key: 'readDevotionals',
+                        label: 'Leituras concluídas (Spurgeon)',
+                        count: studio.readDevotionals.length,
+                      },
+                      {
+                        key: 'recentSearches',
+                        label: 'Histórico de buscas bíblicas',
+                        count: recentSearchesCount,
+                      },
+                      { key: 'sermons', label: 'Esboços e pregações', count: studio.sermons.length },
+                      { key: 'series', label: 'Séries de mensagens', count: studio.series.length },
+                      { key: 'schedule', label: 'Agenda de ministrações', count: studio.schedule.length },
+                    ] as const
+                  ).map((item) => {
+                    const checked = resetSelection[item.key];
+                    return (
+                      <label
+                        key={item.key}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs transition-colors ${
+                          checked
+                            ? 'border-rose-400/70 bg-rose-50/60 text-stone-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-stone-100'
+                            : 'border-stone-200 bg-[#FAF8F4] text-stone-700 hover:border-stone-300 dark:border-stone-800 dark:bg-[#131416] dark:text-stone-300'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              setConfirmResetOpen(false);
+                              setResetSelection((prev) => ({
+                                ...prev,
+                                [item.key]: e.target.checked,
+                              }));
+                            }}
+                            className="h-3.5 w-3.5 accent-rose-600"
+                          />
+                          <span className="font-medium">{item.label}</span>
+                        </span>
+                        <span className="font-mono text-[11px] tabular-nums text-stone-500 dark:text-stone-400">
+                          {item.count}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  {confirmResetOpen ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectiveReset(resetSelection);
+                          setResetSelection(EMPTY_RESET_SELECTION);
+                          setConfirmResetOpen(false);
+                        }}
+                        className="flex h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Confirmar limpeza ({selectedResetCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmResetOpen(false)}
+                        className="h-9 rounded-lg border border-stone-300 px-3.5 text-xs font-medium text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={selectedResetCount === 0}
+                        onClick={() => setConfirmResetOpen(true)}
+                        className="flex h-9 items-center gap-1.5 rounded-lg border border-rose-400/70 bg-white px-4 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-rose-500/40 dark:bg-[#1E2024] dark:text-rose-300 dark:hover:bg-rose-500/10"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Limpar selecionados ({selectedResetCount})
+                      </button>
+                      {selectedResetCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setResetSelection(EMPTY_RESET_SELECTION)}
+                          className="h-9 rounded-lg px-2.5 text-xs text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
+                        >
+                          Desmarcar tudo
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

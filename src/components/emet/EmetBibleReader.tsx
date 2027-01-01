@@ -153,7 +153,7 @@ export function EmetBibleReader({
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [exegesisOpen, setExegesisOpen] = useState(true);
-  const [exegesisTab, setExegesisTab] = useState<ExegesisTab>('interlinear');
+  const [exegesisTab, setExegesisTab] = useState<ExegesisTab>(prefs.lastReferenceTab || 'interlinear');
   const [testamentFilter, setTestamentFilter] = useState<'AT' | 'NT'>(
     prefs.lastBookId <= 39 ? 'AT' : 'NT'
   );
@@ -1678,7 +1678,10 @@ export function EmetBibleReader({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setExegesisTab(t.id)}
+                  onClick={() => {
+                    setExegesisTab(t.id);
+                    onUpdatePrefs({ lastReferenceTab: t.id });
+                  }}
                   className={`flex flex-col items-center justify-center gap-0.5 rounded-md py-1 transition-colors ${
                     active
                       ? 'bg-white font-semibold text-amber-900 shadow-sm dark:bg-[#222428] dark:text-amber-300'

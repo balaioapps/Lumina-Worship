@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, MonitorPlay, Search } from 'lucide-react';
+import { ArrowUpRight, Clock, MonitorPlay, Search } from 'lucide-react';
 import {
   EMET_TRANSLATIONS,
   searchEmetBible,
@@ -9,6 +9,9 @@ import {
 
 interface EmetBibleSearchViewProps {
   translation: EmetTranslationId;
+  recentQueries?: string[];
+  onRecordSearchQuery?: (query: string) => void;
+  onClearRecentQueries?: () => void;
   onChangeTranslation: (id: EmetTranslationId) => void;
   onOpenPassage: (bookId: number, chapter: number, verse: number) => void;
   onProjectVerse: (
@@ -22,6 +25,9 @@ interface EmetBibleSearchViewProps {
 
 export function EmetBibleSearchView({
   translation,
+  recentQueries = [],
+  onRecordSearchQuery,
+  onClearRecentQueries,
   onChangeTranslation,
   onOpenPassage,
   onProjectVerse,
@@ -42,6 +48,7 @@ export function EmetBibleSearchView({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setSearching(true);
+      onRecordSearchQuery?.(trimmed);
       void searchEmetBible(translation, trimmed, testament, 150)
         .then((res) => {
           if (!cancelled) {
@@ -52,12 +59,12 @@ export function EmetBibleSearchView({
         .finally(() => {
           if (!cancelled) setSearching(false);
         });
-    }, 180);
+    }, 240);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, translation, testament]);
+  }, [query, translation, testament, onRecordSearchQuery]);
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -122,6 +129,34 @@ export function EmetBibleSearchView({
               ))}
             </div>
           </div>
+
+          {recentQueries.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                <Clock className="h-3 w-3" />
+                Recentes:
+              </span>
+              {recentQueries.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setQuery(item)}
+                  className="rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] text-stone-700 transition-colors hover:border-amber-600/40 hover:text-amber-900 dark:border-stone-700 dark:bg-[#1b1d21] dark:text-stone-300 dark:hover:border-amber-500/40 dark:hover:text-amber-300"
+                >
+                  {item}
+                </button>
+              ))}
+              {onClearRecentQueries && (
+                <button
+                  type="button"
+                  onClick={onClearRecentQueries}
+                  className="ml-1 text-[11px] font-medium text-stone-400 hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300"
+                >
+                  Limpar
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

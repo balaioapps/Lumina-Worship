@@ -9,7 +9,7 @@ import {
 
 /** Saved upstream Emet repository for syncing study bases and features */
 export const EMET_UPSTREAM_REPO_URL = 'https://github.com/balaioapps/Emet';
-export const EMET_UPSTREAM_SYNCED_COMMIT = 'bf19571c';
+export const EMET_UPSTREAM_SYNCED_COMMIT = '4c255578';
 
 export type EmetTranslationId =
   | 'KJF'
@@ -127,6 +127,10 @@ export interface EmetReaderPrefs {
   lastChapter: number;
   lastVerse: number;
   recentPassages: Array<{ bookId: number; chapter: number; verse?: number }>;
+  lastPdfStyle: 'SERMON' | 'DAILY_MESSAGE';
+  lastReferenceTab: 'interlinear' | 'study' | 'refs' | 'compare' | 'mine';
+  recentSearchQueries: string[];
+  pinnedOutlineIds: string[];
 }
 
 const PREFS_KEY = 'emet_pc_prefs_v1';
@@ -155,6 +159,10 @@ export const DEFAULT_EMET_PREFS: EmetReaderPrefs = {
     { bookId: 19, chapter: 23, verse: 1 },
     { bookId: 1, chapter: 1, verse: 1 },
   ],
+  lastPdfStyle: 'SERMON',
+  lastReferenceTab: 'interlinear',
+  recentSearchQueries: [],
+  pinnedOutlineIds: [],
 };
 
 export function loadEmetPrefs(): EmetReaderPrefs {
@@ -164,6 +172,7 @@ export function loadEmetPrefs(): EmetReaderPrefs {
     if (!raw) return DEFAULT_EMET_PREFS;
     const p = JSON.parse(raw) as Partial<EmetReaderPrefs>;
     const validIds = new Set(EMET_TRANSLATIONS.map((t) => t.id));
+    const validRefTabs = new Set(['interlinear', 'study', 'refs', 'compare', 'mine']);
     return {
       translation: p.translation && validIds.has(p.translation) ? p.translation : DEFAULT_EMET_PREFS.translation,
       compareMode: Boolean(p.compareMode),
@@ -196,6 +205,26 @@ export function loadEmetPrefs(): EmetReaderPrefs {
       recentPassages: Array.isArray(p.recentPassages)
         ? p.recentPassages.slice(0, 12)
         : DEFAULT_EMET_PREFS.recentPassages,
+      lastPdfStyle: p.lastPdfStyle === 'DAILY_MESSAGE' ? 'DAILY_MESSAGE' : 'SERMON',
+      lastReferenceTab:
+        p.lastReferenceTab && validRefTabs.has(p.lastReferenceTab)
+          ? p.lastReferenceTab
+          : 'interlinear',
+      recentSearchQueries: Array.isArray(p.recentSearchQueries)
+        ? Array.from(
+            new Set(
+              p.recentSearchQueries
+                .filter((q): q is string => typeof q === 'string')
+                .map((q) => q.trim())
+                .filter((q) => q.length >= 2)
+            )
+          ).slice(0, 10)
+        : [],
+      pinnedOutlineIds: Array.isArray(p.pinnedOutlineIds)
+        ? Array.from(
+            new Set(p.pinnedOutlineIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))
+          )
+        : [],
     };
   } catch {
     return DEFAULT_EMET_PREFS;

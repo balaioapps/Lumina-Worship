@@ -51,7 +51,7 @@ import {
 import type { EmetOutline } from '../../types/worship';
 import { EmetBibleReader, type EmetJumpTarget } from './EmetBibleReader';
 import { EmetBibleSearchView } from './EmetBibleSearchView';
-import { EmetNotebookView } from './EmetNotebookView';
+import { EmetNotebookView, type EmetSelectiveResetSelection } from './EmetNotebookView';
 import { EmetPulpitMode } from './EmetPulpitMode';
 import { EmetQuickSearchModal, type EmetQuickAction } from './EmetQuickSearchModal';
 import { EmetScheduleView } from './EmetScheduleView';
@@ -154,6 +154,64 @@ export function EmetPcApp({
   const handleUpdatePrefs = useCallback((patch: Partial<EmetReaderPrefs>) => {
     setReaderPrefs((prev) => ({ ...prev, ...patch }));
   }, []);
+
+  const handleTogglePinSermon = useCallback((sermonId: string) => {
+    setReaderPrefs((prev) => {
+      const exists = prev.pinnedOutlineIds.includes(sermonId);
+      return {
+        ...prev,
+        pinnedOutlineIds: exists
+          ? prev.pinnedOutlineIds.filter((id) => id !== sermonId)
+          : [sermonId, ...prev.pinnedOutlineIds],
+      };
+    });
+  }, []);
+
+  const handleRecordSearchQuery = useCallback((query: string) => {
+    const clean = query.trim();
+    if (clean.length < 2) return;
+    setReaderPrefs((prev) => {
+      if (prev.recentSearchQueries[0]?.toLowerCase() === clean.toLowerCase()) {
+        return prev;
+      }
+      const existing = prev.recentSearchQueries.filter(
+        (item) => item.toLowerCase() !== clean.toLowerCase()
+      );
+      return {
+        ...prev,
+        recentSearchQueries: [clean, ...existing].slice(0, 10),
+      };
+    });
+  }, []);
+
+  const handleClearRecentQueries = useCallback(() => {
+    setReaderPrefs((prev) => ({ ...prev, recentSearchQueries: [] }));
+  }, []);
+
+  const handleSelectiveReset = useCallback(
+    (selection: EmetSelectiveResetSelection) => {
+      setStudio((prev) => ({
+        ...prev,
+        notes: selection.notes ? [] : prev.notes,
+        highlights: selection.highlights ? [] : prev.highlights,
+        bookmarks: selection.bookmarks ? [] : prev.bookmarks,
+        readDevotionals: selection.readDevotionals ? [] : prev.readDevotionals,
+        sermons: selection.sermons ? [] : prev.sermons,
+        activeSermonId: selection.sermons ? null : prev.activeSermonId,
+        series: selection.series ? [] : prev.series,
+        schedule: selection.schedule ? [] : prev.schedule,
+      }));
+      if (selection.recentSearches || selection.sermons) {
+        setReaderPrefs((prev) => ({
+          ...prev,
+          recentSearchQueries: selection.recentSearches ? [] : prev.recentSearchQueries,
+          pinnedOutlineIds: selection.sermons ? [] : prev.pinnedOutlineIds,
+        }));
+      }
+      showToast('Dados selecionados foram limpos.');
+    },
+    [showToast]
+  );
 
   const handleOpenStrongInLexicon = useCallback((code: string) => {
     setStrongTarget(code);
@@ -777,6 +835,10 @@ export function EmetPcApp({
               onSendToLumina={handleSendToLumina}
               luminaOutlines={luminaOutlines}
               onImportLuminaOutline={handleImportLuminaOutline}
+              pinnedOutlineIds={readerPrefs.pinnedOutlineIds}
+              onTogglePinSermon={handleTogglePinSermon}
+              lastPdfStyle={readerPrefs.lastPdfStyle}
+              onChangePdfStyle={(style) => handleUpdatePrefs({ lastPdfStyle: style })}
             />
           </div>
         )}
@@ -819,6 +881,7 @@ export function EmetPcApp({
           <div className="flex min-h-0 flex-1">
             <EmetNotebookView
               studio={studio}
+              recentSearchesCount={readerPrefs.recentSearchQueries.length}
               onOpenPassage={handleOpenPassage}
               onRemoveHighlight={handleRemoveHighlight}
               onSaveNote={handleSavePersonalNote}
@@ -827,6 +890,7 @@ export function EmetPcApp({
               onProjectVerse={handleProjectWithFeedback}
               onAddVerseToSermon={handleAddVerseToSermon}
               onRestoreBackup={handleRestoreBackup}
+              onSelectiveReset={handleSelectiveReset}
             />
           </div>
         )}
@@ -858,6 +922,9 @@ export function EmetPcApp({
           <div className="flex min-h-0 flex-1">
             <EmetBibleSearchView
               translation={readerPrefs.translation}
+              recentQueries={readerPrefs.recentSearchQueries}
+              onRecordSearchQuery={handleRecordSearchQuery}
+              onClearRecentQueries={handleClearRecentQueries}
               onChangeTranslation={(id) => handleUpdatePrefs({ translation: id })}
               onOpenPassage={handleOpenPassage}
               onProjectVerse={handleProjectWithFeedback}
