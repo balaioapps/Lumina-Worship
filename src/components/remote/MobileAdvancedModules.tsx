@@ -35,6 +35,7 @@ import {
   X,
 } from 'lucide-react';
 import { THEME_PRESETS } from '../../data/themes';
+import { matchSongByQuery } from '../../lib/songSearch';
 import { parseRawLyricsToSlides } from '../../lib/typographyEngine';
 import type { StudioCatalogState } from '../../types/studio';
 import type {
@@ -544,12 +545,30 @@ export function MobileSongsModule({
   const [lyricsText, setLyricsText] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return library.songs;
-    return library.songs.filter(
-      (s) => s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q)
-    );
+  const filteredMatches = useMemo(() => {
+    const hasQuery = Boolean(query.trim());
+    const out: Array<{
+      song: Song;
+      score: number;
+      matchedBy: 'title' | 'artist' | 'lyrics';
+      matchedSnippet?: string;
+    }> = [];
+    for (const s of library.songs) {
+      if (!hasQuery) {
+        out.push({ song: s, score: 1, matchedBy: 'title' });
+        continue;
+      }
+      const res = matchSongByQuery(s, query);
+      if (res.matched) {
+        out.push({
+          song: s,
+          score: res.score,
+          matchedBy: res.matchedBy,
+          matchedSnippet: res.matchedSnippet,
+        });
+      }
+    }
+    return hasQuery ? out.sort((a, b) => b.score - a.score) : out;
   }, [library.songs, query]);
 
   const openEditor = (song?: Song) => {
@@ -653,7 +672,7 @@ export function MobileSongsModule({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar música ou artista..."
+            placeholder="Buscar música, cantor ou trecho..."
             className="h-10 w-full rounded-xl border border-studio-border bg-studio-surface pl-9 pr-3 text-sm text-studio-text"
           />
         </div>
@@ -680,7 +699,7 @@ export function MobileSongsModule({
             }}
           />
         )}
-        {filtered.map((song) => (
+        {filteredMatches.map(({ song, matchedBy, matchedSnippet }) => (
           <div
             key={song.id}
             className="flex items-center gap-2 rounded-xl border border-studio-border bg-studio-surface p-3"
@@ -695,6 +714,11 @@ export function MobileSongsModule({
                 {song.artist || 'Sem artista'}
                 {song.musicalKey ? ` · Tom ${song.musicalKey}` : ''} · {song.slides.length} slides
               </div>
+              {matchedBy === 'lyrics' && matchedSnippet && query.trim() && (
+                <div className="mt-0.5 truncate text-[11px] italic text-blue-600 dark:text-blue-400">
+                  “{matchedSnippet}”
+                </div>
+              )}
             </button>
             <button
               type="button"

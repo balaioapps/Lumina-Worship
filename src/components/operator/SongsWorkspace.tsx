@@ -38,6 +38,7 @@ import {
   type SongSlideDensity,
 } from '../../lib/typographyEngine';
 import { resolveSongSectionSceneId } from '../../lib/dmxSongCue';
+import { matchSongByQuery } from '../../lib/songSearch';
 import {
   BackgroundPickerModal,
   CustomMediaThumbnail,
@@ -340,23 +341,42 @@ export function SongsWorkspace({
     [songs, favoriteSongSet]
   );
 
-  const filteredSongs = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = songs.filter((s) => {
-      if (onlyFavoriteSongs && !favoriteSongSet.has(s.id)) return false;
-      if (!q) return true;
-      return (
-        s.title.toLowerCase().includes(q) ||
-        s.artist.toLowerCase().includes(q) ||
-        s.slides.some((sl) => sl.text.toLowerCase().includes(q))
-      );
-    });
-    return [...list].sort((a, b) => {
-      const aFav = favoriteSongSet.has(a.id) ? 1 : 0;
-      const bFav = favoriteSongSet.has(b.id) ? 1 : 0;
-      return bFav - aFav;
+  const filteredSongMatches = useMemo(() => {
+    const hasQuery = Boolean(search.trim());
+    const matches: Array<{
+      song: Song;
+      score: number;
+      matchedBy: 'title' | 'artist' | 'lyrics';
+      matchedSnippet?: string;
+    }> = [];
+    for (const s of songs) {
+      if (onlyFavoriteSongs && !favoriteSongSet.has(s.id)) continue;
+      if (!hasQuery) {
+        matches.push({ song: s, score: 1, matchedBy: 'title' });
+        continue;
+      }
+      const res = matchSongByQuery(s, search);
+      if (res.matched) {
+        matches.push({
+          song: s,
+          score: res.score,
+          matchedBy: res.matchedBy,
+          matchedSnippet: res.matchedSnippet,
+        });
+      }
+    }
+    return matches.sort((a, b) => {
+      const aFav = favoriteSongSet.has(a.song.id) ? 1 : 0;
+      const bFav = favoriteSongSet.has(b.song.id) ? 1 : 0;
+      if (bFav !== aFav) return bFav - aFav;
+      return b.score - a.score;
     });
   }, [songs, search, onlyFavoriteSongs, favoriteSongSet]);
+
+  const filteredSongs = useMemo(
+    () => filteredSongMatches.map((entry) => entry.song),
+    [filteredSongMatches]
+  );
 
   const liveSlideId =
     liveState.content.kind === 'song' && liveState.content.songId === selectedSong?.id
@@ -927,7 +947,7 @@ export function SongsWorkspace({
               </div>
             ) : (
               <div className="divide-y divide-studio-border-subtle">
-                {filteredSongs.map((song) => {
+                {filteredSongMatches.map(({ song, matchedBy, matchedSnippet }) => {
                   const isSelected = song.id === selectedSong?.id;
                   const isLive =
                     liveState.content.kind === 'song' && liveState.content.songId === song.id;
@@ -988,6 +1008,11 @@ export function SongsWorkspace({
                           <span className="tabular-nums">{song.slides.length} slides</span>
                           {linkedTheme ? ` · ${linkedTheme.name}` : song.customMediaId ? ' · Mídia' : ''}
                         </div>
+                        {matchedBy === 'lyrics' && matchedSnippet && search.trim() && (
+                          <div className="mt-0.5 truncate text-[11px] italic text-blue-600 dark:text-blue-400">
+                            “{matchedSnippet}”
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">

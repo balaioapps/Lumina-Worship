@@ -183,16 +183,17 @@ async function resolveSnippetCandidates(query) {
     candidates.push({ title, artist });
   };
 
+  const cleanSnippetQuery = normalizeMatch(query) || String(query || '').trim();
   const [letrasRes, deezerRes] = await Promise.allSettled([
     (async () => {
-      const url = `https://solr.sscdn.co/letras/m2/?q=${encodeURIComponent(query)}&rows=8`;
+      const url = `https://solr.sscdn.co/letras/m2/?q=${encodeURIComponent(cleanSnippetQuery)}&rows=8`;
       const r = await fetchAllowlisted(url, {}, 4500);
       if (!r.ok) return [];
       const parsed = parseJsonpOrJson(await r.text());
       return (parsed && parsed.response && parsed.response.docs) || [];
     })(),
     (async () => {
-      const url = `https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=6`;
+      const url = `https://api.deezer.com/search?q=${encodeURIComponent(cleanSnippetQuery)}&limit=6`;
       const r = await fetchAllowlisted(url, { Accept: 'application/json' }, 4500);
       if (!r.ok) return [];
       const parsed = await r.json();
@@ -687,8 +688,8 @@ function registerSongSearchRoutes(app, options = {}) {
         for (const item of snippetCcMatches) addItem(item);
       }
 
-      // Layer 3: Secondary fallback to LRCLIB ONLY if Cifra Club produced zero results
-      if (merged.length === 0) {
+      // Layer 3: Secondary fallback to LRCLIB when Cifra Club found nothing OR a multi-word snippet had no strong match
+      if (merged.length === 0 || (wordCount >= 3 && !directTopMatchesQuery && snippetCcMatches.length === 0)) {
         try {
           let lrcResults = await searchLrclib(query, 7000);
           if (lrcResults.length === 0 && snippetCandidates.length > 0) {

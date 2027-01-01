@@ -20,15 +20,19 @@ import {
   Instagram,
   KeyRound,
   Layers,
+  LayoutGrid,
   Lightbulb,
+  List,
   ListMusic,
   Loader2,
   Lock,
   LogOut,
+  Maximize2,
   Megaphone,
   Menu,
   Mic,
   MicOff,
+  Minimize2,
   Moon,
   Music,
   Palette,
@@ -60,10 +64,18 @@ import { useUiPreferences } from '../../hooks/useUiPreferences';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { formatLiveDuration } from '../../lib/instagramLiveCompositor';
 import { startCameraBroadcaster, startCameraViewer } from '../../lib/liveCameraRtc';
+import { matchSongByQuery } from '../../lib/songSearch';
+import {
+  extractMusicMetadataFromRaw,
+  hasChordsInRawText,
+  stripChordsFromRawLyrics,
+  stripTablaturesFromRawLyrics,
+} from '../../lib/typographyEngine';
 import type {
   InstagramLiveOverlays,
   RemoteCommand,
   RemoteSnapshot,
+  RemoteSongSummary,
   ServiceItem,
 } from '../../types/worship';
 import { MobileCameraOpticsBar } from './MobileCameraOpticsBar';
@@ -91,11 +103,15 @@ type RemoteTab =
   | 'settings';
 type ServiceSubTab = 'order' | 'outlines' | 'sermons';
 
-interface OnlineLyricHit {
+interface OnlineSongSearchItem {
   id: string;
-  trackName: string;
-  artistName: string;
-  plainLyrics: string;
+  title: string;
+  artist: string;
+  albumName?: string;
+  source: 'cifraclub' | 'lrclib';
+  cifraPath?: string;
+  plainLyrics?: string;
+  matchedBySnippet?: boolean;
 }
 
 function getServiceItemMeta(type: ServiceItem['type']) {
@@ -137,8 +153,53 @@ export function MobileRemoteScreen() {
   const [songSearch, setSongSearch] = useState('');
   const [onlineQuery, setOnlineQuery] = useState('');
   const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineFetchingId, setOnlineFetchingId] = useState<string | null>(null);
   const [onlineError, setOnlineError] = useState<string | null>(null);
-  const [onlineResults, setOnlineResults] = useState<OnlineLyricHit[]>([]);
+  const [onlineResults, setOnlineResults] = useState<OnlineSongSearchItem[]>([]);
+
+  // Live lyrics / slides layout preferences
+  const [cueViewMode, setCueViewMode] = useState<'block' | 'list'>(() => {
+    try {
+      return window.localStorage.getItem('lumina_remote_cue_view_v1') === 'list' ? 'list' : 'block';
+    } catch {
+      return 'block';
+    }
+  });
+  const [lyricsFullHeight, setLyricsFullHeight] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('lumina_remote_lyrics_fullheight_v1') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [manualCuesExpanded, setManualCuesExpanded] = useState(false);
+  const cueItemRefs = useRef<Map<number, HTMLButtonElement | null>>(new Map());
+
+  const handleChangeCueViewMode = useCallback((mode: 'block' | 'list') => {
+    setCueViewMode(mode);
+    try {
+      window.localStorage.setItem('lumina_remote_cue_view_v1', mode);
+    } catch {
+      // ignore storage error
+    }
+  }, []);
+
+  const handleToggleLyricsFullHeight = useCallback(
+    (next: boolean) => {
+      if (snapshot?.contentKind === 'song') {
+        setLyricsFullHeight(next);
+        setManualCuesExpanded(false);
+        try {
+          window.localStorage.setItem('lumina_remote_lyrics_fullheight_v1', String(next));
+        } catch {
+          // ignore storage error
+        }
+      } else {
+        setManualCuesExpanded(next);
+      }
+    },
+    [snapshot?.contentKind]
+  );
 
   const esRef = useRef<EventSource | null>(null);
 
@@ -249,34 +310,67 @@ export function MobileRemoteScreen() {
     [pin, sendCommandStrict]
   );
 
-  const filteredSongs = useMemo(() => {
+  const filteredSongMatches = useMemo(() => {
     const list = snapshot?.songs ?? [];
-    const q = songSearch.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (s) => s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q)
-    );
+    const hasQuery = Boolean(songSearch.trim());
+    const matches: Array<{
+      song: RemoteSongSummary;
+      score: number;
+      matchedBy: 'title' | 'artist' | 'lyrics';
+      matchedSnippet?: string;
+    }> = [];
+    for (const s of list) {
+      if (!hasQuery) {
+        matches.push({ song: s, score: 1, matchedBy: 'title' });
+        continue;
+      }
+      const res = matchSongByQuery(s, songSearch);
+      if (res.matched) {
+        matches.push({
+          song: s,
+          score: res.score,
+          matchedBy: res.matchedBy,
+          matchedSnippet: res.matchedSnippet,
+        });
+      }
+    }
+    return hasQuery ? matches.sort((a, b) => b.score - a.score) : matches;
   }, [snapshot?.songs, songSearch]);
 
-  const handleSearchOnlineLyrics = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = onlineQuery.trim();
+  useEffect(() => {
+    if (activeTab !== 'live') return;
+    const idx = snapshot?.activeIndex;
+    if (typeof idx !== 'number' || idx < 0) return;
+    const node = cueItemRefs.current.get(idx);
+    if (node) {
+      node.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [snapshot?.activeIndex, activeTab, cueViewMode, lyricsFullHeight, manualCuesExpanded]);
+
+  const executeOnlineSearch = useCallback(async (rawQuery: string) => {
+    const q = rawQuery.trim();
     if (q.length < 2) {
       setOnlineError('Digite ao menos 2 caracteres.');
       return;
     }
+    setOnlineQuery(q);
     setOnlineLoading(true);
     setOnlineError(null);
+    setOnlineFetchingId(null);
     try {
-      const resp = await fetch(`/api/lyrics/search?q=${encodeURIComponent(q)}`);
-      const data = (await resp.json()) as { results?: OnlineLyricHit[]; error?: string };
+      const resp = await fetch(`/api/songs/search?q=${encodeURIComponent(q)}`);
+      const data = (await resp.json()) as { results?: OnlineSongSearchItem[]; error?: string };
       if (!resp.ok) {
         setOnlineError(data.error || 'Não foi possível buscar letras online.');
         setOnlineResults([]);
       } else {
-        const list = data.results ?? [];
+        const list = Array.isArray(data.results) ? data.results : [];
         setOnlineResults(list);
-        if (list.length === 0) setOnlineError('Nenhuma música encontrada.');
+        if (list.length === 0) {
+          setOnlineError(
+            'Nenhuma música encontrada para essa busca. Tente outro trecho da letra, o nome do louvor ou cantor.'
+          );
+        }
       }
     } catch {
       setOnlineError('Sem conexão com o servidor de letras.');
@@ -284,7 +378,74 @@ export function MobileRemoteScreen() {
     } finally {
       setOnlineLoading(false);
     }
+  }, []);
+
+  const handleSearchOnlineLyrics = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executeOnlineSearch(onlineQuery);
   };
+
+  const handleSelectOnlineSong = useCallback(
+    async (item: OnlineSongSearchItem) => {
+      if (onlineFetchingId) return;
+      setOnlineError(null);
+
+      if (item.source === 'lrclib' && item.plainLyrics) {
+        const detected = extractMusicMetadataFromRaw(item.plainLyrics);
+        await sendCommand({
+          action: 'IMPORT_AND_PROJECT_SONG',
+          title: item.title,
+          artist: item.artist,
+          lyrics: item.plainLyrics,
+          musicalKey: detected.musicalKey,
+        });
+        setActiveTab('live');
+        return;
+      }
+
+      setOnlineFetchingId(item.id);
+      try {
+        const params = new URLSearchParams();
+        if (item.cifraPath) params.set('path', item.cifraPath);
+        params.set('title', item.title);
+        params.set('artist', item.artist);
+        const resp = await fetch(`/api/songs/fetch?${params.toString()}`);
+        const data = (await resp.json()) as {
+          rawText?: string;
+          musicalKey?: string;
+          hasChords?: boolean;
+          error?: string;
+        };
+        if (!resp.ok || !data.rawText) {
+          setOnlineError(data.error || 'Não foi possível baixar esta letra agora.');
+          return;
+        }
+        const withoutTabs = stripTablaturesFromRawLyrics(data.rawText);
+        const cleanedLyrics = stripChordsFromRawLyrics(withoutTabs);
+        const detected = extractMusicMetadataFromRaw(data.rawText);
+        const resolvedKey = (data.musicalKey || detected.musicalKey || '').trim() || undefined;
+        const containsChords = Boolean(data.hasChords) || hasChordsInRawText(withoutTabs);
+        const cleanedChordSheet = containsChords
+          ? withoutTabs.replace(/\r\n/g, '\n').replace(/^\s*\n+|\s+$/g, '') || undefined
+          : undefined;
+
+        await sendCommand({
+          action: 'IMPORT_AND_PROJECT_SONG',
+          title: item.title,
+          artist: item.artist,
+          lyrics: cleanedLyrics || withoutTabs,
+          musicalKey: resolvedKey,
+          chordSheet: cleanedChordSheet,
+        });
+        setActiveTab('live');
+      } catch {
+        setOnlineError('Erro de conexão ao baixar a letra.');
+      } finally {
+        setOnlineFetchingId(null);
+      }
+    },
+    [onlineFetchingId, sendCommand]
+  );
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
@@ -1012,8 +1173,304 @@ export function MobileRemoteScreen() {
     );
   }
 
-  // Reusable Live Cockpit (used as Tab 1 on Mobile and permanently on Left Column on Desktop)
-  const liveCockpit = (
+  // Reusable Live Cockpit (supports Full-Height Block/List Lyrics view when projecting songs)
+  const cuesList = snapshot?.cues ?? [];
+  const hasCues = cuesList.length > 0;
+  const isSongLive = snapshot?.contentKind === 'song';
+  const isCuesExpanded = hasCues && ((isSongLive && lyricsFullHeight) || manualCuesExpanded);
+
+  const songSections = useMemo(() => {
+    if (snapshot?.contentKind !== 'song') return [];
+    const sections: Array<{ label: string; firstIndex: number; active: boolean }> = [];
+    const seen = new Map<string, { label: string; firstIndex: number; active: boolean }>();
+    snapshot.cues.forEach((cue) => {
+      const label = cue.section?.trim();
+      if (!label) return;
+      const key = label.toLowerCase();
+      const existing = seen.get(key);
+      if (existing) {
+        if (cue.index === snapshot.activeIndex) existing.active = true;
+      } else {
+        const entry = {
+          label,
+          firstIndex: cue.index,
+          active: cue.index === snapshot.activeIndex,
+        };
+        seen.set(key, entry);
+        sections.push(entry);
+      }
+    });
+    return sections.length >= 2 ? sections : [];
+  }, [snapshot?.contentKind, snapshot?.cues, snapshot?.activeIndex]);
+
+  const sectionQuickJumpBar =
+    songSections.length > 0 ? (
+      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
+        {songSections.map((sec) => (
+          <button
+            key={`${sec.label}-${sec.firstIndex}`}
+            type="button"
+            onClick={() => void sendCommand({ action: 'JUMP', index: sec.firstIndex })}
+            className={`flex min-h-[38px] shrink-0 items-center rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors active:scale-[0.98] ${
+              sec.active
+                ? 'border-blue-500 bg-blue-600/20 text-blue-900 dark:bg-blue-600/30 dark:text-white'
+                : 'border-studio-border bg-studio-surface text-studio-body hover:bg-studio-elevated'
+            }`}
+          >
+            {sec.label}
+          </button>
+        ))}
+      </div>
+    ) : null;
+
+  const cueViewSwitcher = (
+    <div className="flex items-center gap-0.5 rounded-lg border border-studio-border bg-studio-bg p-0.5">
+      <button
+        type="button"
+        onClick={() => handleChangeCueViewMode('block')}
+        aria-pressed={cueViewMode === 'block'}
+        title="Visualizar trechos em blocos"
+        className={`flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+          cueViewMode === 'block'
+            ? 'bg-blue-600 text-white'
+            : 'text-studio-muted hover:text-studio-text'
+        }`}
+      >
+        <LayoutGrid className="h-3.5 w-3.5" />
+        Bloco
+      </button>
+      <button
+        type="button"
+        onClick={() => handleChangeCueViewMode('list')}
+        aria-pressed={cueViewMode === 'list'}
+        title="Visualizar trechos em lista"
+        className={`flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+          cueViewMode === 'list'
+            ? 'bg-blue-600 text-white'
+            : 'text-studio-muted hover:text-studio-text'
+        }`}
+      >
+        <List className="h-3.5 w-3.5" />
+        Lista
+      </button>
+    </div>
+  );
+
+  const renderCuesScrollContent = () => {
+    if (!snapshot || snapshot.cues.length === 0) {
+      return (
+        <div className="flex h-full min-h-[140px] flex-col items-center justify-center gap-2 p-6 text-center text-xs text-studio-subtle">
+          <p>Escolha uma música, versículo, esboço ou item do culto nas abas abaixo.</p>
+        </div>
+      );
+    }
+
+    if (cueViewMode === 'block') {
+      return (
+        <div className="grid grid-cols-2 gap-2 p-2.5 sm:grid-cols-3 lg:grid-cols-4">
+          {snapshot.cues.map((cue) => {
+            const isActive = cue.index === snapshot.activeIndex;
+            return (
+              <button
+                key={`${cue.index}-${cue.label}`}
+                ref={(node) => {
+                  if (node) {
+                    cueItemRefs.current.set(cue.index, node);
+                  } else {
+                    cueItemRefs.current.delete(cue.index);
+                  }
+                }}
+                type="button"
+                onClick={() => void sendCommand({ action: 'JUMP', index: cue.index })}
+                className={`flex min-h-[96px] flex-col justify-between gap-1.5 rounded-xl border p-2.5 text-left transition-colors active:scale-[0.98] ${
+                  isActive
+                    ? 'border-blue-500 bg-blue-600/20 text-blue-950 ring-1 ring-blue-500/45 dark:bg-blue-600/30 dark:text-white'
+                    : 'border-studio-border-subtle bg-studio-bg text-studio-text hover:bg-studio-elevated'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between gap-1.5">
+                  <span
+                    className={`font-mono text-[11px] font-bold tabular-nums ${
+                      isActive ? 'text-blue-700 dark:text-blue-300' : 'text-studio-muted'
+                    }`}
+                  >
+                    {cue.label}
+                    {cue.section ? ` · ${cue.section}` : ''}
+                  </span>
+                  {isActive && (
+                    <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                      No Ar
+                    </span>
+                  )}
+                </div>
+                <div
+                  className={`w-full whitespace-pre-line break-words text-[13px] font-semibold leading-snug line-clamp-5 ${
+                    isActive ? 'text-blue-950 dark:text-white' : 'text-studio-body'
+                  }`}
+                >
+                  {cue.text}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    return (
+      <div className="divide-y divide-studio-border-subtle">
+        {snapshot.cues.map((cue) => {
+          const isActive = cue.index === snapshot.activeIndex;
+          return (
+            <button
+              key={`${cue.index}-${cue.label}`}
+              ref={(node) => {
+                if (node) {
+                  cueItemRefs.current.set(cue.index, node);
+                } else {
+                  cueItemRefs.current.delete(cue.index);
+                }
+              }}
+              type="button"
+              onClick={() => void sendCommand({ action: 'JUMP', index: cue.index })}
+              className={`flex min-h-[58px] w-full items-start gap-3 px-3.5 py-3 text-left transition-colors active:bg-blue-600/20 ${
+                isActive
+                  ? 'bg-blue-600/18 text-blue-950 dark:bg-blue-600/25 dark:text-white'
+                  : 'text-studio-body hover:bg-studio-elevated'
+              }`}
+            >
+              <span
+                className={`mt-0.5 w-8 shrink-0 font-mono text-xs font-bold tabular-nums ${
+                  isActive ? 'text-blue-700 dark:text-blue-300' : 'text-studio-subtle'
+                }`}
+              >
+                {cue.label}
+              </span>
+              <div className="min-w-0 flex-1">
+                {cue.section && (
+                  <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-studio-muted">
+                    {cue.section}
+                  </div>
+                )}
+                <div className="whitespace-pre-line break-words text-sm font-medium leading-snug">
+                  {cue.text}
+                </div>
+              </div>
+              {isActive && (
+                <span className="mt-0.5 shrink-0 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                  No Ar
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const liveCockpit = isCuesExpanded ? (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      {/* Slim Full-Height Header: Song title, slide position, Block/List switch, and Controls toggle */}
+      <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border border-studio-border bg-studio-surface px-3 py-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xs font-bold text-studio-text">
+            {snapshot?.title || snapshot?.modeLabel || 'Slides no Ar'}
+          </div>
+          <div className="flex items-center gap-1.5 truncate text-[11px] text-studio-muted tabular-nums">
+            <span>
+              Slide {Math.max(1, (snapshot?.activeIndex ?? 0) + 1)}/{cuesList.length}
+            </span>
+            {snapshot?.blackout ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold text-rose-600 dark:text-rose-400">Tela Preta</span>
+              </>
+            ) : snapshot?.clearText ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold text-amber-600 dark:text-amber-300">Texto Oculto</span>
+              </>
+            ) : snapshot?.logoMode ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold text-sky-600 dark:text-sky-300">Logo</span>
+              </>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {cueViewSwitcher}
+          <button
+            type="button"
+            onClick={() => handleToggleLyricsFullHeight(false)}
+            title="Mostrar painel completo de controles"
+            className="flex h-8 items-center gap-1 rounded-lg border border-studio-border bg-studio-bg px-2 text-[11px] font-semibold text-studio-body whitespace-nowrap hover:bg-studio-elevated"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
+            Controles
+          </button>
+        </div>
+      </div>
+
+      {sectionQuickJumpBar}
+
+      {/* Full-Height Lyrics Grid / List */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-studio-border bg-studio-surface">
+        <div className="min-h-0 flex-1 overflow-y-auto">{renderCuesScrollContent()}</div>
+      </div>
+
+      {/* Compact Thumb-Zone Bottom Bar (Limpar + Anterior + Próximo + Preto) */}
+      <div className="grid shrink-0 grid-cols-[auto_1fr_1fr_auto] gap-2">
+        <button
+          type="button"
+          onClick={() => void sendCommand({ action: 'TOGGLE_CLEAR' })}
+          aria-label="Ocultar ou mostrar texto"
+          title="Limpar texto"
+          className={`flex min-h-[50px] min-w-[54px] flex-col items-center justify-center rounded-2xl border px-2 text-[10px] font-semibold transition-colors active:scale-[0.98] ${
+            snapshot?.clearText
+              ? 'border-amber-500 bg-amber-500/25 text-amber-900 dark:text-amber-200'
+              : 'border-studio-border bg-studio-surface text-studio-body'
+          }`}
+        >
+          <Eraser className="h-4 w-4" />
+          <span>Limpar</span>
+        </button>
+        <button
+          type="button"
+          disabled={!snapshot?.canPrev}
+          onClick={() => void sendCommand({ action: 'PREV' })}
+          className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl border border-studio-border bg-studio-elevated px-2 text-sm font-semibold text-studio-text shadow-sm transition-transform active:scale-[0.98] disabled:opacity-35"
+        >
+          <ChevronLeft className="h-5 w-5 shrink-0" />
+          <span>Anterior</span>
+        </button>
+        <button
+          type="button"
+          disabled={!snapshot?.canNext}
+          onClick={() => void sendCommand({ action: 'NEXT' })}
+          className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-blue-600 px-2 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition-transform hover:bg-blue-500 active:scale-[0.98] disabled:opacity-35"
+        >
+          <span>Próximo</span>
+          <ChevronRight className="h-5 w-5 shrink-0" />
+        </button>
+        <button
+          type="button"
+          onClick={() => void sendCommand({ action: 'TOGGLE_BLACKOUT' })}
+          aria-label="Tela preta"
+          title="Tela preta"
+          className={`flex min-h-[50px] min-w-[54px] flex-col items-center justify-center rounded-2xl border px-2 text-[10px] font-semibold transition-colors active:scale-[0.98] ${
+            snapshot?.blackout
+              ? 'border-rose-500 bg-rose-600/25 text-rose-800 dark:text-rose-200'
+              : 'border-studio-border bg-studio-surface text-studio-body'
+          }`}
+        >
+          <EyeOff className="h-4 w-4" />
+          <span>Preto</span>
+        </button>
+      </div>
+    </div>
+  ) : (
     <div className="flex h-full min-h-0 flex-col gap-3">
       {/* Live Output Status Card */}
       <div
@@ -1345,101 +1802,31 @@ export function MobileRemoteScreen() {
         );
       })()}
 
-      {/* Song Section Quick-Jump Bar (when a song with multiple sections is live) */}
-      {snapshot?.contentKind === 'song' &&
-        (() => {
-          const sections: Array<{ label: string; firstIndex: number; active: boolean }> = [];
-          const seen = new Map<string, { label: string; firstIndex: number; active: boolean }>();
-          snapshot.cues.forEach((cue) => {
-            const label = cue.section?.trim();
-            if (!label) return;
-            const key = label.toLowerCase();
-            const existing = seen.get(key);
-            if (existing) {
-              if (cue.index === snapshot.activeIndex) existing.active = true;
-            } else {
-              const entry = {
-                label,
-                firstIndex: cue.index,
-                active: cue.index === snapshot.activeIndex,
-              };
-              seen.set(key, entry);
-              sections.push(entry);
-            }
-          });
-          if (sections.length < 2) return null;
-          return (
-            <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
-              {sections.map((sec) => (
-                <button
-                  key={`${sec.label}-${sec.firstIndex}`}
-                  type="button"
-                  onClick={() => void sendCommand({ action: 'JUMP', index: sec.firstIndex })}
-                  className={`flex min-h-[36px] shrink-0 items-center rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors active:scale-[0.98] ${
-                    sec.active
-                      ? 'border-blue-500 bg-blue-600/25 text-white'
-                      : 'border-studio-border bg-studio-surface text-studio-body'
-                  }`}
-                >
-                  {sec.label}
-                </button>
-              ))}
-            </div>
-          );
-        })()}
+      {sectionQuickJumpBar}
 
-      {/* Scrollable Quick-Jump Cue List */}
+      {/* Scrollable Quick-Jump Cue List / Block Grid */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-studio-border bg-studio-surface">
-        <div className="flex items-center justify-between border-b border-studio-border px-4 py-2 text-xs font-semibold text-studio-muted">
-          <span>Slides / Itens no Ar</span>
-          <span className="font-mono text-[11px] tabular-nums">
-            {snapshot?.cues.length ?? 0}
+        <div className="flex items-center justify-between gap-2 border-b border-studio-border px-3 py-1.5 text-xs font-semibold text-studio-muted">
+          <span className="truncate">
+            Slides / Itens no Ar{' '}
+            <span className="font-mono text-[11px] tabular-nums">({cuesList.length})</span>
           </span>
-        </div>
-        <div className="min-h-0 flex-1 divide-y divide-studio-border-subtle overflow-y-auto">
-          {snapshot && snapshot.cues.length > 0 ? (
-            snapshot.cues.map((cue) => {
-              const isActive = cue.index === snapshot.activeIndex;
-              return (
-                <button
-                  key={`${cue.index}-${cue.label}`}
-                  type="button"
-                  onClick={() => void sendCommand({ action: 'JUMP', index: cue.index })}
-                  className={`flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-blue-600/25 ${
-                    isActive
-                      ? 'bg-blue-600/20 text-white'
-                      : 'text-studio-body hover:bg-studio-elevated'
-                  }`}
-                >
-                  <span
-                    className={`w-8 shrink-0 font-mono text-xs font-semibold tabular-nums ${
-                      isActive ? 'text-blue-700 dark:text-blue-300' : 'text-studio-subtle'
-                    }`}
-                  >
-                    {cue.label}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    {cue.section && (
-                      <div className="text-[10px] font-medium uppercase tracking-wider text-studio-muted">
-                        {cue.section}
-                      </div>
-                    )}
-                    <div className="truncate text-sm font-medium">{cue.text}</div>
-                  </div>
-                  {isActive && (
-                    <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                      No Ar
-                    </span>
-                  )}
-                </button>
-              );
-            })
-          ) : (
-            <div className="flex h-full min-h-[140px] flex-col items-center justify-center gap-2 p-6 text-center text-xs text-studio-subtle">
-              <p>Escolha uma música, versículo, esboço ou item do culto nas abas abaixo.</p>
+          {hasCues && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {cueViewSwitcher}
+              <button
+                type="button"
+                onClick={() => handleToggleLyricsFullHeight(true)}
+                title="Expandir trechos para ocupar toda altura da tela"
+                className="flex h-7 items-center gap-1 rounded-lg border border-blue-500/40 bg-blue-600/12 px-2 text-[11px] font-semibold text-blue-700 whitespace-nowrap hover:bg-blue-600/20 dark:text-blue-300"
+              >
+                <Maximize2 className="h-3 w-3" />
+                Tela cheia
+              </button>
             </div>
           )}
         </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">{renderCuesScrollContent()}</div>
       </div>
 
       {/* 1-Tap Service Progression & PIX Row */}
@@ -1733,20 +2120,36 @@ export function MobileRemoteScreen() {
               type="search"
               value={songSearch}
               onChange={(e) => setSongSearch(e.target.value)}
-              placeholder="Filtrar música ou cantor..."
+              placeholder="Nome, cantor ou trecho da letra..."
               className="h-11 w-full rounded-xl border border-studio-border bg-studio-surface pl-10 pr-3 text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
             />
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-studio-border bg-studio-surface">
-            {filteredSongs.length === 0 ? (
-              <div className="p-6 text-center text-xs text-studio-subtle">
-                Nenhuma música encontrada no acervo. Use &quot;Buscar Online&quot; para baixar e
-                projetar agora.
+            {filteredSongMatches.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 p-6 text-center text-xs text-studio-subtle">
+                <p>
+                  {songSearch.trim()
+                    ? `Nenhuma música encontrada no acervo para “${songSearch.trim()}”.`
+                    : 'Nenhuma música cadastrada no acervo ainda.'}
+                </p>
+                {songSearch.trim().length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSongMode('online');
+                      void executeOnlineSearch(songSearch);
+                    }}
+                    className="flex min-h-[42px] items-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
+                  >
+                    <Globe className="h-3.5 w-3.5" />
+                    Buscar trecho online
+                  </button>
+                )}
               </div>
             ) : (
               <div className="divide-y divide-studio-border-subtle">
-                {filteredSongs.map((s) => {
+                {filteredSongMatches.map(({ song: s, matchedBy, matchedSnippet }) => {
                   const isLive = snapshot?.activeIds?.songId === s.id;
                   return (
                     <button
@@ -1756,8 +2159,10 @@ export function MobileRemoteScreen() {
                         void sendCommand({ action: 'PROJECT_SONG', songId: s.id, slideIndex: 0 });
                         setActiveTab('live');
                       }}
-                      className={`flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
-                        isLive ? 'bg-blue-600/20 text-white' : 'text-studio-body hover:bg-studio-elevated'
+                      className={`flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
+                        isLive
+                          ? 'bg-blue-600/18 text-blue-950 dark:bg-blue-600/25 dark:text-white'
+                          : 'text-studio-body hover:bg-studio-elevated'
                       }`}
                     >
                       <Music className="h-4 w-4 shrink-0 text-blue-400" />
@@ -1766,6 +2171,11 @@ export function MobileRemoteScreen() {
                         <div className="truncate text-xs text-studio-muted tabular-nums">
                           {s.artist || 'Louvor'} · {s.slideCount} slides
                         </div>
+                        {matchedBy === 'lyrics' && matchedSnippet && songSearch.trim() && (
+                          <div className="mt-0.5 truncate text-[11px] italic text-blue-600 dark:text-blue-400">
+                            “{matchedSnippet}”
+                          </div>
+                        )}
                       </div>
                       <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">
                         {isLive ? 'No Ar' : 'Projetar'}
@@ -1773,6 +2183,19 @@ export function MobileRemoteScreen() {
                     </button>
                   );
                 })}
+                {songSearch.trim().length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSongMode('online');
+                      void executeOnlineSearch(songSearch);
+                    }}
+                    className="flex min-h-[48px] w-full items-center justify-center gap-2 px-4 text-xs font-semibold text-blue-700 hover:bg-studio-elevated dark:text-blue-300"
+                  >
+                    <Globe className="h-3.5 w-3.5" />
+                    Buscar “{songSearch.trim()}” também online
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1784,7 +2207,7 @@ export function MobileRemoteScreen() {
               type="search"
               value={onlineQuery}
               onChange={(e) => setOnlineQuery(e.target.value)}
-              placeholder="Nome do louvor ou ministério..."
+              placeholder="Nome, cantor ou trecho da letra..."
               className="h-11 min-w-0 flex-1 rounded-xl border border-studio-border bg-studio-surface px-3 text-sm text-studio-text placeholder-studio-subtle focus:border-blue-500 focus:outline-none"
             />
             <button
@@ -1801,35 +2224,41 @@ export function MobileRemoteScreen() {
               <div className="p-6 text-center text-xs text-studio-muted">{onlineError}</div>
             ) : onlineResults.length === 0 ? (
               <div className="p-6 text-center text-xs text-studio-subtle">
-                Pesquise qualquer louvor online e toque para importar e projetar no telão.
+                Pesquise pelo nome da música, cantor ou qualquer trecho da letra para importar e
+                projetar no telão.
               </div>
             ) : (
               <div className="divide-y divide-studio-border-subtle">
-                {onlineResults.map((hit) => (
-                  <button
-                    key={hit.id}
-                    type="button"
-                    onClick={() => {
-                      void sendCommand({
-                        action: 'IMPORT_AND_PROJECT_SONG',
-                        title: hit.trackName,
-                        artist: hit.artistName,
-                        lyrics: hit.plainLyrics,
-                      });
-                      setActiveTab('live');
-                    }}
-                    className="flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left text-studio-body hover:bg-studio-elevated active:bg-blue-600/25"
-                  >
-                    <Globe className="h-4 w-4 shrink-0 text-blue-400" />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-studio-text">
-                        {hit.trackName}
+                {onlineResults.map((hit) => {
+                  const isFetchingThis = onlineFetchingId === hit.id;
+                  return (
+                    <button
+                      key={hit.id}
+                      type="button"
+                      disabled={Boolean(onlineFetchingId)}
+                      onClick={() => void handleSelectOnlineSong(hit)}
+                      className="flex min-h-[58px] w-full items-center gap-3 px-4 py-3 text-left text-studio-body hover:bg-studio-elevated active:bg-blue-600/25 disabled:opacity-60"
+                    >
+                      {isFetchingThis ? (
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-500" />
+                      ) : (
+                        <Globe className="h-4 w-4 shrink-0 text-blue-400" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-semibold text-studio-text">
+                          {hit.title}
+                        </div>
+                        <div className="truncate text-xs text-studio-muted">
+                          {hit.artist}
+                          {hit.matchedBySnippet ? ' · Encontrado pelo trecho' : ''}
+                        </div>
                       </div>
-                      <div className="truncate text-xs text-studio-muted">{hit.artistName}</div>
-                    </div>
-                    <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">Projetar</span>
-                  </button>
-                ))}
+                      <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-300">
+                        {isFetchingThis ? 'Baixando...' : 'Projetar'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

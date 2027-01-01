@@ -758,6 +758,7 @@ export interface RemoteSongSummary {
   title: string;
   artist: string;
   slideCount: number;
+  lyricsText?: string;
 }
 
 export interface RemoteOutlineSummary {
@@ -1032,6 +1033,8 @@ export type RemoteCommandPayload =
       title: string;
       artist: string;
       lyrics: string;
+      musicalKey?: string;
+      chordSheet?: string;
     }
   | {
       action: 'PROJECT_BIBLE';

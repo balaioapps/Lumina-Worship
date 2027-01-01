@@ -242,6 +242,7 @@ import {
   transposeSongChords,
   type SongSlideDensity,
 } from './lib/typographyEngine';
+import { buildSongLyricsSearchIndex } from './lib/songSearch';
 import type {
   AutoListenState,
   BibleTranslation,
@@ -425,6 +426,7 @@ function buildRemoteSnapshot(
       title: s.title,
       artist: s.artist,
       slideCount: s.slides.length,
+      lyricsText: buildSongLyricsSearchIndex(s),
     })),
     outlines: emetOutlines.map((o) => ({
       id: o.id,
@@ -3495,7 +3497,11 @@ function OperatorStudio() {
           id: `song-remote-${Date.now().toString(36)}`,
           title: cmd.title.trim() || 'Música Sem Título',
           artist: cmd.artist.trim() || 'Adicionada pelo Remoto',
+          musicalKey: cmd.musicalKey?.trim() || undefined,
+          originalKey: cmd.musicalKey?.trim() || undefined,
+          transposeSemitones: 0,
           sourceLyrics: cleanedRaw || undefined,
+          chordSheet: cmd.chordSheet?.trim() || undefined,
           slides,
           updatedAt: Date.now(),
         };
